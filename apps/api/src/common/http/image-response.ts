@@ -9,13 +9,15 @@ import type { Response } from 'express';
  *   response as a document, it would run nothing and belong to no origin.
  * - `private`: authorisation is by cookie, so a shared cache must never keep
  *   it. `immutable`: an image id always names the same bytes, so the browser
- *   need not ask again.
+ *   need not ask again. `Vary: Cookie`: a browser that signs out or moves to
+ *   another venue does not reuse what the previous session was allowed to see.
  */
 export function sendImage(
   res: Response,
   image: { readonly body: Buffer; readonly contentType: string },
 ): void {
   res
+    .vary('Cookie')
     .status(200)
     .setHeader('Content-Type', image.contentType)
     .setHeader('Content-Length', String(image.body.length))

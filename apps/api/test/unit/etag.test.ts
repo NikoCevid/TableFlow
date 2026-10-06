@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../../src/common/errors/app-error.ts';
-import { requireIfMatchVersion, versionEtag } from '../../src/common/http/etag.ts';
+import {
+  ifNoneMatchSatisfied,
+  requireIfMatchVersion,
+  versionEtag,
+} from '../../src/common/http/etag.ts';
 
 describe('version ETags', () => {
   it('formats the version as a strong ETag and reads it back', () => {
@@ -46,5 +50,36 @@ describe('version ETags', () => {
         issues: [{ path: 'headers.if-match', message: 'invalid' }],
       });
     }
+  });
+});
+
+describe('If-None-Match', () => {
+  const etag = '"0123456789abcdef"';
+
+  it.each([etag, `W/${etag}`, ` ${etag} `, `"other", ${etag}`, `${etag},"other"`, '*', '"x", *'])(
+    'is satisfied by %j',
+    (header) => {
+      expect(ifNoneMatchSatisfied(header, etag)).toBe(true);
+    },
+  );
+
+  it.each([
+    undefined,
+    null,
+    42,
+    ['"0123456789abcdef"'],
+    '',
+    '"other"',
+    '0123456789abcdef',
+    '"0123456789abcde"',
+    '"0123456789abcdef0"',
+    'w/"0123456789abcdef"',
+    etag.slice(0, -1),
+  ])('is not satisfied by %j', (header) => {
+    expect(ifNoneMatchSatisfied(header, etag)).toBe(false);
+  });
+
+  it('ignores an absurdly long header instead of scanning it', () => {
+    expect(ifNoneMatchSatisfied(`${'"x",'.repeat(1000)}${etag}`, etag)).toBe(false);
   });
 });

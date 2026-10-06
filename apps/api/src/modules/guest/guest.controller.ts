@@ -1,9 +1,12 @@
-import { Body, Controller, Get, Inject, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Inject, Param, Post, Res } from '@nestjs/common';
 import type { Env } from '@tableflow/config';
 import { type CreateGuestSessionInput, createGuestSessionSchema } from '@tableflow/validation';
 import type { Response } from 'express';
+import { ifNoneMatchSatisfied } from '../../common/http/etag.ts';
+import { sendImage } from '../../common/http/image-response.ts';
 import type { GuestPrincipal, RequestMeta } from '../../common/http/request-context.ts';
 import { setGuestCookie } from '../../common/http/session-cookie.ts';
+import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
 import {
   CurrentGuest,
@@ -14,9 +17,19 @@ import {
   Public,
 } from '../../common/security/policies.ts';
 import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
+import { sha256Hex } from '../../common/security/tokens.ts';
 import { ENV } from '../../common/tokens.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
+import { MediaService } from '../media/media.service.ts';
+import { MenuService } from '../menu/menu.service.ts';
 import { GuestSessionService, type GuestSessionView } from './guest-session.service.ts';
+
+/**
+ * How long a guest's browser may show the menu without asking again. Short:
+ * a price or a "sold out" is on every phone within this time. An order is
+ * always priced and checked by the server, whatever the phone shows.
+ */
+export const GUEST_MENU_MAX_AGE_SECONDS = 30;
 
 /**
  * Guest endpoints. No venue id, table id or session id is ever taken from the
@@ -28,6 +41,8 @@ import { GuestSessionService, type GuestSessionView } from './guest-session.serv
 export class GuestController {
   constructor(
     @Inject(GuestSessionService) private readonly sessions: GuestSessionService,
+    @Inject(MenuService) private readonly menus: MenuService,
+    @Inject(MediaService) private readonly media: MediaService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -81,5 +96,58 @@ export class GuestController {
   })
   current(@CurrentGuest() guest: GuestPrincipal): Promise<GuestSessionView> {
     return this.sessions.view(guest);
+  }
+
+  @Get('menu')
+  @GuestOnly()
+  @RateLimit(
+    { rule: 'guestReadPerSession', by: 'guest', onLimiterFailure: 'closed' },
+    { rule: 'guestReadPerIp', by: 'ip', onLimiterFailure: 'closed' },
+  )
+  @ApiDoc({
+    tag: 'guest',
+    summary:
+      'The menu of the venue the guest is at: what is on offer now, with prices in minor units. Supports If-None-Match.',
+    errors: ['UNAUTHENTICATED', 'SESSION_EXPIRED', 'RATE_LIMITED'],
+  })
+  async menu(
+    @CurrentGuest() guest: GuestPrincipal,
+    @Headers('if-none-match') ifNoneMatch: unknown,
+    @Res() res: Response,
+  ): Promise<void> {
+    const body = JSON.stringify(await this.menus.guestMenu(guest));
+    // Strong validator: the same bytes, the same tag.
+    const etag = `"${sha256Hex(body).slice(0, 32)}"`;
+    res
+      .setHeader('ETag', etag)
+      // private: the answer depends on the guest cookie and must stay in this
+      // browser. Vary: a phone that moves to another venue's table gets that
+      // venue's menu, not a cached one.
+      .setHeader('Cache-Control', `private, max-age=${String(GUEST_MENU_MAX_AGE_SECONDS)}`)
+      .vary('Cookie');
+    if (ifNoneMatchSatisfied(ifNoneMatch, etag)) {
+      res.status(304).end();
+      return;
+    }
+    res.status(200).type('application/json').send(body);
+  }
+
+  @Get('media/:mediaId')
+  @GuestOnly()
+  @RateLimit(
+    { rule: 'guestMediaPerSession', by: 'guest', onLimiterFailure: 'closed' },
+    { rule: 'guestMediaPerIp', by: 'ip', onLimiterFailure: 'closed' },
+  )
+  @ApiDoc({
+    tag: 'guest',
+    summary: "An image the menu of the guest's venue shows (always image/webp)",
+    errors: ['UNAUTHENTICATED', 'SESSION_EXPIRED', 'NOT_FOUND', 'RATE_LIMITED'],
+  })
+  async image(
+    @CurrentGuest() guest: GuestPrincipal,
+    @Param('mediaId', new UuidParamPipe()) mediaId: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    sendImage(res, await this.media.guestContent(guest, mediaId));
   }
 }

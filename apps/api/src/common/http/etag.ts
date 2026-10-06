@@ -60,3 +60,18 @@ export function requireIfMatchQr(header: unknown): string | null {
   }
   return match[1] === NO_QR_CODE ? null : match[1];
 }
+
+/**
+ * Whether a conditional GET may be answered 304: `If-None-Match` names the
+ * current ETag (or is `*`). The comparison is the weak one HTTP prescribes for
+ * GET, so a validator a cache has marked weak (`W/"..."`) still matches.
+ */
+export function ifNoneMatchSatisfied(header: unknown, etag: string): boolean {
+  if (typeof header !== 'string' || header.length > 2048) return false;
+  const strip = (value: string): string => value.trim().replace(/^W\//, '');
+  const current = strip(etag);
+  return header.split(',').some((candidate) => {
+    const value = strip(candidate);
+    return value === '*' || value === current;
+  });
+}
