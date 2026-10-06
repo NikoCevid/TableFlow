@@ -1,4 +1,10 @@
-import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, Inject } from '@nestjs/common';
+import {
+  type ArgumentsHost,
+  Catch,
+  type ExceptionFilter,
+  HttpException,
+  Inject,
+} from '@nestjs/common';
 import type { ApiErrorBody, ErrorCode } from '@tableflow/types';
 import type { Request, Response } from 'express';
 import { ZodError } from 'zod';
@@ -99,7 +105,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
         return { status, code, message: defaultMessage(code), details: {}, headers: {} };
       }
       if (status < 500) {
-        return { status, code: 'VALIDATION_FAILED', message: defaultMessage('VALIDATION_FAILED'), details: {}, headers: {} };
+        return {
+          status,
+          code: 'VALIDATION_FAILED',
+          message: defaultMessage('VALIDATION_FAILED'),
+          details: {},
+          headers: {},
+        };
       }
     }
 

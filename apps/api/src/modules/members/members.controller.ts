@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import {
   type CreateInvitationInput,
   type UpdateMemberInput,
@@ -9,6 +19,7 @@ import type { RequestMeta, StaffPrincipal } from '../../common/http/request-cont
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
 import { CurrentPrincipal, Meta, RequirePermission } from '../../common/security/policies.ts';
+import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import { type InvitationView, type MemberView, MembersService } from './members.service.ts';
 
@@ -25,7 +36,12 @@ export class MembersController {
 
   @Patch('members/:memberId')
   @RequirePermission('member.disable')
-  @ApiDoc({ tag: 'members', summary: 'Change a member\'s status (and, as owner, role)', body: updateMemberSchema, errors: ['NOT_FOUND', 'FORBIDDEN', 'LAST_OWNER'] })
+  @ApiDoc({
+    tag: 'members',
+    summary: "Change a member's status (and, as owner, role)",
+    body: updateMemberSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'LAST_OWNER'],
+  })
   update(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('memberId', new UuidParamPipe()) memberId: string,
@@ -38,7 +54,12 @@ export class MembersController {
   @Delete('members/:memberId')
   @HttpCode(204)
   @RequirePermission('member.disable')
-  @ApiDoc({ tag: 'members', summary: 'Remove a member (soft delete)', status: 204, errors: ['NOT_FOUND', 'FORBIDDEN', 'LAST_OWNER'] })
+  @ApiDoc({
+    tag: 'members',
+    summary: 'Remove a member (soft delete)',
+    status: 204,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'LAST_OWNER'],
+  })
   async remove(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('memberId', new UuidParamPipe()) memberId: string,
@@ -57,7 +78,14 @@ export class MembersController {
   @Post('invitations')
   @HttpCode(201)
   @RequirePermission('member.invite')
-  @ApiDoc({ tag: 'members', summary: 'Invite a person to the venue', body: createInvitationSchema, status: 201, errors: ['NOT_FOUND', 'FORBIDDEN', 'ALREADY_MEMBER'] })
+  @RateLimit({ rule: 'invitePerUser', by: 'user', onLimiterFailure: 'open' })
+  @ApiDoc({
+    tag: 'members',
+    summary: 'Invite a person to the venue',
+    body: createInvitationSchema,
+    status: 201,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'ALREADY_MEMBER', 'CONFLICT', 'RATE_LIMITED'],
+  })
   invite(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Body(new ZodPipe(createInvitationSchema)) body: CreateInvitationInput,
@@ -69,7 +97,12 @@ export class MembersController {
   @Delete('invitations/:invitationId')
   @HttpCode(204)
   @RequirePermission('member.invite')
-  @ApiDoc({ tag: 'members', summary: 'Revoke a pending invitation', status: 204, errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT'] })
+  @ApiDoc({
+    tag: 'members',
+    summary: 'Revoke a pending invitation',
+    status: 204,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT'],
+  })
   async revokeInvitation(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('invitationId', new UuidParamPipe()) invitationId: string,

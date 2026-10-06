@@ -1,5 +1,5 @@
 import { hash } from '@node-rs/argon2';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   API,
   PASSWORD,
@@ -15,6 +15,7 @@ import {
   setCookieHeader,
   signIn,
 } from './support/harness.ts';
+import { ARGON2ID, PasswordService } from '../src/modules/auth/password.service.ts';
 
 let t: TestApp;
 let venue: VenueWithUsers;
@@ -42,7 +43,12 @@ describe('POST /auth/login', () => {
     const response = await login(venue.waiter.email, PASSWORD);
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
-      user: { id: venue.waiter.id, email: venue.waiter.email, name: 'Waiter', isPlatformAdmin: false },
+      user: {
+        id: venue.waiter.id,
+        email: venue.waiter.email,
+        name: 'Waiter',
+        isPlatformAdmin: false,
+      },
       mfa: { state: 'NOT_REQUIRED', enrolled: false, required: false },
       memberships: [
         {
@@ -72,7 +78,11 @@ describe('POST /auth/login', () => {
   it('stores only the SHA-256 of the token, and the IP only as an HMAC', async () => {
     const response = await login(venue.waiter.email, PASSWORD);
     const token = sessionCookieOf(response) ?? '';
-    const stored = await t.db.owner.query<{ token_hash: string; ip_hash: string; user_agent: string | null }>(
+    const stored = await t.db.owner.query<{
+      token_hash: string;
+      ip_hash: string;
+      user_agent: string | null;
+    }>(
       `SELECT token_hash, ip_hash, user_agent FROM user_sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
       [venue.waiter.id],
     );
@@ -81,7 +91,9 @@ describe('POST /auth/login', () => {
     expect(row?.token_hash).not.toContain(token);
     expect(row?.ip_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(row?.ip_hash).toBe(expectedIpHash('127.0.0.1'));
-    const anywhere = await t.db.owner.query(`SELECT 1 FROM user_sessions WHERE token_hash = $1`, [token.padEnd(64, '0')]);
+    const anywhere = await t.db.owner.query(`SELECT 1 FROM user_sessions WHERE token_hash = $1`, [
+      token.padEnd(64, '0'),
+    ]);
     expect(anywhere.rowCount).toBe(0);
   });
 
@@ -96,7 +108,9 @@ describe('POST /auth/login', () => {
     const deleted = await createUser(t, 'deleted@example.test');
     await t.db.owner.query(`UPDATE users SET deleted_at = now() WHERE id = $1`, [deleted.id]);
     // The kitchen user of the fixture is created with credentials; make one without.
-    await t.db.owner.query(`INSERT INTO users (id, email, name) VALUES (gen_random_uuid(), 'nocreds@example.test', 'No Creds')`);
+    await t.db.owner.query(
+      `INSERT INTO users (id, email, name) VALUES (gen_random_uuid(), 'nocreds@example.test', 'No Creds')`,
+    );
 
     const responses = await Promise.all([
       login('nobody@example.test', PASSWORD),
@@ -121,8 +135,16 @@ describe('POST /auth/login', () => {
 
   it('upgrades a hash made with older Argon2 parameters on the next successful login', async () => {
     const user = await createUser(t, 'old-hash@example.test');
-    const weak = await hash(PASSWORD, { algorithm: 2, memoryCost: 8192, timeCost: 2, parallelism: 1 });
-    await t.db.owner.query(`UPDATE user_credentials SET password_hash = $2 WHERE user_id = $1`, [user.id, weak]);
+    const weak = await hash(PASSWORD, {
+      algorithm: ARGON2ID,
+      memoryCost: 8192,
+      timeCost: 2,
+      parallelism: 1,
+    });
+    await t.db.owner.query(`UPDATE user_credentials SET password_hash = $2 WHERE user_id = $1`, [
+      user.id,
+      weak,
+    ]);
 
     expect((await login(user.email, PASSWORD)).status).toBe(200);
     const stored = await t.db.owner.query<{ password_hash: string }>(
@@ -156,7 +178,7 @@ describe('POST /auth/login', () => {
         .request()
         .post(`${API}/auth/login`)
         .set(browser)
-        .send({ email: `${secret}`, password: secret, extra: secret });
+        .send({ email: secret, password: secret, extra: secret });
       expect(response.status).toBe(422);
       expect(JSON.stringify(response.body)).not.toContain(secret);
     });
@@ -217,8 +239,13 @@ describe('POST /auth/login', () => {
     const unknown = await t.db.owner.query<{ actor_type: string; after: unknown }>(
       `SELECT actor_type, after FROM audit_logs WHERE action = 'auth.login_failed' AND actor_user_id IS NULL`,
     );
-    expect(unknown.rows).toContainEqual({ actor_type: 'SYSTEM', after: { reason: 'unknown_user' } });
-    const everything = await t.db.owner.query<{ dump: string }>(`SELECT coalesce(string_agg(after::text, ' '), '') AS dump FROM audit_logs`);
+    expect(unknown.rows).toContainEqual({
+      actor_type: 'SYSTEM',
+      after: { reason: 'unknown_user' },
+    });
+    const everything = await t.db.owner.query<{ dump: string }>(
+      `SELECT coalesce(string_agg(after::text, ' '), '') AS dump FROM audit_logs`,
+    );
     expect(everything.rows[0]?.dump).not.toMatch(/@example\.test|127\.0\.0\.1/);
   });
 });
@@ -252,12 +279,15 @@ describe('account lockout (database, works without Redis)', () => {
     expect(after.rows[0]?.locked_until).toEqual(lockedUntil.rows[0]?.locked_until);
     expect(after.rows[0]?.failed_attempts).toBe(10);
 
-    expect(await auditActions(t, `actor_user_id = $1 AND after ->> 'reason' = 'locked'`, [user.id])).toHaveLength(2);
+    expect(
+      await auditActions(t, `actor_user_id = $1 AND after ->> 'reason' = 'locked'`, [user.id]),
+    ).toHaveLength(2);
   });
 
   it('unlocks after 15 minutes, and a success resets the counter', async () => {
     const user = await createUser(t, 'unlock@example.test');
-    for (let attempt = 1; attempt <= 10; attempt += 1) await login(user.email, 'wrong-password-123');
+    for (let attempt = 1; attempt <= 10; attempt += 1)
+      await login(user.email, 'wrong-password-123');
     expect((await login(user.email, PASSWORD)).status).toBe(401);
 
     t.clock.advanceMinutes(14);
@@ -274,7 +304,8 @@ describe('account lockout (database, works without Redis)', () => {
 
   it('after a lock expires, one more failure starts a fresh count instead of locking again', async () => {
     const user = await createUser(t, 'fresh-count@example.test');
-    for (let attempt = 1; attempt <= 10; attempt += 1) await login(user.email, 'wrong-password-123');
+    for (let attempt = 1; attempt <= 10; attempt += 1)
+      await login(user.email, 'wrong-password-123');
     t.clock.advanceMinutes(16);
     await login(user.email, 'wrong-password-123');
     const state = await t.db.owner.query(
@@ -303,11 +334,84 @@ describe('account lockout (database, works without Redis)', () => {
     expect(state.rows[0]).toEqual({ failed_attempts: 10, locked: true });
   });
 
-  it('failures of an unknown e-mail lock nobody', async () => {
-    for (let attempt = 1; attempt <= 12; attempt += 1) await login('ghost@example.test', 'wrong-password-123');
-    const locked = await t.db.owner.query(`SELECT 1 FROM user_credentials WHERE locked_until IS NOT NULL AND user_id = $1`, [
-      venue.waiter.id,
+  it('a burst of 40 simultaneous guesses gets exactly 10 passwords evaluated, the rest find the account locked', async () => {
+    const user = await createUser(t, 'flood@example.test');
+    const responses = await Promise.all(
+      Array.from({ length: 40 }, () => login(user.email, 'wrong-password-123')),
+    );
+    expect(responses.map((response) => response.status)).toEqual(Array(40).fill(401));
+
+    const state = await t.db.owner.query<{ failed_attempts: number; locked: boolean }>(
+      `SELECT failed_attempts, locked_until IS NOT NULL AS locked FROM user_credentials WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(state.rows[0]).toEqual({ failed_attempts: 10, locked: true });
+
+    const reasons = await t.db.owner.query<{ reason: string; n: string; announced: string }>(
+      `SELECT after ->> 'reason' AS reason, count(*) AS n,
+              count(*) FILTER (WHERE after ->> 'account_locked' = 'true') AS announced
+         FROM audit_logs WHERE actor_user_id = $1 AND action = 'auth.login_failed'
+        GROUP BY 1 ORDER BY 1`,
+      [user.id],
+    );
+    expect(reasons.rows).toEqual([
+      { reason: 'bad_password', n: '10', announced: '1' },
+      { reason: 'locked', n: '30', announced: '0' },
     ]);
+  });
+
+  it('the correct password inside such a burst cannot be reached after the 10 attempts are used up', async () => {
+    const user = await createUser(t, 'flood-then-right@example.test');
+    await Promise.all(Array.from({ length: 25 }, () => login(user.email, 'wrong-password-123')));
+    expect((await login(user.email, PASSWORD)).status).toBe(401);
+  });
+
+  it('a login verified against a password that was changed in the meantime produces no session', async () => {
+    const user = await createUser(t, 'inflight@example.test');
+    const replacement = await hash('a-completely-different-passphrase', {
+      algorithm: ARGON2ID,
+      memoryCost: 19_456,
+      timeCost: 2,
+      parallelism: 1,
+    });
+    const passwords = t.app.get(PasswordService);
+    const original = passwords.verify.bind(passwords);
+    const spy = vi.spyOn(passwords, 'verify').mockImplementationOnce(async (stored, candidate) => {
+      const matches = await original(stored, candidate);
+      // The password is reset between this login's verification and its session.
+      await t.db.owner.query(`UPDATE user_credentials SET password_hash = $2 WHERE user_id = $1`, [
+        user.id,
+        replacement,
+      ]);
+      return matches;
+    });
+    const response = await login(user.email, PASSWORD);
+    spy.mockRestore();
+
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('INVALID_CREDENTIALS');
+    expect(response.headers['set-cookie']).toBeUndefined();
+    const sessions = await t.db.owner.query(`SELECT 1 FROM user_sessions WHERE user_id = $1`, [
+      user.id,
+    ]);
+    expect(sessions.rowCount).toBe(0);
+    expect(
+      await auditActions(t, `actor_user_id = $1 AND after ->> 'reason' = 'credentials_changed'`, [
+        user.id,
+      ]),
+    ).toEqual(['auth.login_failed']);
+    // The old password is dead, the new one works.
+    expect((await login(user.email, PASSWORD)).status).toBe(401);
+    expect((await login(user.email, 'a-completely-different-passphrase')).status).toBe(200);
+  });
+
+  it('failures of an unknown e-mail lock nobody', async () => {
+    for (let attempt = 1; attempt <= 12; attempt += 1)
+      await login('ghost@example.test', 'wrong-password-123');
+    const locked = await t.db.owner.query(
+      `SELECT 1 FROM user_credentials WHERE locked_until IS NOT NULL AND user_id = $1`,
+      [venue.waiter.id],
+    );
     expect(locked.rowCount).toBe(0);
     expect((await login(venue.waiter.email, PASSWORD)).status).toBe(200);
   });
@@ -325,7 +429,10 @@ describe('sessions', () => {
 
   it('a garbage cookie is rejected on protected routes and ignored on public ones', async () => {
     for (const value of ['garbage', 'A'.repeat(43), '../../etc/passwd', "' OR 1=1 --"]) {
-      const response = await t.request().get(`${API}/auth/me`).set('Cookie', `tf_session=${encodeURIComponent(value)}`);
+      const response = await t
+        .request()
+        .get(`${API}/auth/me`)
+        .set('Cookie', `tf_session=${encodeURIComponent(value)}`);
       expect(response.status, value).toBe(401);
       expect(response.body.error.code).toBe('UNAUTHENTICATED');
       expect(setCookieHeader(response)).toMatch(/tf_session=;/); // the bad cookie is cleared
@@ -433,7 +540,10 @@ describe('sessions', () => {
       `SELECT token_hash FROM user_sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
       [venue.waiter.id],
     );
-    const withHash = await t.request().get(`${API}/auth/me`).set('Cookie', `tf_session=${stored.rows[0]?.token_hash ?? ''}`);
+    const withHash = await t
+      .request()
+      .get(`${API}/auth/me`)
+      .set('Cookie', `tf_session=${stored.rows[0]?.token_hash ?? ''}`);
     expect(withHash.status).toBe(401);
     expect(token).toHaveLength(43);
   });

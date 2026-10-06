@@ -15,7 +15,10 @@ async function main(): Promise<void> {
 main().catch((error: unknown) => {
   // Configuration errors list variable names and reasons, never values.
   // Anything else: the message only, no stack with interpolated settings.
-  const message = error instanceof EnvValidationError || error instanceof Error ? error.message : 'API failed to start';
+  const message =
+    error instanceof EnvValidationError || error instanceof Error
+      ? error.message
+      : 'API failed to start';
   process.stderr.write(`${message}\n`);
   process.exit(1);
 });

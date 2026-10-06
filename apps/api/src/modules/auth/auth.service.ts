@@ -38,8 +38,17 @@ export interface MembershipView {
 }
 
 export interface MeView {
-  readonly user: { readonly id: string; readonly email: string; readonly name: string; readonly isPlatformAdmin: boolean };
-  readonly mfa: { readonly state: MfaState; readonly enrolled: boolean; readonly required: boolean };
+  readonly user: {
+    readonly id: string;
+    readonly email: string;
+    readonly name: string;
+    readonly isPlatformAdmin: boolean;
+  };
+  readonly mfa: {
+    readonly state: MfaState;
+    readonly enrolled: boolean;
+    readonly required: boolean;
+  };
   /** Empty while the second factor is pending. */
   readonly memberships: readonly MembershipView[];
 }
@@ -49,7 +58,16 @@ export interface AuthenticatedResult {
   readonly me: MeView;
 }
 
-type LoginFailureReason = 'unknown_user' | 'no_credentials' | 'disabled' | 'locked' | 'bad_password';
+type LoginFailureReason =
+  | 'unknown_user'
+  | 'no_credentials'
+  | 'disabled'
+  | 'locked'
+  | 'bad_password'
+  | 'credentials_changed';
+
+/** Matches no user: used where a statement must run although there is no account. */
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 @Injectable()
 export class AuthService {
@@ -69,43 +87,60 @@ export class AuthService {
 
   /**
    * The answer is the SAME (`INVALID_CREDENTIALS`) for an unknown e-mail, a
-   * wrong password, a locked account and a disabled account, and every attempt
-   * performs exactly one Argon2 verification, so neither the response nor its
-   * timing reveals whether an account exists.
+   * wrong password, a locked account and a disabled account. Every attempt
+   * performs exactly one Argon2 verification and the same database statements,
+   * so neither the response nor its timing reveals whether an account exists.
+   *
+   * An attempt is RESERVED (counted) before the password is evaluated, so a
+   * burst of parallel guesses cannot get more than MAX_FAILED_LOGINS evaluated.
    */
   async login(input: LoginInput, meta: RequestMeta): Promise<AuthenticatedResult> {
     const now = this.clock.now();
     const user = await this.db.findUserByEmail(input.email);
+    const eligible = user !== undefined && user.password_hash !== null && user.status === 'ACTIVE';
+    const attempt = await this.reserveAttempt(eligible ? user.user_id : undefined, now);
 
     let passwordMatches = false;
-    if (user?.password_hash != null) passwordMatches = await this.passwords.verify(user.password_hash, input.password);
-    else await this.passwords.verifyDummy(input.password);
+    if (attempt === undefined) await this.passwords.verifyDummy(input.password);
+    else passwordMatches = await this.passwords.verify(attempt.passwordHash, input.password);
 
     const failure = ((): LoginFailureReason | undefined => {
       if (user === undefined) return 'unknown_user';
       if (user.password_hash === null) return 'no_credentials';
       if (user.status !== 'ACTIVE') return 'disabled';
-      if (user.locked_until !== null && user.locked_until > now) return 'locked';
+      if (attempt === undefined) return 'locked';
       if (!passwordMatches) return 'bad_password';
       return undefined;
     })();
 
-    if (user === undefined || failure !== undefined) {
-      await this.recordLoginFailure(user?.user_id, failure ?? 'unknown_user', now, meta);
+    if (user === undefined || attempt === undefined || failure !== undefined) {
+      await this.recordLoginFailure(
+        user?.user_id,
+        failure ?? 'unknown_user',
+        attempt?.lockedNow ?? false,
+        meta,
+      );
       throw new AppError('INVALID_CREDENTIALS');
     }
 
-    const passwordHash = user.password_hash;
-    const rehash =
-      passwordHash !== null && this.passwords.needsRehash(passwordHash)
-        ? await this.passwords.hash(input.password)
-        : undefined;
+    const rehash = this.passwords.needsRehash(attempt.passwordHash)
+      ? await this.passwords.hash(input.password)
+      : undefined;
 
     const session = await this.db.run({ userId: user.user_id }, async (tx) => {
-      await tx.userCredential.updateMany({
-        where: { userId: user.user_id },
-        data: { failedAttempts: 0, lockedUntil: null, ...(rehash === undefined ? {} : { passwordHash: rehash }) },
+      // Guarded on the hash that was just verified: if the password was changed
+      // or reset while Argon2 was running, this login must not produce a
+      // session (a reset revokes every session, including one about to exist).
+      const cleared = await tx.userCredential.updateMany({
+        where: { userId: user.user_id, passwordHash: attempt.passwordHash },
+        data: {
+          failedAttempts: 0,
+          lockedUntil: null,
+          ...(rehash === undefined ? {} : { passwordHash: rehash }),
+        },
       });
+      if (cleared.count !== 1) return undefined;
+
       const created = await this.sessions.create(tx, user.user_id, meta);
       await this.audit.record(tx, {
         actorType: 'STAFF',
@@ -117,48 +152,66 @@ export class AuthService {
       });
       return created;
     });
+    if (session === undefined) {
+      await this.recordLoginFailure(user.user_id, 'credentials_changed', false, meta);
+      throw new AppError('INVALID_CREDENTIALS');
+    }
 
     return { session, me: await this.meForToken(session.token) };
+  }
+
+  /**
+   * Counts one password attempt for the user and returns the hash to verify,
+   * or undefined when no attempt may be made (account locked, or no such
+   * eligible account).
+   *
+   * One atomic UPDATE: of N concurrent attempts at most MAX_FAILED_LOGINS get a
+   * reservation, the rest find the account locked. A success resets the count;
+   * a lock that has expired starts a fresh one.
+   *
+   * It runs (matching no row) even when there is nothing to reserve, so the
+   * database work of a login does not depend on whether the account exists.
+   */
+  private async reserveAttempt(
+    userId: string | undefined,
+    now: Date,
+  ): Promise<{ passwordHash: string; lockedNow: boolean } | undefined> {
+    const subject = userId ?? NIL_UUID;
+    const lockUntil = new Date(now.getTime() + LOGIN_LOCK_MINUTES * 60_000);
+    const rows = await this.db.run(
+      { userId: subject },
+      (tx) =>
+        tx.$queryRaw<{ password_hash: string; locked_until: Date | null }[]>`
+        UPDATE user_credentials
+           SET failed_attempts = CASE WHEN locked_until IS NOT NULL THEN 1 ELSE failed_attempts + 1 END,
+               locked_until = CASE WHEN locked_until IS NULL AND failed_attempts + 1 >= ${MAX_FAILED_LOGINS}
+                                   THEN ${lockUntil}::timestamptz ELSE NULL END
+         WHERE user_id = ${subject}::uuid
+           AND (locked_until IS NULL OR locked_until <= ${now}::timestamptz)
+        RETURNING password_hash, locked_until`,
+    );
+    const row = rows[0];
+    if (row === undefined) return undefined;
+    return { passwordHash: row.password_hash, lockedNow: row.locked_until !== null };
   }
 
   private async recordLoginFailure(
     userId: string | undefined,
     reason: LoginFailureReason,
-    now: Date,
+    lockedNow: boolean,
     meta: RequestMeta,
   ): Promise<void> {
-    const lockUntil = new Date(now.getTime() + LOGIN_LOCK_MINUTES * 60_000);
-    await this.db.run(userId === undefined ? {} : { userId }, async (tx) => {
-      let locked = false;
-      if (userId !== undefined && reason === 'bad_password') {
-        // One atomic statement, so concurrent failures all count. A lock that
-        // has already expired starts a fresh count.
-        const rows = await tx.$queryRaw<{ locked_until: Date | null }[]>`
-          UPDATE user_credentials AS c
-             SET failed_attempts = n.attempts,
-                 locked_until = CASE WHEN n.attempts >= ${MAX_FAILED_LOGINS} THEN ${lockUntil}::timestamptz ELSE NULL END
-            FROM (
-              SELECT user_id,
-                     CASE WHEN locked_until IS NOT NULL AND locked_until <= ${now}::timestamptz THEN 1
-                          ELSE failed_attempts + 1 END AS attempts
-                FROM user_credentials
-               WHERE user_id = ${userId}::uuid
-                 FOR UPDATE
-            ) AS n
-           WHERE c.user_id = n.user_id
-          RETURNING c.locked_until`;
-        locked = rows[0]?.locked_until != null;
-      }
-      await this.audit.record(tx, {
+    await this.db.run(userId === undefined ? {} : { userId }, (tx) =>
+      this.audit.record(tx, {
         actorType: userId === undefined ? 'SYSTEM' : 'STAFF',
         actorUserId: userId ?? null,
         action: 'auth.login_failed',
         entityType: 'user',
         entityId: userId ?? null,
-        after: { reason, ...(locked ? { account_locked: true } : {}) },
+        after: { reason, ...(lockedNow ? { account_locked: true } : {}) },
         meta,
-      });
-    });
+      }),
+    );
   }
 
   async logout(session: SessionContext, meta: RequestMeta): Promise<void> {
@@ -179,8 +232,17 @@ export class AuthService {
     const mfaSatisfied = session.mfaState === 'NOT_REQUIRED' || session.mfaState === 'VERIFIED';
     const memberships = mfaSatisfied ? await this.memberships(session.userId) : [];
     return {
-      user: { id: session.userId, email: session.email, name: session.name, isPlatformAdmin: session.isPlatformAdmin },
-      mfa: { state: session.mfaState, enrolled: session.mfaEnrolled, required: session.mfaRequired },
+      user: {
+        id: session.userId,
+        email: session.email,
+        name: session.name,
+        isPlatformAdmin: session.isPlatformAdmin,
+      },
+      mfa: {
+        state: session.mfaState,
+        enrolled: session.mfaEnrolled,
+        required: session.mfaRequired,
+      },
       memberships,
     };
   }
@@ -190,7 +252,12 @@ export class AuthService {
     const rows = await this.db.run({ userId }, (tx) =>
       tx.venueMember.findMany({
         where: { userId, status: 'ACTIVE', deletedAt: null },
-        select: { id: true, role: true, venueId: true, venue: { select: { name: true, status: true } } },
+        select: {
+          id: true,
+          role: true,
+          venueId: true,
+          venue: { select: { name: true, status: true } },
+        },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
     );
@@ -204,7 +271,7 @@ export class AuthService {
     }));
   }
 
-  private async meForToken(token: string): Promise<MeView> {
+  private async meForToken(token: unknown): Promise<MeView> {
     const resolution = await this.sessions.resolve(token);
     if (!resolution.ok) throw new AppError('UNAUTHENTICATED');
     return this.me(resolution.session);
@@ -214,26 +281,65 @@ export class AuthService {
   // Passwords
   // ---------------------------------------------------------------------------
 
-  /** Changes the password and signs out every OTHER session of the user. */
-  async changePassword(session: SessionContext, input: ChangePasswordInput, meta: RequestMeta): Promise<void> {
-    const credential = await this.db.run({ userId: session.userId }, (tx) =>
-      tx.userCredential.findUnique({ where: { userId: session.userId } }),
-    );
-    const currentOk =
-      credential === null
-        ? (await this.passwords.verifyDummy(input.currentPassword), false)
-        : await this.passwords.verify(credential.passwordHash, input.currentPassword);
-    if (!currentOk) throw new AppError('INVALID_CREDENTIALS');
-
+  /**
+   * Changes the password and signs out every OTHER session of the user.
+   *
+   * A wrong current password counts against the same lockout as a failed login
+   * (a stolen session must not become an unlimited password oracle).
+   */
+  async changePassword(
+    session: SessionContext,
+    input: ChangePasswordInput,
+    meta: RequestMeta,
+  ): Promise<void> {
+    // Before anything is counted: a rejected NEW password is not a failed attempt.
     this.passwords.assertPolicy(input.newPassword, session.email);
+
+    const attempt = await this.reserveAttempt(session.userId, this.clock.now());
+    const currentOk =
+      attempt === undefined
+        ? (await this.passwords.verifyDummy(input.currentPassword), false)
+        : await this.passwords.verify(attempt.passwordHash, input.currentPassword);
+    if (attempt === undefined || !currentOk) {
+      await this.db.run({ userId: session.userId }, (tx) =>
+        this.audit.record(tx, {
+          actorType: 'STAFF',
+          actorUserId: session.userId,
+          action: 'auth.password_change_failed',
+          entityType: 'user',
+          entityId: session.userId,
+          after: {
+            reason: attempt === undefined ? 'locked' : 'bad_password',
+            ...(attempt?.lockedNow === true ? { account_locked: true } : {}),
+          },
+          meta,
+        }),
+      );
+      throw new AppError('INVALID_CREDENTIALS');
+    }
+
     const passwordHash = await this.passwords.hash(input.newPassword);
 
-    await this.db.run({ userId: session.userId }, async (tx) => {
-      await tx.userCredential.updateMany({
-        where: { userId: session.userId },
-        data: { passwordHash, passwordChangedAt: this.clock.now(), failedAttempts: 0, lockedUntil: null },
+    const changed = await this.db.run({ userId: session.userId }, async (tx) => {
+      // The hash is written BEFORE the sessions are revoked, and only if it is
+      // still the one that was verified (see login for the other half).
+      const updated = await tx.userCredential.updateMany({
+        where: { userId: session.userId, passwordHash: attempt.passwordHash },
+        data: {
+          passwordHash,
+          passwordChangedAt: this.clock.now(),
+          failedAttempts: 0,
+          lockedUntil: null,
+        },
       });
-      const revoked = await this.sessions.revokeAll(tx, session.userId, 'password_changed', session.sessionId);
+      if (updated.count !== 1) return false;
+
+      const revoked = await this.sessions.revokeAll(
+        tx,
+        session.userId,
+        'password_changed',
+        session.sessionId,
+      );
       await this.audit.record(tx, {
         actorType: 'STAFF',
         actorUserId: session.userId,
@@ -243,7 +349,10 @@ export class AuthService {
         after: { other_sessions_revoked: revoked },
         meta,
       });
+      return true;
     });
+    // Changed by a concurrent request in the meantime: the verified password is no longer current.
+    if (!changed) throw new AppError('INVALID_CREDENTIALS');
   }
 
   /**
@@ -253,7 +362,7 @@ export class AuthService {
   requestPasswordReset(email: string, meta: RequestMeta): void {
     this.background.run('password_reset_request', async () => {
       const user = await this.db.findUserByEmail(email);
-      if (user === undefined || user.status !== 'ACTIVE' || user.password_hash === null) return;
+      if (user?.status !== 'ACTIVE' || user.password_hash === null) return;
 
       const token = generateOpaqueToken();
       const now = this.clock.now();
@@ -302,13 +411,21 @@ export class AuthService {
       await setContext({ userId });
 
       const user = await tx.user.findUnique({ where: { id: userId } });
-      if (user === null || user.status !== 'ACTIVE' || user.deletedAt !== null) throw new AppError('TOKEN_INVALID');
+      if (user?.status !== 'ACTIVE' || user.deletedAt !== null) throw new AppError('TOKEN_INVALID');
       // Rolls the whole transaction back, including the token consumption.
       this.passwords.assertPolicy(input.newPassword, user.email);
 
+      // Hash first, sessions second. The row lock taken here makes a login that
+      // is finishing with the old password either commit before this statement
+      // (its session is then revoked below) or fail its own guarded update.
       await tx.userCredential.updateMany({
         where: { userId },
-        data: { passwordHash, passwordChangedAt: this.clock.now(), failedAttempts: 0, lockedUntil: null },
+        data: {
+          passwordHash,
+          passwordChangedAt: this.clock.now(),
+          failedAttempts: 0,
+          lockedUntil: null,
+        },
       });
       const revoked = await this.sessions.revokeAll(tx, userId, 'password_reset');
       await this.audit.record(tx, {
@@ -329,16 +446,14 @@ export class AuthService {
 
   private async usableInvitation(token: string): Promise<InvitationRow> {
     const invitation = await this.db.resolveInvitation(sha256Hex(token));
-    if (
-      invitation === undefined ||
-      invitation.accepted_at !== null ||
-      invitation.revoked_at !== null ||
-      invitation.expires_at <= this.clock.now() ||
-      invitation.venue_status !== 'ACTIVE'
-    ) {
-      // One answer for unknown, used, revoked and expired invitations.
-      throw new AppError('INVITATION_INVALID');
-    }
+    // One answer for unknown, used, revoked and expired invitations.
+    if (invitation === undefined) throw new AppError('INVITATION_INVALID');
+    const usable =
+      invitation.accepted_at === null &&
+      invitation.revoked_at === null &&
+      invitation.expires_at > this.clock.now() &&
+      invitation.venue_status === 'ACTIVE';
+    if (!usable) throw new AppError('INVITATION_INVALID');
     return invitation;
   }
 
@@ -355,7 +470,12 @@ export class AuthService {
   ): Promise<void> {
     const now = this.clock.now();
     const claimed = await tx.venueInvitation.updateMany({
-      where: { id: invitation.invitation_id, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+      where: {
+        id: invitation.invitation_id,
+        acceptedAt: null,
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
       data: { acceptedAt: now, acceptedByUserId: userId },
     });
     if (claimed.count !== 1) throw new AppError('INVITATION_INVALID');
@@ -383,7 +503,10 @@ export class AuthService {
   }
 
   /** Accepts an invitation as a NEW user: creates the account, the membership and a session. */
-  async acceptInvitation(input: AcceptInvitationInput, meta: RequestMeta): Promise<AuthenticatedResult> {
+  async acceptInvitation(
+    input: AcceptInvitationInput,
+    meta: RequestMeta,
+  ): Promise<AuthenticatedResult> {
     const invitation = await this.usableInvitation(input.token);
     this.passwords.assertPolicy(input.password, invitation.email);
     const passwordHash = await this.passwords.hash(input.password);
@@ -392,20 +515,31 @@ export class AuthService {
     let session: CreatedSession;
     try {
       session = await this.db.run({ venueId: invitation.venue_id, userId }, async (tx) => {
-        await this.db.createUser(tx, { id: userId, email: invitation.email, name: input.name, passwordHash });
+        await this.db.createUser(tx, {
+          id: userId,
+          email: invitation.email,
+          name: input.name,
+          passwordHash,
+        });
         await this.claimInvitation(tx, invitation, userId, meta);
         return this.sessions.create(tx, userId, meta);
       });
     } catch (error) {
       // The only unique constraint this transaction can hit is the e-mail.
-      if (sqlStateOf(error) === DB_ERROR_CODES.UNIQUE_VIOLATION) throw new AppError('USER_EXISTS', { cause: error });
+      if (sqlStateOf(error) === DB_ERROR_CODES.UNIQUE_VIOLATION)
+        throw new AppError('USER_EXISTS', { cause: error });
       throw error;
     }
     return { session, me: await this.meForToken(session.token) };
   }
 
   /** Accepts an invitation as the signed-in user. The invitation must be addressed to their e-mail. */
-  async acceptInvitationAsExistingUser(session: SessionContext, token: string, meta: RequestMeta): Promise<MeView> {
+  async acceptInvitationAsExistingUser(
+    session: SessionContext,
+    sessionToken: unknown,
+    token: string,
+    meta: RequestMeta,
+  ): Promise<MeView> {
     const invitation = await this.usableInvitation(token);
     // Same answer as for an unknown token: do not confirm that it exists for someone else.
     if (invitation.email !== session.email) throw new AppError('INVITATION_INVALID');
@@ -413,6 +547,8 @@ export class AuthService {
     await this.db.run({ venueId: invitation.venue_id, userId: session.userId }, (tx) =>
       this.claimInvitation(tx, invitation, session.userId, meta),
     );
-    return this.me(session);
+    // Resolved again: the new role may demand a second factor this session
+    // does not have yet, and the answer must say so (and list nothing).
+    return this.meForToken(sessionToken);
   }
 }

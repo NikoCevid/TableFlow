@@ -13,7 +13,12 @@ function baseOptions(env: Env): CookieOptions {
 }
 
 /** Sets the session cookie. It expires with the session's absolute limit. */
-export function setSessionCookie(res: Response, env: Env, token: string, absoluteExpiresAt: Date): void {
+export function setSessionCookie(
+  res: Response,
+  env: Env,
+  token: string,
+  absoluteExpiresAt: Date,
+): void {
   res.cookie(SESSION_COOKIE_NAME, token, { ...baseOptions(env), expires: absoluteExpiresAt });
 }
 

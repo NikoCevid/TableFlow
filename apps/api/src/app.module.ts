@@ -1,4 +1,10 @@
-import { type DynamicModule, Global, Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
+import {
+  type DynamicModule,
+  Global,
+  Inject,
+  Module,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, DiscoveryModule } from '@nestjs/core';
 import type { Env } from '@tableflow/config';
 import { type PrismaClient, createPrismaClient } from '@tableflow/database';
@@ -9,7 +15,16 @@ import { OriginGuard } from './common/guards/origin.guard.ts';
 import { PolicyGuard } from './common/guards/policy.guard.ts';
 import { RateLimitGuard } from './common/guards/rate-limit.guard.ts';
 import { SessionGuard } from './common/guards/session.guard.ts';
-import { CLOCK, EMAIL_PROVIDER, ENV, LOGGER, PRISMA, RATE_LIMITER, RATE_LIMITS, REDIS } from './common/tokens.ts';
+import {
+  CLOCK,
+  EMAIL_PROVIDER,
+  ENV,
+  LOGGER,
+  PRISMA,
+  RATE_LIMITER,
+  RATE_LIMITS,
+  REDIS,
+} from './common/tokens.ts';
 import { AuditService } from './infra/audit/audit.service.ts';
 import { BackgroundTasks } from './infra/background-tasks.service.ts';
 import { Db } from './infra/db/db.service.ts';
@@ -18,7 +33,11 @@ import type { EmailProvider } from './infra/email/email-provider.ts';
 import { InMemoryEmailProvider } from './infra/email/in-memory-email-provider.ts';
 import { Mailer } from './infra/email/mailer.service.ts';
 import { type AppLogger, createLogger } from './infra/logging/logger.ts';
-import { DEFAULT_RATE_LIMITS, type RateLimiter, type RateLimits } from './infra/rate-limit/rate-limiter.ts';
+import {
+  DEFAULT_RATE_LIMITS,
+  type RateLimiter,
+  type RateLimits,
+} from './infra/rate-limit/rate-limiter.ts';
 import { RedisRateLimiter } from './infra/rate-limit/redis-rate-limiter.ts';
 import { AuthController } from './modules/auth/auth.controller.ts';
 import { AuthService } from './modules/auth/auth.service.ts';
@@ -93,7 +112,11 @@ class InfraModule {
 
     let redis: Redis | undefined;
     if (deps.redis === undefined) {
-      redis = new Redis(deps.env.redisUrl, { maxRetriesPerRequest: 2, enableOfflineQueue: false, lazyConnect: false });
+      redis = new Redis(deps.env.redisUrl, {
+        maxRetriesPerRequest: 2,
+        enableOfflineQueue: false,
+        lazyConnect: false,
+      });
       // Without a listener an unreachable Redis would crash the process. Rate
       // limiting and /ready report the outage instead.
       redis.on('error', (error: Error) => {
@@ -107,7 +130,8 @@ class InfraModule {
     const clock = deps.clock ?? systemClock;
     let rateLimiter = deps.rateLimiter;
     if (rateLimiter === undefined) {
-      if (redis === undefined) throw new Error('A rate limiter must be provided when Redis is disabled');
+      if (redis === undefined)
+        throw new Error('A rate limiter must be provided when Redis is disabled');
       rateLimiter = new RedisRateLimiter(redis);
     }
 
@@ -121,7 +145,10 @@ class InfraModule {
         { provide: REDIS, useValue: redis },
         { provide: RATE_LIMITER, useValue: rateLimiter },
         { provide: RATE_LIMITS, useValue: deps.rateLimits ?? DEFAULT_RATE_LIMITS },
-        { provide: EMAIL_PROVIDER, useValue: deps.emailProvider ?? emailProviderFor(deps.env, logger) },
+        {
+          provide: EMAIL_PROVIDER,
+          useValue: deps.emailProvider ?? emailProviderFor(deps.env, logger),
+        },
         { provide: OWNED, useValue: owned },
         Db,
         AuditService,
@@ -129,7 +156,20 @@ class InfraModule {
         BackgroundTasks,
         ResourceCloser,
       ],
-      exports: [ENV, LOGGER, CLOCK, PRISMA, REDIS, RATE_LIMITER, RATE_LIMITS, EMAIL_PROVIDER, Db, AuditService, Mailer, BackgroundTasks],
+      exports: [
+        ENV,
+        LOGGER,
+        CLOCK,
+        PRISMA,
+        REDIS,
+        RATE_LIMITER,
+        RATE_LIMITS,
+        EMAIL_PROVIDER,
+        Db,
+        AuditService,
+        Mailer,
+        BackgroundTasks,
+      ],
     };
   }
 }
@@ -140,7 +180,13 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [InfraModule.register(deps), DiscoveryModule],
-      controllers: [HealthController, AuthController, VenuesController, PlatformVenuesController, MembersController],
+      controllers: [
+        HealthController,
+        AuthController,
+        VenuesController,
+        PlatformVenuesController,
+        MembersController,
+      ],
       providers: [
         PasswordService,
         SessionService,

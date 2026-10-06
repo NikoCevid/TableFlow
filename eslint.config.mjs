@@ -70,6 +70,8 @@ export default tseslint.config(
         { allowNumber: true, allowBoolean: false, allowNullish: false },
       ],
       eqeqeq: ['error', 'always'],
+      // NestJS modules are decorated classes that may only carry static factories.
+      '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
       'no-console': 'error',
       'no-eval': 'error',
       'no-implied-eval': 'off',

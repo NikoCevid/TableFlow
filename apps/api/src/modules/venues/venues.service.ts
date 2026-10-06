@@ -1,9 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { INVITATION_TTL_DAYS, hasPermission, uuidv7 } from '@tableflow/shared';
-import { type CreateVenueInput, type UpdateVenueInput, VENUE_LEGAL_FIELDS } from '@tableflow/validation';
+import {
+  type CreateVenueInput,
+  type UpdateVenueInput,
+  VENUE_LEGAL_FIELDS,
+} from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
-import type { RequestMeta, SessionContext, StaffPrincipal } from '../../common/http/request-context.ts';
+import type {
+  RequestMeta,
+  SessionContext,
+  StaffPrincipal,
+} from '../../common/http/request-context.ts';
 import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
 import { CLOCK } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
@@ -45,8 +53,9 @@ export class VenuesService {
   ) {}
 
   async get(principal: StaffPrincipal) {
-    const venue = await this.db.run({ venueId: principal.venueId, userId: principal.userId }, (tx) =>
-      tx.venue.findUnique({ where: { id: principal.venueId }, select: VENUE_SELECT }),
+    const venue = await this.db.run(
+      { venueId: principal.venueId, userId: principal.userId },
+      (tx) => tx.venue.findUnique({ where: { id: principal.venueId }, select: VENUE_SELECT }),
     );
     if (venue === null) throw new AppError('NOT_FOUND');
     return venue;
@@ -56,8 +65,16 @@ export class VenuesService {
    * Updates venue settings. `legalName` and `oib` additionally need
    * `venue.update_legal` (OWNER only). The audit row holds exactly the fields
    * that changed, before and after.
+   *
+   * `expectedVersion` is the version the editor read (If-Match). If the venue
+   * has changed since, nothing is written: VERSION_CONFLICT.
    */
-  async update(principal: StaffPrincipal, input: UpdateVenueInput, meta: RequestMeta) {
+  async update(
+    principal: StaffPrincipal,
+    input: UpdateVenueInput,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ) {
     const changesLegal = VENUE_LEGAL_FIELDS.some((field) => input[field] !== undefined);
 
     return this.db.run({ venueId: principal.venueId, userId: principal.userId }, async (tx) => {
@@ -66,18 +83,34 @@ export class VenuesService {
       await tx.$queryRaw`SELECT 1 FROM venues WHERE id = ${principal.venueId}::uuid FOR UPDATE`;
       // The role as it is now, not as it was when the request was authorised.
       const actor = await tx.venueMember.findFirst({
-        where: { id: principal.memberId, venueId: principal.venueId, status: 'ACTIVE', deletedAt: null },
+        where: {
+          id: principal.memberId,
+          venueId: principal.venueId,
+          status: 'ACTIVE',
+          deletedAt: null,
+        },
         select: { role: true },
       });
-      if (actor === null || !hasPermission(actor.role, 'venue.update')) throw new AppError('FORBIDDEN');
+      if (actor === null || !hasPermission(actor.role, 'venue.update'))
+        throw new AppError('FORBIDDEN');
       if (changesLegal && !hasPermission(actor.role, 'venue.update_legal')) {
         throw new AppError('FORBIDDEN', { details: { required_permission: 'venue.update_legal' } });
       }
-      const before = await tx.venue.findUnique({ where: { id: principal.venueId }, select: VENUE_SELECT });
+      const before = await tx.venue.findUnique({
+        where: { id: principal.venueId },
+        select: VENUE_SELECT,
+      });
       if (before === null) throw new AppError('NOT_FOUND');
+      // Checked under the row lock, after authorisation: someone who may not
+      // edit the venue does not learn its version from this answer.
+      if (before.version !== expectedVersion) {
+        throw new AppError('VERSION_CONFLICT', { details: { current_version: before.version } });
+      }
 
+      // A key that is present but undefined (not reachable from JSON) is not a change.
       const changed = Object.entries(input).filter(
-        ([field, value]) => value !== undefined && before[field as keyof typeof before] !== value,
+        ([field, value]) =>
+          (value as unknown) !== undefined && before[field as keyof typeof before] !== value,
       );
       if (changed.length === 0) return before;
 
@@ -94,7 +127,9 @@ export class VenuesService {
         action: changesLegal ? 'venue.legal_updated' : 'venue.updated',
         entityType: 'venue',
         entityId: principal.venueId,
-        before: Object.fromEntries(changed.map(([field]) => [field, before[field as keyof typeof before]])),
+        before: Object.fromEntries(
+          changed.map(([field]) => [field, before[field as keyof typeof before]]),
+        ),
         after: Object.fromEntries(changed),
         meta,
       });
@@ -143,11 +178,23 @@ export class VenuesService {
       });
     });
 
-    this.background.run('owner_invitation_email', () => this.mailer.sendInvitation(ownerEmail, token, venue.name));
-    return { id: venueId, name: venue.name, ownerInvitation: { id: invitationId, email: ownerEmail, expiresAt } };
+    this.background.run('owner_invitation_email', () =>
+      this.mailer.sendInvitation(ownerEmail, token, venue.name),
+    );
+    return {
+      id: venueId,
+      name: venue.name,
+      ownerInvitation: { id: invitationId, email: ownerEmail, expiresAt },
+    };
   }
 
-  listAsPlatformAdmin(session: SessionContext, limit: number, offset: number): Promise<PlatformVenueRow[]> {
-    return this.db.run({ userId: session.userId }, (tx) => this.db.platformListVenues(tx, limit, offset));
+  listAsPlatformAdmin(
+    session: SessionContext,
+    limit: number,
+    offset: number,
+  ): Promise<PlatformVenueRow[]> {
+    return this.db.run({ userId: session.userId }, (tx) =>
+      this.db.platformListVenues(tx, limit, offset),
+    );
   }
 }

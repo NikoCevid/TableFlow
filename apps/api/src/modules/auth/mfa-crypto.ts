@@ -30,8 +30,13 @@ export function encryptMfaSecret(secret: Buffer, key: Buffer, userId: string): s
 export function decryptMfaSecret(envelope: string, key: Buffer, userId: string): Buffer {
   const parts = envelope.split('.');
   if (parts.length !== 3) throw new Error('Malformed MFA secret envelope');
-  const [iv, ciphertext, tag] = parts.map((part) => Buffer.from(part, 'base64url')) as [Buffer, Buffer, Buffer];
-  if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) throw new Error('Malformed MFA secret envelope');
+  const [iv, ciphertext, tag] = parts.map((part) => Buffer.from(part, 'base64url')) as [
+    Buffer,
+    Buffer,
+    Buffer,
+  ];
+  if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES)
+    throw new Error('Malformed MFA secret envelope');
   const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_BYTES });
   decipher.setAAD(Buffer.from(userId, 'utf8'));
   decipher.setAuthTag(tag);

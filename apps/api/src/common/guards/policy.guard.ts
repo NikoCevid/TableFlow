@@ -47,7 +47,10 @@ export class PolicyGuard implements CanActivate {
 
     if (policy === undefined) {
       this.logger.error(
-        { request_id: state.requestId, handler: `${context.getClass().name}.${context.getHandler().name}` },
+        {
+          request_id: state.requestId,
+          handler: `${context.getClass().name}.${context.getHandler().name}`,
+        },
         'route has no access policy: denied by default',
       );
       throw new AppError('FORBIDDEN');
@@ -56,12 +59,19 @@ export class PolicyGuard implements CanActivate {
 
     const session = state.session;
     if (session === undefined) {
-      if (state.sessionProblem !== undefined) clearSessionCookie(http.getResponse<Response>(), this.env);
-      throw new AppError(state.sessionProblem === 'expired' ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED');
+      if (state.sessionProblem !== undefined)
+        clearSessionCookie(http.getResponse<Response>(), this.env);
+      throw new AppError(
+        state.sessionProblem === 'expired' ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED',
+      );
     }
 
-    const mfaPending = session.mfaState === 'VERIFICATION_REQUIRED' || session.mfaState === 'ENROLLMENT_REQUIRED';
-    if (mfaPending && this.reflector.get<boolean | undefined>(ALLOW_PENDING_MFA_KEY, context.getHandler()) !== true) {
+    const mfaPending =
+      session.mfaState === 'VERIFICATION_REQUIRED' || session.mfaState === 'ENROLLMENT_REQUIRED';
+    if (
+      mfaPending &&
+      this.reflector.get<boolean | undefined>(ALLOW_PENDING_MFA_KEY, context.getHandler()) !== true
+    ) {
       throw new AppError('MFA_REQUIRED', { details: { mfa_state: session.mfaState } });
     }
 

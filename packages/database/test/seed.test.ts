@@ -1,7 +1,9 @@
-import { isValidOib } from '@tableflow/shared';
+import { verify } from '@node-rs/argon2';
+import { ARGON2ID_PARAMS, checkPasswordPolicy, isValidOib } from '@tableflow/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type PrismaClient, createPrismaClient } from '../src/index.ts';
 import {
+  SEED_DEV_PASSWORD,
   SEED_EMAILS,
   SEED_IDS,
   SEED_TABLE_COUNT,
@@ -106,7 +108,7 @@ describe('development seed', () => {
       order_number_counters: 0,
       outbox_events: 0,
       audit_logs: 0,
-      user_credentials: 0,
+      user_credentials: 4,
       user_sessions: 0,
       mfa_factors: 0,
       mfa_recovery_codes: 0,
@@ -155,6 +157,47 @@ describe('development seed', () => {
       `SELECT email FROM users WHERE is_platform_admin`,
     );
     expect(admins.rows).toEqual([{ email: SEED_EMAILS.platformAdmin }]);
+  });
+
+  it('every seeded user can sign in with the documented development password', async () => {
+    // The seeded password must satisfy the same policy the API enforces.
+    for (const email of Object.values(SEED_EMAILS))
+      expect(checkPasswordPolicy(SEED_DEV_PASSWORD, email)).toEqual([]);
+
+    const credentials = await db.owner.query<{ email: string; password_hash: string }>(
+      `SELECT u.email, c.password_hash FROM user_credentials c JOIN users u ON u.id = c.user_id
+       ORDER BY u.email`,
+    );
+    expect(credentials.rows.map((row) => row.email)).toEqual(Object.values(SEED_EMAILS).sort());
+    const prefix = `$argon2id$v=19$m=${String(ARGON2ID_PARAMS.memoryCost)},t=${String(ARGON2ID_PARAMS.timeCost)},p=${String(ARGON2ID_PARAMS.parallelism)}$`;
+    for (const { password_hash: passwordHash } of credentials.rows) {
+      expect(passwordHash.startsWith(prefix)).toBe(true);
+      expect(await verify(passwordHash, SEED_DEV_PASSWORD)).toBe(true);
+      expect(await verify(passwordHash, `${SEED_DEV_PASSWORD}x`)).toBe(false);
+    }
+    // The seed never enrols MFA: the first sign-in goes through enrolment.
+    expect((await rowCounts()).mfa_factors).toBe(0);
+  });
+
+  it('re-seeding resets a changed password and clears a lockout', async () => {
+    await db.owner.query(
+      `UPDATE user_credentials
+       SET failed_attempts = 10, locked_until = now() + interval '15 minutes'
+       WHERE user_id = $1`,
+      [SEED_IDS.users.waiter],
+    );
+    await seedDevelopmentData(prisma, 'test');
+    const credential = await db.owner.query<{
+      failed_attempts: number;
+      locked_until: Date | null;
+      password_hash: string;
+    }>(
+      `SELECT failed_attempts, locked_until, password_hash FROM user_credentials WHERE user_id = $1`,
+      [SEED_IDS.users.waiter],
+    );
+    expect(credential.rows[0]).toMatchObject({ failed_attempts: 0, locked_until: null });
+    expect(await verify(credential.rows[0]?.password_hash ?? '', SEED_DEV_PASSWORD)).toBe(true);
+    expect((await rowCounts()).user_credentials).toBe(4);
   });
 
   it('is idempotent: a second run changes no row count and no identity', async () => {

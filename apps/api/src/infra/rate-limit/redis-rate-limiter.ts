@@ -26,10 +26,12 @@ export class RedisRateLimiter implements RateLimiter {
   ) {}
 
   async hit(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult> {
-    const reply = (await this.redis.eval(HIT_SCRIPT, 1, `${this.prefix}${key}`, String(windowSeconds))) as [
-      number,
-      number,
-    ];
+    const reply = (await this.redis.eval(
+      HIT_SCRIPT,
+      1,
+      `${this.prefix}${key}`,
+      String(windowSeconds),
+    )) as [number, number];
     const [count, ttl] = reply;
     return { allowed: count <= limit, count, retryAfterSeconds: Math.max(1, ttl) };
   }

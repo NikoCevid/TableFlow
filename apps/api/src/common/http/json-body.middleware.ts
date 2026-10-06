@@ -23,7 +23,8 @@ export function jsonBodyMiddleware() {
         return;
       }
       const candidate = (error as { status?: unknown }).status;
-      const status = typeof candidate === 'number' && candidate >= 400 && candidate < 500 ? candidate : 400;
+      const status =
+        typeof candidate === 'number' && candidate >= 400 && candidate < 500 ? candidate : 400;
       const body: ApiErrorBody = {
         error: {
           code: 'VALIDATION_FAILED',

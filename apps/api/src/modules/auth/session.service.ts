@@ -4,7 +4,11 @@ import type { TransactionClient } from '@tableflow/database';
 import { SESSION_TOUCH_INTERVAL_SECONDS, uuidv7 } from '@tableflow/shared';
 import type { MfaState } from '@tableflow/types';
 import type { Clock } from '../../common/clock.ts';
-import type { RequestMeta, SessionContext, SessionProblem } from '../../common/http/request-context.ts';
+import type {
+  RequestMeta,
+  SessionContext,
+  SessionProblem,
+} from '../../common/http/request-context.ts';
 import { generateOpaqueToken, isOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
 import { CLOCK, ENV } from '../../common/tokens.ts';
 import { Db, type SessionRow } from '../../infra/db/db.service.ts';
@@ -75,7 +79,8 @@ export class SessionService {
     }
 
     const now = this.clock.now();
-    if (now >= row.expires_at || now >= row.absolute_expires_at) return { ok: false, problem: 'expired' };
+    if (now >= row.expires_at || now >= row.absolute_expires_at)
+      return { ok: false, problem: 'expired' };
 
     let expiresAt = row.expires_at;
     if (now.getTime() - row.last_seen_at.getTime() >= SESSION_TOUCH_INTERVAL_SECONDS * 1000) {
@@ -112,8 +117,11 @@ export class SessionService {
    * - otherwise nothing is required.
    */
   private mfaState(row: SessionRow): MfaState {
-    if (row.mfa_enrolled) return row.mfa_verified_at === null ? 'VERIFICATION_REQUIRED' : 'VERIFIED';
-    return row.role_requires_mfa && this.env.mfaEnforcement ? 'ENROLLMENT_REQUIRED' : 'NOT_REQUIRED';
+    if (row.mfa_enrolled)
+      return row.mfa_verified_at === null ? 'VERIFICATION_REQUIRED' : 'VERIFIED';
+    return row.role_requires_mfa && this.env.mfaEnforcement
+      ? 'ENROLLMENT_REQUIRED'
+      : 'NOT_REQUIRED';
   }
 
   private slidingExpiry(now: Date, absoluteExpiresAt: Date): Date {

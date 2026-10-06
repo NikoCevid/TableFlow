@@ -30,18 +30,27 @@ async function venue(): Promise<VenueWithUsers> {
   return createVenue(t, `V${counter}`);
 }
 
-async function member(v: VenueWithUsers, role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN'): Promise<TestUser & { memberId: string }> {
+async function member(
+  v: VenueWithUsers,
+  role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN',
+): Promise<TestUser & { memberId: string }> {
   counter += 1;
   const user = await createUser(t, `extra${counter}@example.test`, `Extra ${counter}`);
   return { ...user, memberId: await addMember(t, v.venueId, user.id, role) };
 }
 
-const patch = (agent: supertest.Agent, v: VenueWithUsers, memberId: string, body: Record<string, unknown>) =>
-  agent.patch(`${API}/venues/${v.venueId}/members/${memberId}`).set(browser).send(body);
+const patch = (
+  agent: supertest.Agent,
+  v: VenueWithUsers,
+  memberId: string,
+  body: Record<string, unknown>,
+) => agent.patch(`${API}/venues/${v.venueId}/members/${memberId}`).set(browser).send(body);
 const remove = (agent: supertest.Agent, v: VenueWithUsers, memberId: string) =>
   agent.delete(`${API}/venues/${v.venueId}/members/${memberId}`).set(browser);
 
-async function stored(memberId: string): Promise<{ role: string; status: string; deleted: boolean }> {
+async function stored(
+  memberId: string,
+): Promise<{ role: string; status: string; deleted: boolean }> {
   const result = await t.db.owner.query<{ role: string; status: string; deleted: boolean }>(
     `SELECT role, status, deleted_at IS NOT NULL AS deleted FROM venue_members WHERE id = $1`,
     [memberId],
@@ -73,9 +82,13 @@ describe('GET /venues/:venueId/members', () => {
 
   it('does not list removed members, and hides the list from waiters and kitchen staff', async () => {
     const v = await venue();
-    await t.db.owner.query(`UPDATE venue_members SET deleted_at = now() WHERE id = $1`, [v.kitchenMemberId]);
+    await t.db.owner.query(`UPDATE venue_members SET deleted_at = now() WHERE id = $1`, [
+      v.kitchenMemberId,
+    ]);
     const owner = await signIn(t, v.owner.email);
-    const rows = (await owner.get(`${API}/venues/${v.venueId}/members`)).body as { email: string }[];
+    const rows = (await owner.get(`${API}/venues/${v.venueId}/members`)).body as {
+      email: string;
+    }[];
     expect(rows.map((row) => row.email)).not.toContain(v.kitchen.email);
 
     const waiter = await signIn(t, v.waiter.email);
@@ -103,7 +116,7 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     expect(audit.rows).toEqual([{ before: { role: 'WAITER' }, after: { role: 'MANAGER' } }]);
   });
 
-  it('a role change takes effect on the member\'s very next request', async () => {
+  it("a role change takes effect on the member's very next request", async () => {
     const v = await venue();
     const owner = await signIn(t, v.owner.email);
     const waiter = await signIn(t, v.waiter.email);
@@ -136,8 +149,16 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
       }
       expect((await remove(manager, v, targetId)).status).toBe(403);
     }
-    expect(await stored(v.ownerMemberId)).toEqual({ role: 'OWNER', status: 'ACTIVE', deleted: false });
-    expect(await stored(otherManager.memberId)).toEqual({ role: 'MANAGER', status: 'ACTIVE', deleted: false });
+    expect(await stored(v.ownerMemberId)).toEqual({
+      role: 'OWNER',
+      status: 'ACTIVE',
+      deleted: false,
+    });
+    expect(await stored(otherManager.memberId)).toEqual({
+      role: 'MANAGER',
+      status: 'ACTIVE',
+      deleted: false,
+    });
   });
 
   it('a manager disables and re-enables a waiter; a disabled member loses access at once', async () => {
@@ -203,7 +224,11 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
       expect(response.status).toBe(409);
       expect(response.body.error.code).toBe('LAST_OWNER');
     }
-    expect(await stored(v.ownerMemberId)).toEqual({ role: 'OWNER', status: 'ACTIVE', deleted: false });
+    expect(await stored(v.ownerMemberId)).toEqual({
+      role: 'OWNER',
+      status: 'ACTIVE',
+      deleted: false,
+    });
   });
 
   it('with two owners one can remove the other; the remaining one is then the last', async () => {
@@ -211,13 +236,17 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     const second = await member(v, 'OWNER');
     const owner = await signIn(t, v.owner.email);
     expect((await patch(owner, v, second.memberId, { role: 'MANAGER' })).status).toBe(200);
-    expect((await patch(owner, v, v.ownerMemberId, { role: 'MANAGER' })).body.error.code).toBe('LAST_OWNER');
+    expect((await patch(owner, v, v.ownerMemberId, { role: 'MANAGER' })).body.error.code).toBe(
+      'LAST_OWNER',
+    );
   });
 
   it('a disabled owner does not count as an owner', async () => {
     const v = await venue();
     const second = await member(v, 'OWNER');
-    await t.db.owner.query(`UPDATE venue_members SET status = 'DISABLED' WHERE id = $1`, [second.memberId]);
+    await t.db.owner.query(`UPDATE venue_members SET status = 'DISABLED' WHERE id = $1`, [
+      second.memberId,
+    ]);
     const owner = await signIn(t, v.owner.email);
     // The only ACTIVE owner tries to leave: refused even though another (disabled) owner row exists.
     expect((await remove(owner, v, v.ownerMemberId)).body.error.code).toBe('LAST_OWNER');
@@ -250,7 +279,9 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     const v = await venue();
     const manager = await signIn(t, v.manager.email);
     expect((await manager.get(`${API}/venues/${v.venueId}/members`)).status).toBe(200);
-    await t.db.owner.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [v.managerMemberId]);
+    await t.db.owner.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [
+      v.managerMemberId,
+    ]);
     const response = await patch(manager, v, v.kitchenMemberId, { status: 'DISABLED' });
     expect(response.status).toBe(403);
     expect(await stored(v.kitchenMemberId)).toMatchObject({ status: 'ACTIVE' });
@@ -267,20 +298,27 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     expect(await stored(other.waiterMemberId)).toMatchObject({ status: 'ACTIVE', deleted: false });
   });
 
-  it.each([{}, { role: 'GUEST' }, { status: 'DELETED' }, { role: 'WAITER', userId: 'x' }, { venueId: 'x', status: 'ACTIVE' }])(
-    'rejects body %j',
-    async (body) => {
-      const v = await venue();
-      const owner = await signIn(t, v.owner.email);
-      expect((await patch(owner, v, v.waiterMemberId, body)).status).toBe(422);
-    },
-  );
+  it.each([
+    {},
+    { role: 'GUEST' },
+    { status: 'DELETED' },
+    { role: 'WAITER', userId: 'x' },
+    { venueId: 'x', status: 'ACTIVE' },
+  ])('rejects body %j', async (body) => {
+    const v = await venue();
+    const owner = await signIn(t, v.owner.email);
+    expect((await patch(owner, v, v.waiterMemberId, body)).status).toBe(422);
+  });
 
   it('a no-op change writes no audit row', async () => {
     const v = await venue();
     const owner = await signIn(t, v.owner.email);
-    expect((await patch(owner, v, v.waiterMemberId, { role: 'WAITER', status: 'ACTIVE' })).status).toBe(200);
-    const audit = await t.db.owner.query(`SELECT 1 FROM audit_logs WHERE entity_id = $1`, [v.waiterMemberId]);
+    expect(
+      (await patch(owner, v, v.waiterMemberId, { role: 'WAITER', status: 'ACTIVE' })).status,
+    ).toBe(200);
+    const audit = await t.db.owner.query(`SELECT 1 FROM audit_logs WHERE entity_id = $1`, [
+      v.waiterMemberId,
+    ]);
     expect(audit.rowCount).toBe(0);
   });
 });
@@ -292,16 +330,27 @@ describe('DELETE /venues/:venueId/members/:memberId', () => {
     const waiter = await signIn(t, v.waiter.email);
 
     expect((await remove(manager, v, v.waiterMemberId)).status).toBe(204);
-    expect(await stored(v.waiterMemberId)).toEqual({ role: 'WAITER', status: 'ACTIVE', deleted: true });
+    expect(await stored(v.waiterMemberId)).toEqual({
+      role: 'WAITER',
+      status: 'ACTIVE',
+      deleted: true,
+    });
     expect((await waiter.get(`${API}/venues/${v.venueId}`)).status).toBe(404);
     expect((await remove(manager, v, v.waiterMemberId)).status).toBe(404); // already gone
 
-    const audit = await t.db.owner.query<{ action: string; before: unknown; actor_user_id: string }>(
-      `SELECT action, before, actor_user_id FROM audit_logs WHERE entity_id = $1`,
-      [v.waiterMemberId],
-    );
+    const audit = await t.db.owner.query<{
+      action: string;
+      before: unknown;
+      actor_user_id: string;
+    }>(`SELECT action, before, actor_user_id FROM audit_logs WHERE entity_id = $1`, [
+      v.waiterMemberId,
+    ]);
     expect(audit.rows).toEqual([
-      { action: 'member.removed', before: { role: 'WAITER', status: 'ACTIVE' }, actor_user_id: v.manager.id },
+      {
+        action: 'member.removed',
+        before: { role: 'WAITER', status: 'ACTIVE' },
+        actor_user_id: v.manager.id,
+      },
     ]);
     // The user account itself is untouched: they can still sign in (and belong to other venues).
     expect((await signIn(t, v.waiter.email)).get).toBeDefined();

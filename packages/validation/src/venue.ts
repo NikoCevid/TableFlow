@@ -51,7 +51,11 @@ export const updateVenueSchema = venueSettingsSchema
   .partial()
   .merge(venueLegalSchema.partial())
   .strict()
-  .refine((value) => Object.values(value).some((entry) => entry !== undefined), 'nothing_to_update');
+  .refine(
+    // A key that is present but undefined (not reachable from JSON) is not a change.
+    (value) => (Object.values(value) as unknown[]).some((entry) => entry !== undefined),
+    'nothing_to_update',
+  );
 
 export const VENUE_LEGAL_FIELDS = ['legalName', 'oib'] as const;
 
@@ -73,8 +77,18 @@ export const createVenueSchema = z
 /** GET /platform/venues. Offset paging: a small, administrator-only list. */
 export const platformVenuesQuerySchema = z
   .object({
-    limit: z.coerce.number().int('must_be_integer').min(1, 'too_small').max(100, 'too_large').default(50),
-    offset: z.coerce.number().int('must_be_integer').min(0, 'too_small').max(1_000_000, 'too_large').default(0),
+    limit: z.coerce
+      .number()
+      .int('must_be_integer')
+      .min(1, 'too_small')
+      .max(100, 'too_large')
+      .default(50),
+    offset: z.coerce
+      .number()
+      .int('must_be_integer')
+      .min(0, 'too_small')
+      .max(1_000_000, 'too_large')
+      .default(0),
   })
   .strict();
 

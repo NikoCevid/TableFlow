@@ -2,7 +2,12 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadToolingEnv } from '@tableflow/config';
 import { createPrismaClient } from '../src/client.ts';
-import { SEED_EMAILS, assertSeedAllowed, seedDevelopmentData } from '../src/seed/dev-seed.ts';
+import {
+  SEED_DEV_PASSWORD,
+  SEED_EMAILS,
+  assertSeedAllowed,
+  seedDevelopmentData,
+} from '../src/seed/dev-seed.ts';
 
 /**
  * `pnpm db:seed` - seeds the demo venue for local development.
@@ -25,9 +30,14 @@ async function main(): Promise<void> {
     const origin = env.webOrigin ?? 'http://localhost:3000';
 
     console.log(`Seeded venue "Kafić Demo" (${result.venueId})`);
-    console.log('\nUsers (credentials are added by the auth seed in phase 2):');
+    console.log('\nUsers (DEV ONLY - this password is public and must never reach staging):');
     for (const [role, email] of Object.entries(SEED_EMAILS))
       console.log(`  ${role.padEnd(14)} ${email}`);
+    console.log(`  password       ${SEED_DEV_PASSWORD}`);
+    console.log(
+      '  MFA            owner, manager and platform admin must enrol TOTP on first sign-in\n' +
+        '                 unless MFA_ENFORCEMENT=false (development/test only).',
+    );
     console.log('\nDevelopment QR URLs (DEV ONLY - these tokens are public):');
     for (const { tableNumber, token } of result.qrTokens) {
       console.log(`  Stol ${tableNumber}: ${origin}/t/${token}`);

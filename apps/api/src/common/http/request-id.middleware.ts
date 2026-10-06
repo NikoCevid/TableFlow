@@ -14,7 +14,8 @@ const ACCEPTABLE_REQUEST_ID = /^[A-Za-z0-9._-]{8,128}$/;
  */
 export function requestIdMiddleware(req: Request, res: Response, next: NextFunction): void {
   const inbound = req.headers[REQUEST_ID_HEADER];
-  const requestId = typeof inbound === 'string' && ACCEPTABLE_REQUEST_ID.test(inbound) ? inbound : uuidv7();
+  const requestId =
+    typeof inbound === 'string' && ACCEPTABLE_REQUEST_ID.test(inbound) ? inbound : uuidv7();
   requestState(req).requestId = requestId;
   res.setHeader(REQUEST_ID_HEADER, requestId);
   next();

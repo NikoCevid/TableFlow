@@ -100,9 +100,14 @@ export class Db {
    * callback narrows it with `setContext` once it knows who it acts for.
    */
   runLate<T>(
-    fn: (tx: TransactionClient, setContext: (context: TenantContext) => Promise<void>) => Promise<T>,
+    fn: (
+      tx: TransactionClient,
+      setContext: (context: TenantContext) => Promise<void>,
+    ) => Promise<T>,
   ): Promise<T> {
-    return withTenantContext(this.prisma, {}, (tx) => fn(tx, (context) => setTenantContext(tx, context)));
+    return withTenantContext(this.prisma, {}, (tx) =>
+      fn(tx, (context) => setTenantContext(tx, context)),
+    );
   }
 
   async ping(): Promise<void> {
@@ -112,17 +117,23 @@ export class Db {
   // ---- SECURITY DEFINER lookups (no tenant context) ------------------------
 
   async findUserByEmail(email: string): Promise<UserLoginRow | undefined> {
-    const rows = await this.prisma.$queryRaw<UserLoginRow[]>`SELECT * FROM auth_find_user_by_email(${email})`;
+    const rows = await this.prisma.$queryRaw<
+      UserLoginRow[]
+    >`SELECT * FROM auth_find_user_by_email(${email})`;
     return rows[0];
   }
 
   async resolveSession(tokenHash: string): Promise<SessionRow | undefined> {
-    const rows = await this.prisma.$queryRaw<SessionRow[]>`SELECT * FROM auth_resolve_session(${tokenHash})`;
+    const rows = await this.prisma.$queryRaw<
+      SessionRow[]
+    >`SELECT * FROM auth_resolve_session(${tokenHash})`;
     return rows[0];
   }
 
   async resolveInvitation(tokenHash: string): Promise<InvitationRow | undefined> {
-    const rows = await this.prisma.$queryRaw<InvitationRow[]>`SELECT * FROM resolve_invitation(${tokenHash})`;
+    const rows = await this.prisma.$queryRaw<
+      InvitationRow[]
+    >`SELECT * FROM resolve_invitation(${tokenHash})`;
     return rows[0];
   }
 
@@ -152,7 +163,13 @@ export class Db {
         ${venue.contactEmail ?? null}, ${venue.contactPhone ?? null})`;
   }
 
-  async platformListVenues(tx: TransactionClient, limit: number, offset: number): Promise<PlatformVenueRow[]> {
-    return tx.$queryRaw<PlatformVenueRow[]>`SELECT * FROM platform_list_venues(${limit}::integer, ${offset}::integer)`;
+  async platformListVenues(
+    tx: TransactionClient,
+    limit: number,
+    offset: number,
+  ): Promise<PlatformVenueRow[]> {
+    return tx.$queryRaw<
+      PlatformVenueRow[]
+    >`SELECT * FROM platform_list_venues(${limit}::integer, ${offset}::integer)`;
   }
 }

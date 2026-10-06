@@ -33,7 +33,10 @@ export const ERROR_ENVELOPE_SCHEMA: ApiResponseSchemaHost['schema'] = {
       type: 'object',
       required: ['code', 'message', 'details', 'request_id'],
       properties: {
-        code: { type: 'string', description: 'Stable machine-readable code. Translate this, not the message.' },
+        code: {
+          type: 'string',
+          description: 'Stable machine-readable code. Translate this, not the message.',
+        },
         message: { type: 'string', description: 'English text for developers and logs.' },
         details: { type: 'object', additionalProperties: true },
         request_id: { type: 'string' },
@@ -55,15 +58,24 @@ export function ApiDoc(options: ApiDocOptions): MethodDecorator {
     ApiResponse({ status: options.status ?? 200, description: 'Success' }),
   ];
 
+  // zodV3ToOpenAPI is the converter for Zod 3, which the stack pins; its
+  // replacement only exists for Zod 4.
+  /* eslint-disable @typescript-eslint/no-deprecated */
   if (options.body !== undefined) {
     decorators.push(ApiBody({ schema: zodV3ToOpenAPI(options.body) as Record<string, unknown> }));
   }
   if (options.query !== undefined) {
-    const schema = zodV3ToOpenAPI(options.query) as { properties?: Record<string, Record<string, unknown>>; required?: string[] };
+    const schema = zodV3ToOpenAPI(options.query) as {
+      properties?: Record<string, Record<string, unknown>>;
+      required?: string[];
+    };
     for (const [name, property] of Object.entries(schema.properties ?? {})) {
-      decorators.push(ApiQuery({ name, required: schema.required?.includes(name) ?? false, schema: property }));
+      decorators.push(
+        ApiQuery({ name, required: schema.required?.includes(name) ?? false, schema: property }),
+      );
     }
   }
+  /* eslint-enable @typescript-eslint/no-deprecated */
 
   const byStatus = new Map<number, ErrorCode[]>();
   for (const code of options.errors ?? []) {
@@ -71,7 +83,9 @@ export function ApiDoc(options: ApiDocOptions): MethodDecorator {
     byStatus.set(status, [...(byStatus.get(status) ?? []), code]);
   }
   for (const [status, codes] of byStatus) {
-    decorators.push(ApiResponse({ status, description: codes.join(' | '), schema: ERROR_ENVELOPE_SCHEMA }));
+    decorators.push(
+      ApiResponse({ status, description: codes.join(' | '), schema: ERROR_ENVELOPE_SCHEMA }),
+    );
   }
 
   return applyDecorators(...decorators);

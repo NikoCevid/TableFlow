@@ -29,9 +29,10 @@ export class HealthController {
   @Get('ready')
   @Public()
   @ApiDoc({ tag: 'health', summary: 'Readiness probe (PostgreSQL and Redis)' })
-  async ready(
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<{ status: 'ok' | 'unavailable'; checks: { postgres: CheckStatus; redis: CheckStatus } }> {
+  async ready(@Res({ passthrough: true }) res: Response): Promise<{
+    status: 'ok' | 'unavailable';
+    checks: { postgres: CheckStatus; redis: CheckStatus };
+  }> {
     const [postgres, redis] = await Promise.all([
       this.check('postgres', () => this.db.ping()),
       this.check('redis', async () => {

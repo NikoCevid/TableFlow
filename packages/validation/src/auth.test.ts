@@ -77,14 +77,20 @@ describe('invitation and member schemas', () => {
     for (const role of ['GUEST', 'PLATFORM_ADMIN', 'owner', '', undefined]) {
       expect(ok(createInvitationSchema, { email: 'new@example.com', role })).toBe(false);
     }
-    expect(ok(createInvitationSchema, { email: 'new@example.com', role: 'WAITER', venueId: 'x' })).toBe(false);
+    expect(
+      ok(createInvitationSchema, { email: 'new@example.com', role: 'WAITER', venueId: 'x' }),
+    ).toBe(false);
   });
 
   it('acceptInvitationSchema needs token, name and password', () => {
     expect(ok(acceptInvitationSchema, { token: TOKEN, name: 'Ana', password: 'x' })).toBe(true);
     expect(ok(acceptInvitationSchema, { token: TOKEN, name: '  ', password: 'x' })).toBe(false);
-    expect(ok(acceptInvitationSchema, { token: TOKEN, name: 'Ana', password: 'x', role: 'OWNER' })).toBe(false);
-    expect(ok(acceptInvitationSchema, { token: TOKEN, name: 'Ana', password: 'x', email: 'a@b.co' })).toBe(false);
+    expect(
+      ok(acceptInvitationSchema, { token: TOKEN, name: 'Ana', password: 'x', role: 'OWNER' }),
+    ).toBe(false);
+    expect(
+      ok(acceptInvitationSchema, { token: TOKEN, name: 'Ana', password: 'x', email: 'a@b.co' }),
+    ).toBe(false);
   });
 
   it('updateMemberSchema needs at least one of role or status and refuses anything else', () => {
@@ -101,7 +107,9 @@ describe('invitation and member schemas', () => {
 describe('venue request schemas', () => {
   it('updateVenueSchema accepts any non-empty subset', () => {
     expect(ok(updateVenueSchema, { name: 'Novi naziv' })).toBe(true);
-    expect(ok(updateVenueSchema, { acceptanceMode: 'AUTO', guestSessionTtlMinutes: 120 })).toBe(true);
+    expect(ok(updateVenueSchema, { acceptanceMode: 'AUTO', guestSessionTtlMinutes: 120 })).toBe(
+      true,
+    );
     expect(ok(updateVenueSchema, { legalName: 'Demo d.o.o.', oib: '18683136487' })).toBe(true);
     expect(ok(updateVenueSchema, { oib: null })).toBe(true);
   });
@@ -126,14 +134,27 @@ describe('venue request schemas', () => {
       ownerEmail: 'owner@example.com',
     });
     expect(ok(createVenueSchema, { name: 'Kafić' })).toBe(false);
-    expect(ok(createVenueSchema, { name: 'Kafić', ownerEmail: 'o@example.com', oib: '123' })).toBe(false);
-    expect(ok(createVenueSchema, { name: 'Kafić', ownerEmail: 'o@example.com', status: 'ACTIVE' })).toBe(false);
+    expect(ok(createVenueSchema, { name: 'Kafić', ownerEmail: 'o@example.com', oib: '123' })).toBe(
+      false,
+    );
+    expect(
+      ok(createVenueSchema, { name: 'Kafić', ownerEmail: 'o@example.com', status: 'ACTIVE' }),
+    ).toBe(false);
   });
 
   it('platformVenuesQuerySchema coerces and bounds paging', () => {
     expect(platformVenuesQuerySchema.parse({})).toEqual({ limit: 50, offset: 0 });
-    expect(platformVenuesQuerySchema.parse({ limit: '10', offset: '20' })).toEqual({ limit: 10, offset: 20 });
-    for (const value of [{ limit: '0' }, { limit: '101' }, { offset: '-1' }, { limit: 'x' }, { page: '1' }]) {
+    expect(platformVenuesQuerySchema.parse({ limit: '10', offset: '20' })).toEqual({
+      limit: 10,
+      offset: 20,
+    });
+    for (const value of [
+      { limit: '0' },
+      { limit: '101' },
+      { offset: '-1' },
+      { limit: 'x' },
+      { page: '1' },
+    ]) {
       expect(ok(platformVenuesQuerySchema, value)).toBe(false);
     }
   });

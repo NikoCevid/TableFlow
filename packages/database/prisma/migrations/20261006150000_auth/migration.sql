@@ -56,6 +56,8 @@ CREATE TABLE "mfa_factors" (
     "secret_encrypted" TEXT NOT NULL,
     "confirmed_at" TIMESTAMPTZ(3),
     "last_used_step" BIGINT,
+    "failed_attempts" INTEGER NOT NULL DEFAULT 0,
+    "locked_until" TIMESTAMPTZ(3),
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -150,7 +152,9 @@ ALTER TABLE mfa_factors
   -- iv.ciphertext.tag in base64url: never a bare base32 TOTP secret.
   ADD CONSTRAINT mfa_factors_secret_encrypted_format CHECK (secret_encrypted ~ '^[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{22}$'),
   ADD CONSTRAINT mfa_factors_last_used_step_non_negative CHECK (last_used_step IS NULL OR last_used_step >= 0),
-  ADD CONSTRAINT mfa_factors_step_only_when_confirmed CHECK (last_used_step IS NULL OR confirmed_at IS NOT NULL);
+  ADD CONSTRAINT mfa_factors_step_only_when_confirmed CHECK (last_used_step IS NULL OR confirmed_at IS NOT NULL),
+  -- Second-factor lockout (the protection that still holds when Redis is down).
+  ADD CONSTRAINT mfa_factors_failed_attempts_non_negative CHECK (failed_attempts >= 0);
 
 ALTER TABLE mfa_recovery_codes
   ADD CONSTRAINT mfa_recovery_codes_code_hash_format CHECK (code_hash ~ '^[0-9a-f]{64}$');

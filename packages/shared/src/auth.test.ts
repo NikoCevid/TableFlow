@@ -10,7 +10,12 @@ import {
 
 describe('ARGON2ID_PARAMS', () => {
   it('is exactly the OWASP minimum the specification fixes', () => {
-    expect(ARGON2ID_PARAMS).toEqual({ memoryCost: 19456, timeCost: 2, parallelism: 1, outputLen: 32 });
+    expect(ARGON2ID_PARAMS).toEqual({
+      memoryCost: 19456,
+      timeCost: 2,
+      parallelism: 1,
+      outputLen: 32,
+    });
   });
 });
 
@@ -43,8 +48,12 @@ describe('checkPasswordPolicy()', () => {
   });
 
   it('rejects a password equal to the e-mail, ignoring case and surrounding spaces', () => {
-    expect(checkPasswordPolicy('ana.horvat@example.com', 'ana.horvat@example.com')).toEqual(['equals_email']);
-    expect(checkPasswordPolicy(' Ana.Horvat@Example.com ', 'ana.horvat@example.com')).toEqual(['equals_email']);
+    expect(checkPasswordPolicy('ana.horvat@example.com', 'ana.horvat@example.com')).toEqual([
+      'equals_email',
+    ]);
+    expect(checkPasswordPolicy(' Ana.Horvat@Example.com ', 'ana.horvat@example.com')).toEqual([
+      'equals_email',
+    ]);
     expect(checkPasswordPolicy('ana.horvat@example.com!', 'ana.horvat@example.com')).toEqual([]);
   });
 });
@@ -53,11 +62,14 @@ describe('recovery codes', () => {
   it('the alphabet has no ambiguous characters', () => {
     expect(RECOVERY_CODE_ALPHABET).toHaveLength(31);
     expect(new Set(RECOVERY_CODE_ALPHABET).size).toBe(31);
-    for (const ambiguous of ['0', 'O', '1', 'I', 'L']) expect(RECOVERY_CODE_ALPHABET).not.toContain(ambiguous);
+    for (const ambiguous of ['0', 'O', '1', 'I', 'L'])
+      expect(RECOVERY_CODE_ALPHABET).not.toContain(ambiguous);
   });
 
   it('formats ten bytes as XXXXX-XXXXX', () => {
-    expect(recoveryCodeFromBytes(new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]))).toBe('ABCDE-FGHJK');
+    expect(recoveryCodeFromBytes(new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]))).toBe(
+      'ABCDE-FGHJK',
+    );
     expect(recoveryCodeFromBytes(new Uint8Array(10).fill(30))).toBe('99999-99999');
     expect(recoveryCodeFromBytes(new Uint8Array(10).fill(31))).toBe('AAAAA-AAAAA');
   });
@@ -77,12 +89,17 @@ describe('recovery codes', () => {
     expect(normaliseRecoveryCode('abc-de-fgh-jk')).toBe('ABCDE-FGHJK');
   });
 
-  it.each(['', 'ABCDE-FGHJ', 'ABCDE-FGHJKM', 'ABCDE-FGHJ0', 'ABCDE-FGHJI', 'ABCDE_FGHJK', '123456'])(
-    'rejects %j',
-    (input) => {
-      expect(normaliseRecoveryCode(input)).toBeUndefined();
-    },
-  );
+  it.each([
+    '',
+    'ABCDE-FGHJ',
+    'ABCDE-FGHJKM',
+    'ABCDE-FGHJ0',
+    'ABCDE-FGHJI',
+    'ABCDE_FGHJK',
+    '123456',
+  ])('rejects %j', (input) => {
+    expect(normaliseRecoveryCode(input)).toBeUndefined();
+  });
 
   it('property: every generated code survives normalisation unchanged', () => {
     fc.assert(

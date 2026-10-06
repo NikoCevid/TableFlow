@@ -89,6 +89,28 @@ describe('nothing secret can be stored in the clear', () => {
     ).toBe(E.CHECK_VIOLATION);
   });
 
+  it('lockout counters cannot go negative', async () => {
+    const userId = await newUser('negative-counter');
+    const factorId = uuidv7();
+    await db.owner.query(
+      `INSERT INTO mfa_factors (id, user_id, secret_encrypted) VALUES ($1, $2, $3)`,
+      [factorId, userId, FAKE_ENCRYPTED_SECRET],
+    );
+    const fresh = await db.owner.query(
+      `SELECT failed_attempts, locked_until FROM mfa_factors WHERE id = $1`,
+      [factorId],
+    );
+    expect(fresh.rows[0]).toEqual({ failed_attempts: 0, locked_until: null });
+    expect(
+      await rejected(`UPDATE mfa_factors SET failed_attempts = -1 WHERE id = $1`, [factorId]),
+    ).toBe(E.CHECK_VIOLATION);
+    expect(
+      await rejected(`UPDATE user_credentials SET failed_attempts = -1 WHERE user_id = $1`, [
+        a.ownerUserId,
+      ]),
+    ).toBe(E.CHECK_VIOLATION);
+  });
+
   it.each([
     ['user_sessions', 'ip_hash', '192.168.1.20'],
     ['mfa_recovery_codes', 'code_hash', 'ABCDE-FGHJK'],

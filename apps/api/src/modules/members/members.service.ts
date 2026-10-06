@@ -1,6 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { TransactionClient } from '@tableflow/database';
-import { INVITATION_TTL_DAYS, canManageRole, hasPermission, uuidv7 } from '@tableflow/shared';
+import {
+  INVITATION_TTL_DAYS,
+  MAX_PENDING_INVITATIONS_PER_VENUE,
+  canManageRole,
+  hasPermission,
+  uuidv7,
+} from '@tableflow/shared';
 import type { MemberStatus, Role } from '@tableflow/types';
 import type { CreateInvitationInput, UpdateMemberInput } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
@@ -47,7 +53,10 @@ interface TargetMember {
  *  - an actor may only manage roles `canManageRole` allows: OWNER everyone,
  *    MANAGER only WAITER and KITCHEN (no privilege escalation);
  *  - changing a role needs `member.change_role` (OWNER);
- *  - the last active OWNER can never be removed, demoted or disabled.
+ *  - the last active OWNER can never be removed, demoted or disabled;
+ *  - an invitation is only as good as its issuer's authority: when a member is
+ *    removed, disabled or demoted, the pending invitations they could no longer
+ *    issue are revoked in the same transaction.
  */
 @Injectable()
 export class MembersService {
@@ -80,10 +89,16 @@ export class MembersService {
    */
   private async currentRole(tx: TransactionClient, principal: StaffPrincipal): Promise<Role> {
     const actor = await tx.venueMember.findFirst({
-      where: { id: principal.memberId, venueId: principal.venueId, status: 'ACTIVE', deletedAt: null },
+      where: {
+        id: principal.memberId,
+        venueId: principal.venueId,
+        status: 'ACTIVE',
+        deletedAt: null,
+      },
       select: { role: true },
     });
-    if (actor === null) throw new AppError('FORBIDDEN', { details: { reason: 'membership_changed' } });
+    if (actor === null)
+      throw new AppError('FORBIDDEN', { details: { reason: 'membership_changed' } });
     return actor.role;
   }
 
@@ -116,7 +131,11 @@ export class MembersService {
   // Invitations
   // ---------------------------------------------------------------------------
 
-  async invite(principal: StaffPrincipal, input: CreateInvitationInput, meta: RequestMeta): Promise<InvitationView> {
+  async invite(
+    principal: StaffPrincipal,
+    input: CreateInvitationInput,
+    meta: RequestMeta,
+  ): Promise<InvitationView> {
     const token = generateOpaqueToken();
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + INVITATION_TTL_DAYS * 86_400_000);
@@ -136,9 +155,31 @@ export class MembersService {
 
       // At most one pending invitation per e-mail: a new one replaces the old.
       await tx.venueInvitation.updateMany({
-        where: { venueId: principal.venueId, email: input.email, acceptedAt: null, revokedAt: null },
+        where: {
+          venueId: principal.venueId,
+          email: input.email,
+          acceptedAt: null,
+          revokedAt: null,
+        },
         data: { revokedAt: now },
       });
+      // Bounds how much invitation e-mail one venue can have outstanding.
+      const pending = await tx.venueInvitation.count({
+        where: {
+          venueId: principal.venueId,
+          acceptedAt: null,
+          revokedAt: null,
+          expiresAt: { gt: now },
+        },
+      });
+      if (pending >= MAX_PENDING_INVITATIONS_PER_VENUE) {
+        throw new AppError('CONFLICT', {
+          details: {
+            reason: 'too_many_pending_invitations',
+            limit: MAX_PENDING_INVITATIONS_PER_VENUE,
+          },
+        });
+      }
       await tx.venueInvitation.createMany({
         data: [
           {
@@ -164,12 +205,24 @@ export class MembersService {
         after: { role: input.role },
         meta,
       });
-      const venue = await tx.venue.findUnique({ where: { id: principal.venueId }, select: { name: true } });
+      const venue = await tx.venue.findUnique({
+        where: { id: principal.venueId },
+        select: { name: true },
+      });
       return venue?.name ?? '';
     });
 
-    this.background.run('invitation_email', () => this.mailer.sendInvitation(input.email, token, venueName));
-    return { id: invitationId, email: input.email, role: input.role, createdAt: now, expiresAt, expired: false };
+    this.background.run('invitation_email', () =>
+      this.mailer.sendInvitation(input.email, token, venueName),
+    );
+    return {
+      id: invitationId,
+      email: input.email,
+      role: input.role,
+      createdAt: now,
+      expiresAt,
+      expired: false,
+    };
   }
 
   /** Pending invitations (not accepted, not revoked). The token is never returned. */
@@ -185,7 +238,11 @@ export class MembersService {
     return rows.map((row) => ({ ...row, expired: row.expiresAt <= now }));
   }
 
-  async revokeInvitation(principal: StaffPrincipal, invitationId: string, meta: RequestMeta): Promise<void> {
+  async revokeInvitation(
+    principal: StaffPrincipal,
+    invitationId: string,
+    meta: RequestMeta,
+  ): Promise<void> {
     await this.db.run(this.context(principal), async (tx) => {
       await this.lockVenue(tx, principal.venueId);
       const actorRole = await this.currentRole(tx, principal);
@@ -201,7 +258,8 @@ export class MembersService {
         where: { id: invitationId, acceptedAt: null, revokedAt: null },
         data: { revokedAt: this.clock.now() },
       });
-      if (revoked.count !== 1) throw new AppError('CONFLICT', { details: { reason: 'invitation_not_pending' } });
+      if (revoked.count !== 1)
+        throw new AppError('CONFLICT', { details: { reason: 'invitation_not_pending' } });
 
       await this.audit.record(tx, {
         venueId: principal.venueId,
@@ -220,13 +278,63 @@ export class MembersService {
   // Members
   // ---------------------------------------------------------------------------
 
-  private async target(tx: TransactionClient, principal: StaffPrincipal, memberId: string): Promise<TargetMember> {
+  private async target(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    memberId: string,
+  ): Promise<TargetMember> {
     const member = await tx.venueMember.findFirst({
       where: { id: memberId, venueId: principal.venueId, deletedAt: null },
       select: { id: true, userId: true, role: true, status: true },
     });
     if (member === null) throw new AppError('NOT_FOUND');
     return member;
+  }
+
+  /**
+   * Revokes the pending invitations `issuer` sent that their remaining role
+   * could not send today (`remainingRole` undefined: they keep no authority at
+   * all). Without this, someone about to lose access could leave an invitation
+   * behind and return through it, possibly with a higher role than anyone
+   * still in the venue would grant.
+   */
+  private async revokeInvitationsIssuedBy(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    issuer: TargetMember,
+    remainingRole: Role | undefined,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const pending = await tx.venueInvitation.findMany({
+      where: {
+        venueId: principal.venueId,
+        invitedByUserId: issuer.userId,
+        acceptedAt: null,
+        revokedAt: null,
+      },
+      select: { id: true, role: true },
+      orderBy: { id: 'asc' },
+    });
+    for (const invitation of pending) {
+      if (remainingRole !== undefined && canManageRole(remainingRole, invitation.role)) continue;
+      // Guarded: an acceptance that commits first wins, and is not undone.
+      const revoked = await tx.venueInvitation.updateMany({
+        where: { id: invitation.id, acceptedAt: null, revokedAt: null },
+        data: { revokedAt: this.clock.now() },
+      });
+      if (revoked.count !== 1) continue;
+      await this.audit.record(tx, {
+        venueId: principal.venueId,
+        actorType: 'STAFF',
+        actorUserId: principal.userId,
+        action: 'invitation.revoked',
+        entityType: 'venue_invitation',
+        entityId: invitation.id,
+        before: { role: invitation.role },
+        after: { reason: 'issuer_lost_authority', issuer_member_id: issuer.id },
+        meta,
+      });
+    }
   }
 
   /**
@@ -273,11 +381,19 @@ export class MembersService {
       const roleChanges = role !== target.role;
       const statusChanges = status !== target.status;
 
-      await this.assertMayChange(tx, principal, actorRole, target, role !== 'OWNER' || status !== 'ACTIVE');
+      await this.assertMayChange(
+        tx,
+        principal,
+        actorRole,
+        target,
+        role !== 'OWNER' || status !== 'ACTIVE',
+      );
 
       if (roleChanges) {
         if (!hasPermission(actorRole, 'member.change_role')) {
-          throw new AppError('FORBIDDEN', { details: { required_permission: 'member.change_role' } });
+          throw new AppError('FORBIDDEN', {
+            details: { required_permission: 'member.change_role' },
+          });
         }
         if (!canManageRole(actorRole, role)) {
           throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
@@ -285,7 +401,17 @@ export class MembersService {
       }
       if (!roleChanges && !statusChanges) return { id: target.id, role, status };
 
-      await tx.venueMember.updateMany({ where: { id: target.id, deletedAt: null }, data: { role, status } });
+      await tx.venueMember.updateMany({
+        where: { id: target.id, deletedAt: null },
+        data: { role, status },
+      });
+      await this.revokeInvitationsIssuedBy(
+        tx,
+        principal,
+        target,
+        status === 'ACTIVE' ? role : undefined,
+        meta,
+      );
 
       if (roleChanges) {
         await this.audit.record(tx, {
@@ -329,6 +455,7 @@ export class MembersService {
         where: { id: target.id, deletedAt: null },
         data: { deletedAt: this.clock.now() },
       });
+      await this.revokeInvitationsIssuedBy(tx, principal, target, undefined, meta);
       await this.audit.record(tx, {
         venueId: principal.venueId,
         actorType: 'STAFF',

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
+import { type Algorithm, hash } from '@node-rs/argon2';
 import type { AppEnv } from '@tableflow/config';
-import { oibCheckDigit } from '@tableflow/shared';
+import { ARGON2ID_PARAMS, oibCheckDigit } from '@tableflow/shared';
 import type { PrismaClient } from '../client.ts';
 
 /**
@@ -53,6 +54,13 @@ export const SEED_EMAILS = {
   waiter: 'waiter@kafic-demo.test',
   platformAdmin: 'admin@tableflow.test',
 } as const;
+
+/**
+ * DEVELOPMENT ONLY password of every seeded user. Documented here and nowhere
+ * else. The seed refuses to run outside development/test, so this password can
+ * never exist in a staging or production database.
+ */
+export const SEED_DEV_PASSWORD = 'tableflow-dev-password';
 
 export const SEED_TABLE_COUNT = 8;
 
@@ -155,6 +163,14 @@ export async function seedDevelopmentData(
 
   const tableNumbers = Array.from({ length: SEED_TABLE_COUNT }, (_, index) => index + 1);
 
+  // `Algorithm.Argon2id` is 2 (a const enum that cannot be imported under isolatedModules).
+  const passwordHash = await hash(SEED_DEV_PASSWORD, {
+    // Algorithm.Argon2id; a const enum value cannot be imported under isolatedModules.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- verified by the seed test and a CHECK constraint
+    algorithm: 2 as Algorithm,
+    ...ARGON2ID_PARAMS,
+  });
+
   await prisma.$transaction(async (tx) => {
     const venue = {
       name: 'Kafić Demo',
@@ -201,6 +217,12 @@ export async function seedDevelopmentData(
     for (const user of users) {
       const { id: userId, ...data } = user;
       await tx.user.upsert({ where: { id: userId }, create: user, update: data });
+      // Re-seeding resets the password and clears any lockout.
+      await tx.userCredential.upsert({
+        where: { userId },
+        create: { userId, passwordHash },
+        update: { passwordHash, failedAttempts: 0, lockedUntil: null },
+      });
     }
 
     const members = [

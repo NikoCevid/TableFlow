@@ -47,12 +47,19 @@ export async function createApp(deps: AppDependencies): Promise<INestApplication
   const strictHeaders = helmet({
     contentSecurityPolicy: {
       useDefaults: false,
-      directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] },
+      directives: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+      },
     },
     crossOriginResourcePolicy: { policy: 'same-site' },
     referrerPolicy: { policy: 'no-referrer' },
     // HSTS only where HTTPS is guaranteed (staging and production).
-    strictTransportSecurity: env.secureCookies ? { maxAge: 31_536_000, includeSubDomains: true } : false,
+    strictTransportSecurity: env.secureCookies
+      ? { maxAge: 31_536_000, includeSubDomains: true }
+      : false,
   });
   // Swagger UI (never mounted in production) needs inline scripts and styles.
   const docsHeaders = helmet({ contentSecurityPolicy: false, strictTransportSecurity: false });
@@ -78,7 +85,10 @@ export async function createApp(deps: AppDependencies): Promise<INestApplication
   // Deny by default is enforced per request; this makes a missing policy loud at start-up too.
   for (const route of listRoutes(app)) {
     if (route.policy === undefined) {
-      logger.error({ route: `${route.method} ${route.path}`, handler: `${route.controller}.${route.handler}` }, 'route has no access policy and will answer 403');
+      logger.error(
+        { route: `${route.method} ${route.path}`, handler: `${route.controller}.${route.handler}` },
+        'route has no access policy and will answer 403',
+      );
     }
   }
   return app;

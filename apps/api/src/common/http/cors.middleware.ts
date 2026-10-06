@@ -24,7 +24,8 @@ export function corsMiddleware(env: Env) {
       res.setHeader('Access-Control-Expose-Headers', EXPOSED_HEADERS);
     }
 
-    const isPreflight = req.method === 'OPTIONS' && req.headers['access-control-request-method'] !== undefined;
+    const isPreflight =
+      req.method === 'OPTIONS' && req.headers['access-control-request-method'] !== undefined;
     if (!isPreflight) {
       next();
       return;

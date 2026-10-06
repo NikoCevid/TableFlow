@@ -30,7 +30,12 @@ export class OriginGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<Request>();
     if (!STATE_CHANGING.has(req.method)) return true;
-    if (this.reflector.getAllAndOverride<boolean>(SKIP_ORIGIN_CHECK_KEY, [context.getHandler(), context.getClass()])) {
+    if (
+      this.reflector.getAllAndOverride<boolean>(SKIP_ORIGIN_CHECK_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ])
+    ) {
       return true;
     }
 

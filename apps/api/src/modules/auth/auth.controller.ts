@@ -22,7 +22,14 @@ import type { Response } from 'express';
 import type { RequestMeta, SessionContext } from '../../common/http/request-context.ts';
 import { clearSessionCookie, setSessionCookie } from '../../common/http/session-cookie.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
-import { AllowPendingMfa, Authenticated, CurrentSession, Meta, Public } from '../../common/security/policies.ts';
+import {
+  AllowPendingMfa,
+  Authenticated,
+  CurrentSession,
+  Meta,
+  Public,
+  SessionToken,
+} from '../../common/security/policies.ts';
 import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
 import { ENV } from '../../common/tokens.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
@@ -44,7 +51,12 @@ export class AuthController {
     { rule: 'loginPerIp', by: 'ip', onLimiterFailure: 'open' },
     { rule: 'loginPerEmail', by: 'email', onLimiterFailure: 'open' },
   )
-  @ApiDoc({ tag: 'auth', summary: 'Sign in with e-mail and password', body: loginSchema, errors: ['INVALID_CREDENTIALS', 'RATE_LIMITED'] })
+  @ApiDoc({
+    tag: 'auth',
+    summary: 'Sign in with e-mail and password',
+    body: loginSchema,
+    errors: ['INVALID_CREDENTIALS', 'RATE_LIMITED'],
+  })
   async login(
     @Body(new ZodPipe(loginSchema)) body: LoginInput,
     @Meta() meta: RequestMeta,
@@ -81,7 +93,13 @@ export class AuthController {
   @HttpCode(204)
   @Authenticated()
   @RateLimit({ rule: 'changePasswordPerUser', by: 'user', onLimiterFailure: 'open' })
-  @ApiDoc({ tag: 'auth', summary: 'Change the password; signs out all other sessions', body: changePasswordSchema, status: 204, errors: ['INVALID_CREDENTIALS', 'WEAK_PASSWORD'] })
+  @ApiDoc({
+    tag: 'auth',
+    summary: 'Change the password; signs out all other sessions',
+    body: changePasswordSchema,
+    status: 204,
+    errors: ['INVALID_CREDENTIALS', 'WEAK_PASSWORD'],
+  })
   async changePassword(
     @CurrentSession() session: SessionContext,
     @Body(new ZodPipe(changePasswordSchema)) body: ChangePasswordInput,
@@ -97,8 +115,16 @@ export class AuthController {
     { rule: 'forgotPasswordPerIp', by: 'ip', onLimiterFailure: 'open' },
     { rule: 'forgotPasswordPerEmail', by: 'email', onLimiterFailure: 'open' },
   )
-  @ApiDoc({ tag: 'auth', summary: 'Request a password reset link. Always 202.', body: forgotPasswordSchema, status: 202 })
-  forgotPassword(@Body(new ZodPipe(forgotPasswordSchema)) body: ForgotPasswordInput, @Meta() meta: RequestMeta): void {
+  @ApiDoc({
+    tag: 'auth',
+    summary: 'Request a password reset link. Always 202.',
+    body: forgotPasswordSchema,
+    status: 202,
+  })
+  forgotPassword(
+    @Body(new ZodPipe(forgotPasswordSchema)) body: ForgotPasswordInput,
+    @Meta() meta: RequestMeta,
+  ): void {
     // Queued, not awaited: the response is identical and equally fast whether or not the account exists.
     this.auth.requestPasswordReset(body.email, meta);
   }
@@ -107,7 +133,13 @@ export class AuthController {
   @HttpCode(204)
   @Public()
   @RateLimit({ rule: 'resetPasswordPerIp', by: 'ip', onLimiterFailure: 'open' })
-  @ApiDoc({ tag: 'auth', summary: 'Set a new password with a reset token; signs out every session', body: resetPasswordSchema, status: 204, errors: ['TOKEN_INVALID', 'WEAK_PASSWORD'] })
+  @ApiDoc({
+    tag: 'auth',
+    summary: 'Set a new password with a reset token; signs out every session',
+    body: resetPasswordSchema,
+    status: 204,
+    errors: ['TOKEN_INVALID', 'WEAK_PASSWORD'],
+  })
   async resetPassword(
     @Body(new ZodPipe(resetPasswordSchema)) body: ResetPasswordInput,
     @Meta() meta: RequestMeta,
@@ -119,7 +151,11 @@ export class AuthController {
   @HttpCode(200)
   @Authenticated()
   @AllowPendingMfa()
-  @ApiDoc({ tag: 'auth', summary: 'Start TOTP enrolment. The secret is shown once.', errors: ['CONFLICT'] })
+  @ApiDoc({
+    tag: 'auth',
+    summary: 'Start TOTP enrolment. The secret is shown once.',
+    errors: ['CONFLICT'],
+  })
   startMfaEnrollment(@CurrentSession() session: SessionContext): Promise<MfaEnrollment> {
     return this.mfa.startEnrollment(session);
   }
@@ -132,7 +168,12 @@ export class AuthController {
     { rule: 'mfaVerifyPerSession', by: 'session', onLimiterFailure: 'open' },
     { rule: 'mfaVerifyPerUser', by: 'user', onLimiterFailure: 'open' },
   )
-  @ApiDoc({ tag: 'auth', summary: 'Confirm TOTP enrolment. Returns the recovery codes once.', body: mfaEnrollConfirmSchema, errors: ['MFA_INVALID_CODE', 'CONFLICT'] })
+  @ApiDoc({
+    tag: 'auth',
+    summary: 'Confirm TOTP enrolment. Returns the recovery codes once.',
+    body: mfaEnrollConfirmSchema,
+    errors: ['MFA_INVALID_CODE', 'CONFLICT'],
+  })
   async confirmMfaEnrollment(
     @CurrentSession() session: SessionContext,
     @Body(new ZodPipe(mfaEnrollConfirmSchema)) body: MfaEnrollConfirmInput,
@@ -149,7 +190,13 @@ export class AuthController {
     { rule: 'mfaVerifyPerSession', by: 'session', onLimiterFailure: 'open' },
     { rule: 'mfaVerifyPerUser', by: 'user', onLimiterFailure: 'open' },
   )
-  @ApiDoc({ tag: 'auth', summary: 'Verify the second factor with a TOTP code or a recovery code', body: mfaVerifySchema, status: 204, errors: ['MFA_INVALID_CODE', 'RATE_LIMITED'] })
+  @ApiDoc({
+    tag: 'auth',
+    summary: 'Verify the second factor with a TOTP code or a recovery code',
+    body: mfaVerifySchema,
+    status: 204,
+    errors: ['MFA_INVALID_CODE', 'RATE_LIMITED'],
+  })
   async verifyMfa(
     @CurrentSession() session: SessionContext,
     @Body(new ZodPipe(mfaVerifySchema)) body: MfaVerifyInput,
@@ -162,7 +209,12 @@ export class AuthController {
   @HttpCode(200)
   @Public()
   @RateLimit({ rule: 'acceptInvitationPerIp', by: 'ip', onLimiterFailure: 'open' })
-  @ApiDoc({ tag: 'auth', summary: 'Accept an invitation as a new user (creates the account and signs in)', body: acceptInvitationSchema, errors: ['INVITATION_INVALID', 'USER_EXISTS', 'WEAK_PASSWORD'] })
+  @ApiDoc({
+    tag: 'auth',
+    summary: 'Accept an invitation as a new user (creates the account and signs in)',
+    body: acceptInvitationSchema,
+    errors: ['INVITATION_INVALID', 'USER_EXISTS', 'WEAK_PASSWORD'],
+  })
   async acceptInvitation(
     @Body(new ZodPipe(acceptInvitationSchema)) body: AcceptInvitationInput,
     @Meta() meta: RequestMeta,
@@ -177,12 +229,18 @@ export class AuthController {
   @HttpCode(200)
   @Authenticated()
   @RateLimit({ rule: 'acceptInvitationPerIp', by: 'ip', onLimiterFailure: 'open' })
-  @ApiDoc({ tag: 'auth', summary: 'Accept an invitation as the signed-in user', body: acceptInvitationExistingSchema, errors: ['INVITATION_INVALID', 'ALREADY_MEMBER'] })
+  @ApiDoc({
+    tag: 'auth',
+    summary: 'Accept an invitation as the signed-in user',
+    body: acceptInvitationExistingSchema,
+    errors: ['INVITATION_INVALID', 'ALREADY_MEMBER'],
+  })
   acceptInvitationAsExistingUser(
     @CurrentSession() session: SessionContext,
+    @SessionToken() sessionToken: unknown,
     @Body(new ZodPipe(acceptInvitationExistingSchema)) body: AcceptInvitationExistingInput,
     @Meta() meta: RequestMeta,
   ): Promise<MeView> {
-    return this.auth.acceptInvitationAsExistingUser(session, body.token, meta);
+    return this.auth.acceptInvitationAsExistingUser(session, sessionToken, body.token, meta);
   }
 }

@@ -748,6 +748,9 @@ model MfaFactor {
   confirmedAt     DateTime?     @map("confirmed_at") @db.Timestamptz(3)
   /// Last accepted TOTP time step: a code can never be replayed.
   lastUsedStep    BigInt?       @map("last_used_step")
+  /// Consecutive failed verifications; drives the second-factor lockout.
+  failedAttempts  Int           @default(0) @map("failed_attempts")
+  lockedUntil     DateTime?     @map("locked_until") @db.Timestamptz(3)
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 

@@ -1,14 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { hash, verify } from '@node-rs/argon2';
-import { ARGON2ID_PARAMS, type PasswordPolicyViolation, checkPasswordPolicy } from '@tableflow/shared';
+import { type Algorithm, hash, verify } from '@node-rs/argon2';
+import {
+  ARGON2ID_PARAMS,
+  type PasswordPolicyViolation,
+  checkPasswordPolicy,
+} from '@tableflow/shared';
 import { AppError } from '../../common/errors/app-error.ts';
 
 /**
  * `Algorithm.Argon2id` of @node-rs/argon2. The library exports it as a
- * `const enum`, which cannot be imported under `isolatedModules`.
+ * `const enum`, whose value cannot be imported under `isolatedModules`.
  */
-const ARGON2ID = 2;
+// eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- see above; the PHC prefix is asserted by tests and by a CHECK constraint
+export const ARGON2ID = 2 as Algorithm;
 
 /** Password hashing (Argon2id, OWASP minimum parameters) and the password policy. */
 @Injectable()

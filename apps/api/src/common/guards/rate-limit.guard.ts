@@ -5,7 +5,11 @@ import type { AppLogger } from '../../infra/logging/logger.ts';
 import type { RateLimiter, RateLimits } from '../../infra/rate-limit/rate-limiter.ts';
 import { AppError } from '../errors/app-error.ts';
 import { type RequestState, requestState } from '../http/request-context.ts';
-import { RATE_LIMIT_KEY, type RateLimitSpec, type RateLimitSubject } from '../security/rate-limit.decorator.ts';
+import {
+  RATE_LIMIT_KEY,
+  type RateLimitSpec,
+  type RateLimitSubject,
+} from '../security/rate-limit.decorator.ts';
 import { sha256Hex } from '../security/tokens.ts';
 import { LOGGER, RATE_LIMITER, RATE_LIMITS } from '../tokens.ts';
 
@@ -24,7 +28,10 @@ export class RateLimitGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const specs = this.reflector.get<RateLimitSpec[] | undefined>(RATE_LIMIT_KEY, context.getHandler());
+    const specs = this.reflector.get<RateLimitSpec[] | undefined>(
+      RATE_LIMIT_KEY,
+      context.getHandler(),
+    );
     if (specs === undefined || specs.length === 0) return true;
 
     const req = context.switchToHttp().getRequest<Request>();
@@ -41,7 +48,10 @@ export class RateLimitGuard implements CanActivate {
         const result = await this.limiter.hit(key, rule.limit, rule.windowSeconds);
         if (!result.allowed) retryAfter = Math.max(retryAfter, result.retryAfterSeconds);
       } catch (error) {
-        this.logger.error({ rule: spec.rule, err: error, request_id: state.requestId }, 'rate limiter unavailable');
+        this.logger.error(
+          { rule: spec.rule, err: error, request_id: state.requestId },
+          'rate limiter unavailable',
+        );
         if (spec.onLimiterFailure === 'closed') {
           throw new AppError('RATE_LIMITED', { headers: { 'Retry-After': '30' } });
         }
@@ -66,10 +76,14 @@ export class RateLimitGuard implements CanActivate {
       case 'user':
         return state.session?.userId;
       case 'email': {
+        // Normalised exactly like the validation schema does (trim, lower case)
+        // BEFORE anything else, so padding or letter case cannot produce a
+        // different counter for the same address. A value that is not an
+        // address at all is rejected by validation and never reaches a handler.
         const body = req.body as { email?: unknown } | undefined;
-        return typeof body?.email === 'string' && body.email.length <= 254
-          ? body.email.trim().toLowerCase()
-          : undefined;
+        if (typeof body?.email !== 'string') return undefined;
+        const email = body.email.trim().toLowerCase();
+        return email.length > 0 && email.length <= 254 ? email : undefined;
       }
     }
   }

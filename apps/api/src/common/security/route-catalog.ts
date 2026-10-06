@@ -36,29 +36,33 @@ export function listRoutes(app: INestApplication): RouteInfo[] {
   const routes: RouteInfo[] = [];
 
   for (const wrapper of discovery.getControllers()) {
-    const instance = wrapper.instance as object | undefined;
+    const instance = wrapper.instance as object | null | undefined;
     if (instance === undefined || instance === null) continue;
     const prototype = Object.getPrototypeOf(instance) as object;
-    const controllerPath = Reflect.getMetadata(PATH_METADATA, wrapper.metatype as object) as string | string[] | undefined;
+    const controllerPath = Reflect.getMetadata(PATH_METADATA, wrapper.metatype as object) as
+      string | string[] | undefined;
     const prefixes = Array.isArray(controllerPath) ? controllerPath : [controllerPath ?? ''];
 
     for (const methodName of scanner.getAllMethodNames(prototype)) {
       const handler = (prototype as Record<string, unknown>)[methodName];
       if (typeof handler !== 'function') continue;
-      const requestMethod = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
+      const requestMethod = Reflect.getMetadata(METHOD_METADATA, handler) as
+        RequestMethod | undefined;
       if (requestMethod === undefined) continue;
-      const handlerPath = Reflect.getMetadata(PATH_METADATA, handler) as string | string[] | undefined;
+      const handlerPath = Reflect.getMetadata(PATH_METADATA, handler) as
+        string | string[] | undefined;
       const paths = Array.isArray(handlerPath) ? handlerPath : [handlerPath ?? ''];
 
       for (const prefix of prefixes) {
         for (const path of paths) {
           routes.push({
-            method: RequestMethod[requestMethod] ?? 'ALL',
+            method: RequestMethod[requestMethod],
             path: joinPath(prefix, path),
             controller: (wrapper.metatype as { name?: string } | undefined)?.name ?? 'unknown',
             handler: methodName,
             policy: reflector.get<Policy | undefined>(POLICY_KEY, handler),
-            allowPendingMfa: reflector.get<boolean | undefined>(ALLOW_PENDING_MFA_KEY, handler) === true,
+            allowPendingMfa:
+              reflector.get<boolean | undefined>(ALLOW_PENDING_MFA_KEY, handler) === true,
             rateLimits: reflector.get<RateLimitSpec[] | undefined>(RATE_LIMIT_KEY, handler) ?? [],
           });
         }

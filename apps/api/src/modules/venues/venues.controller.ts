@@ -1,4 +1,15 @@
-import { Body, Controller, Get, HttpCode, Inject, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Inject,
+  Patch,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import {
   type CreateVenueInput,
   type PlatformVenuesQuery,
@@ -7,7 +18,13 @@ import {
   platformVenuesQuerySchema,
   updateVenueSchema,
 } from '@tableflow/validation';
-import type { RequestMeta, SessionContext, StaffPrincipal } from '../../common/http/request-context.ts';
+import type { Response } from 'express';
+import { requireIfMatchVersion, versionEtag } from '../../common/http/etag.ts';
+import type {
+  RequestMeta,
+  SessionContext,
+  StaffPrincipal,
+} from '../../common/http/request-context.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
 import {
   Authenticated,
@@ -37,20 +54,39 @@ export class VenuesController {
 
   @Get(':venueId')
   @RequirePermission('venue.read')
-  @ApiDoc({ tag: 'venues', summary: 'Venue details and settings', errors: ['NOT_FOUND', 'FORBIDDEN'] })
-  get(@CurrentPrincipal() principal: StaffPrincipal) {
-    return this.venues.get(principal);
+  @ApiDoc({
+    tag: 'venues',
+    summary: 'Venue details and settings',
+    errors: ['NOT_FOUND', 'FORBIDDEN'],
+  })
+  async get(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const venue = await this.venues.get(principal);
+    res.setHeader('ETag', versionEtag(venue.version));
+    return venue;
   }
 
   @Patch(':venueId')
   @RequirePermission('venue.update')
-  @ApiDoc({ tag: 'venues', summary: 'Update venue settings (legal fields: owner only)', body: updateVenueSchema, errors: ['NOT_FOUND', 'FORBIDDEN'] })
-  update(
+  @ApiDoc({
+    tag: 'venues',
+    summary:
+      'Update venue settings (legal fields: owner only). Requires If-Match with the ETag of GET.',
+    body: updateVenueSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT'],
+  })
+  async update(
     @CurrentPrincipal() principal: StaffPrincipal,
+    @Headers('if-match') ifMatch: unknown,
     @Body(new ZodPipe(updateVenueSchema)) body: UpdateVenueInput,
     @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.venues.update(principal, body, meta);
+    const venue = await this.venues.update(principal, body, requireIfMatchVersion(ifMatch), meta);
+    res.setHeader('ETag', versionEtag(venue.version));
+    return venue;
   }
 }
 
@@ -61,7 +97,13 @@ export class PlatformVenuesController {
   @Post()
   @HttpCode(201)
   @PlatformAdminOnly()
-  @ApiDoc({ tag: 'platform', summary: 'Create a venue and invite its first owner', body: createVenueSchema, status: 201, errors: ['FORBIDDEN'] })
+  @ApiDoc({
+    tag: 'platform',
+    summary: 'Create a venue and invite its first owner',
+    body: createVenueSchema,
+    status: 201,
+    errors: ['FORBIDDEN'],
+  })
   create(
     @CurrentSession() session: SessionContext,
     @Body(new ZodPipe(createVenueSchema)) body: CreateVenueInput,
@@ -72,7 +114,12 @@ export class PlatformVenuesController {
 
   @Get()
   @PlatformAdminOnly()
-  @ApiDoc({ tag: 'platform', summary: 'List venues (basic data only)', query: platformVenuesQuerySchema, errors: ['FORBIDDEN'] })
+  @ApiDoc({
+    tag: 'platform',
+    summary: 'List venues (basic data only)',
+    query: platformVenuesQuerySchema,
+    errors: ['FORBIDDEN'],
+  })
   list(
     @CurrentSession() session: SessionContext,
     @Query(new ZodPipe(platformVenuesQuerySchema)) query: PlatformVenuesQuery,

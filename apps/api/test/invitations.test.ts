@@ -5,6 +5,7 @@ import {
   PASSWORD,
   type TestApp,
   type VenueWithUsers,
+  addMember,
   auditActions,
   browser,
   createTestApp,
@@ -65,7 +66,8 @@ describe('POST /venues/:venueId/invitations', () => {
       expired: false,
     });
     expect(JSON.stringify(response.body)).not.toMatch(/token/i);
-    const days = (Date.parse(response.body.expiresAt) - Date.parse(response.body.createdAt)) / 86_400_000;
+    const days =
+      (Date.parse(response.body.expiresAt) - Date.parse(response.body.createdAt)) / 86_400_000;
     expect(days).toBe(7);
 
     await t.drain();
@@ -102,7 +104,10 @@ describe('POST /venues/:venueId/invitations', () => {
     for (const role of ['MANAGER', 'OWNER']) {
       const response = await invite(manager, freshEmail(), role);
       expect(response.status, role).toBe(403);
-      expect(response.body.error).toMatchObject({ code: 'FORBIDDEN', details: { reason: 'role_not_manageable' } });
+      expect(response.body.error).toMatchObject({
+        code: 'FORBIDDEN',
+        details: { reason: 'role_not_manageable' },
+      });
     }
   });
 
@@ -123,9 +128,13 @@ describe('POST /venues/:venueId/invitations', () => {
 
   it('refuses to invite someone who is already a member (also when disabled)', async () => {
     expect((await invite(owner, a.waiter.email, 'WAITER')).body.error.code).toBe('ALREADY_MEMBER');
-    await t.db.owner.query(`UPDATE venue_members SET status = 'DISABLED' WHERE id = $1`, [a.kitchenMemberId]);
+    await t.db.owner.query(`UPDATE venue_members SET status = 'DISABLED' WHERE id = $1`, [
+      a.kitchenMemberId,
+    ]);
     expect((await invite(owner, a.kitchen.email, 'WAITER')).status).toBe(409);
-    await t.db.owner.query(`UPDATE venue_members SET status = 'ACTIVE' WHERE id = $1`, [a.kitchenMemberId]);
+    await t.db.owner.query(`UPDATE venue_members SET status = 'ACTIVE' WHERE id = $1`, [
+      a.kitchenMemberId,
+    ]);
   });
 
   it('a second invitation for the same e-mail replaces the first: only the new link works', async () => {
@@ -135,7 +144,9 @@ describe('POST /venues/:venueId/invitations', () => {
     expect(second).not.toBe(first);
 
     const pending = await owner.get(`${API}/venues/${a.venueId}/invitations`);
-    expect((pending.body as { email: string }[]).filter((row) => row.email === email)).toHaveLength(1);
+    expect((pending.body as { email: string }[]).filter((row) => row.email === email)).toHaveLength(
+      1,
+    );
 
     expect((await accept(first)).status).toBe(404);
     const accepted = await accept(second);
@@ -149,7 +160,10 @@ describe('POST /venues/:venueId/invitations', () => {
     { email: 'x@example.test' },
     { email: 'x@example.test', role: 'WAITER', venueId: 'other' },
   ])('rejects %j', async (body) => {
-    const response = await owner.post(`${API}/venues/${a.venueId}/invitations`).set(browser).send(body);
+    const response = await owner
+      .post(`${API}/venues/${a.venueId}/invitations`)
+      .set(browser)
+      .send(body);
     expect(response.status).toBe(422);
   });
 });
@@ -160,34 +174,50 @@ describe('GET and DELETE invitations', () => {
     const token = await invitedToken(email);
     const list = await owner.get(`${API}/venues/${a.venueId}/invitations`);
     expect(list.status).toBe(200);
-    const row = (list.body as { id: string; email: string }[]).find((entry) => entry.email === email);
+    const row = (list.body as { id: string; email: string }[]).find(
+      (entry) => entry.email === email,
+    );
     expect(row).toBeDefined();
+    const invitationId = row?.id ?? '';
     expect(JSON.stringify(list.body)).not.toMatch(/token/i);
 
-    const revoke = await owner.delete(`${API}/venues/${a.venueId}/invitations/${row?.id}`).set(browser);
+    const revoke = await owner
+      .delete(`${API}/venues/${a.venueId}/invitations/${invitationId}`)
+      .set(browser);
     expect(revoke.status).toBe(204);
     expect((await accept(token)).status).toBe(404);
 
     const after = await owner.get(`${API}/venues/${a.venueId}/invitations`);
     expect((after.body as { email: string }[]).some((entry) => entry.email === email)).toBe(false);
 
-    const again = await owner.delete(`${API}/venues/${a.venueId}/invitations/${row?.id}`).set(browser);
+    const again = await owner
+      .delete(`${API}/venues/${a.venueId}/invitations/${invitationId}`)
+      .set(browser);
     expect(again.status).toBe(409);
-    expect(await auditActions(t, `entity_id = $1`, [row?.id])).toEqual(['invitation.created', 'invitation.revoked']);
+    expect(await auditActions(t, `entity_id = $1`, [invitationId])).toEqual([
+      'invitation.created',
+      'invitation.revoked',
+    ]);
   });
 
   it('a manager cannot revoke an invitation for a role they could not have issued', async () => {
     const created = await invite(owner, freshEmail(), 'MANAGER');
-    const response = await manager.delete(`${API}/venues/${a.venueId}/invitations/${created.body.id}`).set(browser);
+    const response = await manager
+      .delete(`${API}/venues/${a.venueId}/invitations/${created.body.id}`)
+      .set(browser);
     expect(response.status).toBe(403);
   });
 
   it('an invitation of another venue does not exist here', async () => {
     const ownerB = await signIn(t, b.owner.email);
     const created = await invite(ownerB, freshEmail(), 'WAITER', b.venueId);
-    const response = await owner.delete(`${API}/venues/${a.venueId}/invitations/${created.body.id}`).set(browser);
+    const response = await owner
+      .delete(`${API}/venues/${a.venueId}/invitations/${created.body.id}`)
+      .set(browser);
     expect(response.status).toBe(404);
-    const malformed = await owner.delete(`${API}/venues/${a.venueId}/invitations/not-a-uuid`).set(browser);
+    const malformed = await owner
+      .delete(`${API}/venues/${a.venueId}/invitations/not-a-uuid`)
+      .set(browser);
     expect(malformed.status).toBe(404);
   });
 
@@ -198,7 +228,9 @@ describe('GET and DELETE invitations', () => {
       [created.body.id],
     );
     const list = await owner.get(`${API}/venues/${a.venueId}/invitations`);
-    const row = (list.body as { id: string; expired: boolean }[]).find((entry) => entry.id === created.body.id);
+    const row = (list.body as { id: string; expired: boolean }[]).find(
+      (entry) => entry.id === created.body.id,
+    );
     expect(row?.expired).toBe(true);
   });
 });
@@ -227,7 +259,9 @@ describe('POST /auth/invitations/accept (new user)', () => {
       `SELECT action, after FROM audit_logs WHERE actor_user_id = $1 AND venue_id = $2`,
       [response.body.user.id, a.venueId],
     );
-    expect(audit.rows.map((row) => [row.action, row.after.role])).toEqual([['invitation.accepted', 'WAITER']]);
+    expect(audit.rows.map((row) => [row.action, row.after.role])).toEqual([
+      ['invitation.accepted', 'WAITER'],
+    ]);
   });
 
   it('the role comes from the invitation; the body cannot choose it', async () => {
@@ -261,7 +295,9 @@ describe('POST /auth/invitations/accept (new user)', () => {
     }
     const users = await t.db.owner.query(`SELECT id FROM users WHERE email = $1`, [email]);
     expect(users.rowCount).toBe(1);
-    const members = await t.db.owner.query(`SELECT 1 FROM venue_members WHERE user_id = $1`, [users.rows[0].id]);
+    const members = await t.db.owner.query(`SELECT 1 FROM venue_members WHERE user_id = $1`, [
+      users.rows[0].id,
+    ]);
     expect(members.rowCount).toBe(1);
   });
 
@@ -274,7 +310,9 @@ describe('POST /auth/invitations/accept (new user)', () => {
     const equalsEmail = await accept(token, email);
     expect(equalsEmail.status).toBe(422);
     expect(equalsEmail.body.error.details.violations).toContain('equals_email');
-    expect((await t.db.owner.query(`SELECT 1 FROM users WHERE email = $1`, [email])).rowCount).toBe(0);
+    expect((await t.db.owner.query(`SELECT 1 FROM users WHERE email = $1`, [email])).rowCount).toBe(
+      0,
+    );
     expect((await accept(token)).status).toBe(200);
   });
 
@@ -285,9 +323,15 @@ describe('POST /auth/invitations/accept (new user)', () => {
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe('USER_EXISTS');
     // Nothing happened: no membership, the invitation is still pending and usable by the right flow.
-    expect((await t.db.owner.query(`SELECT 1 FROM venue_members WHERE user_id = $1`, [existing.id])).rowCount).toBe(0);
+    expect(
+      (await t.db.owner.query(`SELECT 1 FROM venue_members WHERE user_id = $1`, [existing.id]))
+        .rowCount,
+    ).toBe(0);
     const agent = await signIn(t, existing.email);
-    const ok = await agent.post(`${API}/auth/invitations/accept-existing`).set(browser).send({ token });
+    const ok = await agent
+      .post(`${API}/auth/invitations/accept-existing`)
+      .set(browser)
+      .send({ token });
     expect(ok.status).toBe(200);
   });
 
@@ -307,7 +351,11 @@ describe('POST /auth/invitations/accept (new user)', () => {
     await t.db.owner.query(`UPDATE venues SET status = 'SUSPENDED' WHERE id = $1`, [b.venueId]);
 
     try {
-      const responses = await Promise.all([accept('C'.repeat(43)), accept(expired), accept(suspended)]);
+      const responses = await Promise.all([
+        accept('C'.repeat(43)),
+        accept(expired),
+        accept(suspended),
+      ]);
       for (const response of responses) {
         expect(response.status).toBe(404);
         expect(response.body.error).toMatchObject({ code: 'INVITATION_INVALID', details: {} });
@@ -316,7 +364,6 @@ describe('POST /auth/invitations/accept (new user)', () => {
       await t.db.owner.query(`UPDATE venues SET status = 'ACTIVE' WHERE id = $1`, [b.venueId]);
     }
   });
-
 });
 
 describe('POST /auth/invitations/accept-existing (signed-in user)', () => {
@@ -324,7 +371,10 @@ describe('POST /auth/invitations/accept-existing (signed-in user)', () => {
     const user = await createUser(t, freshEmail());
     const token = await invitedToken(user.email, 'MANAGER');
     const agent = await signIn(t, user.email);
-    const response = await agent.post(`${API}/auth/invitations/accept-existing`).set(browser).send({ token });
+    const response = await agent
+      .post(`${API}/auth/invitations/accept-existing`)
+      .set(browser)
+      .send({ token });
     expect(response.status).toBe(200);
     expect(response.body.memberships).toMatchObject([{ venueId: a.venueId, role: 'MANAGER' }]);
     expect((await agent.get(`${API}/venues/${a.venueId}/members`)).status).toBe(200);
@@ -334,17 +384,27 @@ describe('POST /auth/invitations/accept-existing (signed-in user)', () => {
     const token = await invitedToken(freshEmail(), 'OWNER');
     const intruder = await createUser(t, freshEmail());
     const agent = await signIn(t, intruder.email);
-    const response = await agent.post(`${API}/auth/invitations/accept-existing`).set(browser).send({ token });
+    const response = await agent
+      .post(`${API}/auth/invitations/accept-existing`)
+      .set(browser)
+      .send({ token });
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('INVITATION_INVALID');
-    expect((await t.db.owner.query(`SELECT 1 FROM venue_members WHERE user_id = $1`, [intruder.id])).rowCount).toBe(0);
+    expect(
+      (await t.db.owner.query(`SELECT 1 FROM venue_members WHERE user_id = $1`, [intruder.id]))
+        .rowCount,
+    ).toBe(0);
     // The real invitee can still use it.
     expect((await accept(token)).status).toBe(200);
   });
 
   it('needs a session', async () => {
     const token = await invitedToken(freshEmail());
-    const response = await t.request().post(`${API}/auth/invitations/accept-existing`).set(browser).send({ token });
+    const response = await t
+      .request()
+      .post(`${API}/auth/invitations/accept-existing`)
+      .set(browser)
+      .send({ token });
     expect(response.status).toBe(401);
   });
 
@@ -353,24 +413,194 @@ describe('POST /auth/invitations/accept-existing (signed-in user)', () => {
     const token = await invitedToken(user.email);
     const agents = await Promise.all([signIn(t, user.email), signIn(t, user.email)]);
     const responses = await Promise.all(
-      agents.map((agent) => agent.post(`${API}/auth/invitations/accept-existing`).set(browser).send({ token })),
+      agents.map((agent) =>
+        agent.post(`${API}/auth/invitations/accept-existing`).set(browser).send({ token }),
+      ),
     );
     expect(responses.map((response) => response.status).sort()).toEqual([200, 404]);
-    expect((await t.db.owner.query(`SELECT 1 FROM venue_members WHERE user_id = $1`, [user.id])).rowCount).toBe(1);
+    expect(
+      (await t.db.owner.query(`SELECT 1 FROM venue_members WHERE user_id = $1`, [user.id]))
+        .rowCount,
+    ).toBe(1);
   });
 
   it('a member who was removed can be invited and join again', async () => {
     const user = await createUser(t, freshEmail());
     const first = await invitedToken(user.email);
     const agent = await signIn(t, user.email);
-    expect((await agent.post(`${API}/auth/invitations/accept-existing`).set(browser).send({ token: first })).status).toBe(200);
-    await t.db.owner.query(`UPDATE venue_members SET deleted_at = now() WHERE user_id = $1`, [user.id]);
+    expect(
+      (
+        await agent
+          .post(`${API}/auth/invitations/accept-existing`)
+          .set(browser)
+          .send({ token: first })
+      ).status,
+    ).toBe(200);
+    await t.db.owner.query(`UPDATE venue_members SET deleted_at = now() WHERE user_id = $1`, [
+      user.id,
+    ]);
     expect((await agent.get(`${API}/venues/${a.venueId}`)).status).toBe(404);
 
     const second = await invitedToken(user.email, 'KITCHEN');
-    const again = await agent.post(`${API}/auth/invitations/accept-existing`).set(browser).send({ token: second });
+    const again = await agent
+      .post(`${API}/auth/invitations/accept-existing`)
+      .set(browser)
+      .send({ token: second });
     expect(again.status).toBe(200);
     expect(again.body.memberships).toMatchObject([{ role: 'KITCHEN' }]);
+  });
+});
+
+describe("an invitation is only as good as its issuer's authority", () => {
+  /** A further member of venue A with their own session. */
+  async function member(role: 'OWNER' | 'MANAGER') {
+    const user = await createUser(t, freshEmail(), `Extra ${role}`);
+    const memberId = await addMember(t, a.venueId, user.id, role);
+    return { user, memberId, agent: await signIn(t, user.email) };
+  }
+  async function issuedBy(
+    agent: supertest.Agent,
+    role: string,
+  ): Promise<{ email: string; token: string }> {
+    const email = freshEmail();
+    expect((await invite(agent, email, role)).status).toBe(201);
+    await t.drain();
+    return { email, token: tokenFromLastEmail(t, email) };
+  }
+  const tokenIssuedBy = async (agent: supertest.Agent, role: string) =>
+    (await issuedBy(agent, role)).token;
+  const pendingEmails = async () =>
+    ((await owner.get(`${API}/venues/${a.venueId}/invitations`)).body as { email: string }[]).map(
+      (row) => row.email,
+    );
+  const patchMember = (memberId: string, body: Record<string, string>) =>
+    owner.patch(`${API}/venues/${a.venueId}/members/${memberId}`).set(browser).send(body);
+
+  it('removing a member revokes the invitations they issued: nobody returns through one', async () => {
+    const second = await member('OWNER');
+    const accomplice = await issuedBy(second.agent, 'OWNER');
+    const unrelated = await issuedBy(owner, 'WAITER'); // issued by someone who stays
+    expect(await pendingEmails()).toEqual(
+      expect.arrayContaining([accomplice.email, unrelated.email]),
+    );
+
+    const removed = await owner
+      .delete(`${API}/venues/${a.venueId}/members/${second.memberId}`)
+      .set(browser);
+    expect(removed.status).toBe(204);
+
+    expect(await pendingEmails()).not.toContain(accomplice.email);
+    expect(await pendingEmails()).toContain(unrelated.email);
+    expect((await accept(accomplice.token)).status).toBe(404);
+    expect(
+      (await t.db.owner.query(`SELECT 1 FROM users WHERE email = $1`, [accomplice.email])).rowCount,
+    ).toBe(0);
+    expect((await accept(unrelated.token)).status).toBe(200);
+
+    const audit = await t.db.owner.query(
+      `SELECT actor_user_id, before, after FROM audit_logs
+        WHERE action = 'invitation.revoked' AND after ->> 'issuer_member_id' = $1`,
+      [second.memberId],
+    );
+    expect(audit.rows).toEqual([
+      {
+        actor_user_id: a.owner.id,
+        before: { role: 'OWNER' },
+        after: { reason: 'issuer_lost_authority', issuer_member_id: second.memberId },
+      },
+    ]);
+  });
+
+  it('disabling a member revokes all of their invitations, and re-enabling does not bring them back', async () => {
+    const extra = await member('MANAGER');
+    const token = await tokenIssuedBy(extra.agent, 'WAITER');
+    expect((await patchMember(extra.memberId, { status: 'DISABLED' })).status).toBe(200);
+    expect((await accept(token)).status).toBe(404);
+    expect((await patchMember(extra.memberId, { status: 'ACTIVE' })).status).toBe(200);
+    expect((await accept(token)).status).toBe(404);
+  });
+
+  it('a demotion revokes exactly the invitations the new role could not have issued', async () => {
+    const second = await member('OWNER');
+    const forManager = await issuedBy(second.agent, 'MANAGER');
+    const forWaiter = await issuedBy(second.agent, 'WAITER');
+
+    expect((await patchMember(second.memberId, { role: 'MANAGER' })).status).toBe(200);
+    // A manager cannot invite a manager; a manager can invite a waiter.
+    expect(await pendingEmails()).not.toContain(forManager.email);
+    expect(await pendingEmails()).toContain(forWaiter.email);
+    expect((await accept(forManager.token)).status).toBe(404);
+
+    expect((await patchMember(second.memberId, { role: 'WAITER' })).status).toBe(200);
+    expect(await pendingEmails()).not.toContain(forWaiter.email); // a waiter cannot invite anyone
+    expect((await accept(forWaiter.token)).status).toBe(404);
+  });
+
+  it('a promotion or an unrelated change revokes nothing', async () => {
+    const extra = await member('MANAGER');
+    const token = await tokenIssuedBy(extra.agent, 'KITCHEN');
+    expect((await patchMember(extra.memberId, { role: 'OWNER' })).status).toBe(200);
+    expect((await patchMember(a.waiterMemberId, { role: 'KITCHEN' })).status).toBe(200);
+    expect((await patchMember(a.waiterMemberId, { role: 'WAITER' })).status).toBe(200);
+    expect((await accept(token)).status).toBe(200);
+    // Leave the venue with one extra owner fewer for the tests that follow.
+    expect((await patchMember(extra.memberId, { role: 'MANAGER' })).status).toBe(200);
+  });
+
+  it('an invitation that was already accepted is not undone when its issuer leaves', async () => {
+    const extra = await member('MANAGER');
+    const token = await tokenIssuedBy(extra.agent, 'WAITER');
+    const joined = await accept(token);
+    expect(joined.status).toBe(200);
+    expect(
+      (await owner.delete(`${API}/venues/${a.venueId}/members/${extra.memberId}`).set(browser))
+        .status,
+    ).toBe(204);
+    const joinedId = (joined.body as { user: { id: string } }).user.id;
+    const membership = await t.db.owner.query(
+      `SELECT 1 FROM venue_members WHERE user_id = $1 AND venue_id = $2 AND deleted_at IS NULL`,
+      [joinedId, a.venueId],
+    );
+    expect(membership.rowCount).toBe(1);
+  });
+});
+
+describe('pending invitations are capped per venue', () => {
+  it('the 51st pending invitation is refused until one is used, revoked or expired', async () => {
+    const c = await createVenue(t, 'Cap');
+    const capOwner = await signIn(t, c.owner.email);
+    // 49 pending and 5 expired ones (expired invitations do not count).
+    await t.db.owner.query(
+      `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, created_at, expires_at)
+       SELECT gen_random_uuid(), $1, 'bulk' || g || '@example.test', 'WAITER',
+              encode(sha256(('bulk' || g)::bytea), 'hex'), $2,
+              CASE WHEN g <= 49 THEN now() ELSE now() - interval '30 days' END,
+              CASE WHEN g <= 49 THEN now() + interval '30 days' ELSE now() - interval '20 days' END
+         FROM generate_series(1, 54) AS g`,
+      [c.venueId, c.owner.id],
+    );
+    expect((await invite(capOwner, freshEmail(), 'WAITER', c.venueId)).status).toBe(201); // the 50th
+
+    const refused = await invite(capOwner, freshEmail(), 'WAITER', c.venueId);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'too_many_pending_invitations', limit: 50 },
+    });
+    // Re-inviting an address that already has a pending invitation replaces it: still allowed.
+    expect((await invite(capOwner, 'bulk1@example.test', 'KITCHEN', c.venueId)).status).toBe(201);
+
+    const list = await capOwner.get(`${API}/venues/${c.venueId}/invitations`);
+    const first = (list.body as { id: string; expired: boolean }[]).find((row) => !row.expired);
+    expect(
+      (
+        await capOwner
+          .delete(`${API}/venues/${c.venueId}/invitations/${first?.id ?? ''}`)
+          .set(browser)
+      ).status,
+    ).toBe(204);
+    expect((await invite(capOwner, freshEmail(), 'WAITER', c.venueId)).status).toBe(201);
+    await t.drain();
   });
 });
 

@@ -24,6 +24,7 @@ import {
   type RateLimiter,
   type RateLimits,
 } from '../../src/infra/rate-limit/rate-limiter.ts';
+import { ARGON2ID } from '../../src/modules/auth/password.service.ts';
 
 export const WEB_ORIGIN = 'http://localhost:3000';
 export const API = '/api/v1';
@@ -149,7 +150,7 @@ let passwordHashPromise: Promise<string> | undefined;
 
 /** Argon2id hash of PASSWORD with the production parameters, computed once per test file. */
 export function passwordHash(): Promise<string> {
-  passwordHashPromise ??= hash(PASSWORD, { algorithm: 2, ...ARGON2ID_PARAMS });
+  passwordHashPromise ??= hash(PASSWORD, { algorithm: ARGON2ID, ...ARGON2ID_PARAMS });
   return passwordHashPromise;
 }
 
@@ -202,24 +203,25 @@ export async function createUser(
   options: { platformAdmin?: boolean } = {},
 ): Promise<TestUser> {
   const id = uuidv7();
-  await t.db.owner.query(`INSERT INTO users (id, email, name, is_platform_admin) VALUES ($1, $2, $3, $4)`, [
-    id,
-    email,
-    name,
-    options.platformAdmin ?? false,
-  ]);
+  await t.db.owner.query(
+    `INSERT INTO users (id, email, name, is_platform_admin) VALUES ($1, $2, $3, $4)`,
+    [id, email, name, options.platformAdmin ?? false],
+  );
   await giveCredentials(t, id);
   return { id, email };
 }
 
-export async function addMember(t: TestApp, venueId: string, userId: string, role: Role): Promise<string> {
+export async function addMember(
+  t: TestApp,
+  venueId: string,
+  userId: string,
+  role: Role,
+): Promise<string> {
   const id = uuidv7();
-  await t.db.owner.query(`INSERT INTO venue_members (id, venue_id, user_id, role) VALUES ($1, $2, $3, $4)`, [
-    id,
-    venueId,
-    userId,
-    role,
-  ]);
+  await t.db.owner.query(
+    `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES ($1, $2, $3, $4)`,
+    [id, venueId, userId, role],
+  );
   return id;
 }
 
@@ -231,7 +233,11 @@ export async function addMember(t: TestApp, venueId: string, userId: string, rol
 export const browser = { Origin: WEB_ORIGIN } as const;
 
 /** Signs in and returns an agent that carries the session cookie. Fails the test if login fails. */
-export async function signIn(t: TestApp, email: string, password = PASSWORD): Promise<supertest.Agent> {
+export async function signIn(
+  t: TestApp,
+  email: string,
+  password = PASSWORD,
+): Promise<supertest.Agent> {
   const agent = t.request();
   const response = await agent.post(`${API}/auth/login`).set(browser).send({ email, password });
   if (response.status !== 200) {
@@ -271,12 +277,36 @@ export function tokenFromLastEmail(t: TestApp, address: string): string {
   return match[1];
 }
 
-export async function auditActions(t: TestApp, where = 'true', params: unknown[] = []): Promise<string[]> {
+export async function auditActions(
+  t: TestApp,
+  where = 'true',
+  params: unknown[] = [],
+): Promise<string[]> {
   const result = await t.db.owner.query<{ action: string }>(
     `SELECT action FROM audit_logs WHERE ${where} ORDER BY created_at, id`,
     params,
   );
   return result.rows.map((row) => row.action);
+}
+
+/**
+ * Resolves once some statement in the test database is waiting for a lock.
+ * Lets a test hold a row lock, start a request, and act at the exact moment the
+ * request is parked between its read and its write.
+ */
+export async function waitForBlockedStatement(t: TestApp, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const result = await t.db.owner.query<{ n: string }>(
+      // pg_locks, not pg_stat_activity.wait_event: the latter is hidden for
+      // sessions of another role (the application connects as the runtime role).
+      `SELECT count(*) AS n FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+        WHERE NOT l.granted AND a.datname = current_database()`,
+    );
+    if (result.rows[0]?.n !== '0') return;
+    if (Date.now() > deadline) throw new Error('No statement started waiting for a lock');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
 
 export function expectedIpHash(ip: string): string {

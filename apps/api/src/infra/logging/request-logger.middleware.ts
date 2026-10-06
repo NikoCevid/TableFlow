@@ -13,7 +13,8 @@ export function requestLoggerMiddleware(logger: AppLogger) {
     res.on('finish', () => {
       const state = requestState(req);
       const route = req.route as { path?: unknown } | undefined;
-      const pattern = typeof route?.path === 'string' ? `${req.baseUrl}${route.path}` : '(unmatched)';
+      const pattern =
+        typeof route?.path === 'string' ? `${req.baseUrl}${route.path}` : '(unmatched)';
       const entry = {
         request_id: state.requestId,
         method: req.method,

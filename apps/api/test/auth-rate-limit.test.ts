@@ -7,7 +7,9 @@ import {
   browser,
   createTestApp,
   createUser,
+  createVenue,
   expectedIpHash,
+  signIn,
 } from './support/harness.ts';
 
 describe('rate limiting of authentication endpoints', () => {
@@ -38,13 +40,16 @@ describe('rate limiting of authentication endpoints', () => {
     t.request().post(`${API}/auth/login`).set(browser).send({ email, password });
 
   it('limits logins per e-mail and answers 429 with Retry-After', async () => {
-    for (let attempt = 1; attempt <= 3; attempt += 1) expect((await login('alice@example.test')).status).toBe(401);
+    for (let attempt = 1; attempt <= 3; attempt += 1)
+      expect((await login('alice@example.test')).status).toBe(401);
 
     const limited = await login('alice@example.test');
     expect(limited.status).toBe(429);
     expect(limited.body.error.code).toBe('RATE_LIMITED');
     expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
-    expect(limited.body.error.details.retry_after_seconds).toBe(Number(limited.headers['retry-after']));
+    expect(limited.body.error.details.retry_after_seconds).toBe(
+      Number(limited.headers['retry-after']),
+    );
   });
 
   it('while limited, even the correct password is not evaluated', async () => {
@@ -59,6 +64,30 @@ describe('rate limiting of authentication endpoints', () => {
     await login('ALICE@example.test');
     await login('  Alice@Example.Test ');
     expect((await login('aLiCe@example.test')).status).toBe(429);
+  });
+
+  it('padding the address with whitespace does not escape the per-e-mail limit', async () => {
+    // Regression: the length check used to run on the raw value, so an address
+    // padded beyond 254 characters was valid for login but had no counter.
+    const padded = `alice@example.test${' '.repeat(300)}`;
+    for (let attempt = 1; attempt <= 3; attempt += 1)
+      expect((await login(padded)).status).toBe(401);
+    expect((await login(padded)).status).toBe(429);
+    expect((await login(`${' '.repeat(400)}ALICE@example.test`)).status).toBe(429);
+    expect((await login('alice@example.test')).status).toBe(429);
+  });
+
+  it('padding does not escape the password reset limit either (no mail bombing)', async () => {
+    t.emails.clear();
+    for (let attempt = 1; attempt <= 6; attempt += 1) {
+      await t
+        .request()
+        .post(`${API}/auth/password/forgot`)
+        .set(browser)
+        .send({ email: `bob@example.test${' '.repeat(260 + attempt)}` });
+    }
+    await t.drain();
+    expect(t.emails.sent.filter((message) => message.to === 'bob@example.test')).toHaveLength(2);
   });
 
   it('one e-mail being limited does not affect another', async () => {
@@ -106,12 +135,63 @@ describe('rate limiting of authentication endpoints', () => {
   });
 
   it('limits password reset requests per e-mail, still answering 202 until the limit', async () => {
-    const forgot = () => t.request().post(`${API}/auth/password/forgot`).set(browser).send({ email: 'alice@example.test' });
+    const forgot = () =>
+      t
+        .request()
+        .post(`${API}/auth/password/forgot`)
+        .set(browser)
+        .send({ email: 'alice@example.test' });
     expect((await forgot()).status).toBe(202);
     expect((await forgot()).status).toBe(202);
     expect((await forgot()).status).toBe(429);
     await t.drain();
     expect(t.emails.sent.filter((mail) => mail.to === 'alice@example.test')).toHaveLength(2);
+  });
+});
+
+describe('rate limiting of invitations', () => {
+  let t: TestApp;
+
+  beforeAll(async () => {
+    t = await createTestApp({
+      database: 'invite_rate',
+      rateLimits: { invitePerUser: { limit: 2, windowSeconds: 3600 } },
+    });
+  });
+
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it('limits how many invitation mails one person can send, per person', async () => {
+    const venue = await createVenue(t, 'A');
+    const owner = await signIn(t, venue.owner.email);
+    const manager = await signIn(t, venue.manager.email);
+    const invite = (agent: typeof owner, n: number) =>
+      agent
+        .post(`${API}/venues/${venue.venueId}/invitations`)
+        .set(browser)
+        .send({ email: `rate${String(n)}@example.test`, role: 'WAITER' });
+
+    expect((await invite(owner, 1)).status).toBe(201);
+    expect((await invite(owner, 2)).status).toBe(201);
+    const limited = await invite(owner, 3);
+    expect(limited.status).toBe(429);
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+    // Counted per person: a colleague is not affected.
+    expect((await invite(manager, 4)).status).toBe(201);
+
+    await t.drain();
+    expect(t.emails.sent.map((message) => message.to).sort()).toEqual([
+      'rate1@example.test',
+      'rate2@example.test',
+      'rate4@example.test',
+    ]);
+    t.clock.advanceMinutes(61);
+    const again = await signIn(t, venue.owner.email);
+    expect((await invite(again, 5)).status).toBe(201);
+    await t.drain();
   });
 });
 
@@ -151,7 +231,11 @@ describe('when the rate limiter itself is down', () => {
     const t = await createTestApp({ database: 'auth_limiter_down', rateLimiter: broken });
     try {
       const user = await createUser(t, 'carol@example.test');
-      const ok = await t.request().post(`${API}/auth/login`).set(browser).send({ email: user.email, password: PASSWORD });
+      const ok = await t
+        .request()
+        .post(`${API}/auth/login`)
+        .set(browser)
+        .send({ email: user.email, password: PASSWORD });
       expect(ok.status).toBe(200);
 
       for (let attempt = 1; attempt <= 10; attempt += 1) {
@@ -163,7 +247,11 @@ describe('when the rate limiter itself is down', () => {
         expect(response.status).toBe(401);
       }
       // Locked by the database even though no rate limit could be applied.
-      const locked = await t.request().post(`${API}/auth/login`).set(browser).send({ email: user.email, password: PASSWORD });
+      const locked = await t
+        .request()
+        .post(`${API}/auth/login`)
+        .set(browser)
+        .send({ email: user.email, password: PASSWORD });
       expect(locked.status).toBe(401);
     } finally {
       await t.close();

@@ -21,7 +21,7 @@ export interface RateLimitRule {
 }
 
 /**
- * Limits of the authentication endpoints. Injected (RATE_LIMITS) so that
+ * Limits of the authentication and invitation endpoints. Injected (RATE_LIMITS) so that
  * deployments can tune them and tests can lower or raise them.
  *
  * Note: the per-e-mail login limit is deliberately not below MAX_FAILED_LOGINS,
@@ -38,6 +38,7 @@ export interface RateLimits {
   readonly resetPasswordPerIp: RateLimitRule;
   readonly acceptInvitationPerIp: RateLimitRule;
   readonly changePasswordPerUser: RateLimitRule;
+  readonly invitePerUser: RateLimitRule;
 }
 
 const MINUTE = 60;
@@ -52,4 +53,5 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   resetPasswordPerIp: { limit: 10, windowSeconds: 15 * MINUTE },
   acceptInvitationPerIp: { limit: 20, windowSeconds: 15 * MINUTE },
   changePasswordPerUser: { limit: 10, windowSeconds: 15 * MINUTE },
+  invitePerUser: { limit: 30, windowSeconds: 60 * MINUTE },
 };

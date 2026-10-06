@@ -17,6 +17,13 @@ export const SESSION_COOKIE_NAME = 'tf_session';
 export const MAX_FAILED_LOGINS = 10;
 export const LOGIN_LOCK_MINUTES = 15;
 
+/** Consecutive failed second-factor verifications before the factor is locked. */
+export const MAX_FAILED_MFA_ATTEMPTS = 5;
+export const MFA_LOCK_MINUTES = 15;
+
+/** Pending invitations a venue may have at once (bounds invitation e-mail abuse). */
+export const MAX_PENDING_INVITATIONS_PER_VENUE = 50;
+
 export const PASSWORD_RESET_TTL_MINUTES = 60;
 export const INVITATION_TTL_DAYS = 7;
 
@@ -42,10 +49,7 @@ export const PASSWORD_MAX_LENGTH = 128;
 export const PASSWORD_MIN_DISTINCT_CHARACTERS = 5;
 
 export type PasswordPolicyViolation =
-  | 'too_short'
-  | 'too_long'
-  | 'too_few_distinct_characters'
-  | 'equals_email';
+  'too_short' | 'too_long' | 'too_few_distinct_characters' | 'equals_email';
 
 /**
  * Returns every rule the password breaks (empty = acceptable). Length is
@@ -54,13 +58,14 @@ export type PasswordPolicyViolation =
  */
 export function checkPasswordPolicy(password: string, email?: string): PasswordPolicyViolation[] {
   const violations: PasswordPolicyViolation[] = [];
-  const characters = [...password];
+  // Counted in code points, not UTF-16 units, so an emoji is one character.
+  const characters = Array.from(password);
   if (characters.length < PASSWORD_MIN_LENGTH) violations.push('too_short');
   if (characters.length > PASSWORD_MAX_LENGTH) violations.push('too_long');
   if (new Set(characters).size < PASSWORD_MIN_DISTINCT_CHARACTERS) {
     violations.push('too_few_distinct_characters');
   }
-  if (email !== undefined && password.trim().toLowerCase() === email.trim().toLowerCase()) {
+  if (password.trim().toLowerCase() === email?.trim().toLowerCase()) {
     violations.push('equals_email');
   }
   return violations;
@@ -75,7 +80,9 @@ export const RECOVERY_CODE_COUNT = 10;
 /** No 0/O, 1/I/L: a code read from paper cannot be mistyped into another valid character. */
 export const RECOVERY_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
-const RECOVERY_CODE_FORMAT = new RegExp(`^[${RECOVERY_CODE_ALPHABET}]{5}-[${RECOVERY_CODE_ALPHABET}]{5}$`);
+const RECOVERY_CODE_FORMAT = new RegExp(
+  `^[${RECOVERY_CODE_ALPHABET}]{5}-[${RECOVERY_CODE_ALPHABET}]{5}$`,
+);
 
 /**
  * Canonical form of a recovery code as typed by a person: uppercase, without
@@ -101,7 +108,7 @@ export function recoveryCodeFromBytes(bytes: Uint8Array): string | undefined {
   let code = '';
   for (const [index, byte] of bytes.entries()) {
     if (byte >= limit) return undefined;
-    code += RECOVERY_CODE_ALPHABET[byte % size];
+    code += RECOVERY_CODE_ALPHABET.charAt(byte % size);
     if (index === 4) code += '-';
   }
   return code;

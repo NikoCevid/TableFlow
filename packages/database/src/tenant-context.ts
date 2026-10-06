@@ -41,7 +41,10 @@ function normalise(field: 'venueId' | 'userId', value: string | null | undefined
  * e.g. a password reset: the token is consumed first and only then is the
  * user known. Everything else uses withTenantContext().
  */
-export async function setTenantContext(tx: TransactionClient, context: TenantContext): Promise<void> {
+export async function setTenantContext(
+  tx: TransactionClient,
+  context: TenantContext,
+): Promise<void> {
   const venueId = normalise('venueId', context.venueId);
   const userId = normalise('userId', context.userId);
   await tx.$queryRaw`SELECT set_config('app.venue_id', ${venueId}, true), set_config('app.user_id', ${userId}, true)`;

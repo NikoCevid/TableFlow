@@ -31,7 +31,8 @@ async function newUser(): Promise<TestUser> {
 
 const login = (email: string, password: string) =>
   t.request().post(`${API}/auth/login`).set(browser).send({ email, password });
-const forgot = (email: string) => t.request().post(`${API}/auth/password/forgot`).set(browser).send({ email });
+const forgot = (email: string) =>
+  t.request().post(`${API}/auth/password/forgot`).set(browser).send({ email });
 const reset = (token: string, newPassword: string) =>
   t.request().post(`${API}/auth/password/reset`).set(browser).send({ token, newPassword });
 
@@ -112,6 +113,55 @@ describe('POST /auth/password/change', () => {
     expect(response.body.error.details.violations).toEqual(['equals_email']);
   });
 
+  it('a wrong current password counts towards the account lockout: a stolen session is not a password oracle', async () => {
+    const user = await newUser();
+    const agent = await signIn(t, user.email);
+    const change = (currentPassword: string) =>
+      agent
+        .post(`${API}/auth/password/change`)
+        .set(browser)
+        .send({ currentPassword, newPassword: NEW_PASSWORD });
+
+    for (let attempt = 1; attempt <= 10; attempt += 1)
+      expect((await change('not-the-current-password')).status).toBe(401);
+    // Locked: the correct current password is refused too, here and at login.
+    const whileLocked = await change(PASSWORD);
+    expect(whileLocked.status).toBe(401);
+    expect(whileLocked.body.error.code).toBe('INVALID_CREDENTIALS');
+    expect((await login(user.email, PASSWORD)).status).toBe(401);
+
+    const audit = await t.db.owner.query<{ reason: string; n: string }>(
+      `SELECT after ->> 'reason' AS reason, count(*) AS n FROM audit_logs
+        WHERE actor_user_id = $1 AND action = 'auth.password_change_failed' GROUP BY 1 ORDER BY 1`,
+      [user.id],
+    );
+    expect(audit.rows).toEqual([
+      { reason: 'bad_password', n: '10' },
+      { reason: 'locked', n: '1' },
+    ]);
+
+    t.clock.advanceMinutes(16);
+    expect((await change(PASSWORD)).status).toBe(204);
+    expect((await login(user.email, NEW_PASSWORD)).status).toBe(200);
+  });
+
+  it('a rejected NEW password is not a failed attempt', async () => {
+    const user = await newUser();
+    const agent = await signIn(t, user.email);
+    for (let attempt = 1; attempt <= 12; attempt += 1) {
+      const response = await agent
+        .post(`${API}/auth/password/change`)
+        .set(browser)
+        .send({ currentPassword: PASSWORD, newPassword: 'tiny-pw-1' });
+      expect(response.status).toBe(422);
+    }
+    const state = await t.db.owner.query(
+      `SELECT failed_attempts, locked_until FROM user_credentials WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(state.rows[0]).toEqual({ failed_attempts: 0, locked_until: null });
+  });
+
   it('needs a session', async () => {
     const response = await t
       .request()
@@ -128,12 +178,18 @@ describe('POST /auth/password/forgot', () => {
     const disabled = await newUser();
     await t.db.owner.query(`UPDATE users SET status = 'DISABLED' WHERE id = $1`, [disabled.id]);
 
-    const responses = await Promise.all([forgot(user.email), forgot('nobody@example.test'), forgot(disabled.email)]);
+    const responses = await Promise.all([
+      forgot(user.email),
+      forgot('nobody@example.test'),
+      forgot(disabled.email),
+    ]);
     for (const response of responses) {
       expect(response.status).toBe(202);
       expect(response.text).toBe('');
     }
-    expect(new Set(responses.map((response) => Object.keys(response.headers).sort().join(','))).size).toBe(1);
+    expect(
+      new Set(responses.map((response) => Object.keys(response.headers).sort().join(','))).size,
+    ).toBe(1);
 
     await t.drain();
     expect(t.emails.lastTo(user.email)?.kind).toBe('password_reset');
@@ -157,7 +213,9 @@ describe('POST /auth/password/forgot', () => {
     expect(stored.rows[0]?.token_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(stored.rows[0]?.token_hash).not.toContain(token);
     expect(stored.rows[0]?.minutes).toBe('60');
-    expect(await auditActions(t, `actor_user_id = $1`, [user.id])).toContain('auth.password_reset_requested');
+    expect(await auditActions(t, `actor_user_id = $1`, [user.id])).toContain(
+      'auth.password_reset_requested',
+    );
   });
 
   it('a newer request retires the older link', async () => {
@@ -179,10 +237,17 @@ describe('POST /auth/password/forgot', () => {
     await resetTokenFor(user);
   });
 
-  it.each([{}, { email: 'not-an-email' }, { email: 'a@example.test', extra: 1 }])('rejects %j', async (body) => {
-    const response = await t.request().post(`${API}/auth/password/forgot`).set(browser).send(body);
-    expect(response.status).toBe(422);
-  });
+  it.each([{}, { email: 'not-an-email' }, { email: 'a@example.test', extra: 1 }])(
+    'rejects %j',
+    async (body) => {
+      const response = await t
+        .request()
+        .post(`${API}/auth/password/forgot`)
+        .set(browser)
+        .send(body);
+      expect(response.status).toBe(422);
+    },
+  );
 });
 
 describe('POST /auth/password/reset', () => {
@@ -219,7 +284,10 @@ describe('POST /auth/password/reset', () => {
 
     const weak = await reset(token, 'short');
     expect(weak.status).toBe(422);
-    expect(weak.body.error).toMatchObject({ code: 'WEAK_PASSWORD', details: { violations: ['too_short'] } });
+    expect(weak.body.error).toMatchObject({
+      code: 'WEAK_PASSWORD',
+      details: { violations: ['too_short'] },
+    });
 
     expect((await reset(token, NEW_PASSWORD)).status).toBe(204);
   });
@@ -261,10 +329,19 @@ describe('POST /auth/password/reset', () => {
   it('the link stops working after 60 minutes', async () => {
     const user = await newUser();
     const token = await resetTokenFor(user);
-    // The expiry is enforced by the database clock, so age the row rather than the test clock.
+    // The link lives for exactly 60 minutes from its creation...
+    const lifetime = await t.db.owner.query<{ minutes: string }>(
+      `SELECT extract(epoch FROM expires_at - created_at) / 60 AS minutes
+         FROM password_reset_tokens WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(Number(lifetime.rows[0]?.minutes)).toBe(60);
+    // ...and the expiry is enforced by the DATABASE clock, so age the row
+    // (relative to the database's now(), whatever the test clock says).
     await t.db.owner.query(
-      `UPDATE password_reset_tokens SET created_at = created_at - interval '61 minutes', expires_at = expires_at - interval '61 minutes'
-       WHERE user_id = $1`,
+      `UPDATE password_reset_tokens
+          SET created_at = now() - interval '61 minutes', expires_at = now() - interval '1 minute'
+        WHERE user_id = $1`,
       [user.id],
     );
     expect((await reset(token, NEW_PASSWORD)).status).toBe(400);
@@ -287,7 +364,8 @@ describe('POST /auth/password/reset', () => {
 
   it('unlocks an account that was locked by failed logins', async () => {
     const user = await newUser();
-    for (let attempt = 1; attempt <= 10; attempt += 1) await login(user.email, 'wrong-password-123');
+    for (let attempt = 1; attempt <= 10; attempt += 1)
+      await login(user.email, 'wrong-password-123');
     expect((await login(user.email, PASSWORD)).status).toBe(401);
     const token = await resetTokenFor(user);
     expect((await reset(token, NEW_PASSWORD)).status).toBe(204);

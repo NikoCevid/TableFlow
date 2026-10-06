@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type supertest from 'supertest';
+import { type RouteInfo, listRoutes } from '../src/common/security/route-catalog.ts';
+import { uuidv7 } from '@tableflow/shared';
+import { sha256Hex } from '../src/common/security/tokens.ts';
 import {
   API,
   PASSWORD,
@@ -14,6 +17,7 @@ import {
   createVenue,
   signIn,
   totpCode,
+  waitForBlockedStatement,
 } from './support/harness.ts';
 
 let t: TestApp;
@@ -34,11 +38,13 @@ afterAll(async () => {
 });
 
 type Agent = supertest.Agent;
-const me = async (agent: Agent) => (await agent.get(`${API}/auth/me`)).body as {
-  mfa: { state: string; enrolled: boolean; required: boolean };
-  memberships: unknown[];
-};
-const verify = (agent: Agent, body: Record<string, string>) => agent.post(`${API}/auth/mfa/verify`).set(browser).send(body);
+const me = async (agent: Agent) =>
+  (await agent.get(`${API}/auth/me`)).body as {
+    mfa: { state: string; enrolled: boolean; required: boolean };
+    memberships: unknown[];
+  };
+const verify = (agent: Agent, body: Record<string, string>) =>
+  agent.post(`${API}/auth/mfa/verify`).set(browser).send(body);
 
 /** A new MANAGER of the venue (a role that requires MFA). */
 async function newManager(): Promise<TestUser> {
@@ -49,12 +55,17 @@ async function newManager(): Promise<TestUser> {
 }
 
 /** Enrols the user and returns the secret, the recovery codes and the (verified) agent. */
-async function enrol(user: TestUser): Promise<{ agent: Agent; secret: string; recoveryCodes: string[] }> {
+async function enrol(
+  user: TestUser,
+): Promise<{ agent: Agent; secret: string; recoveryCodes: string[] }> {
   const agent = await signIn(t, user.email);
   const start = await agent.post(`${API}/auth/mfa/enroll/start`).set(browser);
   expect(start.status).toBe(200);
   const secret = start.body.secret as string;
-  const confirm = await agent.post(`${API}/auth/mfa/enroll/confirm`).set(browser).send({ code: totpCode(t, secret) });
+  const confirm = await agent
+    .post(`${API}/auth/mfa/enroll/confirm`)
+    .set(browser)
+    .send({ code: totpCode(t, secret) });
   expect(confirm.status).toBe(200);
   // Move two full steps past the one just used, so that neither the current
   // nor the previous step of a later code is a replay of the enrolment code.
@@ -71,10 +82,17 @@ describe('MFA is mandatory for OWNER, MANAGER and platform administrators', () =
       memberships: [], // nothing about the venues until the second factor is in place
     });
 
-    for (const path of [`/venues`, `/venues/${venue.venueId}`, `/venues/${venue.venueId}/members`]) {
+    for (const path of [
+      `/venues`,
+      `/venues/${venue.venueId}`,
+      `/venues/${venue.venueId}/members`,
+    ]) {
       const response = await agent.get(`${API}${path}`);
       expect(response.status, path).toBe(403);
-      expect(response.body.error).toMatchObject({ code: 'MFA_REQUIRED', details: { mfa_state: 'ENROLLMENT_REQUIRED' } });
+      expect(response.body.error).toMatchObject({
+        code: 'MFA_REQUIRED',
+        details: { mfa_state: 'ENROLLMENT_REQUIRED' },
+      });
     }
     const change = await agent
       .post(`${API}/auth/password/change`)
@@ -86,12 +104,18 @@ describe('MFA is mandatory for OWNER, MANAGER and platform administrators', () =
 
   it('a waiter needs no second factor', async () => {
     const agent = await signIn(t, venue.waiter.email);
-    expect((await me(agent)).mfa).toEqual({ state: 'NOT_REQUIRED', enrolled: false, required: false });
+    expect((await me(agent)).mfa).toEqual({
+      state: 'NOT_REQUIRED',
+      enrolled: false,
+      required: false,
+    });
     expect((await agent.get(`${API}/venues/${venue.venueId}`)).status).toBe(200);
   });
 
   it('a platform administrator is forced to enrol', async () => {
-    const admin = await createUser(t, 'platform-mfa@example.test', 'Admin', { platformAdmin: true });
+    const admin = await createUser(t, 'platform-mfa@example.test', 'Admin', {
+      platformAdmin: true,
+    });
     const agent = await signIn(t, admin.email);
     expect((await me(agent)).mfa.state).toBe('ENROLLMENT_REQUIRED');
     expect((await agent.get(`${API}/platform/venues`)).body.error.code).toBe('MFA_REQUIRED');
@@ -116,6 +140,43 @@ describe('MFA is mandatory for OWNER, MANAGER and platform administrators', () =
   });
 });
 
+describe('a pending second factor blocks every route except the reviewed few (generated from the routes)', () => {
+  const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+  const RANDOM_ID = '0199c2f4-7a10-7c3e-9b1d-2f6a4c8e1b07';
+  const call = (agent: Agent, route: RouteInfo) => {
+    const url = `${API}${route.path.replace(':venueId', venue.venueId).replace(/:[A-Za-z]+/g, RANDOM_ID)}`;
+    const method = route.method.toLowerCase() as 'get' | 'post' | 'put' | 'patch' | 'delete';
+    const request = agent[method](url).set(browser);
+    return STATE_CHANGING.has(route.method) ? request.send({}) : request;
+  };
+
+  it.each(['ENROLLMENT_REQUIRED', 'VERIFICATION_REQUIRED'] as const)('%s', async (state) => {
+    const user = await newManager();
+    if (state === 'VERIFICATION_REQUIRED') await enrol(user);
+    const routes = listRoutes(t.app).filter(
+      (route) => route.policy !== undefined && route.policy.kind !== 'public',
+    );
+    const blocked = routes.filter((route) => !route.allowPendingMfa);
+    const open = routes.filter((route) => route.allowPendingMfa && route.path !== '/auth/logout');
+    expect(blocked.length).toBeGreaterThan(10);
+
+    const agent = await signIn(t, user.email);
+    expect((await me(agent)).mfa.state).toBe(state);
+    for (const route of blocked) {
+      const response = await call(agent, route);
+      expect(response.status, `${route.method} ${route.path}`).toBe(403);
+      expect(response.body.error, `${route.method} ${route.path}`).toMatchObject({
+        code: 'MFA_REQUIRED',
+        details: { mfa_state: state },
+      });
+    }
+    for (const route of open) {
+      const response = await call(agent, route);
+      expect(response.body?.error?.code, `${route.method} ${route.path}`).not.toBe('MFA_REQUIRED');
+    }
+  });
+});
+
 describe('enrolment', () => {
   it('returns the secret and an otpauth URI once, and stores the secret only encrypted', async () => {
     const user = await newManager();
@@ -136,7 +197,9 @@ describe('enrolment', () => {
       [user.id],
     );
     expect(stored.rows[0]?.confirmed_at).toBeNull();
-    expect(stored.rows[0]?.secret_encrypted).toMatch(/^[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{22}$/);
+    expect(stored.rows[0]?.secret_encrypted).toMatch(
+      /^[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{22}$/,
+    );
     expect(stored.rows[0]?.secret_encrypted).not.toContain(secret);
     // Still pending: nothing is unlocked yet.
     expect((await me(agent)).mfa.state).toBe('ENROLLMENT_REQUIRED');
@@ -145,14 +208,21 @@ describe('enrolment', () => {
   it('a wrong code does not confirm; the right one does and returns 10 recovery codes', async () => {
     const user = await newManager();
     const agent = await signIn(t, user.email);
-    const secret = (await agent.post(`${API}/auth/mfa/enroll/start`).set(browser)).body.secret as string;
+    const secret = (await agent.post(`${API}/auth/mfa/enroll/start`).set(browser)).body
+      .secret as string;
 
-    const wrong = await agent.post(`${API}/auth/mfa/enroll/confirm`).set(browser).send({ code: '000000' });
+    const wrong = await agent
+      .post(`${API}/auth/mfa/enroll/confirm`)
+      .set(browser)
+      .send({ code: '000000' });
     expect(wrong.status).toBe(401);
     expect(wrong.body.error.code).toBe('MFA_INVALID_CODE');
     expect((await me(agent)).mfa.state).toBe('ENROLLMENT_REQUIRED');
 
-    const confirm = await agent.post(`${API}/auth/mfa/enroll/confirm`).set(browser).send({ code: totpCode(t, secret) });
+    const confirm = await agent
+      .post(`${API}/auth/mfa/enroll/confirm`)
+      .set(browser)
+      .send({ code: totpCode(t, secret) });
     expect(confirm.status).toBe(200);
     const codes = confirm.body.recoveryCodes as string[];
     expect(codes).toHaveLength(10);
@@ -160,34 +230,44 @@ describe('enrolment', () => {
     for (const code of codes) expect(code).toMatch(/^[A-HJKMNP-Z2-9]{5}-[A-HJKMNP-Z2-9]{5}$/);
 
     // The enrolling session is verified at once, and the venue is now reachable.
-    expect(await me(agent)).toMatchObject({ mfa: { state: 'VERIFIED', enrolled: true, required: true } });
+    expect(await me(agent)).toMatchObject({
+      mfa: { state: 'VERIFIED', enrolled: true, required: true },
+    });
     expect((await agent.get(`${API}/venues/${venue.venueId}/members`)).status).toBe(200);
 
     // Recovery codes are stored as SHA-256, never as issued.
-    const stored = await t.db.owner.query<{ code_hash: string }>(`SELECT code_hash FROM mfa_recovery_codes WHERE user_id = $1`, [
-      user.id,
-    ]);
+    const stored = await t.db.owner.query<{ code_hash: string }>(
+      `SELECT code_hash FROM mfa_recovery_codes WHERE user_id = $1`,
+      [user.id],
+    );
     expect(stored.rows).toHaveLength(10);
     for (const row of stored.rows) {
       expect(row.code_hash).toMatch(/^[0-9a-f]{64}$/);
       expect(codes).not.toContain(row.code_hash);
     }
-    expect(await auditActions(t, `actor_user_id = $1 AND action LIKE 'auth.mfa%'`, [user.id])).toEqual([
-      'auth.mfa_failed',
-      'auth.mfa_enabled',
-    ]);
+    expect(
+      await auditActions(t, `actor_user_id = $1 AND action LIKE 'auth.mfa%'`, [user.id]),
+    ).toEqual(['auth.mfa_failed', 'auth.mfa_enabled']);
   });
 
   it('restarting enrolment replaces the pending secret: the old one no longer confirms', async () => {
     const user = await newManager();
     const agent = await signIn(t, user.email);
-    const first = (await agent.post(`${API}/auth/mfa/enroll/start`).set(browser)).body.secret as string;
-    const second = (await agent.post(`${API}/auth/mfa/enroll/start`).set(browser)).body.secret as string;
+    const first = (await agent.post(`${API}/auth/mfa/enroll/start`).set(browser)).body
+      .secret as string;
+    const second = (await agent.post(`${API}/auth/mfa/enroll/start`).set(browser)).body
+      .secret as string;
     expect(second).not.toBe(first);
 
-    const withOld = await agent.post(`${API}/auth/mfa/enroll/confirm`).set(browser).send({ code: totpCode(t, first) });
+    const withOld = await agent
+      .post(`${API}/auth/mfa/enroll/confirm`)
+      .set(browser)
+      .send({ code: totpCode(t, first) });
     expect(withOld.status).toBe(401);
-    const withNew = await agent.post(`${API}/auth/mfa/enroll/confirm`).set(browser).send({ code: totpCode(t, second) });
+    const withNew = await agent
+      .post(`${API}/auth/mfa/enroll/confirm`)
+      .set(browser)
+      .send({ code: totpCode(t, second) });
     expect(withNew.status).toBe(200);
   });
 
@@ -196,33 +276,46 @@ describe('enrolment', () => {
     const { agent, secret } = await enrol(user);
     const restart = await agent.post(`${API}/auth/mfa/enroll/start`).set(browser);
     expect(restart.status).toBe(409);
-    expect(restart.body.error).toMatchObject({ code: 'CONFLICT', details: { reason: 'mfa_already_enrolled' } });
-    const again = await agent.post(`${API}/auth/mfa/enroll/confirm`).set(browser).send({ code: totpCode(t, secret) });
+    expect(restart.body.error).toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'mfa_already_enrolled' },
+    });
+    const again = await agent
+      .post(`${API}/auth/mfa/enroll/confirm`)
+      .set(browser)
+      .send({ code: totpCode(t, secret) });
     expect(again.status).toBe(409);
-    const stored = await t.db.owner.query<{ n: string }>(`SELECT count(*) AS n FROM mfa_recovery_codes WHERE user_id = $1`, [
-      user.id,
-    ]);
+    const stored = await t.db.owner.query<{ n: string }>(
+      `SELECT count(*) AS n FROM mfa_recovery_codes WHERE user_id = $1`,
+      [user.id],
+    );
     expect(stored.rows[0]?.n).toBe('10'); // no second batch of codes
   });
 
   it('confirming without starting is refused', async () => {
     const user = await newManager();
     const agent = await signIn(t, user.email);
-    const response = await agent.post(`${API}/auth/mfa/enroll/confirm`).set(browser).send({ code: '123456' });
+    const response = await agent
+      .post(`${API}/auth/mfa/enroll/confirm`)
+      .set(browser)
+      .send({ code: '123456' });
     expect(response.status).toBe(409);
     expect(response.body.error.details.reason).toBe('mfa_enrollment_not_started');
   });
 
-  it.each([{}, { code: '12345' }, { code: 'abcdef' }, { code: 123456 }, { code: '123456', extra: 1 }])(
-    'rejects malformed confirmation body %j',
-    async (body) => {
-      const user = await newManager();
-      const agent = await signIn(t, user.email);
-      await agent.post(`${API}/auth/mfa/enroll/start`).set(browser);
-      const response = await agent.post(`${API}/auth/mfa/enroll/confirm`).set(browser).send(body);
-      expect(response.status).toBe(422);
-    },
-  );
+  it.each([
+    {},
+    { code: '12345' },
+    { code: 'abcdef' },
+    { code: 123456 },
+    { code: '123456', extra: 1 },
+  ])('rejects malformed confirmation body %j', async (body) => {
+    const user = await newManager();
+    const agent = await signIn(t, user.email);
+    await agent.post(`${API}/auth/mfa/enroll/start`).set(browser);
+    const response = await agent.post(`${API}/auth/mfa/enroll/confirm`).set(browser).send(body);
+    expect(response.status).toBe(422);
+  });
 });
 
 describe('verification', () => {
@@ -231,7 +324,10 @@ describe('verification', () => {
     const { secret } = await enrol(user);
 
     const agent = await signIn(t, user.email);
-    expect(await me(agent)).toMatchObject({ mfa: { state: 'VERIFICATION_REQUIRED', enrolled: true }, memberships: [] });
+    expect(await me(agent)).toMatchObject({
+      mfa: { state: 'VERIFICATION_REQUIRED', enrolled: true },
+      memberships: [],
+    });
     const blocked = await agent.get(`${API}/venues/${venue.venueId}`);
     expect(blocked.status).toBe(403);
     expect(blocked.body.error.details.mfa_state).toBe('VERIFICATION_REQUIRED');
@@ -278,9 +374,15 @@ describe('verification', () => {
   it('two simultaneous verifications with the same code: exactly one succeeds', async () => {
     const user = await newManager();
     const { secret } = await enrol(user);
-    const agents = await Promise.all([signIn(t, user.email), signIn(t, user.email), signIn(t, user.email)]);
+    const agents = await Promise.all([
+      signIn(t, user.email),
+      signIn(t, user.email),
+      signIn(t, user.email),
+    ]);
     const code = totpCode(t, secret);
-    const statuses = (await Promise.all(agents.map((agent) => verify(agent, { code })))).map((response) => response.status);
+    const statuses = (await Promise.all(agents.map((agent) => verify(agent, { code })))).map(
+      (response) => response.status,
+    );
     expect(statuses.sort()).toEqual([204, 401, 401]);
   });
 
@@ -295,7 +397,10 @@ describe('verification', () => {
       const user = await newManager();
       const { secret } = await enrol(user);
       const agent = await signIn(t, user.email);
-      expect((await verify(agent, { code: totpCode(t, secret, offset) })).status, `offset ${offset}`).toBe(expected);
+      expect(
+        (await verify(agent, { code: totpCode(t, secret, offset) })).status,
+        `offset ${offset}`,
+      ).toBe(expected);
     }
   });
 
@@ -368,6 +473,214 @@ describe('verification', () => {
   });
 });
 
+describe('second-factor lockout (database, works without Redis)', () => {
+  const factorState = async (userId: string) =>
+    (
+      await t.db.owner.query<{ failed_attempts: number; locked: boolean }>(
+        `SELECT failed_attempts, locked_until IS NOT NULL AS locked FROM mfa_factors WHERE user_id = $1`,
+        [userId],
+      )
+    ).rows[0];
+
+  it('5 consecutive wrong codes lock the factor for 15 minutes, across sessions, for codes and recovery codes alike', async () => {
+    const user = await newManager();
+    const { secret, recoveryCodes } = await enrol(user);
+    // Spread over two sessions: the lock belongs to the factor, not to a session.
+    const first = await signIn(t, user.email);
+    const second = await signIn(t, user.email);
+    for (const agent of [first, first, first, second, second]) {
+      expect((await verify(agent, { code: '000000' })).status).toBe(401);
+    }
+    expect(await factorState(user.id)).toEqual({ failed_attempts: 5, locked: true });
+
+    const third = await signIn(t, user.email);
+    const locked = await verify(third, { code: totpCode(t, secret) });
+    expect(locked.status).toBe(429);
+    expect(locked.body.error).toMatchObject({
+      code: 'RATE_LIMITED',
+      details: { reason: 'mfa_locked' },
+    });
+    const retryAfter = Number(locked.headers['retry-after']);
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(15 * 60);
+    expect(locked.body.error.details.retry_after_seconds).toBe(retryAfter);
+    expect((await verify(third, { recoveryCode: recoveryCodes[0] ?? '' })).status).toBe(429);
+    expect((await me(third)).mfa.state).toBe('VERIFICATION_REQUIRED');
+    // Refused attempts neither extend the lock nor use up the recovery code.
+    expect(await factorState(user.id)).toEqual({ failed_attempts: 5, locked: true });
+
+    t.clock.advanceMinutes(14);
+    expect((await verify(third, { code: totpCode(t, secret) })).status).toBe(429);
+    t.clock.advanceMinutes(2);
+    expect((await verify(third, { code: totpCode(t, secret) })).status).toBe(204);
+    expect(await factorState(user.id)).toEqual({ failed_attempts: 0, locked: false });
+    const fourth = await signIn(t, user.email);
+    t.clock.advance(61_000);
+    expect((await verify(fourth, { recoveryCode: recoveryCodes[0] ?? '' })).status).toBe(204);
+
+    const audit = await t.db.owner.query<{ method: string; n: string; announced: string }>(
+      `SELECT after ->> 'method' AS method, count(*) AS n,
+              count(*) FILTER (WHERE after ->> 'mfa_locked' = 'true') AS announced
+         FROM audit_logs WHERE actor_user_id = $1 AND action = 'auth.mfa_failed'
+        GROUP BY 1 ORDER BY 1`,
+      [user.id],
+    );
+    expect(audit.rows).toEqual([
+      { method: 'locked', n: '3', announced: '0' },
+      { method: 'totp', n: '5', announced: '1' },
+    ]);
+  });
+
+  it('"consecutive" means consecutive: a success resets the count', async () => {
+    const user = await newManager();
+    const { secret } = await enrol(user);
+    for (let round = 1; round <= 2; round += 1) {
+      const agent = await signIn(t, user.email);
+      for (let attempt = 1; attempt <= 4; attempt += 1) {
+        expect((await verify(agent, { code: '000000' })).status).toBe(401);
+      }
+      expect((await verify(agent, { code: totpCode(t, secret) })).status).toBe(204);
+      expect(await factorState(user.id)).toEqual({ failed_attempts: 0, locked: false });
+      t.clock.advance(61_000);
+    }
+  });
+
+  it('wrong recovery codes count too', async () => {
+    const user = await newManager();
+    await enrol(user);
+    const first = await signIn(t, user.email);
+    const second = await signIn(t, user.email);
+    for (const agent of [first, first, first, second, second]) {
+      expect((await verify(agent, { recoveryCode: 'AAAAA-AAAAA' })).status).toBe(401);
+    }
+    expect(await factorState(user.id)).toEqual({ failed_attempts: 5, locked: true });
+  });
+
+  it('a burst of 20 simultaneous wrong codes gets exactly 5 evaluated', async () => {
+    const user = await newManager();
+    await enrol(user);
+    // 5 sessions x 4 requests: below the per-session rate limit, so only the
+    // database lock can be what stops them.
+    const agents = await Promise.all(Array.from({ length: 5 }, () => signIn(t, user.email)));
+    const responses = await Promise.all(
+      agents.flatMap((agent) => Array.from({ length: 4 }, () => verify(agent, { code: '000000' }))),
+    );
+    const statuses = responses.map((response) => response.status).sort();
+    expect(statuses).toEqual([...Array(5).fill(401), ...Array(15).fill(429)]);
+    expect(await factorState(user.id)).toEqual({ failed_attempts: 5, locked: true });
+  });
+
+  it('after a lock expires, one more failure starts a fresh count', async () => {
+    const user = await newManager();
+    const { secret } = await enrol(user);
+    const first = await signIn(t, user.email);
+    for (let attempt = 1; attempt <= 5; attempt += 1) await verify(first, { code: '000000' });
+    t.clock.advanceMinutes(16);
+    const second = await signIn(t, user.email);
+    expect((await verify(second, { code: '000000' })).status).toBe(401);
+    expect(await factorState(user.id)).toEqual({ failed_attempts: 1, locked: false });
+    expect((await verify(second, { code: totpCode(t, secret) })).status).toBe(204);
+  });
+
+  it('a user without a confirmed factor is not "locked", just refused', async () => {
+    const user = await newManager();
+    const agent = await signIn(t, user.email);
+    for (let attempt = 1; attempt <= 7; attempt += 1) {
+      const response = await verify(agent, { code: '000000' });
+      if (attempt <= 5) expect(response.body.error.code).toBe('MFA_INVALID_CODE');
+      else expect(response.status).toBe(429); // the per-session rate limit of this suite
+    }
+  });
+});
+
+describe('enrolment under concurrency', () => {
+  it('a secret swapped in by a concurrent restart is never confirmed by a code checked against the old one', async () => {
+    const user = await newManager();
+    const agent = await signIn(t, user.email);
+    const start = await agent.post(`${API}/auth/mfa/enroll/start`).set(browser);
+    const firstSecret = start.body.secret as string;
+    // Any other well-formed ciphertext will do as "the secret of the restart".
+    const donor = await newManager();
+    await (await signIn(t, donor.email)).post(`${API}/auth/mfa/enroll/start`).set(browser);
+    const other = (
+      await t.db.owner.query<{ secret_encrypted: string }>(
+        `SELECT secret_encrypted FROM mfa_factors WHERE user_id = $1`,
+        [donor.id],
+      )
+    ).rows[0]?.secret_encrypted;
+    expect(other).toBeDefined();
+
+    // Hold the row lock: the confirmation reads the factor (not blocked), then
+    // blocks on its guarded UPDATE. While it waits, the secret changes.
+    const blocker = await t.db.owner.connect();
+    let pending: Promise<supertest.Response> | undefined;
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query(`SELECT 1 FROM mfa_factors WHERE user_id = $1 FOR UPDATE`, [user.id]);
+      pending = agent
+        .post(`${API}/auth/mfa/enroll/confirm`)
+        .set(browser)
+        .send({ code: totpCode(t, firstSecret) })
+        .then((response) => response);
+      await waitForBlockedStatement(t);
+      await blocker.query(`UPDATE mfa_factors SET secret_encrypted = $2 WHERE user_id = $1`, [
+        user.id,
+        other,
+      ]);
+      await blocker.query('COMMIT');
+
+      const response = await pending;
+      expect(response.status).toBe(409);
+      expect(response.body.error.details).toEqual({ reason: 'mfa_enrollment_changed' });
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+      // Never leave the request in flight, whatever failed above.
+      await pending?.catch(() => undefined);
+    }
+    const factor = await t.db.owner.query<{ confirmed_at: Date | null }>(
+      `SELECT confirmed_at FROM mfa_factors WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(factor.rows[0]?.confirmed_at).toBeNull();
+    expect(
+      (await t.db.owner.query(`SELECT 1 FROM mfa_recovery_codes WHERE user_id = $1`, [user.id]))
+        .rowCount,
+    ).toBe(0);
+    expect((await me(agent)).mfa.state).toBe('ENROLLMENT_REQUIRED');
+  });
+});
+
+describe('accepting an invitation into a role that needs a second factor', () => {
+  it('answers with the NEW state of the session: enrolment required, no memberships listed', async () => {
+    counter += 1;
+    const other = await createVenue(t, `Promo${String(counter)}`);
+    const user = await createUser(t, `promoted${String(counter)}@example.test`);
+    await addMember(t, venue.venueId, user.id, 'WAITER');
+    const agent = await signIn(t, user.email);
+    expect((await me(agent)).mfa.state).toBe('NOT_REQUIRED');
+
+    const token = 'I'.repeat(43);
+    await t.db.owner.query(
+      `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
+       VALUES ($1, $2, $3, 'MANAGER', $4, $5, now() + interval '1 day')`,
+      [uuidv7(), other.venueId, user.email, sha256Hex(token), other.owner.id],
+    );
+    const response = await agent
+      .post(`${API}/auth/invitations/accept-existing`)
+      .set(browser)
+      .send({ token });
+    expect(response.status).toBe(200);
+    expect(response.body.mfa).toEqual({
+      state: 'ENROLLMENT_REQUIRED',
+      enrolled: false,
+      required: true,
+    });
+    expect(response.body.memberships).toEqual([]);
+    expect(response.body).toEqual(await me(agent));
+  });
+});
+
 describe('recovery codes', () => {
   it('a recovery code verifies the session once, typed in any reasonable way', async () => {
     const user = await newManager();
@@ -375,7 +688,9 @@ describe('recovery codes', () => {
     const [first = '', second = ''] = recoveryCodes;
 
     const agent = await signIn(t, user.email);
-    expect((await verify(agent, { recoveryCode: first.toLowerCase().replace('-', ' ') })).status).toBe(204);
+    expect(
+      (await verify(agent, { recoveryCode: first.toLowerCase().replace('-', ' ') })).status,
+    ).toBe(204);
     expect((await me(agent)).mfa.state).toBe('VERIFIED');
 
     // Single use.
@@ -399,9 +714,15 @@ describe('recovery codes', () => {
   it('two simultaneous uses of one recovery code: exactly one succeeds', async () => {
     const user = await newManager();
     const { recoveryCodes } = await enrol(user);
-    const agents = await Promise.all([signIn(t, user.email), signIn(t, user.email), signIn(t, user.email)]);
+    const agents = await Promise.all([
+      signIn(t, user.email),
+      signIn(t, user.email),
+      signIn(t, user.email),
+    ]);
     const statuses = (
-      await Promise.all(agents.map((agent) => verify(agent, { recoveryCode: recoveryCodes[0] ?? '' })))
+      await Promise.all(
+        agents.map((agent) => verify(agent, { recoveryCode: recoveryCodes[0] ?? '' })),
+      )
     ).map((response) => response.status);
     expect(statuses.sort()).toEqual([204, 401, 401]);
   });
@@ -412,11 +733,15 @@ describe('recovery codes', () => {
     const aliceMfa = await enrol(alice);
     await enrol(bob);
     const bobAgent = await signIn(t, bob.email);
-    expect((await verify(bobAgent, { recoveryCode: aliceMfa.recoveryCodes[0] ?? '' })).status).toBe(401);
+    expect((await verify(bobAgent, { recoveryCode: aliceMfa.recoveryCodes[0] ?? '' })).status).toBe(
+      401,
+    );
     expect((await verify(bobAgent, { recoveryCode: 'AAAAA-AAAAA' })).status).toBe(401);
     expect((await verify(bobAgent, { recoveryCode: 'not a code at all' })).status).toBe(401);
     // Alice's code was not burnt by Bob's attempt.
     const aliceAgent = await signIn(t, alice.email);
-    expect((await verify(aliceAgent, { recoveryCode: aliceMfa.recoveryCodes[0] ?? '' })).status).toBe(204);
+    expect(
+      (await verify(aliceAgent, { recoveryCode: aliceMfa.recoveryCodes[0] ?? '' })).status,
+    ).toBe(204);
   });
 });

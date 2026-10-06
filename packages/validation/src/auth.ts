@@ -20,7 +20,9 @@ export const changePasswordSchema = z
 
 export const forgotPasswordSchema = z.object({ email: emailSchema }).strict();
 
-export const resetPasswordSchema = z.object({ token: opaqueTokenSchema, newPassword: passwordInput }).strict();
+export const resetPasswordSchema = z
+  .object({ token: opaqueTokenSchema, newPassword: passwordInput })
+  .strict();
 
 const totpCode = z.string().regex(/^[0-9]{6}$/, 'invalid_code');
 
@@ -40,7 +42,9 @@ export const acceptInvitationSchema = z
 /** Accepting an invitation as an already signed-in user. */
 export const acceptInvitationExistingSchema = z.object({ token: opaqueTokenSchema }).strict();
 
-export const createInvitationSchema = z.object({ email: emailSchema, role: z.enum(ROLES) }).strict();
+export const createInvitationSchema = z
+  .object({ email: emailSchema, role: z.enum(ROLES) })
+  .strict();
 
 export const updateMemberSchema = z
   .object({ role: z.enum(ROLES).optional(), status: z.enum(['ACTIVE', 'DISABLED']).optional() })
