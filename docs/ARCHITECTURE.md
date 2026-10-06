@@ -10,7 +10,8 @@ This document describes the target shape and marks what exists today.
 
 ```
 apps/
-  api/        NestJS: REST + WebSocket gateway              (phase 2+)
+  api/        NestJS: REST (auth, venues, members)          EXISTS
+              WebSocket gateway                              (phase 6)
   web/        Next.js: guest, waiter and admin UIs           (phase 6+)
   worker/     BullMQ workers, outbox relay, cleanup jobs     (phase 6)
 packages/
@@ -79,13 +80,44 @@ await withTenantContext(prisma, { venueId, userId }, async (tx) => {
   behind PgBouncer in transaction mode.
 - The API connects as `tableflow_app`: not the table owner, `NOSUPERUSER`,
   `NOBYPASSRLS`. Without a context it sees **nothing** (fail closed).
-- The API will wrap this helper as `Db.run(...)`. There is no "bare" Prisma call
-  in domain code.
+- The API wraps this helper as `Db.run(context, fn)`
+  (`apps/api/src/infra/db/db.service.ts`), the only way application code
+  reaches the database. There is no "bare" Prisma call in domain code.
 - The few queries that must run before a context exists (resolving a QR token,
   a guest session cookie, an invitation token) go through `SECURITY DEFINER`
   functions that return one row for one unguessable secret.
 
 Details: [DATABASE.md](./DATABASE.md).
+
+## API structure
+
+```
+apps/api/src/
+  app.factory.ts     createApp(): the one place that assembles the application
+  app.module.ts      module graph; global guards in a fixed order
+  common/
+    guards/          OriginGuard -> SessionGuard -> RateLimitGuard -> PolicyGuard
+    security/        policy decorators, rate-limit decorator, route catalogue
+    http/            request id, request meta (hashed IP), CORS, JSON body, cookie, ETag, pipes
+    errors/          AppError and the exception filter (the standard envelope)
+  infra/             db (Db.run + definer wrappers), audit, e-mail port and adapters,
+                     rate limiter port and adapters, logging, background tasks
+  modules/           auth, venues, members, health
+  openapi/           @ApiDoc and the generated document
+```
+
+- **No `emitDecoratorMetadata`** (Vitest/esbuild cannot emit it): every
+  constructor parameter has an explicit `@Inject(Token)`. Bodies are validated
+  by `ZodPipe(schema)` with the schemas of `@tableflow/validation`.
+- **Deny by default.** A route without a policy decorator is refused and a test
+  fails. Details: [SECURITY.md](./SECURITY.md).
+- Controllers translate HTTP to a service call and back; they hold no rules.
+- Everything external is injected through `createApp(deps)` (database client,
+  Redis, clock, e-mail provider, rate limiter, logger), which is how the tests
+  run the real application with only its edges replaced.
+- A change and its audit row are written in the **same transaction**.
+
+Endpoints: [API.md](./API.md).
 
 ## Principals
 

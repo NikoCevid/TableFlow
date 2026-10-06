@@ -75,6 +75,29 @@ spoof their IP and bypass rate limits. Too low: every request appears to come
 from the proxy and one client can lock everyone out. Set it to the exact number
 of proxies you operate.
 
+## Running the API locally
+
+```bash
+cp .env.example .env
+pnpm db:migrate && pnpm db:seed     # or db:migrate:offline
+pnpm dev:api                        # http://localhost:3001/api/v1, docs at /api/docs
+```
+
+`pnpm db:seed` prints the demo users and the development password. Owner,
+manager and the platform administrator must enrol a TOTP authenticator on first
+sign-in; set `MFA_ENFORCEMENT=false` in `.env` to skip that locally.
+`EMAIL_PROVIDER=console` prints mail (including reset and invitation links) to
+the terminal instead of sending it.
+
+## Rotating `MFA_ENCRYPTION_KEY`
+
+Not supported yet: the key encrypts every stored TOTP secret, and there is no
+key id in the stored envelope. Changing the key makes every enrolled factor
+undecryptable (verification then fails with an internal error and nothing is
+revealed). Key rotation with versioned envelopes is planned with the
+`SecretsProvider` in the deployment phase. Until then: generate the key once per
+environment, back it up with the same care as the database.
+
 ## Secrets
 
 - Never commit a real secret. CI scans the repository history with gitleaks.

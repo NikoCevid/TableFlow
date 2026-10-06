@@ -39,11 +39,10 @@ Roles are **infrastructure**, created by `infrastructure/postgres/init/01-roles.
 The migration grants privileges to `tableflow_app` by name, so the role must
 exist before migrating.
 
-## Tables (Lite, 22 of 27)
+## Tables (27)
 
-The five authentication tables (`user_credentials`, `user_sessions`,
-`mfa_factors`, `mfa_recovery_codes`, `password_reset_tokens`) are added by the
-phase 2 migration.
+Two migrations: `20261006120000_init` (22 tables) and `20261006150000_auth`
+(the five authentication tables).
 
 | Group  | Tables                                                                                              |
 | ------ | --------------------------------------------------------------------------------------------------- |
@@ -52,9 +51,27 @@ phase 2 migration.
 | Menu   | `categories`, `media_assets`, `products`, `modifier_groups`, `modifiers`, `product_modifier_groups` |
 | Orders | `orders`, `order_items`, `order_item_modifiers`, `order_status_history`                             |
 | System | `idempotency_keys`, `venue_event_counters`, `order_number_counters`, `outbox_events`, `audit_logs`  |
+| Auth   | `user_credentials`, `user_sessions`, `mfa_factors`, `mfa_recovery_codes`, `password_reset_tokens`   |
 
-`users` and `venues` are global tables; the other twenty carry `venue_id`
-(`audit_logs.venue_id` is nullable for authentication and platform events).
+`users` and `venues` are global tables; the other twenty of the first five
+groups carry `venue_id` (`audit_logs.venue_id` is nullable for authentication
+and platform events). The authentication tables belong to a **user**, not to a
+venue.
+
+### Authentication tables
+
+| Table                   | Holds                                                                                                        | Never holds               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| `user_credentials`      | Argon2id PHC string (CHECK on the format), `failed_attempts`, `locked_until`, `password_changed_at`          | a plaintext or other hash |
+| `user_sessions`         | SHA-256 of the cookie token, idle and absolute expiry, revocation, `mfa_verified_at`, IP as HMAC, user agent | the token, a raw IP       |
+| `mfa_factors`           | AES-256-GCM ciphertext of the TOTP secret (CHECK on the envelope), `last_used_step`, `failed_attempts`, lock | a base32 secret           |
+| `mfa_recovery_codes`    | SHA-256 of each code, `used_at`                                                                              | the code                  |
+| `password_reset_tokens` | SHA-256 of the token, expiry, `used_at`                                                                      | the token                 |
+
+Triggers: `user_id` is immutable on all five; a session's identity and limits
+are immutable and a revocation is final; `used_at` can be set once; a confirmed
+factor's secret cannot be replaced and its time step only moves forward (replay
+protection holds even if application code forgets its `WHERE`).
 
 ## Integrity enforced by the database
 
@@ -123,13 +140,14 @@ tables); the runtime role is always filtered.
 `app.venue_id` / `app.user_id`. Unset, empty or malformed values yield `NULL`,
 and no policy is ever true for `NULL`: **without a context nothing is visible**.
 
-| Table(s)               | Read                                                    | Write                                                   |
-| ---------------------- | ------------------------------------------------------- | ------------------------------------------------------- |
-| 18 plain tenant tables | `venue_id = app_venue_id()`                             | same (`WITH CHECK`)                                     |
-| `venue_members`        | context venue, or your own memberships anywhere         | context venue only                                      |
-| `venues`               | context venue, or venues where you are an active member | UPDATE of the context venue; **no INSERT, no DELETE**   |
-| `users`                | yourself, or colleagues of the context venue            | UPDATE yourself only                                    |
-| `audit_logs`           | context venue                                           | INSERT for the context venue or with `venue_id IS NULL` |
+| Table(s)                | Read                                                    | Write                                                   |
+| ----------------------- | ------------------------------------------------------- | ------------------------------------------------------- |
+| 18 plain tenant tables  | `venue_id = app_venue_id()`                             | same (`WITH CHECK`)                                     |
+| `venue_members`         | context venue, or your own memberships anywhere         | context venue only                                      |
+| `venues`                | context venue, or venues where you are an active member | UPDATE of the context venue; **no INSERT, no DELETE**   |
+| `users`                 | yourself, or colleagues of the context venue            | UPDATE yourself only                                    |
+| `audit_logs`            | context venue                                           | INSERT for the context venue or with `venue_id IS NULL` |
+| 5 authentication tables | `user_id = app_user_id()`                               | same (`WITH CHECK`)                                     |
 
 Consequences worth knowing:
 
@@ -153,9 +171,15 @@ to `tableflow_app` only.
 | `platform_create_venue(id, name, ...)` | venue data                         | the id; refuses unless `app.user_id` is an active platform administrator |
 | `platform_list_venues(limit, offset)`  | paging (limit clamped to 100)      | basic venue data; same administrator check                               |
 
-The authentication lookups (`auth_find_user_by_email`, `auth_resolve_session`,
-`auth_create_user`, `auth_consume_reset_token`, `cleanup_expired_auth`) arrive
-with the phase 2 migration.
+Authentication (second migration):
+
+| Function                                  | Input                         | Returns / does                                                                                                                                     |
+| ----------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth_find_user_by_email(email)`          | a lower-case e-mail           | the user, its status and credential state (0 or 1 row). The only lookup keyed by something guessable; rate limited and timing-equalised by the API |
+| `auth_resolve_session(hash)`              | SHA-256 hex of a cookie token | the session and user, plus `role_requires_mfa` (any active OWNER/MANAGER membership, or platform administrator) and `mfa_enrolled`                 |
+| `auth_create_user(id, email, name, hash)` | a new account                 | inserts the user and its credential. Reachable only through an invitation                                                                          |
+| `auth_consume_reset_token(hash)`          | SHA-256 hex of a reset token  | atomically marks it used and returns the user id, or nothing                                                                                       |
+| `cleanup_expired_auth()`                  |                               | deletes sessions 30 days after they ended and reset tokens 7 days after expiry                                                                     |
 
 ## Privileges of the runtime role
 
@@ -166,6 +190,8 @@ with the phase 2 migration.
 | `venue_members`, `venue_invitations`, `tables`, `qr_codes`, `categories`, `media_assets`, `products`, `modifier_groups`, `modifiers`, `product_modifier_groups`, `orders`, counter tables | SELECT, INSERT, UPDATE                                                                     |
 | `order_items`, `order_item_modifiers`, `order_status_history`, `audit_logs`                                                                                                               | SELECT, INSERT                                                                             |
 | `guest_sessions`, `idempotency_keys`, `outbox_events`                                                                                                                                     | SELECT, INSERT, UPDATE, DELETE                                                             |
+| `user_credentials`                                                                                                                                                                        | SELECT, UPDATE (created only by `auth_create_user`)                                        |
+| `user_sessions`, `mfa_factors`, `mfa_recovery_codes`, `password_reset_tokens`                                                                                                             | SELECT, INSERT, UPDATE (deleted only by `cleanup_expired_auth`)                            |
 
 No `TRUNCATE`, no `REFERENCES`, no `TRIGGER`, no grant options, no DDL. The
 exact matrix is pinned by an inline snapshot in `test/rls.test.ts`.
@@ -208,6 +234,13 @@ drift test (`test/schema-drift.test.ts`). CI always runs the real
 
 `pnpm db:seed` creates the demo venue "Kafić Demo" (8 tables with QR codes, 3
 categories, 9 products, the "Mlijeko" modifier group, owner/manager/waiter and
-a platform administrator). It is reproducible (fixed ids and tokens),
-idempotent, runs as the owner role, and **refuses to run unless `APP_ENV` is
-`development` or `test`**, because the development QR tokens are public.
+a platform administrator, all with one documented development password). It is
+reproducible (fixed ids and tokens), idempotent (re-running also resets a
+changed password and clears a lockout), runs as the owner role, and **refuses
+to run unless `APP_ENV` is `development` or `test`**, because the development
+QR tokens and the password are public. The command prints the sign-in data; the
+password is defined in `src/seed/dev-seed.ts` and nowhere else.
+
+The seed does not enrol a second factor: owner, manager and the platform
+administrator enrol TOTP on first sign-in (or set `MFA_ENFORCEMENT=false`
+locally).

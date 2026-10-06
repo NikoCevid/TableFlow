@@ -9,6 +9,7 @@ not be run, it is listed under "known limitations" in the phase report.
 pnpm test            # everything
 pnpm test:unit       # pure logic, no I/O
 pnpm test:db         # integration tests against a real PostgreSQL
+pnpm test:api        # the real API over HTTP against a real PostgreSQL
 pnpm lint
 pnpm typecheck
 pnpm format:check
@@ -20,10 +21,11 @@ committed).
 
 ## Projects (vitest.config.ts)
 
-| Project    | Files                                                        | Needs                 |
-| ---------- | ------------------------------------------------------------ | --------------------- |
-| `unit`     | `packages/{types,shared,config,validation}/src/**/*.test.ts` | nothing               |
-| `database` | `packages/database/**/*.test.ts`                             | PostgreSQL 16 + roles |
+| Project    | Files                                                        | Needs                                                             |
+| ---------- | ------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `unit`     | `packages/{types,shared,config,validation}/src/**/*.test.ts` | nothing                                                           |
+| `database` | `packages/database/**/*.test.ts`                             | PostgreSQL 16 + roles                                             |
+| `api`      | `apps/api/**/*.test.ts`                                      | PostgreSQL 16 + roles; Redis 7 for one suite (skipped without it) |
 
 ## Database tests
 
@@ -52,16 +54,19 @@ then `DATABASE_MIGRATION_URL` / `DATABASE_URL`, then the local development defau
 | `test/concurrency.test.ts`   | 30 parallel transactions get 30 consecutive sequence numbers; a rollback consumes none; 20 parallel orders from one table get numbers 1..20; 4 simultaneous confirms, exactly one wins; invitation acceptance, QR rotation and idempotency keys under contention                                                                                                           |
 | `test/schema-drift.test.ts`  | the migrated database equals `schema.prisma`: tables, columns, types, nullability, defaults, enums, primary keys, indexes (including partial predicates), foreign keys. Offline replacement for `prisma migrate diff`                                                                                                                                                      |
 | `test/prisma-client.test.ts` | the generated client through `withTenantContext()` as the runtime role: creating an order graph (nested rows inherit `venue_id`), tenant isolation, context never leaks across pooled connections, SQLSTATE mapping                                                                                                                                                        |
-| `test/seed.test.ts`          | the seed refuses staging/production, is idempotent, and its QR tokens resolve                                                                                                                                                                                                                                                                                              |
+| `test/seed.test.ts`          | the seed refuses staging/production, is idempotent, its QR tokens resolve, every seeded user can sign in with the documented development password, re-seeding resets a changed password and a lockout                                                                                                                                                                      |
+| `test/auth.test.ts`          | authentication tables: nothing secret can be stored in the clear (format CHECKs); session, token and MFA-factor triggers; RLS by user as the runtime role; the `auth_*` definer functions; atomic single-use reset tokens; retention cleanup                                                                                                                               |
 
 ### Snapshots that are specifications
 
-Three inline snapshots are **reviewed specifications**, not conveniences. Never
+Four inline snapshots are **reviewed specifications**, not conveniences. Never
 update them with `-u` without a deliberate review:
 
 - the RBAC matrix (`packages/shared/src/permissions.test.ts`);
 - the order transition table (`packages/shared/src/order-state.test.ts`);
-- the runtime role's privilege matrix (`packages/database/test/rls.test.ts`).
+- the runtime role's privilege matrix (`packages/database/test/rls.test.ts`);
+- the route table with each route's policy and rate limits
+  (`apps/api/test/rbac.test.ts`).
 
 ### Schema drift test
 
@@ -100,9 +105,45 @@ pnpm db:migrate        # or: pnpm db:migrate:offline
 pnpm db:seed
 ```
 
+## API tests
+
+The **real application** (the same `createApp()` factory as `main.ts`) listening
+on a loopback port, called over HTTP with supertest, connected to a freshly
+migrated database **as the runtime role**. Nothing inside the application is
+mocked. Only the edges are replaced: the e-mail provider (in memory, so tests
+can read the mailed tokens), the rate limiter (in memory by default) and the
+clock (`TestClock`, which only moves forward).
+
+`createTestApp({ database })` in `apps/api/test/support/harness.ts` builds all
+of it. Each test file has its own database, named `tableflow_test_api_<name>`,
+which never collides with the `packages/database` suites.
+
+| File                      | What it proves                                                                                                                                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auth-login.test.ts`      | login and the session cookie; identical answers for every failure reason; hash upgrade; lockout (sequential, after expiry, **a parallel burst gets exactly 10 evaluated**); a login overtaken by a password change gets no session; idle and absolute expiry; revocation |
+| `auth-rate-limit.test.ts` | limits per e-mail and per IP, `Retry-After`; the e-mail key cannot be dodged by case or padding; forged `X-Forwarded-For`; trusted proxy; invitation limit per user; **fail open** when the limiter is down                                                              |
+| `auth-mfa.test.ts`        | enforcement by role; **every route reflected from the router is blocked while a factor is pending, except the reviewed few**; enrolment (also under concurrency); replay protection; window; recovery codes; second-factor lockout; encryption bound to the user         |
+| `auth-password.test.ts`   | change (other sessions die, wrong current password counts towards the lockout); forgot (always 202, no enumeration, link in the fragment); reset (single use, 5 simultaneous: one wins, a weak password does not consume the token, sessions revoked)                    |
+| `invitations.test.ts`     | create/list/revoke; escalation attempts; accept as new and as existing user; two simultaneous acceptances; identical answers for every invalid token; invitations die with their issuer's authority; cap per venue; expiry                                               |
+| `members.test.ts`         | role and status changes; escalation attempts; self-change; **last owner**, also when two owners demote each other simultaneously; a role removed mid-flight cannot be used once more                                                                                     |
+| `venues.test.ts`          | read and update; owner-only legal fields; platform-controlled fields are refused; `ETag` / `If-Match` (required, stale, two simultaneous edits: one wins); inactive venue; platform administration                                                                       |
+| `rbac.test.ts`            | **generated from the router**: every route has exactly one policy; the reviewed route table; for every `:venueId` route: no cookie 401, another venue's user 404, every role without the permission 403; platform administrator has no venue access                      |
+| `http.test.ts`            | CSRF origin check, CORS for one origin, security headers, request ids, the error envelope for every kind of failure, nothing sensitive in logs                                                                                                                           |
+| `openapi.test.ts`         | the OpenAPI document contains every route; documentation is not mounted in production; `Secure` cookies and HSTS outside development                                                                                                                                     |
+| `health.test.ts`          | liveness; readiness reports PostgreSQL and Redis and answers 503 when one is down                                                                                                                                                                                        |
+| `unit/*.test.ts`          | MFA secret encryption, both rate limiter implementations (the Redis one against a real Redis, skipped when none is reachable), the policy guard in isolation, ETag parsing                                                                                               |
+
+Concurrency tests are deterministic where it matters: either N real parallel
+requests with an exact expected outcome ("exactly one succeeds"), or a test
+holding a row lock until the request under test is observably parked between
+its read and its write (`waitForBlockedStatement`).
+
+The security-critical tests were checked by mutation: removing each guard in
+the code (the hash check at login, the lock condition of an attempt
+reservation, the secret check at enrolment, the invitation revocation, the
+version check, ...) makes at least one test fail.
+
 ## Later phases
 
-- API integration tests (supertest, real database, in-memory email and rate
-  limiter) and the auto-generated RBAC / tenant-isolation route tests: phase 2.
 - Playwright end-to-end tests with axe accessibility checks: phase 11.
 - k6 load test and chaos tests: phase 10.

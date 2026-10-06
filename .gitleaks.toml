@@ -11,7 +11,15 @@ description = "Documented development-only defaults"
 regexes = [
   '''dGFibGVmbG93LWRldi1vbmx5LW1mYS1rZXktMDAwMDA=''',
   '''dev-only-ip-hash-secret-change-me-0000000000''',
+  # Password of the seeded demo users. The seed refuses to run outside development/test.
+  '''tableflow-dev-password''',
 ]
+# Test files and test helpers contain made-up passwords, tokens and keys by
+# design (they test authentication). Real credentials never belong there; the
+# rest of the repository, including every source file, is scanned in full.
 paths = [
   '''pnpm-lock\.yaml$''',
+  '''\.test\.ts$''',
+  '''(^|/)test/support/''',
+  '''^packages/database/src/testing/''',
 ]

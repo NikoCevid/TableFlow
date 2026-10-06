@@ -128,6 +128,97 @@ or ambiguous. Any of them can be changed; none is hidden.
 - **A-27 Functions that touch tables pin `search_path` with `pg_temp` last**, so a
   temporary table cannot shadow a real one inside a trigger or counter function.
 
+### Authentication (phase 2)
+
+- **A-29 MFA follows the factor, not only the role.** A user who has a confirmed
+  factor must verify it in every session, whatever their role and even when
+  `MFA_ENFORCEMENT=false`. Enforcement only decides whether a role that requires
+  MFA is _forced to enrol_.
+- **A-30 An attempt is reserved before the secret is evaluated.** A login, a
+  password change and a second-factor verification first count themselves in one
+  atomic `UPDATE` and only then look at the password or code. Of N parallel
+  guesses at most the threshold are evaluated; the rest find the account locked.
+  (Counting only after a failure let a burst of 40 parallel requests get 26
+  passwords evaluated.)
+- **A-31 Lockout arithmetic.** Password: 10 consecutive failures lock for 15
+  minutes (specified). After a lock expires the count starts again at 1. A wrong
+  _current_ password in "change password" counts against the same lockout, so a
+  stolen session is not a password oracle; a rejected _new_ password does not
+  count.
+- **A-32 Second-factor lockout in the database** (not in the specification):
+  5 consecutive failed verifications lock the factor for 15 minutes, for TOTP
+  and recovery codes alike. While locked the answer is `RATE_LIMITED` (429) with
+  `Retry-After` and `details.reason = "mfa_locked"`. Reason: the Redis limiter
+  fails open for authentication, and without a database-side limit a 6-digit
+  code is brute-forceable by anyone who has the password. Columns
+  `mfa_factors.failed_attempts` / `locked_until`.
+- **A-33 A login never outlives a password change.** The session is created
+  only if the hash that was verified is still the stored one; password change
+  and reset write the hash before revoking sessions. A login that was in flight
+  during a reset gets `INVALID_CREDENTIALS`.
+- **A-34 Password reset does not sign in**, and revokes every session. The
+  e-mail-dependent rule ("not equal to the e-mail") is checked inside the
+  transaction, so a rejected password rolls the token consumption back.
+- **A-35 Only the newest reset link works.** Requesting a new one retires
+  unused older tokens.
+- **A-36 Accepting an invitation as a new user signs that user in** (one
+  transaction: account, membership, session).
+- **A-37 Secret tokens travel in the URL fragment** (`/reset-password#token=`,
+  `/invitation#token=`), which browsers never send to servers, proxies or as a
+  `Referer`.
+- **A-38 Retention of authentication rows** (`cleanup_expired_auth()`):
+  sessions 30 days after they ended, reset tokens 7 days after expiry. The
+  function exists; the worker that calls it arrives in phase 6.
+  **EXTERNAL VALIDATION REQUIRED** for the periods (GDPR).
+- **A-39 Extra triggers on authentication tables**: a session's identity and
+  hard limits are immutable and a revocation is final; a used reset token or
+  recovery code cannot be "un-used"; a confirmed MFA factor's secret cannot be
+  replaced and its accepted time step only moves forward.
+- **A-40 Audit events beyond the specified list**: `auth.logout`,
+  `auth.password_change_failed`, `auth.mfa_verified`, `invitation.*`,
+  `member.*`, `venue.*`. Payloads contain no e-mail address, no token and no raw
+  IP. Failed logins are recorded for unknown e-mails too (see Q-08).
+
+### API (phase 2)
+
+- **A-41 Hand-written CORS and JSON body middleware** instead of the framework
+  defaults: they run before body parsing so that _every_ error (malformed JSON,
+  oversized body) has the standard envelope with a request id, and the single
+  allowed origin is compared for equality (never reflected, never a pattern).
+  Bodies are JSON only, at most 100 kB.
+- **A-42 `/health` and `/ready` live under `/api/v1`.**
+- **A-43 A venue that is not `ACTIVE`** answers its members with 403
+  (`details.reason = "venue_inactive"`); non-members still get 404.
+- **A-44 `If-Match` is required on `PATCH /venues/:venueId`.** `GET` returns the
+  row version as a strong ETag. A missing or malformed header is
+  `VALIDATION_FAILED` (422), a stale one `VERSION_CONFLICT` (409): the error
+  catalogue has no 428/412 codes. `*`, weak validators and lists are refused.
+- **A-45 The actor's role is re-read inside the transaction** (after locking the
+  venue row) for every membership and venue change, so a role that was removed
+  a moment ago cannot be used for one last privileged action.
+- **A-46 An invitation is only as good as its issuer's authority.** When a
+  member is removed, disabled or demoted, the pending invitations they issued
+  and could no longer issue are revoked in the same transaction (audited as
+  `invitation.revoked`, reason `issuer_lost_authority`). Otherwise someone about
+  to lose access could leave an invitation behind and return through it.
+  Invitations issued by a platform administrator at venue creation are not
+  affected.
+- **A-47 Invitation abuse limits**: at most 50 pending invitations per venue
+  (`CONFLICT`, `too_many_pending_invitations`) and a per-user rate limit
+  (default 30 per hour).
+- **A-48 Background work is an in-process queue for now** (`BackgroundTasks`:
+  sending mail, preparing a reset link). It is drained on shutdown. It is
+  replaced by the transactional outbox and the worker in phase 6; until then a
+  crash between commit and send loses the e-mail (the user can request another).
+- **A-49 `ioredis` 5** (not a newer major), for compatibility with BullMQ.
+- **A-50 Authentication rate limits** are defaults in code
+  (`DEFAULT_RATE_LIMITS`), injectable per deployment: login 30/15 min per IP and
+  15/15 min per e-mail; MFA verify 5/5 min per session and 10/15 min per user;
+  forgot password 10/15 min per IP and 3/h per e-mail; reset 10/15 min per IP;
+  invitation accept 20/15 min per IP; change password 10/15 min per user. The
+  per-e-mail login limit is deliberately not below the lockout threshold, so the
+  database lockout stays reachable.
+
 ### Configuration
 
 - **A-16 Production has no valid `EMAIL_PROVIDER` yet.** `console` is forbidden
@@ -141,13 +232,16 @@ or ambiguous. Any of them can be changed; none is hidden.
 
 These do not block the current phase. Each needs a decision before the phase named.
 
-| ID   | Question                                                                                                                                                                                                                                                                                                                                | Needed by |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| Q-01 | **Audit log retention.** `audit_logs` is append-only even for the owner role, but GDPR retention ("audit according to the rule") implies deleting old rows eventually. Needs a retention mechanism (e.g. time partitions dropped by a privileged job) and the retention period itself. **EXTERNAL VALIDATION REQUIRED** for the period. | Phase 9   |
-| Q-02 | **Guest session retention (30 days).** A session that placed an order is referenced by it (`RESTRICT`) and cannot be deleted. Proposal: purge unreferenced sessions, anonymise referenced ones (`ip_hash = NULL`).                                                                                                                      | Phase 6   |
-| Q-03 | **Outbox relay access.** The worker must read unpublished events of all venues, which RLS forbids for the runtime role. Proposal: a `SECURITY DEFINER` claim function, not a second role with BYPASSRLS.                                                                                                                                | Phase 6   |
-| Q-04 | **Invitation route naming.** The specification lists `POST /auth/invitations/accept` and `POST /invitations/accept-existing`. Proposal: `POST /auth/invitations/accept-existing` so both live under `/auth`.                                                                                                                            | Phase 2   |
-| Q-05 | **RPO/RTO.** Proposed RPO <= 5 min, RTO <= 1 h; to be confirmed.                                                                                                                                                                                                                                                                        | Phase 12  |
+| ID   | Question                                                                                                                                                                                                                                                                                                                                    | Needed by |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Q-01 | **Audit log retention.** `audit_logs` is append-only even for the owner role, but GDPR retention ("audit according to the rule") implies deleting old rows eventually. Needs a retention mechanism (e.g. time partitions dropped by a privileged job) and the retention period itself. **EXTERNAL VALIDATION REQUIRED** for the period.     | Phase 9   |
+| Q-02 | **Guest session retention (30 days).** A session that placed an order is referenced by it (`RESTRICT`) and cannot be deleted. Proposal: purge unreferenced sessions, anonymise referenced ones (`ip_hash = NULL`).                                                                                                                          | Phase 6   |
+| Q-03 | **Outbox relay access.** The worker must read unpublished events of all venues, which RLS forbids for the runtime role. Proposal: a `SECURITY DEFINER` claim function, not a second role with BYPASSRLS.                                                                                                                                    | Phase 6   |
+| Q-04 | **Invitation route naming.** The specification lists `POST /auth/invitations/accept` and `POST /invitations/accept-existing`. **Implemented as `POST /auth/invitations/accept-existing`** so both live under `/auth`; awaiting confirmation (renaming is a one-line change plus the route snapshot).                                        | Phase 3   |
+| Q-06 | **`EMAIL_PROVIDER=console` in staging.** The specification forbids it only in production. In staging it writes live reset and invitation tokens to the process log. Proposal: forbid it in staging too once a real provider adapter exists.                                                                                                 | Phase 12  |
+| Q-07 | **Lost second factor.** A user who loses both the authenticator and the recovery codes cannot sign in, and there is deliberately no self-service reset. Needs an audited procedure (who may reset whose factor: an owner for their staff? the platform for an owner?).                                                                      | Phase 8   |
+| Q-08 | **Failed logins for unknown e-mails are written to the append-only audit log.** This keeps the response time identical for existing and non-existing accounts and follows the specified event list, but lets unauthenticated traffic grow a table that cannot be purged (bounded only by the per-IP rate limit). Decide together with Q-01. | Phase 9   |
+| Q-05 | **RPO/RTO.** Proposed RPO <= 5 min, RTO <= 1 h; to be confirmed.                                                                                                                                                                                                                                                                            | Phase 12  |
 
 ## 4. EXTERNAL VALIDATION REQUIRED
 

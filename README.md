@@ -14,11 +14,12 @@ only fiscal system and the guest pays the waiter.
 
 ## Status
 
-| Phase | Content                                                   | State   |
-| ----- | --------------------------------------------------------- | ------- |
-| 1     | Monorepo, tooling, database, migrations, config           | done    |
-| 2     | Auth, users, venues, memberships, RBAC (API)              | next    |
-| 3-13  | Tables/QR, menu, orders, realtime, UIs, hardening, deploy | planned |
+| Phase | Content                                         | State   |
+| ----- | ----------------------------------------------- | ------- |
+| 1     | Monorepo, tooling, database, migrations, config | done    |
+| 2     | Auth, users, venues, memberships, RBAC (API)    | done    |
+| 3     | Tables, QR codes, guest sessions                | next    |
+| 4-13  | Menu, orders, realtime, UIs, hardening, deploy  | planned |
 
 ## Requirements
 
@@ -37,37 +38,42 @@ pnpm db:migrate           # apply migrations as the owner role
 pnpm db:seed              # demo venue "Kafić Demo" (development only)
 
 pnpm check                # lint + format check + typecheck + tests
+pnpm dev:api              # API on http://localhost:3001/api/v1 (docs: /api/docs)
 ```
+
+`pnpm db:seed` prints the demo users, their development password and the
+development QR URLs. There is no web UI yet (phases 6-8).
 
 Without Docker, or on a network where the Prisma engine cannot be downloaded,
 see [docs/TESTING.md](docs/TESTING.md).
 
 ## Scripts
 
-| Script                            | What it does                                                  |
-| --------------------------------- | ------------------------------------------------------------- |
-| `pnpm lint` / `pnpm format:check` | ESLint (no warnings allowed) / Prettier                       |
-| `pnpm typecheck`                  | `tsc --noEmit` in every package                               |
-| `pnpm test`                       | all tests (`test:unit`, `test:db` for one project)            |
-| `pnpm db:validate`                | validate `schema.prisma`                                      |
-| `pnpm db:generate`                | generate the Prisma client                                    |
-| `pnpm db:migrate`                 | `prisma migrate deploy` (owner role)                          |
-| `pnpm db:diff`                    | fail if `schema.prisma` and the migrations disagree           |
-| `pnpm db:migrate:offline`         | apply migrations without the Prisma engine (development only) |
-| `pnpm db:seed`                    | seed the demo venue (development and test only)               |
-| `pnpm roles:create`               | create the database roles on an existing PostgreSQL           |
+| Script                            | What it does                                                   |
+| --------------------------------- | -------------------------------------------------------------- |
+| `pnpm lint` / `pnpm format:check` | ESLint (no warnings allowed) / Prettier                        |
+| `pnpm typecheck`                  | `tsc --noEmit` in every package                                |
+| `pnpm test`                       | all tests (`test:unit`, `test:db`, `test:api` for one project) |
+| `pnpm dev:api`                    | run the API with reload                                        |
+| `pnpm db:validate`                | validate `schema.prisma`                                       |
+| `pnpm db:generate`                | generate the Prisma client                                     |
+| `pnpm db:migrate`                 | `prisma migrate deploy` (owner role)                           |
+| `pnpm db:diff`                    | fail if `schema.prisma` and the migrations disagree            |
+| `pnpm db:migrate:offline`         | apply migrations without the Prisma engine (development only)  |
+| `pnpm db:seed`                    | seed the demo venue (development and test only)                |
+| `pnpm roles:create`               | create the database roles on an existing PostgreSQL            |
 
 ## Layout
 
 ```
-apps/                 api, web, worker (later phases)
+apps/api              NestJS REST API: auth, venues, members (web and worker: later phases)
 packages/types        error codes, domain enums, realtime event shape
 packages/shared       money, order state machine, RBAC, OIB, uuidv7
 packages/validation   shared Zod schemas
 packages/config       environment validation
 packages/database     Prisma schema, migrations, seed, tenant context, test helpers
 infrastructure/       database roles for local development
-docs/                 decisions, architecture, database, testing, environment
+docs/                 decisions, architecture, database, security, API, testing, environment
 ```
 
 ## Documentation
@@ -75,6 +81,8 @@ docs/                 decisions, architecture, database, testing, environment
 - [docs/DECISIONS.md](docs/DECISIONS.md): approved decisions, assumptions, open questions
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): layers, tenant isolation, outbox
 - [docs/DATABASE.md](docs/DATABASE.md): integrity rules, Row Level Security, privileges, migrations
+- [docs/SECURITY.md](docs/SECURITY.md): authentication, sessions, MFA, RBAC, rate limits, known gaps
+- [docs/API.md](docs/API.md): endpoints, conventions, error codes
 - [docs/TESTING.md](docs/TESTING.md): how to run and what each suite proves
 - [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md): every environment variable and its rules
 
