@@ -1,6 +1,7 @@
 # API
 
-REST API of TableFlow, phase 2: authentication, venues, memberships, health.
+REST API of TableFlow, phases 2-3: authentication, venues, memberships, tables,
+QR codes, guest sessions, health.
 Base path **`/api/v1`**. JSON only.
 
 The machine-readable contract is the OpenAPI document, generated from the same
@@ -14,15 +15,15 @@ contains every route of the router.
 
 ## Conventions
 
-| Topic          | Rule                                                                                                                                                 |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authentication | Session cookie `tf_session` (HttpOnly). Browser clients send requests with credentials. There is no bearer token.                                    |
-| CSRF           | POST/PUT/PATCH/DELETE must come from `WEB_ORIGIN` (`Origin` header). Other origins get 403 `ORIGIN_REJECTED`.                                        |
-| Bodies         | `Content-Type: application/json`, at most 100 kB. Unknown properties are rejected (422).                                                             |
-| Request id     | Send `X-Request-Id` (8-128 characters of `A-Z a-z 0-9 . _ -`) or one is generated. It is returned in the header and in every error.                  |
-| Concurrency    | Admin edits use `ETag` / `If-Match` (see `PATCH /venues/:venueId`).                                                                                  |
-| Tenancy        | Staff routes are `/venues/:venueId/...`. The venue comes from the path, the role from the membership of the session's user. Nothing else is trusted. |
-| Caching        | Every response is `Cache-Control: no-store`.                                                                                                         |
+| Topic          | Rule                                                                                                                                                                                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication | Staff: session cookie `tf_session` (HttpOnly). Guests: a separate cookie (`tf_guest`, or `__Host-tf_guest` over HTTPS), set by scanning a QR code. Browser clients send requests with credentials. There is no bearer token.                      |
+| CSRF           | POST/PUT/PATCH/DELETE must come from `WEB_ORIGIN` (`Origin` header). Other origins get 403 `ORIGIN_REJECTED`.                                                                                                                                     |
+| Bodies         | `Content-Type: application/json`, at most 100 kB. Unknown properties are rejected (422).                                                                                                                                                          |
+| Request id     | Send `X-Request-Id` (8-128 characters of `A-Z a-z 0-9 . _ -`) or one is generated. It is returned in the header and in every error.                                                                                                               |
+| Concurrency    | Admin changes use `ETag` / `If-Match`: read first, send the ETag back. Missing or malformed: 422. Stale: 409 `VERSION_CONFLICT`.                                                                                                                  |
+| Tenancy        | Staff routes are `/venues/:venueId/...`. The venue comes from the path, the role from the membership of the session's user. Guest routes are `/guest/...` and take no venue, table or session id at all: everything comes from the guest session. |
+| Caching        | Every response is `Cache-Control: no-store`.                                                                                                                                                                                                      |
 
 ### Errors
 
@@ -34,28 +35,30 @@ Always this envelope, never a stack trace or a submitted value:
 
 `message` is English and for developers; clients translate by `code`.
 
-| Code                  | Status  | When (phase 2)                                                                                          |
-| --------------------- | :-----: | ------------------------------------------------------------------------------------------------------- |
-| `VALIDATION_FAILED`   |   422   | body, query or `If-Match` invalid: `details.issues = [{ path, message }]` (message keys only)           |
-| `VALIDATION_FAILED`   | 400/413 | malformed JSON / body too large                                                                         |
-| `WEAK_PASSWORD`       |   422   | `details.violations`: `too_short`, `too_long`, `too_few_distinct_characters`, `equals_email`            |
-| `UNAUTHENTICATED`     |   401   | no session, or an invalid one                                                                           |
-| `SESSION_EXPIRED`     |   401   | the session timed out (the cookie is cleared)                                                           |
-| `INVALID_CREDENTIALS` |   401   | login or current password refused, whatever the reason                                                  |
-| `MFA_INVALID_CODE`    |   401   | wrong, replayed or unknown second-factor code                                                           |
-| `MFA_REQUIRED`        |   403   | the session must enrol or verify first: `details.mfa_state`                                             |
-| `FORBIDDEN`           |   403   | no permission; `details.reason` or `details.required_permission` where useful                           |
-| `ORIGIN_REJECTED`     |   403   | state-changing request from another origin                                                              |
-| `NOT_FOUND`           |   404   | unknown route or resource, **or a venue the caller is not a member of**                                 |
-| `INVITATION_INVALID`  |   404   | unknown, used, revoked or expired invitation (one answer for all)                                       |
-| `TOKEN_INVALID`       |   400   | unknown, used or expired password reset token                                                           |
-| `CONFLICT`            |   409   | `details.reason`, e.g. `mfa_already_enrolled`, `invitation_not_pending`, `too_many_pending_invitations` |
-| `VERSION_CONFLICT`    |   409   | `If-Match` is stale: `details.current_version`                                                          |
-| `USER_EXISTS`         |   409   | accepting an invitation as a new user when the e-mail already has an account                            |
-| `ALREADY_MEMBER`      |   409   | inviting or joining someone who is already a member                                                     |
-| `LAST_OWNER`          |   409   | the change would leave the venue without an active owner                                                |
-| `RATE_LIMITED`        |   429   | with `Retry-After`; `details.reason = "mfa_locked"` when the second factor is locked                    |
-| `INTERNAL_ERROR`      |   500   | anything unexpected; details are in the server log under the request id                                 |
+| Code                  | Status  | When (phase 2)                                                                                                                                                                                  |
+| --------------------- | :-----: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_FAILED`   |   422   | body, query or `If-Match` invalid: `details.issues = [{ path, message }]` (message keys only)                                                                                                   |
+| `VALIDATION_FAILED`   | 400/413 | malformed JSON / body too large                                                                                                                                                                 |
+| `WEAK_PASSWORD`       |   422   | `details.violations`: `too_short`, `too_long`, `too_few_distinct_characters`, `equals_email`                                                                                                    |
+| `UNAUTHENTICATED`     |   401   | no session, or an invalid one                                                                                                                                                                   |
+| `SESSION_EXPIRED`     |   401   | the session timed out (the cookie is cleared)                                                                                                                                                   |
+| `INVALID_CREDENTIALS` |   401   | login or current password refused, whatever the reason                                                                                                                                          |
+| `MFA_INVALID_CODE`    |   401   | wrong, replayed or unknown second-factor code                                                                                                                                                   |
+| `MFA_REQUIRED`        |   403   | the session must enrol or verify first: `details.mfa_state`                                                                                                                                     |
+| `FORBIDDEN`           |   403   | no permission; `details.reason` or `details.required_permission` where useful                                                                                                                   |
+| `ORIGIN_REJECTED`     |   403   | state-changing request from another origin                                                                                                                                                      |
+| `NOT_FOUND`           |   404   | unknown route or resource, **or a venue the caller is not a member of**                                                                                                                         |
+| `INVITATION_INVALID`  |   404   | unknown, used, revoked or expired invitation (one answer for all)                                                                                                                               |
+| `TOKEN_INVALID`       |   400   | unknown, used or expired password reset token                                                                                                                                                   |
+| `CONFLICT`            |   409   | `details.reason`, e.g. `mfa_already_enrolled`, `invitation_not_pending`, `too_many_pending_invitations`, `table_number_taken`, `table_has_open_orders`, `too_many_tables`, `no_working_qr_code` |
+| `VERSION_CONFLICT`    |   409   | `If-Match` is stale: `details.current_version`, or `details.reason = "qr_code_changed"`                                                                                                         |
+| `QR_INVALID`          |   404   | the scanned code cannot be used (one answer for every reason)                                                                                                                                   |
+| `ORDERING_PAUSED`     |   409   | the code is valid, ordering is paused on that table                                                                                                                                             |
+| `USER_EXISTS`         |   409   | accepting an invitation as a new user when the e-mail already has an account                                                                                                                    |
+| `ALREADY_MEMBER`      |   409   | inviting or joining someone who is already a member                                                                                                                                             |
+| `LAST_OWNER`          |   409   | the change would leave the venue without an active owner                                                                                                                                        |
+| `RATE_LIMITED`        |   429   | with `Retry-After`; `details.reason = "mfa_locked"` when the second factor is locked, `"table_session_limit"` when a table cannot take another guest session                                    |
+| `INTERNAL_ERROR`      |   500   | anything unexpected; details are in the server log under the request id                                                                                                                         |
 
 ## Session view
 
@@ -167,6 +170,88 @@ Rules enforced by the server:
 - Removing, disabling or demoting a member revokes the pending invitations that
   member issued and could no longer issue.
 
+## Tables (`/venues/:venueId/tables`)
+
+| Method and path         | Permission    | Body / headers                                                   | Success                                        |
+| ----------------------- | ------------- | ---------------------------------------------------------------- | ---------------------------------------------- |
+| `GET .../tables`        | `table.read`  |                                                                  | 200 all live tables of the venue (at most 500) |
+| `POST .../tables`       | `table.write` | `{ number, name?, capacity?, area?, active?, orderingEnabled? }` | 201 `{ table, qrCode }` (see below)            |
+| `GET .../tables/:id`    | `table.read`  |                                                                  | 200 table, `ETag: "<version>"`                 |
+| `PATCH .../tables/:id`  | `table.write` | any subset of the fields, **`If-Match`**                         | 200 table, new `ETag`                          |
+| `DELETE .../tables/:id` | `table.write` | **`If-Match`**                                                   | 204 (soft delete)                              |
+
+- `number` is the label on the table (1-16 characters, e.g. `7`, `T2`,
+  `Šank 1`), unique among the live tables of the venue (409 `CONFLICT`,
+  `table_number_taken`); it becomes free again when the table is deleted.
+- `active: false` makes the table non-existent for guests (its code answers
+  like an unknown one, its sessions are suspended). `orderingEnabled: false`
+  pauses ordering on that table only.
+- A table view has `hasActiveQrCode` and no code details; those need `qr.manage`.
+- Creating a table also creates its QR code. The response's `qrCode.url`
+  (`<web origin>/t/<token>`) is **shown once**; afterwards only the image
+  contains it.
+- Deleting is refused while the table has an unfinished order (409,
+  `table_has_open_orders`). It revokes the table's codes and ends its guest
+  sessions.
+- A venue has at most 500 live tables (409, `too_many_tables`).
+
+## QR codes (`/venues/:venueId/tables/:tableId/qr`)
+
+All need `qr.manage` (OWNER, MANAGER).
+
+| Method and path      | Body / headers                               | Success                                                           |
+| -------------------- | -------------------------------------------- | ----------------------------------------------------------------- |
+| `GET .../qr`         |                                              | 200 `{ active, inGrace }`, `ETag: "<active code id>"` or `"none"` |
+| `POST .../qr/rotate` | `{ graceMinutes?: 0..1440 }`, **`If-Match`** | 201 the new code with its `url` (shown once), new `ETag`          |
+| `DELETE .../qr`      | **`If-Match`**                               | 204: every working code of the table is revoked                   |
+| `GET .../qr/image`   |                                              | 200 `image/png` as an attachment (the active code)                |
+
+- A code view has `id`, `tokenPrefix`, `status`, `createdAt`, `rotatedAt`,
+  `graceUntil` and `hasImage`. Never the token.
+- **Rotate**: the printed code stops working at once (default) or after
+  `graceMinutes`. With no grace period, older codes that were still inside a
+  grace period end too. Guest sessions of a code end with it. The UI must ask
+  for confirmation: the table needs a new print.
+- `If-Match` must be the ETag of `GET .../qr` (the active code's id, or
+  `"none"` for a table without one). A stale value is 409 `VERSION_CONFLICT`
+  (`qr_code_changed`): someone else rotated in the meantime, or it was a double
+  click.
+- Rotating a table without a code simply issues one. Revoking a table without
+  any working code is 409 (`no_working_qr_code`).
+- The image is 404 for a table without an active code. Tables created by the
+  development seed have codes but no stored image; rotate to get one.
+
+## Guest (`/guest`)
+
+| Method and path        | Access        | Body        | Success                                                                                                        |
+| ---------------------- | ------------- | ----------- | -------------------------------------------------------------------------------------------------------------- |
+| `POST /guest/sessions` | public        | `{ token }` | 201 guest view, sets the guest cookie; 200 (no new cookie) if this browser already has a session for this code |
+| `GET /guest/session`   | guest session |             | 200 guest view                                                                                                 |
+
+```json
+{
+  "venue": { "name": "Kafić Demo", "currency": "EUR" },
+  "table": { "number": "7", "name": "Kod prozora" },
+  "expiresAt": "2026-10-06T20:27:29.606Z",
+  "orderingEnabled": true
+}
+```
+
+- The web app's `/t/<token>` page posts the token and then **replaces the URL**,
+  so the token does not stay in the address bar or the history.
+- 404 `QR_INVALID` for every code that cannot be used, whatever the reason.
+  409 `ORDERING_PAUSED` when the code is valid but ordering is paused on that
+  table (no session is created).
+- 401 `SESSION_EXPIRED` when the session has ended (time, a rotated code, a
+  deactivated table, or it made room for newer guests at a crowded table):
+  show "scan the code again". 401 `UNAUTHENTICATED` when there is no guest
+  session at all.
+- 429 `RATE_LIMITED` with `Retry-After`. Guest limits fail closed: if the
+  limiter is unavailable, guest endpoints answer 429.
+- Scanning another table's code moves the browser to that table (a new
+  session). **The web app must ask before switching tables** when a session
+  already exists.
+
 ## Health
 
 | Method and path | Access | Answer                                                                                            |
@@ -186,6 +271,5 @@ The source of truth is `packages/shared/src/permissions.ts`.
 
 ## Not in this phase
 
-Guest endpoints (`/guest/...`), tables and QR codes, menu, orders, the event
-catch-up endpoint and the WebSocket gateway arrive with phases 3-6. Header
-`Idempotency-Key` is reserved for them.
+Menu, orders, the event catch-up endpoint and the WebSocket gateway arrive with
+phases 4-6. Header `Idempotency-Key` is reserved for them.

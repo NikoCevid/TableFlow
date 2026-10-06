@@ -101,8 +101,9 @@ apps/api/src/
     http/            request id, request meta (hashed IP), CORS, JSON body, cookie, ETag, pipes
     errors/          AppError and the exception filter (the standard envelope)
   infra/             db (Db.run + definer wrappers), audit, e-mail port and adapters,
-                     rate limiter port and adapters, logging, background tasks
-  modules/           auth, venues, members, health
+                     storage port and adapters, rate limiter port and adapters,
+                     logging, background tasks
+  modules/           auth, venues, members, tables (+ QR codes), guest, health
   openapi/           @ApiDoc and the generated document
 ```
 
@@ -116,16 +117,23 @@ apps/api/src/
   Redis, clock, e-mail provider, rate limiter, logger), which is how the tests
   run the real application with only its edges replaced.
 - A change and its audit row are written in the **same transaction**.
+- **Storage before database** when an object and a row belong together: the QR
+  image is stored first and the code registered second. A failure in between
+  leaves an image of a token that opens nothing; the opposite order could leave
+  a working code whose image can never be rendered again.
+- **Lock order**: the venue row, then a table row. Staff changes re-check the
+  actor's role under a shared lock on the venue row (membership changes take it
+  exclusively); guest session creation locks only the table row.
 
 Endpoints: [API.md](./API.md).
 
 ## Principals
 
-| Principal        | Source                                 | Context it runs with                      |
-| ---------------- | -------------------------------------- | ----------------------------------------- |
-| `StaffPrincipal` | session cookie + **active membership** | `venueId` + `userId`                      |
-| `GuestPrincipal` | guest session cookie (from a QR scan)  | `venueId` only; ids come from the session |
-| `PLATFORM_ADMIN` | flag on the user                       | `userId` only; no implicit venue access   |
+| Principal        | Source                                                             | Context it runs with                                                                |
+| ---------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `StaffPrincipal` | session cookie + **active membership**                             | `venueId` + `userId`                                                                |
+| `GuestPrincipal` | guest session cookie (from a QR scan), re-checked on every request | `venueId` only; venue, table and code come from the session, never from the request |
+| `PLATFORM_ADMIN` | flag on the user                                                   | `userId` only; no implicit venue access                                             |
 
 `GUEST` is not an RBAC role. The role of a staff principal is derived from the
 membership row, never from the client.

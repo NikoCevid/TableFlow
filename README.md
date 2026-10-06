@@ -18,8 +18,9 @@ only fiscal system and the guest pays the waiter.
 | ----- | ----------------------------------------------- | ------- |
 | 1     | Monorepo, tooling, database, migrations, config | done    |
 | 2     | Auth, users, venues, memberships, RBAC (API)    | done    |
-| 3     | Tables, QR codes, guest sessions                | next    |
-| 4-13  | Menu, orders, realtime, UIs, hardening, deploy  | planned |
+| 3     | Tables, QR codes, guest sessions                | done    |
+| 4     | Categories, products, modifiers, image upload   | next    |
+| 5-13  | Orders, realtime, UIs, hardening, deploy        | planned |
 
 ## Requirements
 
@@ -66,7 +67,7 @@ see [docs/TESTING.md](docs/TESTING.md).
 ## Layout
 
 ```
-apps/api              NestJS REST API: auth, venues, members (web and worker: later phases)
+apps/api              NestJS REST API: auth, venues, members, tables, QR codes, guest sessions
 packages/types        error codes, domain enums, realtime event shape
 packages/shared       money, order state machine, RBAC, OIB, uuidv7
 packages/validation   shared Zod schemas

@@ -1,9 +1,9 @@
 # Security
 
 What the API does to protect accounts, tenants and data, and where each rule is
-enforced and tested. Scope: phases 1-2 (database, authentication, venues,
-memberships). Guest sessions, ordering and realtime add their own sections when
-they are built.
+enforced and tested. Scope: phases 1-3 (database, authentication, venues,
+memberships, tables, QR codes, guest sessions). Ordering and realtime add their
+own sections when they are built.
 
 Nothing here is a claim of legal compliance. Legal and regulatory points are
 listed as **EXTERNAL VALIDATION REQUIRED** in [DECISIONS.md](./DECISIONS.md).
@@ -12,12 +12,12 @@ listed as **EXTERNAL VALIDATION REQUIRED** in [DECISIONS.md](./DECISIONS.md).
 
 A request passes four global guards, in this order:
 
-| #   | Guard            | Refuses                                                                                                 |
-| --- | ---------------- | ------------------------------------------------------------------------------------------------------- |
-| 1   | `OriginGuard`    | a state-changing request from another origin (CSRF)                                                     |
-| 2   | `SessionGuard`   | nothing by itself: resolves the session cookie on every request and records why one was not accepted    |
-| 3   | `RateLimitGuard` | a request over one of the route's limits                                                                |
-| 4   | `PolicyGuard`    | everything that the route's policy does not allow, **including a route that has no policy** (403 + log) |
+| #   | Guard            | Refuses                                                                                                                         |
+| --- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `OriginGuard`    | a state-changing request from another origin (CSRF)                                                                             |
+| 2   | `SessionGuard`   | nothing by itself: resolves the staff cookie (and, on guest routes only, the guest cookie) and records why one was not accepted |
+| 3   | `RateLimitGuard` | a request over one of the route's limits (rules in order, stopping at the first refusal)                                        |
+| 4   | `PolicyGuard`    | everything that the route's policy does not allow, **including a route that has no policy** (403 + log)                         |
 
 Below them the database enforces tenant isolation independently (Row Level
 Security, composite foreign keys, a least-privilege runtime role): a bug in a
@@ -118,24 +118,47 @@ Fixed windows in Redis (one atomic script per hit). Subjects are hashed before
 they become a Redis key; an e-mail subject is normalised (trimmed, lower case)
 first, exactly like validation does.
 
-| Route             | Limits (default)                            |
-| ----------------- | ------------------------------------------- |
-| login             | 30 / 15 min per IP, 15 / 15 min per e-mail  |
-| MFA verify        | 5 / 5 min per session, 10 / 15 min per user |
-| forgot password   | 10 / 15 min per IP, 3 / h per e-mail        |
-| reset password    | 10 / 15 min per IP                          |
-| accept invitation | 20 / 15 min per IP                          |
-| change password   | 10 / 15 min per user                        |
-| create invitation | 30 / h per user                             |
+The rules of a route are evaluated **in the order shown and stop at the first
+refusal**, so a request that is refused by a narrow rule does not count against
+a wider, shared one. Someone who has used up their own budget cannot keep
+spending the budget of a table, of a café's shared network address or of
+somebody else's e-mail address.
 
-When Redis is unavailable these limits **fail open** and an error is logged;
-the database lockouts above still hold. Anonymous guest endpoints (phase 3)
-will fail closed.
+| Route                                    | Limits (default)                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------- |
+| login                                    | 30 / 15 min per IP, 15 / 15 min per e-mail                                                |
+| MFA verify                               | 5 / 5 min per session, 10 / 15 min per user                                               |
+| forgot password                          | 10 / 15 min per IP, 3 / h per e-mail                                                      |
+| reset password                           | 10 / 15 min per IP                                                                        |
+| accept invitation                        | 20 / 15 min per IP                                                                        |
+| change password                          | 10 / 15 min per user                                                                      |
+| create invitation                        | 30 / h per user                                                                           |
+| create table, rotate QR                  | 120 / h per user (rendering an image costs CPU)                                           |
+| **guest:** scan (`POST /guest/sessions`) | 10 / 5 min per address at one code, then 60 / 5 min per address, then 60 / 5 min per code |
+| **guest:** read (`GET /guest/session`)   | 120 / min per guest session, then 1200 / min per address                                  |
+
+Rule names (for `RATE_LIMIT_OVERRIDES`, see [ENVIRONMENT.md](./ENVIRONMENT.md)):
+`loginPerIp`, `loginPerEmail`, `mfaVerifyPerSession`, `mfaVerifyPerUser`,
+`forgotPasswordPerIp`, `forgotPasswordPerEmail`, `resetPasswordPerIp`,
+`acceptInvitationPerIp`, `changePasswordPerUser`, `invitePerUser`,
+`qrGeneratePerUser`, `guestSessionCreatePerCodeAndIp`, `guestSessionCreatePerIp`,
+`guestSessionCreatePerCode`, `guestReadPerSession`, `guestReadPerIp`.
+
+When Redis is unavailable (or does not answer within a second):
+
+- staff rules **fail open** and an error is logged; the database lockouts
+  above still hold;
+- **guest rules fail closed**: an anonymous endpoint without a working limiter
+  is not served (429). A reviewed route table in the tests marks every rule
+  that fails closed.
 
 The client address comes from the socket unless `TRUST_PROXY_HOPS` says how
 many reverse proxies to trust; a wrong value lets clients forge
 `X-Forwarded-For` (see [ENVIRONMENT.md](./ENVIRONMENT.md)). Raw IP addresses are
-never stored: only an HMAC with `IP_HASH_SECRET`.
+never stored: only an HMAC with `IP_HASH_SECRET`. An IPv6 address is reduced to
+its /64 first (a subscriber can otherwise pick a new address for every
+request); per-address limits for guests are generous because all guests on a
+venue's Wi-Fi share one address.
 
 ## CSRF and CORS
 
@@ -165,6 +188,62 @@ never stored: only an HMAC with `IP_HASH_SECRET`.
 - An invitation is revoked when its issuer loses the authority to issue it
   (removed, disabled, demoted).
 
+## QR codes
+
+- A code encodes `<web origin>/t/<token>` and nothing else. The token is 256
+  random bits; the database stores its SHA-256 and an 8-character prefix for
+  display. The token is returned once (when the code is created or rotated)
+  and is afterwards only inside the image.
+- The image is a PNG kept in **private** storage and served only to staff with
+  `qr.manage`, as a download. Storage keys are built by the server and still
+  validated at the storage port (no path traversal through a bug upstream).
+- **Rotation** makes the printed code invalid at once, or after an optional
+  grace period of at most 24 hours (also a CHECK constraint). "Rotate now" also
+  ends older codes that were still inside a grace period. **Revocation** ends
+  every working code without issuing a new one.
+- A code only moves forward (ACTIVE, ROTATED, REVOKED); its token and table
+  never change; a grace period can be shortened but not extended (triggers).
+- Rotating and revoking need `If-Match` naming the code the editor is looking
+  at, so a double click or two managers cannot rotate away a code that was
+  issued a moment ago.
+- Audit rows hold prefixes only: no token, no hash, no storage key.
+
+## Guests
+
+- A guest is anonymous. Scanning a code (`POST /guest/sessions`) creates a
+  session bound to **one table and the code it was scanned from**. The cookie
+  (`tf_guest`; `__Host-tf_guest` over HTTPS without a cookie domain, so a
+  sibling subdomain cannot plant one) is HttpOnly, SameSite=Lax, a different
+  cookie from the staff one, and holds a 256-bit token stored only as SHA-256.
+- A guest never sends a venue, table or session id: everything comes from the
+  session. Guest responses contain no ids.
+- **One answer** (`QR_INVALID`, 404) for a token that never existed, a rotated
+  or revoked code, an inactive or deleted table and a venue that is not
+  active. The holder of a _valid_ code of a table with ordering paused is told
+  so (`ORDERING_PAUSED`).
+- A session lives for the venue's `guest_session_ttl_minutes` and cannot be
+  extended (trigger). On every request it is re-checked from live data: it ends
+  with its code (rotation without grace, revocation, end of grace), with its
+  table (deactivated, deleted) and with its venue (not ACTIVE).
+- The scanned code is checked again inside the transaction, under the table's
+  row lock: a scan that loses a race with a rotation creates nothing.
+- Staff and guests never cross: the guest cookie is read only on guest routes
+  and opens no staff route; a staff session opens no guest route.
+
+### Spam (a printed code can be photographed)
+
+| Protection                                                                                                                                                                                                                                                                                  | Where                                     | Holds without Redis |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | :-----------------: |
+| Rate limits per address-at-a-code, per address, per code, per session; **fail closed**                                                                                                                                                                                                      | `RateLimitGuard`                          | refuses everything  |
+| At most 12 live sessions per address at one code and 60 per code (`GUEST_SESSIONS_PER_CODE_*_MAX`). A new guest is not turned away: the **stalest idle** session makes room. A session with an unfinished order is never ended this way; only if nothing can make room is the scan refused. | database, under the table lock            |         yes         |
+| A manager can pause ordering on one table (`orderingEnabled`), deactivate it, or rotate / revoke its code                                                                                                                                                                                   | staff API                                 |         yes         |
+| Limits on open orders per session and per table                                                                                                                                                                                                                                             | phase 5                                   |                     |
+| CAPTCHA on suspicious behaviour                                                                                                                                                                                                                                                             | not built (optional in the specification) |                     |
+
+Why sessions are replaced instead of refused: a cap that refuses would let one
+phone with a photo of the code lock a table for the whole session lifetime, and
+a busy table would lock itself.
+
 ## Memberships
 
 - Nobody changes their own role or status, or removes themselves.
@@ -173,7 +252,10 @@ never stored: only an HMAC with `IP_HASH_SECRET`.
 - The last active OWNER cannot be removed, demoted or disabled. Membership
   changes of a venue are serialised by a row lock, so two owners cannot remove
   each other at the same moment.
-- The acting member's role is read again inside the transaction.
+- The acting member's role is read again inside the transaction. The same
+  holds for every change to tables and QR codes: the transaction first takes a
+  lock on the venue row (shared; membership changes take it exclusively) and
+  re-checks the permission. Lock order everywhere: venue row, then table row.
 
 ## Errors, logs and audit
 
@@ -192,7 +274,9 @@ never stored: only an HMAC with `IP_HASH_SECRET`.
   `auth.mfa_failed`, `auth.mfa_recovery_used`, `invitation.created`,
   `invitation.revoked`, `invitation.accepted`, `member.role_changed`,
   `member.disabled`, `member.enabled`, `member.removed`, `venue.created`,
-  `venue.updated`, `venue.legal_updated`. Payloads hold no e-mail address, no
+  `venue.updated`, `venue.legal_updated`, `table.created`, `table.updated`,
+  `table.deleted`, `qr.created`, `qr.rotated`, `qr.revoked`. Guest sessions are
+  not audited row by row (volume); they are rows of their own. Payloads hold no e-mail address, no
   token and no raw IP.
 
 ## Headers
@@ -215,13 +299,18 @@ not mounted in production.
 
 ## Known gaps (tracked, not hidden)
 
-| Gap                                                                                               | Where         |
-| ------------------------------------------------------------------------------------------------- | ------------- |
-| No production e-mail provider; `console` prints tokens to the log and is still allowed in staging | A-16, Q-06    |
-| No procedure for a lost second factor                                                             | Q-07          |
-| Failed logins of unknown e-mails grow the append-only audit table                                 | Q-08, Q-01    |
-| Mail is sent from an in-process queue until the worker and outbox exist                           | A-48          |
-| `cleanup_expired_auth()` is not scheduled yet                                                     | A-38          |
-| No break-glass access for platform administrators (by design, later as an audited feature)        | spec 8.2      |
-| No account-level notification e-mail on password change, new sign-in or MFA lock                  | not specified |
-| Dependency and secret scanning, container scan, pen-test checklist, load and chaos tests          | phase 10      |
+| Gap                                                                                                                                                                           | Where         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| No production e-mail provider; `console` prints tokens to the log and is still allowed in staging                                                                             | A-16, Q-06    |
+| No procedure for a lost second factor                                                                                                                                         | Q-07          |
+| Failed logins of unknown e-mails grow the append-only audit table                                                                                                             | Q-08, Q-01    |
+| Mail is sent from an in-process queue until the worker and outbox exist                                                                                                       | A-48          |
+| `cleanup_expired_auth()` is not scheduled yet                                                                                                                                 | A-38          |
+| No break-glass access for platform administrators (by design, later as an audited feature)                                                                                    | spec 8.2      |
+| No account-level notification e-mail on password change, new sign-in or MFA lock                                                                                              | not specified |
+| Dependency and secret scanning, container scan, pen-test checklist, load and chaos tests                                                                                      | phase 10      |
+| No production object storage adapter (S3); `local` storage is refused in production                                                                                           | A-51          |
+| Someone inside a venue (on its Wi-Fi) can use up that address's scan budget and delay new scans from the same network for a few minutes; guests on mobile data are unaffected | A-57          |
+| A `/t/<token>` link sent to a seated guest moves them to another table when opened; the web app must ask before switching                                                     | phase 7       |
+| The staff cookie `tf_session` has no `__Host-` prefix (the name is fixed by the specification)                                                                                | Q-09          |
+| Expired guest sessions are not purged yet (worker, phase 6)                                                                                                                   | Q-02          |

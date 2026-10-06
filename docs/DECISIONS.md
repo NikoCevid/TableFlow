@@ -219,6 +219,73 @@ or ambiguous. Any of them can be changed; none is hidden.
   per-e-mail login limit is deliberately not below the lockout threshold, so the
   database lockout stays reachable.
 
+### Tables, QR codes and guests (phase 3)
+
+- **A-51 Object storage is a port with two adapters for now**: `local` (a
+  directory, development and single-node staging) and `memory` (tests). `local`
+  is refused in production (a container's disk is neither durable nor shared),
+  so, as with e-mail (A-16), production cannot start until an S3-compatible
+  adapter exists. It arrives with image uploads (phase 4) or deployment.
+- **A-52 The QR image is a PNG** (about 1024 px, error correction level Q, black
+  on white), rendered with the `qrcode` package, which is not in the specified
+  stack list. SVG was avoided on purpose (the specification bans SVG for
+  uploads; one format everywhere).
+- **A-53 Every table gets a QR code when it is created.** The QR URL is returned
+  once, in the response that created or rotated the code; afterwards the token
+  exists only inside the image and as a hash.
+- **A-54 What "immediately invalid" means.** After a rotation without a grace
+  period the old code cannot be scanned AND the guest sessions created from it
+  end, on their next request. This is decided at lookup time from the state of
+  the code, not by updating session rows. With a grace period both keep working
+  until it ends. "Rotate now" also ends older codes still inside a grace period.
+- **A-55 Ordering paused.** The specification lists `ordering_enabled` among the
+  checks for creating a guest session. A new scan of a paused table is refused
+  with `ORDERING_PAUSED` (409): the holder of a valid code is told the truth
+  rather than "invalid code". A guest who is already seated keeps the session
+  and sees `orderingEnabled: false`.
+- **A-56 Scanning the same code again reuses the session** of that browser
+  instead of minting another (orders will belong to the session, so a habitual
+  re-scan must not lose sight of them). Scanning another table's code creates a
+  new session there.
+- **A-57 Live sessions per code are capped by replacing, not by refusing**
+  (not in the specification): at most 12 per client address at one code and 60
+  per code, both configurable. When a cap is reached the stalest session
+  without an unfinished order makes room. A cap that refuses would let one
+  phone with a photo of the code lock a table for the session lifetime. Per
+  address limits treat everyone behind one NAT as one client; the defaults are
+  sized for a whole venue sharing its Wi-Fi address.
+- **A-58 Guest rate limits** (per address at one code, per address, per code,
+  per session) fail closed, as specified. Rules are evaluated narrowest first
+  and stop at the first refusal (this also changed the staff rules: a client
+  refused by its per-IP limit no longer consumes a per-e-mail budget).
+- **A-59 IPv6 clients are identified by their /64**, for hashing, rate limits
+  and session caps.
+- **A-60 The guest cookie** is `tf_guest`, or `__Host-tf_guest` wherever the
+  browser can enforce the prefix (HTTPS and no `COOKIE_DOMAIN`).
+- **A-61 Guest responses carry no ids.** The guest view has the venue name and
+  currency, the table number and name, the expiry and `orderingEnabled`.
+- **A-62 A deactivated table suspends its sessions** (they work again if the
+  table is reactivated within their lifetime); a deleted table ends them.
+- **A-63 The table list is not paginated**; a venue has at most 500 live
+  tables. (The general API rule is cursor pagination; a floor plan is read
+  whole.)
+- **A-64 `If-Match` on every staff change to tables and codes**: PATCH and
+  DELETE of a table use the table version; rotate and revoke use the id of the
+  active code as the ETag of `GET .../qr`.
+- **A-65 Deleting a table is refused while it has an unfinished order.**
+- **A-66 Extra integrity in the database** (third migration): a QR code's
+  token and table are immutable and its status only moves forward; a guest
+  session cannot be moved, extended or revived, and its IP hash can only be
+  erased; a session's code must be a code of the session's own table.
+- **A-67 Limits are configurable per deployment**: `RATE_LIMIT_OVERRIDES` (JSON)
+  and `GUEST_SESSIONS_PER_CODE_MAX` / `GUEST_SESSIONS_PER_CODE_AND_IP_MAX`. The
+  caps of 500 tables and 50 pending invitations are constants.
+- **A-68 Lock order: venue row, then table row.** Staff changes to tables and
+  codes lock the venue row (shared) to re-check the actor's role, then the
+  table row; guests lock only the table row.
+- **A-69 The seed creates QR codes without images** (it has no storage).
+  Rotate a seeded table's code to get a printable image.
+
 ### Configuration
 
 - **A-16 Production has no valid `EMAIL_PROVIDER` yet.** `console` is forbidden
@@ -241,6 +308,8 @@ These do not block the current phase. Each needs a decision before the phase nam
 | Q-06 | **`EMAIL_PROVIDER=console` in staging.** The specification forbids it only in production. In staging it writes live reset and invitation tokens to the process log. Proposal: forbid it in staging too once a real provider adapter exists.                                                                                                 | Phase 12  |
 | Q-07 | **Lost second factor.** A user who loses both the authenticator and the recovery codes cannot sign in, and there is deliberately no self-service reset. Needs an audited procedure (who may reset whose factor: an owner for their staff? the platform for an owner?).                                                                      | Phase 8   |
 | Q-08 | **Failed logins for unknown e-mails are written to the append-only audit log.** This keeps the response time identical for existing and non-existing accounts and follows the specified event list, but lets unauthenticated traffic grow a table that cannot be purged (bounded only by the per-IP rate limit). Decide together with Q-01. | Phase 9   |
+| Q-09 | **`__Host-` prefix for the staff cookie.** The guest cookie uses it where possible; the staff cookie is named `tf_session` by the specification. Renaming it to `__Host-tf_session` over HTTPS would stop a sibling subdomain from planting a session cookie.                                                                               | Phase 10  |
+| Q-10 | **CAPTCHA / Turnstile for guests.** Optional in the specification; not built. Decide whether and which provider (a third party that sees guest traffic: **EXTERNAL VALIDATION REQUIRED** for GDPR).                                                                                                                                         | Phase 10  |
 | Q-05 | **RPO/RTO.** Proposed RPO <= 5 min, RTO <= 1 h; to be confirmed.                                                                                                                                                                                                                                                                            | Phase 12  |
 
 ## 4. EXTERNAL VALIDATION REQUIRED

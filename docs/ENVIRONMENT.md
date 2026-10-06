@@ -9,40 +9,47 @@ Copy `.env.example` to `.env` for local development. `.env` is git-ignored.
 
 ## Variables
 
-| Variable                 | Required | Default       | Description                                                                                    |
-| ------------------------ | :------: | ------------- | ---------------------------------------------------------------------------------------------- |
-| `APP_ENV`                |          | `development` | `development`, `test`, `staging` or `production`.                                              |
-| `DATABASE_URL`           |   yes    |               | PostgreSQL URL of the **runtime role** (`tableflow_app`, subject to RLS).                      |
-| `DATABASE_MIGRATION_URL` | tooling  |               | PostgreSQL URL of the **owner role**. Only migrations, seed and tests use it.                  |
-| `SHADOW_DATABASE_URL`    |    CI    |               | Shadow database for `prisma migrate diff`. Read by `prisma.config.ts` only.                    |
-| `REDIS_URL`              |   yes    |               | `redis://` or `rediss://` URL.                                                                 |
-| `API_PORT`               |          | `3001`        | 1-65535.                                                                                       |
-| `WEB_ORIGIN`             |   yes    |               | Exact origin of the web app (scheme + host, no path). Used for CORS and the CSRF origin check. |
-| `LOG_LEVEL`              |          | `info`        | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`.                                  |
-| `IP_HASH_SECRET`         |   yes    |               | HMAC key for hashing IP addresses. At least 32 characters. Raw IPs are never stored.           |
-| `MFA_ENCRYPTION_KEY`     |   yes    |               | AES-256-GCM key for TOTP secrets: base64 of exactly 32 bytes (`openssl rand -base64 32`).      |
-| `MFA_ENFORCEMENT`        |          | `true`        | `true` or `false`. May be `false` only in development and test.                                |
-| `SESSION_IDLE_MINUTES`   |          | `720`         | Sliding idle timeout (5-1440). Must not exceed the absolute limit.                             |
-| `SESSION_ABSOLUTE_HOURS` |          | `168`         | Absolute session lifetime (1-720).                                                             |
-| `TRUST_PROXY_HOPS`       |          | `0`           | Number of trusted reverse proxies (0-10). Must match the real topology (see below).            |
-| `EMAIL_PROVIDER`         |          | `console`     | `console` (development) or `memory` (tests only).                                              |
-| `COOKIE_DOMAIN`          |          | unset         | Leave empty for host-only cookies (recommended).                                               |
+| Variable                             | Required | Default         | Description                                                                                                              |
+| ------------------------------------ | :------: | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `APP_ENV`                            |          | `development`   | `development`, `test`, `staging` or `production`.                                                                        |
+| `DATABASE_URL`                       |   yes    |                 | PostgreSQL URL of the **runtime role** (`tableflow_app`, subject to RLS).                                                |
+| `DATABASE_MIGRATION_URL`             | tooling  |                 | PostgreSQL URL of the **owner role**. Only migrations, seed and tests use it.                                            |
+| `SHADOW_DATABASE_URL`                |    CI    |                 | Shadow database for `prisma migrate diff`. Read by `prisma.config.ts` only.                                              |
+| `REDIS_URL`                          |   yes    |                 | `redis://` or `rediss://` URL.                                                                                           |
+| `API_PORT`                           |          | `3001`          | 1-65535.                                                                                                                 |
+| `WEB_ORIGIN`                         |   yes    |                 | Exact origin of the web app (scheme + host, no path). Used for CORS and the CSRF origin check.                           |
+| `LOG_LEVEL`                          |          | `info`          | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`.                                                            |
+| `IP_HASH_SECRET`                     |   yes    |                 | HMAC key for hashing IP addresses. At least 32 characters. Raw IPs are never stored.                                     |
+| `MFA_ENCRYPTION_KEY`                 |   yes    |                 | AES-256-GCM key for TOTP secrets: base64 of exactly 32 bytes (`openssl rand -base64 32`).                                |
+| `MFA_ENFORCEMENT`                    |          | `true`          | `true` or `false`. May be `false` only in development and test.                                                          |
+| `SESSION_IDLE_MINUTES`               |          | `720`           | Sliding idle timeout (5-1440). Must not exceed the absolute limit.                                                       |
+| `SESSION_ABSOLUTE_HOURS`             |          | `168`           | Absolute session lifetime (1-720).                                                                                       |
+| `TRUST_PROXY_HOPS`                   |          | `0`             | Number of trusted reverse proxies (0-10). Must match the real topology (see below).                                      |
+| `EMAIL_PROVIDER`                     |          | `console`       | `console` (development) or `memory` (tests only).                                                                        |
+| `STORAGE_PROVIDER`                   |          | `local`         | `local` (a directory; not allowed in production) or `memory` (tests only).                                               |
+| `STORAGE_LOCAL_DIR`                  |          | `.data/storage` | Directory of the `local` provider. Relative paths are resolved against the repository root; must be absolute in staging. |
+| `GUEST_SESSIONS_PER_CODE_MAX`        |          | `60`            | Live guest sessions one QR code may hold (1-1000). Beyond it the stalest idle session makes room.                        |
+| `GUEST_SESSIONS_PER_CODE_AND_IP_MAX` |          | `12`            | The same for one client address at one code. Must not exceed the per-code value.                                         |
+| `RATE_LIMIT_OVERRIDES`               |          | unset           | JSON object replacing individual rate limits (see below).                                                                |
+| `COOKIE_DOMAIN`                      |          | unset           | Leave empty for host-only cookies (recommended; also lets the guest cookie use the `__Host-` prefix).                    |
 
 Empty values (`COOKIE_DOMAIN=`) are treated as unset.
 
 ## Rules by environment
 
-| Rule                                                                       | development / test | staging | production |
-| -------------------------------------------------------------------------- | :----------------: | :-----: | :--------: |
-| Secrets (`IP_HASH_SECRET`, `MFA_ENCRYPTION_KEY`) required                  |        yes         |   yes   |    yes     |
-| The documented development secret values are accepted                      |        yes         | **no**  |   **no**   |
-| Development database credentials (`tableflow:tableflow`, ...) are accepted |        yes         | **no**  |   **no**   |
-| A database URL without a password is accepted                              |        yes         | **no**  |   **no**   |
-| `WEB_ORIGIN` may be `http://`                                              |        yes         | **no**  |   **no**   |
-| `MFA_ENFORCEMENT=false`                                                    |        yes         | **no**  |   **no**   |
-| `EMAIL_PROVIDER=console`                                                   |        yes         |   yes   |   **no**   |
-| `EMAIL_PROVIDER=memory`                                                    |     test only      | **no**  |   **no**   |
-| Session cookies carry `Secure`                                             |         no         |   yes   |    yes     |
+| Rule                                                                       | development / test |         staging          | production |
+| -------------------------------------------------------------------------- | :----------------: | :----------------------: | :--------: |
+| Secrets (`IP_HASH_SECRET`, `MFA_ENCRYPTION_KEY`) required                  |        yes         |           yes            |    yes     |
+| The documented development secret values are accepted                      |        yes         |          **no**          |   **no**   |
+| Development database credentials (`tableflow:tableflow`, ...) are accepted |        yes         |          **no**          |   **no**   |
+| A database URL without a password is accepted                              |        yes         |          **no**          |   **no**   |
+| `WEB_ORIGIN` may be `http://`                                              |        yes         |          **no**          |   **no**   |
+| `MFA_ENFORCEMENT=false`                                                    |        yes         |          **no**          |   **no**   |
+| `EMAIL_PROVIDER=console`                                                   |        yes         |           yes            |   **no**   |
+| `EMAIL_PROVIDER=memory`                                                    |     test only      |          **no**          |   **no**   |
+| `STORAGE_PROVIDER=local`                                                   |        yes         | yes (absolute directory) |   **no**   |
+| `STORAGE_PROVIDER=memory`                                                  |     test only      |          **no**          |   **no**   |
+| Session cookies carry `Secure`                                             |         no         |           yes            |    yes     |
 
 Always enforced:
 
@@ -51,7 +58,8 @@ Always enforced:
 - `SESSION_IDLE_MINUTES` must not exceed `SESSION_ABSOLUTE_HOURS`.
 
 **Production cannot start yet**: there is no production-grade email provider
-adapter, and both existing providers are rejected there. This is intentional
+adapter and no production-grade object storage adapter, and the existing ones
+are rejected there. This is intentional
 (fail closed) and is resolved in the deployment phase (DECISIONS.md A-16).
 
 ## Two database roles, two URLs
@@ -88,6 +96,35 @@ manager and the platform administrator must enrol a TOTP authenticator on first
 sign-in; set `MFA_ENFORCEMENT=false` in `.env` to skip that locally.
 `EMAIL_PROVIDER=console` prints mail (including reset and invitation links) to
 the terminal instead of sending it.
+
+## `RATE_LIMIT_OVERRIDES`
+
+Every rate limit has a default in code. A deployment can replace individual
+rules with one JSON object:
+
+```bash
+RATE_LIMIT_OVERRIDES={"guestSessionCreatePerIp":{"limit":120,"windowSeconds":300},"loginPerIp":{"limit":20,"windowSeconds":900}}
+```
+
+- `limit` 1-1 000 000 attempts per `windowSeconds` 1-86 400.
+- Rule names and defaults are listed in [SECURITY.md](./SECURITY.md).
+- A name that is not a rule **stops the API at start-up**: a typo must not
+  silently leave a default in place.
+- Per-address limits for guests count everyone behind one NAT as one client.
+  A large venue whose guests all use its Wi-Fi may need higher
+  `guestSessionCreatePerIp` / `guestReadPerIp` values.
+
+## Object storage
+
+QR images (and later menu images) are kept through the `StorageProvider` port.
+Nothing in storage is reachable by URL: the API reads an object and streams it
+to a caller it has authorised.
+
+- `local`: files under `STORAGE_LOCAL_DIR`, private to the process user. Back
+  the directory up together with the database: a lost QR image cannot be
+  rendered again (the token is not stored), the code has to be rotated and the
+  table re-printed.
+- An S3-compatible adapter is added before production (DECISIONS.md A-51).
 
 ## Rotating `MFA_ENCRYPTION_KEY`
 

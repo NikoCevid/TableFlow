@@ -41,8 +41,13 @@ exist before migrating.
 
 ## Tables (27)
 
-Two migrations: `20261006120000_init` (22 tables) and `20261006150000_auth`
-(the five authentication tables).
+Three migrations:
+
+| Migration                     | Content                                                                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261006120000_init`         | 22 tables with CHECKs, counters, triggers, RLS, definer functions, grants                                                                                                       |
+| `20261006150000_auth`         | the five authentication tables, their RLS, triggers and definer functions                                                                                                       |
+| `20261006200000_guest_access` | no new table: a guest session's code must belong to its table (composite foreign key); `resolve_guest_session` follows the QR code; triggers on `qr_codes` and `guest_sessions` |
 
 | Group  | Tables                                                                                              |
 | ------ | --------------------------------------------------------------------------------------------------- |
@@ -107,6 +112,24 @@ context venue.
 | `orders_before_update`            | immutable columns; terminal orders are frozen; `version = old.version + 1`; only allowed transitions; reason required when cancelling an accepted order; acknowledgement recorded once |
 | `orders_total_matches_items` etc. | deferred to COMMIT: order total equals the sum of its lines (at least one), line modifiers total equals the sum of its modifier rows                                                   |
 
+### QR codes and guest sessions
+
+- At most one `ACTIVE` code per table (partial unique index).
+- Trigger on `qr_codes`: `token_hash`, `token_prefix`, `table_id` and
+  `created_at` never change; the status only moves `ACTIVE` -> `ROTATED` ->
+  `REVOKED`; `rotated_at` is fixed; a grace period can be shortened or removed
+  but never extended or added later. A CHECK caps it at 24 hours.
+- Trigger on `guest_sessions`: the session cannot move to another table or
+  code, cannot be extended (`expires_at` only decreases), cannot become
+  `ACTIVE` again once it has ended, and its `ip_hash` can only be erased.
+- `guest_sessions (venue_id, table_id, qr_code_id)` references
+  `qr_codes (venue_id, table_id, id)`: a session's code is a code of the
+  session's own table, not merely of the same venue.
+- A session is not "ended" by updating rows when its code is rotated or its
+  table deactivated: `resolve_guest_session` returns the live state and the
+  application decides on every request. Rows end explicitly only when a
+  session makes room for a newer one at a crowded table (`REVOKED`).
+
 ### Append-only tables
 
 `audit_logs`, `order_items`, `order_item_modifiers`, `order_status_history`
@@ -163,13 +186,13 @@ The only queries that run without a tenant context. Each pins
 `search_path = public, pg_temp`; `EXECUTE` is revoked from `PUBLIC` and granted
 to `tableflow_app` only.
 
-| Function                               | Input                              | Returns                                                                  |
-| -------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------ |
-| `resolve_qr_token(hash)`               | SHA-256 hex of a QR token          | the code, its table and venue state (0 or 1 row)                         |
-| `resolve_guest_session(hash)`          | SHA-256 hex of a guest cookie      | the session, its table and venue state (0 or 1 row)                      |
-| `resolve_invitation(hash)`             | SHA-256 hex of an invitation token | the invitation and its venue (0 or 1 row)                                |
-| `platform_create_venue(id, name, ...)` | venue data                         | the id; refuses unless `app.user_id` is an active platform administrator |
-| `platform_list_venues(limit, offset)`  | paging (limit clamped to 100)      | basic venue data; same administrator check                               |
+| Function                               | Input                              | Returns                                                                                                          |
+| -------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `resolve_qr_token(hash)`               | SHA-256 hex of a QR token          | the code, its table and venue state (0 or 1 row)                                                                 |
+| `resolve_guest_session(hash)`          | SHA-256 hex of a guest cookie      | the session, **the status and grace period of the QR code it came from**, its table and venue state (0 or 1 row) |
+| `resolve_invitation(hash)`             | SHA-256 hex of an invitation token | the invitation and its venue (0 or 1 row)                                                                        |
+| `platform_create_venue(id, name, ...)` | venue data                         | the id; refuses unless `app.user_id` is an active platform administrator                                         |
+| `platform_list_venues(limit, offset)`  | paging (limit clamped to 100)      | basic venue data; same administrator check                                                                       |
 
 Authentication (second migration):
 
