@@ -53,6 +53,32 @@ async function withAdmin<T>(ownerUrl: string, fn: (client: pg.Client) => Promise
 }
 
 /**
+ * Drops a test database if it exists.
+ *
+ * A plain DROP comes first: PostgreSQL then waits (up to 5 s per attempt) for
+ * sessions that are still on their way out. That matters because a backend
+ * outlives its client socket by a few milliseconds, and `WITH (FORCE)` cannot
+ * be the first choice: the owner role is not allowed to terminate sessions of
+ * the runtime role ("permission denied to terminate process"), which made
+ * teardown fail intermittently under parallel load.
+ *
+ * FORCE is the fallback for sessions that will not leave by themselves (a
+ * `psql` left open on a leftover database). If a runtime-role connection has
+ * really leaked, that last attempt fails loudly, which is what we want.
+ */
+async function dropDatabase(admin: pg.Client, database: string): Promise<void> {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      await admin.query(`DROP DATABASE IF EXISTS "${database}"`);
+      return;
+    } catch {
+      // still in use: try again, then force
+    }
+  }
+  await admin.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+}
+
+/**
  * Drops (if present) and creates `tableflow_test_<name>`, then applies every
  * migration. `name` must be unique per test file.
  */
@@ -66,7 +92,7 @@ export async function createTestDatabase(name: string): Promise<TestDatabase> {
   await withAdmin(urls.owner, async (admin) => {
     // The name is validated above and always carries the test prefix, so this
     // can never touch a development or production database.
-    await admin.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+    await dropDatabase(admin, database);
     await admin.query(`CREATE DATABASE "${database}"`);
   });
 
@@ -106,9 +132,7 @@ export async function createTestDatabase(name: string): Promise<TestDatabase> {
     app,
     async drop() {
       await Promise.all([owner.end(), app.end()]);
-      await withAdmin(urls.owner, async (admin) => {
-        await admin.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
-      });
+      await withAdmin(urls.owner, (admin) => dropDatabase(admin, database));
     },
   };
 }
