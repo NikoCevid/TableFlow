@@ -6,6 +6,7 @@ import {
   GUEST_SESSION_STATUSES,
   MEDIA_STATUSES,
   MEMBER_STATUSES,
+  MFA_FACTOR_TYPES,
   ORDER_STATUSES,
   QR_STATUSES,
   ROLES,
@@ -65,13 +66,15 @@ function defaultMatches(expectedDefault: ExpectedDefault, actual: string | null)
 }
 
 describe('parser sanity', () => {
-  it('found every model and enum of the Lite schema (auth tables arrive in phase 2)', () => {
+  it('found every model and enum of the Lite schema (27 tables)', () => {
     expect(expected.tables.map((table) => table.name).sort()).toEqual([
       'audit_logs',
       'categories',
       'guest_sessions',
       'idempotency_keys',
       'media_assets',
+      'mfa_factors',
+      'mfa_recovery_codes',
       'modifier_groups',
       'modifiers',
       'order_item_modifiers',
@@ -80,17 +83,20 @@ describe('parser sanity', () => {
       'order_status_history',
       'orders',
       'outbox_events',
+      'password_reset_tokens',
       'product_modifier_groups',
       'products',
       'qr_codes',
       'tables',
+      'user_credentials',
+      'user_sessions',
       'users',
       'venue_event_counters',
       'venue_invitations',
       'venue_members',
       'venues',
     ]);
-    expect(expected.enums).toHaveLength(10);
+    expect(expected.enums).toHaveLength(11);
     expect(expected.previewFeatures).toContain('partialIndexes');
   });
 
@@ -236,6 +242,7 @@ describe('schema.prisma conventions', () => {
       media_status: [...MEDIA_STATUSES],
       order_status: [...ORDER_STATUSES],
       actor_type: [...ACTOR_TYPES],
+      mfa_factor_type: [...MFA_FACTOR_TYPES],
     });
   });
 });
@@ -394,7 +401,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.indexes.map((index) => `${table.name}: ${describeIndex(index)}`))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(58);
+    expect(actual.length).toBe(66);
   });
 
   it('has exactly the modelled foreign keys: name, columns, target, actions', async () => {
@@ -460,7 +467,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.foreignKeys.map((key) => format(table.name, key)))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(35);
+    expect(actual.length).toBe(40);
   });
 
   it('there are no sequences: numbering uses counter tables, ids come from the application', async () => {

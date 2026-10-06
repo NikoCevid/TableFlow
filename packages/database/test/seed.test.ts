@@ -39,6 +39,11 @@ const TABLES = [
   'order_number_counters',
   'outbox_events',
   'audit_logs',
+  'user_credentials',
+  'user_sessions',
+  'mfa_factors',
+  'mfa_recovery_codes',
+  'password_reset_tokens',
 ];
 
 async function rowCounts(): Promise<Record<string, number>> {
@@ -101,6 +106,11 @@ describe('development seed', () => {
       order_number_counters: 0,
       outbox_events: 0,
       audit_logs: 0,
+      user_credentials: 0,
+      user_sessions: 0,
+      mfa_factors: 0,
+      mfa_recovery_codes: 0,
+      password_reset_tokens: 0,
     });
 
     const venue = await db.owner.query(

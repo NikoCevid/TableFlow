@@ -5,6 +5,7 @@ import { DB_ERROR_CODES as E } from '../src/errors.ts';
 import {
   type TestDatabase,
   type VenueFixture,
+  createAuthFixture,
   createTestDatabase,
   createVenueFixture,
   inContext,
@@ -52,7 +53,16 @@ const TENANT_TABLES = [
   'audit_logs',
 ] as const;
 
-const ALL_TABLES = ['users', 'venues', ...TENANT_TABLES] as const;
+/** Belong to a user, not to a venue: scoped with user_id = app_user_id(). */
+const AUTH_TABLES = [
+  'user_credentials',
+  'user_sessions',
+  'mfa_factors',
+  'mfa_recovery_codes',
+  'password_reset_tokens',
+] as const;
+
+const ALL_TABLES = ['users', 'venues', ...TENANT_TABLES, ...AUTH_TABLES] as const;
 
 /** Puts at least one row into EVERY tenant table of the venue. */
 async function populate(f: VenueFixture): Promise<string> {
@@ -135,6 +145,8 @@ beforeAll(async () => {
   b = await createVenueFixture(db.owner, 'B');
   orderA = await populate(a);
   orderB = await populate(b);
+  await createAuthFixture(db.owner, a.ownerUserId);
+  await createAuthFixture(db.owner, b.ownerUserId);
   platformAdminId = uuidv7();
   await db.owner.query(
     `INSERT INTO users (id, email, name, is_platform_admin) VALUES ($1, 'platform@example.test', 'Platform', true)`,
@@ -204,7 +216,7 @@ describe('the runtime role itself', () => {
     expect(result.rows.filter((row) => !row.rls || Number(row.policies) === 0)).toEqual([]);
   });
 
-  it('every table except users and venues has a venue_id column', async () => {
+  it('every table except users, venues and the per-user authentication tables has a venue_id column', async () => {
     const result = await db.owner.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.columns
        WHERE table_schema = 'public' AND column_name = 'venue_id' ORDER BY 1`,
@@ -665,6 +677,8 @@ describe('least privilege of the runtime role', () => {
           "guest_sessions": "DELETE INSERT SELECT UPDATE",
           "idempotency_keys": "DELETE INSERT SELECT UPDATE",
           "media_assets": "INSERT SELECT UPDATE",
+          "mfa_factors": "INSERT SELECT UPDATE",
+          "mfa_recovery_codes": "INSERT SELECT UPDATE",
           "modifier_groups": "INSERT SELECT UPDATE",
           "modifiers": "INSERT SELECT UPDATE",
           "order_item_modifiers": "INSERT SELECT",
@@ -673,10 +687,13 @@ describe('least privilege of the runtime role', () => {
           "order_status_history": "INSERT SELECT",
           "orders": "INSERT SELECT UPDATE",
           "outbox_events": "DELETE INSERT SELECT UPDATE",
+          "password_reset_tokens": "INSERT SELECT UPDATE",
           "product_modifier_groups": "INSERT SELECT UPDATE",
           "products": "INSERT SELECT UPDATE",
           "qr_codes": "INSERT SELECT UPDATE",
           "tables": "INSERT SELECT UPDATE",
+          "user_credentials": "SELECT UPDATE",
+          "user_sessions": "INSERT SELECT UPDATE",
           "users": "SELECT",
           "venue_event_counters": "INSERT SELECT UPDATE",
           "venue_invitations": "INSERT SELECT UPDATE",
@@ -718,6 +735,11 @@ describe('least privilege of the runtime role', () => {
       WHERE n.nspname = 'public' AND p.prosecdef
       ORDER BY 1`);
     expect(result.rows).toEqual([
+      { name: 'auth_consume_reset_token', app: true, public: false, definer: true },
+      { name: 'auth_create_user', app: true, public: false, definer: true },
+      { name: 'auth_find_user_by_email', app: true, public: false, definer: true },
+      { name: 'auth_resolve_session', app: true, public: false, definer: true },
+      { name: 'cleanup_expired_auth', app: true, public: false, definer: true },
       { name: 'platform_create_venue', app: true, public: false, definer: true },
       { name: 'platform_list_venues', app: true, public: false, definer: true },
       { name: 'resolve_guest_session', app: true, public: false, definer: true },
@@ -757,6 +779,7 @@ describe('least privilege of the runtime role', () => {
     'audit_logs',
     'venue_event_counters',
     'order_number_counters',
+    ...AUTH_TABLES,
   ])('cannot DELETE from %s', async (table) => {
     expect(await asA(`DELETE FROM ${table}`)).toBe(PERMISSION_DENIED);
   });
@@ -944,11 +967,15 @@ describe('least privilege of the runtime role', () => {
       'app_user_id',
       'app_venue_id',
       'tf_is_valid_i18n',
+      'tf_mfa_factors_before_update',
       'tf_order_transition_allowed',
       'tf_orders_before_update',
       'tf_prevent_mutation',
+      'tf_prevent_unconsume',
+      'tf_prevent_user_change',
       'tf_prevent_venue_change',
       'tf_set_updated_at',
+      'tf_user_sessions_before_update',
       'tf_validate_venue_timezone',
     ]);
   });

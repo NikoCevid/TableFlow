@@ -44,6 +44,18 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const ACTOR_TYPES = ['STAFF', 'GUEST', 'SYSTEM', 'PLATFORM'] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];
 
+export const MFA_FACTOR_TYPES = ['TOTP'] as const;
+export type MfaFactorType = (typeof MFA_FACTOR_TYPES)[number];
+
+/** MFA state of a staff session. Decided by the server on live data, on every request. */
+export const MFA_STATES = [
+  'NOT_REQUIRED',
+  'VERIFIED',
+  'VERIFICATION_REQUIRED',
+  'ENROLLMENT_REQUIRED',
+] as const;
+export type MfaState = (typeof MFA_STATES)[number];
+
 /** Languages the i18n JSONB columns may carry. `hr` is mandatory, the rest optional. */
 export const SUPPORTED_LOCALES = ['hr', 'en', 'de', 'it'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];

@@ -275,3 +275,60 @@ export async function transitionOrder(
   );
   return result.rowCount ?? 0;
 }
+
+/** A format-valid Argon2id PHC string (not a real password hash). */
+export const FAKE_PASSWORD_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$' + 'A'.repeat(43);
+
+/** A format-valid AES-256-GCM envelope (iv.ciphertext.tag in base64url), not a real secret. */
+export const FAKE_ENCRYPTED_SECRET = `${'i'.repeat(16)}.${'c'.repeat(32)}.${'t'.repeat(22)}`;
+
+export interface AuthFixture {
+  readonly userId: string;
+  readonly sessionId: string;
+  /** SHA-256 hex stored for the session. */
+  readonly sessionTokenHash: string;
+  readonly factorId: string;
+  readonly recoveryCodeId: string;
+  readonly recoveryCodeHash: string;
+  readonly resetTokenId: string;
+  readonly resetTokenHash: string;
+}
+
+/** Gives a user credentials, one session, a confirmed TOTP factor, a recovery code and a reset token. */
+export async function createAuthFixture(db: Queryable, userId: string): Promise<AuthFixture> {
+  const f: AuthFixture = {
+    userId,
+    sessionId: uuidv7(),
+    sessionTokenHash: randomTokenHash(),
+    factorId: uuidv7(),
+    recoveryCodeId: uuidv7(),
+    recoveryCodeHash: randomTokenHash(),
+    resetTokenId: uuidv7(),
+    resetTokenHash: randomTokenHash(),
+  };
+  await db.query(`INSERT INTO user_credentials (user_id, password_hash) VALUES ($1, $2)`, [
+    userId,
+    FAKE_PASSWORD_HASH,
+  ]);
+  await db.query(
+    `INSERT INTO user_sessions (id, user_id, token_hash, expires_at, absolute_expires_at)
+     VALUES ($1, $2, $3, now() + interval '12 hours', now() + interval '7 days')`,
+    [f.sessionId, userId, f.sessionTokenHash],
+  );
+  await db.query(
+    `INSERT INTO mfa_factors (id, user_id, secret_encrypted, confirmed_at) VALUES ($1, $2, $3, now())`,
+    [f.factorId, userId, FAKE_ENCRYPTED_SECRET],
+  );
+  await db.query(`INSERT INTO mfa_recovery_codes (id, user_id, code_hash) VALUES ($1, $2, $3)`, [
+    f.recoveryCodeId,
+    userId,
+    f.recoveryCodeHash,
+  ]);
+  await db.query(
+    `INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at)
+     VALUES ($1, $2, $3, now() + interval '60 minutes')`,
+    [f.resetTokenId, userId, f.resetTokenHash],
+  );
+  return f;
+}
