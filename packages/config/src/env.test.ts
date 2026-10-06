@@ -60,6 +60,9 @@ describe('loadEnv() in development', () => {
       emailProvider: 'console',
       storageProvider: 'local',
       storageLocalDir: '.data/storage',
+      rateLimitOverrides: {},
+      guestSessionsPerCodeMax: 60,
+      guestSessionsPerCodeAndIpMax: 12,
       cookieDomain: undefined,
       secureCookies: false,
     });
@@ -124,6 +127,59 @@ describe('loadEnv() in development', () => {
     expect(issuesOf({ ...DEV, STORAGE_PROVIDER: 's3' })).toEqual({
       STORAGE_PROVIDER: 'must be one of: local, memory',
     });
+  });
+
+  it('accepts rate limit overrides as JSON and guest session caps', () => {
+    const env = loadEnv({
+      ...DEV,
+      RATE_LIMIT_OVERRIDES:
+        '{"loginPerIp":{"limit":5,"windowSeconds":60},"guestReadPerIp":{"limit":1000000,"windowSeconds":86400}}',
+      GUEST_SESSIONS_PER_CODE_MAX: '100',
+      GUEST_SESSIONS_PER_CODE_AND_IP_MAX: '20',
+    });
+    expect(env.rateLimitOverrides).toEqual({
+      loginPerIp: { limit: 5, windowSeconds: 60 },
+      guestReadPerIp: { limit: 1_000_000, windowSeconds: 86_400 },
+    });
+    expect(Object.isFrozen(env.rateLimitOverrides)).toBe(true);
+    expect(env).toMatchObject({ guestSessionsPerCodeMax: 100, guestSessionsPerCodeAndIpMax: 20 });
+  });
+
+  it.each([
+    'not json',
+    '[]',
+    '"text"',
+    'null',
+    '{"loginPerIp":5}',
+    '{"loginPerIp":{"limit":0,"windowSeconds":60}}',
+    '{"loginPerIp":{"limit":5}}',
+    '{"loginPerIp":{"limit":5,"windowSeconds":0}}',
+    '{"loginPerIp":{"limit":5.5,"windowSeconds":60}}',
+    '{"loginPerIp":{"limit":"5","windowSeconds":60}}',
+    '{"loginPerIp":{"limit":5,"windowSeconds":86401}}',
+    '{"loginPerIp":{"limit":5,"windowSeconds":60,"extra":1}}',
+    '{"__proto__x y":{"limit":5,"windowSeconds":60}}',
+  ])('rejects RATE_LIMIT_OVERRIDES=%s without echoing it', (value) => {
+    const issues = issuesOf({ ...DEV, RATE_LIMIT_OVERRIDES: value });
+    expect(Object.keys(issues)).toEqual(['RATE_LIMIT_OVERRIDES']);
+    expect(issues.RATE_LIMIT_OVERRIDES).not.toContain(value);
+  });
+
+  it('the per-address guest session cap cannot exceed the per-code cap', () => {
+    expect(
+      issuesOf({
+        ...DEV,
+        GUEST_SESSIONS_PER_CODE_MAX: '10',
+        GUEST_SESSIONS_PER_CODE_AND_IP_MAX: '11',
+      }),
+    ).toEqual({
+      GUEST_SESSIONS_PER_CODE_AND_IP_MAX: 'must not exceed GUEST_SESSIONS_PER_CODE_MAX',
+    });
+    for (const value of ['0', '1001', 'many']) {
+      expect(issuesOf({ ...DEV, GUEST_SESSIONS_PER_CODE_MAX: value })).toHaveProperty(
+        'GUEST_SESSIONS_PER_CODE_MAX',
+      );
+    }
   });
 
   it('development may use a relative storage directory', () => {

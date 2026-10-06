@@ -45,7 +45,9 @@ export interface RateLimits {
   // limits are generous on purpose: every guest of a venue on its Wi-Fi shares
   // one public address.
   readonly guestSessionCreatePerIp: RateLimitRule;
-  /** Per scanned code, i.e. per table. */
+  /** One client address at one code: a single phone cannot use up a table's budget. */
+  readonly guestSessionCreatePerCodeAndIp: RateLimitRule;
+  /** Per scanned code (per table), across all addresses: the backstop against a distributed flood. */
   readonly guestSessionCreatePerCode: RateLimitRule;
   readonly guestReadPerSession: RateLimitRule;
   readonly guestReadPerIp: RateLimitRule;
@@ -66,7 +68,8 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   invitePerUser: { limit: 30, windowSeconds: 60 * MINUTE },
   qrGeneratePerUser: { limit: 120, windowSeconds: 60 * MINUTE },
   guestSessionCreatePerIp: { limit: 60, windowSeconds: 5 * MINUTE },
-  guestSessionCreatePerCode: { limit: 30, windowSeconds: 5 * MINUTE },
+  guestSessionCreatePerCodeAndIp: { limit: 10, windowSeconds: 5 * MINUTE },
+  guestSessionCreatePerCode: { limit: 60, windowSeconds: 5 * MINUTE },
   guestReadPerSession: { limit: 120, windowSeconds: MINUTE },
   guestReadPerIp: { limit: 1200, windowSeconds: MINUTE },
 };

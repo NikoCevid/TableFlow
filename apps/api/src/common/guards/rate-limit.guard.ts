@@ -2,7 +2,11 @@ import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@ne
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import type { AppLogger } from '../../infra/logging/logger.ts';
-import type { RateLimiter, RateLimits } from '../../infra/rate-limit/rate-limiter.ts';
+import type {
+  RateLimitResult,
+  RateLimiter,
+  RateLimits,
+} from '../../infra/rate-limit/rate-limiter.ts';
 import { AppError } from '../errors/app-error.ts';
 import { type RequestState, requestState } from '../http/request-context.ts';
 import {
@@ -15,8 +19,14 @@ import { LOGGER, RATE_LIMITER, RATE_LIMITS } from '../tokens.ts';
 
 /**
  * Applies the @RateLimit rules of the route (third guard, after the session is
- * known). Every rule is evaluated, so one request counts against all of its
- * subjects; the request is refused if any of them is over its limit.
+ * known).
+ *
+ * Rules are evaluated IN THE ORDER THEY ARE DECLARED and evaluation stops at
+ * the first rule that refuses. A request that is refused by an earlier rule
+ * therefore does not count against the later ones. This matters where a later
+ * rule is shared with other people: someone who has already used up their own
+ * per-IP budget cannot keep spending the per-table or per-e-mail budget and
+ * lock everyone else out. Declare the narrowest "who is asking" rule first.
  */
 @Injectable()
 export class RateLimitGuard implements CanActivate {
@@ -36,17 +46,15 @@ export class RateLimitGuard implements CanActivate {
 
     const req = context.switchToHttp().getRequest<Request>();
     const state = requestState(req);
-    let retryAfter = 0;
-
     for (const spec of specs) {
       const subject = this.subject(spec.by, req, state);
       if (subject === undefined) continue;
       const rule = this.limits[spec.rule];
-      // The subject is hashed: no e-mail address or session id ends up as a Redis key.
+      // The subject is hashed: no e-mail address, token or session id ends up as a Redis key.
       const key = `${spec.rule}:${sha256Hex(subject)}`;
+      let result: RateLimitResult;
       try {
-        const result = await this.limiter.hit(key, rule.limit, rule.windowSeconds);
-        if (!result.allowed) retryAfter = Math.max(retryAfter, result.retryAfterSeconds);
+        result = await this.limiter.hit(key, rule.limit, rule.windowSeconds);
       } catch (error) {
         this.logger.error(
           { rule: spec.rule, err: error, request_id: state.requestId },
@@ -55,14 +63,14 @@ export class RateLimitGuard implements CanActivate {
         if (spec.onLimiterFailure === 'closed') {
           throw new AppError('RATE_LIMITED', { headers: { 'Retry-After': '30' } });
         }
+        continue;
       }
-    }
-
-    if (retryAfter > 0) {
-      throw new AppError('RATE_LIMITED', {
-        details: { retry_after_seconds: retryAfter },
-        headers: { 'Retry-After': String(retryAfter) },
-      });
+      if (!result.allowed) {
+        throw new AppError('RATE_LIMITED', {
+          details: { retry_after_seconds: result.retryAfterSeconds },
+          headers: { 'Retry-After': String(result.retryAfterSeconds) },
+        });
+      }
     }
     return true;
   }
@@ -77,11 +85,12 @@ export class RateLimitGuard implements CanActivate {
         return state.session?.userId;
       case 'guest':
         return state.guest?.guestSessionId;
-      case 'qrToken': {
-        // Only a well-formed token gets a counter of its own; anything else is
-        // rejected by validation and is covered by the per-IP rule.
-        const body = req.body as { token?: unknown } | undefined;
-        return isOpaqueToken(body?.token) ? body.token : undefined;
+      case 'qrToken':
+        return this.qrToken(req);
+      case 'qrTokenAndIp': {
+        const token = this.qrToken(req);
+        const ip = state.meta?.ipHash;
+        return token === undefined || ip === undefined ? undefined : `${token}|${ip}`;
       }
       case 'email': {
         // Normalised exactly like the validation schema does (trim, lower case)
@@ -94,5 +103,14 @@ export class RateLimitGuard implements CanActivate {
         return email.length > 0 && email.length <= 254 ? email : undefined;
       }
     }
+  }
+
+  /**
+   * Only a well-formed token gets a counter of its own; anything else is
+   * rejected by validation and is covered by the per-IP rule.
+   */
+  private qrToken(req: Request): string | undefined {
+    const body = req.body as { token?: unknown } | undefined;
+    return isOpaqueToken(body?.token) ? body.token : undefined;
   }
 }

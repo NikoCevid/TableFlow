@@ -94,6 +94,22 @@ function emailProviderFor(env: Env, logger: AppLogger): EmailProvider {
   }
 }
 
+/**
+ * The rate limits of this deployment: the defaults, with the entries of
+ * RATE_LIMIT_OVERRIDES replacing individual rules. A name that is not a rule
+ * stops the application: a typo must not silently leave a default in place.
+ */
+export function rateLimitsFor(env: Env): RateLimits {
+  const limits: Record<string, RateLimits[keyof RateLimits]> = { ...DEFAULT_RATE_LIMITS };
+  for (const [name, rule] of Object.entries(env.rateLimitOverrides)) {
+    if (!Object.hasOwn(DEFAULT_RATE_LIMITS, name)) {
+      throw new Error(`RATE_LIMIT_OVERRIDES names an unknown rate limit rule: ${name}`);
+    }
+    limits[name] = rule;
+  }
+  return limits as unknown as RateLimits;
+}
+
 /** Repository root: relative storage directories do not depend on the working directory. */
 const REPOSITORY_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -139,6 +155,11 @@ class InfraModule {
         maxRetriesPerRequest: 2,
         enableOfflineQueue: false,
         lazyConnect: false,
+        // A stalled Redis must turn into an error quickly: the rate limiter
+        // then fails open or closed as each route declares, instead of every
+        // request hanging behind it.
+        connectTimeout: 2000,
+        commandTimeout: 1000,
       });
       // Without a listener an unreachable Redis would crash the process. Rate
       // limiting and /ready report the outage instead.
@@ -167,7 +188,7 @@ class InfraModule {
         { provide: PRISMA, useValue: prisma },
         { provide: REDIS, useValue: redis },
         { provide: RATE_LIMITER, useValue: rateLimiter },
-        { provide: RATE_LIMITS, useValue: deps.rateLimits ?? DEFAULT_RATE_LIMITS },
+        { provide: RATE_LIMITS, useValue: deps.rateLimits ?? rateLimitsFor(deps.env) },
         {
           provide: EMAIL_PROVIDER,
           useValue: deps.emailProvider ?? emailProviderFor(deps.env, logger),

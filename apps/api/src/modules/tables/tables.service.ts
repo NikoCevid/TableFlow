@@ -7,6 +7,7 @@ import type { CreateTableInput, UpdateTableInput } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
 import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import { assertStillPermitted } from '../../common/security/staff-access.ts';
 import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
 import { CLOCK, ENV, LOGGER, STORAGE_PROVIDER } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
@@ -162,6 +163,36 @@ export class TablesService {
     };
   }
 
+  /**
+   * After a failed transaction: discards the image prepared for `code`, unless
+   * the code turns out to be registered after all (the commit went through and
+   * only its acknowledgement was lost). Deleting then would leave a working
+   * code whose image can never be produced again. If it cannot be told, the
+   * image is kept: an orphaned image of an unregistered token opens nothing.
+   */
+  private async discardUnlessRegistered(
+    principal: StaffPrincipal,
+    code: PreparedCode,
+    requestId: string,
+  ): Promise<void> {
+    try {
+      const registered = await this.db.run(this.context(principal), (tx) =>
+        tx.qrCode.findFirst({
+          where: { id: code.id, venueId: principal.venueId },
+          select: { id: true },
+        }),
+      );
+      if (registered !== null) return;
+    } catch (error) {
+      this.logger.warn(
+        { err: error, request_id: requestId },
+        'could not check whether a QR code was registered; its image is kept',
+      );
+      return;
+    }
+    await this.discardImages([code.imageKey], requestId);
+  }
+
   /** Best effort: a leftover image of a dead token is harmless, a failed request is not. */
   private async discardImages(keys: readonly (string | null)[], requestId: string): Promise<void> {
     for (const key of keys) {
@@ -224,6 +255,26 @@ export class TablesService {
        WHERE id = ${tableId}::uuid AND venue_id = ${principal.venueId}::uuid AND deleted_at IS NULL
          FOR NO KEY UPDATE`;
     if (rows.length !== 1) throw new AppError('NOT_FOUND');
+  }
+
+  /**
+   * Optimistic concurrency for QR operations (If-Match): the table's ACTIVE
+   * code must still be the one the editor saw (null: the table had none).
+   * Called under the table lock.
+   */
+  private async assertActiveCode(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    tableId: string,
+    expectedActiveId: string | null,
+  ): Promise<void> {
+    const active = await tx.qrCode.findFirst({
+      where: { venueId: principal.venueId, tableId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if ((active?.id ?? null) !== expectedActiveId) {
+      throw new AppError('VERSION_CONFLICT', { details: { reason: 'qr_code_changed' } });
+    }
   }
 
   /**
@@ -326,8 +377,8 @@ export class TablesService {
 
     try {
       const table = await this.db.run(this.context(principal), async (tx) => {
-        // Serialises table creation of the venue, so the limit below is exact.
-        await tx.$queryRaw`SELECT 1 FROM venues WHERE id = ${principal.venueId}::uuid FOR NO KEY UPDATE`;
+        // Exclusive: also serialises table creation of the venue, so the limit below is exact.
+        await assertStillPermitted(tx, principal, 'table.write', 'exclusive');
         const count = await tx.table.count({
           where: { venueId: principal.venueId, deletedAt: null },
         });
@@ -394,7 +445,7 @@ export class TablesService {
         qrCode: this.newCodeView(code, now),
       };
     } catch (error) {
-      await this.discardImages([code.imageKey], meta.requestId);
+      await this.discardUnlessRegistered(principal, code, meta.requestId);
       if (sqlStateOf(error) === DB_ERROR_CODES.UNIQUE_VIOLATION) {
         throw new AppError('CONFLICT', { details: { reason: 'table_number_taken' }, cause: error });
       }
@@ -415,6 +466,7 @@ export class TablesService {
   ): Promise<TableView> {
     try {
       return await this.db.run(this.context(principal), async (tx) => {
+        await assertStillPermitted(tx, principal, 'table.write');
         await this.lockTable(tx, principal, tableId);
         const before = await tx.table.findFirst({
           where: { id: tableId, venueId: principal.venueId, deletedAt: null },
@@ -474,12 +526,27 @@ export class TablesService {
   /**
    * Soft delete. The row stays (orders refer to it); its number becomes free;
    * every code of the table stops working, and with them the guest sessions.
-   * Refused while the table still has an order that is not finished.
+   * Refused while the table still has an order that is not finished, and when
+   * the table changed since the editor read it (`expectedVersion`, If-Match).
    */
-  async remove(principal: StaffPrincipal, tableId: string, meta: RequestMeta): Promise<void> {
+  async remove(
+    principal: StaffPrincipal,
+    tableId: string,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<void> {
     const now = this.clock.now();
     const imageKeys = await this.db.run(this.context(principal), async (tx) => {
+      await assertStillPermitted(tx, principal, 'table.write');
       await this.lockTable(tx, principal, tableId);
+      const before = await tx.table.findFirst({
+        where: { id: tableId, venueId: principal.venueId, deletedAt: null },
+        select: { number: true, name: true, version: true },
+      });
+      if (before === null) throw new AppError('NOT_FOUND');
+      if (before.version !== expectedVersion) {
+        throw new AppError('VERSION_CONFLICT', { details: { current_version: before.version } });
+      }
       const open = await tx.order.count({
         where: {
           venueId: principal.venueId,
@@ -491,10 +558,6 @@ export class TablesService {
         throw new AppError('CONFLICT', { details: { reason: 'table_has_open_orders' } });
       }
 
-      const before = await tx.table.findFirst({
-        where: { id: tableId, venueId: principal.venueId },
-        select: { number: true, name: true },
-      });
       const retired = await this.retireCodes(
         tx,
         principal,
@@ -514,7 +577,7 @@ export class TablesService {
         action: 'table.deleted',
         entityType: 'table',
         entityId: tableId,
-        before: { number: before?.number ?? null, name: before?.name ?? null },
+        before: { number: before.number, name: before.name },
         meta,
       });
       for (const code of retired.ended) {
@@ -576,6 +639,7 @@ export class TablesService {
     principal: StaffPrincipal,
     tableId: string,
     graceMinutes: number,
+    expectedActiveId: string | null,
     meta: RequestMeta,
   ): Promise<NewQrCodeView> {
     const code = await this.prepareCode(principal.venueId);
@@ -587,7 +651,9 @@ export class TablesService {
       imageKeys = await this.db.run(this.context(principal), async (tx) => {
         // Serialises rotations of one table: two at once produce two codes in
         // sequence, never two ACTIVE codes.
+        await assertStillPermitted(tx, principal, 'qr.manage');
         await this.lockTable(tx, principal, tableId);
+        await this.assertActiveCode(tx, principal, tableId, expectedActiveId);
         const retired = await this.retireCodes(
           tx,
           principal,
@@ -622,7 +688,7 @@ export class TablesService {
         return retired.imageKeys;
       });
     } catch (error) {
-      await this.discardImages([code.imageKey], meta.requestId);
+      await this.discardUnlessRegistered(principal, code, meta.requestId);
       throw error;
     }
     await this.discardImages(imageKeys, meta.requestId);
@@ -633,10 +699,17 @@ export class TablesService {
    * Revokes every working code of the table without issuing a new one. Guests
    * cannot scan in and existing guest sessions end. `rotate` issues a new code.
    */
-  async revoke(principal: StaffPrincipal, tableId: string, meta: RequestMeta): Promise<void> {
+  async revoke(
+    principal: StaffPrincipal,
+    tableId: string,
+    expectedActiveId: string | null,
+    meta: RequestMeta,
+  ): Promise<void> {
     const now = this.clock.now();
     const imageKeys = await this.db.run(this.context(principal), async (tx) => {
+      await assertStillPermitted(tx, principal, 'qr.manage');
       await this.lockTable(tx, principal, tableId);
+      await this.assertActiveCode(tx, principal, tableId, expectedActiveId);
       const retired = await this.retireCodes(
         tx,
         principal,

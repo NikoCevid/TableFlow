@@ -1,16 +1,22 @@
 import type supertest from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { sha256Hex } from '../src/common/security/tokens.ts';
+import { Db } from '../src/infra/db/db.service.ts';
 import { qrImageKey } from '../src/infra/storage/storage-provider.ts';
 import {
   API,
   type CreatedTable,
   type TestApp,
   type VenueWithUsers,
+  addMember,
   browser,
   createTable,
   createTestApp,
+  createUser,
   createVenue,
+  deleteTable,
+  revokeQr,
+  rotateQr,
   scan,
   signIn,
   tokenOfQrUrl,
@@ -48,13 +54,10 @@ const rotate = (
   tableId: string,
   body: Record<string, unknown> = {},
   venueId = a.venueId,
-) =>
-  agent
-    .post(`${qrUrlOf(tableId, venueId)}/rotate`)
-    .set(browser)
-    .send(body);
-const revoke = (agent: supertest.Agent, tableId: string, venueId = a.venueId) =>
-  agent.delete(qrUrlOf(tableId, venueId)).set(browser);
+  ifMatch?: string,
+) => rotateQr(agent, venueId, tableId, body, ifMatch);
+const revoke = (agent: supertest.Agent, tableId: string, venueId = a.venueId, ifMatch?: string) =>
+  revokeQr(agent, venueId, tableId, ifMatch);
 const image = (agent: supertest.Agent, tableId: string, venueId = a.venueId) =>
   agent
     .get(`${qrUrlOf(tableId, venueId)}/image`)
@@ -319,55 +322,61 @@ describe('POST .../qr/rotate', () => {
     expect((await codesOf(table.id))[0]).toMatchObject({ grace_minutes: 1440 });
   });
 
-  it('two simultaneous rotations: two new codes in sequence, exactly one works afterwards', async () => {
+  it('two simultaneous rotations of the code both people are looking at: exactly one happens', async () => {
     const table = await createTable(owner, a.venueId);
-    const responses = await Promise.all([rotate(owner, table.id), rotate(manager, table.id)]);
-    expect(responses.map((response) => response.status)).toEqual([201, 201]);
+    const seen = `"${table.qrCodeId}"`;
+    const responses = await Promise.all([
+      rotate(owner, table.id, {}, a.venueId, seen),
+      rotate(manager, table.id, {}, a.venueId, seen),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    const refused = responses.find((response) => response.status === 409);
+    expect(refused?.body.error).toMatchObject({
+      code: 'VERSION_CONFLICT',
+      details: { reason: 'qr_code_changed' },
+    });
 
     const codes = await codesOf(table.id);
-    expect(codes).toHaveLength(3);
-    expect(codes.filter((code) => code.status === 'ACTIVE')).toHaveLength(1);
-    const outcomes = await Promise.all(
-      [table.token, ...responses.map((r) => tokenOfQrUrl((r.body as { url: string }).url))].map(
-        async (token) => (await scan(t, token)).status,
+    expect(codes.map((code) => code.status)).toEqual(['ROTATED', 'ACTIVE']);
+    const winner = responses.find((response) => response.status === 201);
+    expect((await scan(t, tokenOfQrUrl((winner?.body as { url: string }).url))).status).toBe(201);
+    expect((await scan(t, table.token)).status).toBe(404);
+    // Exactly one image is left: the one of the working code (the loser's was discarded).
+    const active = codes.find((code) => code.status === 'ACTIVE');
+    expect(
+      [...t.storage.objects.keys()].filter(
+        (key) =>
+          key.startsWith(`venues/${a.venueId}/qr/`) && codes.some((code) => key.includes(code.id)),
       ),
-    );
-    expect(outcomes.sort()).toEqual([201, 404, 404]);
-    // Exactly one image is left: the one of the working code.
-    const images = [...t.storage.objects.keys()].filter((key) =>
-      codes.some((code) => key === qrImageKey(a.venueId, code.id)),
-    );
-    expect(images).toEqual([
-      qrImageKey(a.venueId, codes.find((c) => c.status === 'ACTIVE')?.id ?? ''),
-    ]);
+    ).toEqual([qrImageKey(a.venueId, active?.id ?? '')]);
   });
 
-  it('two rotations that really overlap are serialised (never two ACTIVE codes, never an error)', async () => {
+  it('two rotations that really overlap are serialised: one wins, the other sees the new state', async () => {
     const table = await createTable(owner, a.venueId);
+    const seen = `"${table.qrCodeId}"`;
     // Hold the row of the current code, so both rotations are parked inside
     // their transactions at the same time: one on this row, the other behind
-    // the first on the table lock. Without that table lock both would have read
-    // the same ACTIVE code and the second would fail on the unique index.
+    // the first on the table lock. Without that table lock both would have
+    // checked the same ACTIVE code and the second would crash on the unique index.
     const blocker = await t.db.owner.connect();
     let pending: Promise<supertest.Response[]> | undefined;
     try {
       await blocker.query('BEGIN');
       await blocker.query(`SELECT 1 FROM qr_codes WHERE id = $1 FOR UPDATE`, [table.qrCodeId]);
       pending = Promise.all([
-        rotate(owner, table.id).then((response) => response),
-        rotate(manager, table.id).then((response) => response),
+        rotate(owner, table.id, {}, a.venueId, seen).then((response) => response),
+        rotate(manager, table.id, {}, a.venueId, seen).then((response) => response),
       ]);
       await waitForBlockedStatement(t, 2);
       await blocker.query('COMMIT');
       const responses = await pending;
-      expect(responses.map((response) => response.status)).toEqual([201, 201]);
+      expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
     } finally {
       await blocker.query('ROLLBACK').catch(() => undefined);
       blocker.release();
       await pending?.catch(() => undefined);
     }
-    const codes = await codesOf(table.id);
-    expect(codes.map((code) => code.status).sort()).toEqual(['ACTIVE', 'ROTATED', 'ROTATED']);
+    expect((await codesOf(table.id)).map((code) => code.status)).toEqual(['ROTATED', 'ACTIVE']);
   });
 
   it('if the new image cannot be stored, the old code keeps working', async () => {
@@ -388,7 +397,7 @@ describe('POST .../qr/rotate', () => {
 
   it('rotating an unknown or deleted table creates nothing and leaves no image behind', async () => {
     const table = await createTable(owner, a.venueId);
-    await owner.delete(`${API}/venues/${a.venueId}/tables/${table.id}`).set(browser);
+    expect((await deleteTable(owner, a.venueId, table.id)).status).toBe(204);
     const images = t.storage.objects.size;
     for (const id of [table.id, '0199c2f4-7a10-7c3e-9b1d-2f6a4c8e1b07']) {
       expect((await rotate(owner, id)).status).toBe(404);
@@ -423,6 +432,172 @@ describe('POST .../qr/rotate', () => {
     for (const secret of [table.token, tokenOfQrUrl(fresh.url), sha256Hex(table.token)]) {
       expect(everything.rows[0]?.dump).not.toContain(secret);
     }
+  });
+});
+
+describe('a rotation whose commit succeeded but whose answer was lost', () => {
+  it('keeps the image of the code that now works (it could never be rendered again)', async () => {
+    const table = await createTable(owner, a.venueId);
+    const db = t.app.get(Db);
+    const original = db.run.bind(db);
+    let failed = false;
+    // The venue transaction of the rotation commits, and then "the connection drops".
+    const spy = vi.spyOn(db, 'run').mockImplementation(async (context, fn) => {
+      const result = await original(context, fn);
+      if (!failed && context.venueId !== undefined && context.userId !== undefined) {
+        failed = true;
+        throw new Error('connection lost after commit');
+      }
+      return result;
+    });
+    let response: supertest.Response;
+    try {
+      response = await rotate(owner, table.id, {}, a.venueId, `"${table.qrCodeId}"`);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(failed).toBe(true);
+    expect(response.status).toBe(500);
+
+    // The rotation did happen: the old code is dead and a new one is ACTIVE...
+    const codes = await codesOf(table.id);
+    expect(codes.map((code) => code.status)).toEqual(['ROTATED', 'ACTIVE']);
+    expect((await scan(t, table.token)).status).toBe(404);
+    // ...and its image was NOT thrown away, so the manager can still print it.
+    const active = codes[1];
+    expect(t.storage.objects.has(qrImageKey(a.venueId, active?.id ?? ''))).toBe(true);
+    const download = await owner.get(`${qrUrlOf(table.id)}/image`);
+    expect(download.status).toBe(200);
+    expect(download.headers['content-type']).toBe('image/png');
+  });
+});
+
+describe('a role that was taken away while the request was in flight', () => {
+  it('cannot be used for one last change to tables or codes', async () => {
+    const table = await createTable(owner, a.venueId);
+    const extra = await createUser(t, 'demoted-midflight@example.test');
+    const memberId = await addMember(t, a.venueId, extra.id, 'MANAGER');
+    const agent = await signIn(t, extra.email);
+    const seen = `"${table.qrCodeId}"`;
+
+    // A membership change of the venue is in flight (it holds the venue row).
+    // The manager's requests pass the guard, then wait for that row.
+    const blocker = await t.db.owner.connect();
+    let pending: Promise<supertest.Response[]> | undefined;
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query(`SELECT 1 FROM venues WHERE id = $1 FOR UPDATE`, [a.venueId]);
+      pending = Promise.all([
+        rotate(agent, table.id, {}, a.venueId, seen).then((response) => response),
+        revoke(agent, table.id, a.venueId, seen).then((response) => response),
+        agent
+          .patch(`${API}/venues/${a.venueId}/tables/${table.id}`)
+          .set(browser)
+          .set('If-Match', '"0"')
+          .send({ name: 'Last change' })
+          .then((response) => response),
+        agent
+          .delete(`${API}/venues/${a.venueId}/tables/${table.id}`)
+          .set(browser)
+          .set('If-Match', '"0"')
+          .then((response) => response),
+        agent
+          .post(`${API}/venues/${a.venueId}/tables`)
+          .set(browser)
+          .send({ number: 'Last table' })
+          .then((response) => response),
+      ]);
+      await waitForBlockedStatement(t, 5);
+      await blocker.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [memberId]);
+      await blocker.query('COMMIT');
+
+      for (const response of await pending) {
+        expect(response.status).toBe(403);
+        expect(response.body.error.details).toEqual({ reason: 'membership_changed' });
+      }
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+      await pending?.catch(() => undefined);
+    }
+    // Nothing happened.
+    expect(await codesOf(table.id)).toMatchObject([{ id: table.qrCodeId, status: 'ACTIVE' }]);
+    const row = await t.db.owner.query(
+      `SELECT name, deleted_at, version FROM tables WHERE id = $1`,
+      [table.id],
+    );
+    expect(row.rows[0]).toEqual({ name: null, deleted_at: null, version: 0 });
+    expect(
+      (await t.db.owner.query(`SELECT 1 FROM tables WHERE number = 'Last table'`)).rowCount,
+    ).toBe(0);
+    expect((await scan(t, table.token)).status).toBe(201);
+  });
+});
+
+describe('If-Match on QR operations', () => {
+  it('GET .../qr returns the active code as the ETag; rotate answers with the new one', async () => {
+    const table = await createTable(owner, a.venueId);
+    const read = await owner.get(qrUrlOf(table.id));
+    expect(read.headers.etag).toBe(`"${table.qrCodeId}"`);
+    const rotated = await rotate(owner, table.id);
+    expect(rotated.headers.etag).toBe(`"${(rotated.body as { id: string }).id}"`);
+    expect((await revoke(owner, table.id)).status).toBe(204);
+    expect((await owner.get(qrUrlOf(table.id))).headers.etag).toBe('"none"');
+  });
+
+  it('rotate and revoke need If-Match naming exactly one code (or "none")', async () => {
+    const table = await createTable(owner, a.venueId);
+    const bare = [
+      owner
+        .post(`${qrUrlOf(table.id)}/rotate`)
+        .set(browser)
+        .send({}),
+      owner.delete(qrUrlOf(table.id)).set(browser),
+    ];
+    for (const request of bare) {
+      const response = await request;
+      expect(response.status).toBe(422);
+      expect(response.body.error.details.issues).toEqual([
+        { path: 'headers.if-match', message: 'required' },
+      ]);
+    }
+    for (const header of ['*', '"0"', `W/"${table.qrCodeId}"`, table.qrCodeId, '"NONE"', '""']) {
+      expect((await rotate(owner, table.id, {}, a.venueId, header)).status, header).toBe(422);
+      expect((await revoke(owner, table.id, a.venueId, header)).status, header).toBe(422);
+    }
+    expect(await codesOf(table.id)).toMatchObject([{ id: table.qrCodeId, status: 'ACTIVE' }]);
+  });
+
+  it('a double click does not rotate twice: the second request names a code that is gone', async () => {
+    const table = await createTable(owner, a.venueId);
+    const seen = `"${table.qrCodeId}"`;
+    const first = await rotate(owner, table.id, {}, a.venueId, seen);
+    expect(first.status).toBe(201);
+    const second = await rotate(owner, table.id, {}, a.venueId, seen);
+    expect(second.status).toBe(409);
+    expect(second.body.error).toMatchObject({
+      code: 'VERSION_CONFLICT',
+      details: { reason: 'qr_code_changed' },
+    });
+    // The code issued by the first click (perhaps already at the printer) still works.
+    expect((await scan(t, tokenOfQrUrl((first.body as { url: string }).url))).status).toBe(201);
+    expect(await codesOf(table.id)).toHaveLength(2);
+    // No image was left behind by the refused request.
+    expect(
+      [...t.storage.objects.keys()].filter((key) =>
+        key.endsWith(`${(first.body as { id: string }).id}.png`),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('revoking with a stale view is refused; "none" on a table that has a code too', async () => {
+    const table = await createTable(owner, a.venueId);
+    await rotate(owner, table.id);
+    const stale = await revoke(manager, table.id, a.venueId, `"${table.qrCodeId}"`);
+    expect(stale.status).toBe(409);
+    expect(stale.body.error.details).toEqual({ reason: 'qr_code_changed' });
+    expect((await revoke(manager, table.id, a.venueId, '"none"')).status).toBe(409);
+    expect((await owner.get(qrUrlOf(table.id))).body.active).not.toBeNull();
   });
 });
 
@@ -480,11 +655,7 @@ describe('rate limiting of QR generation', () => {
       const agent = await signIn(limited, venue.owner.email);
       const other = await signIn(limited, venue.manager.email);
       const table = await createTable(agent, venue.venueId); // 1
-      const rotateHere = (who: supertest.Agent) =>
-        who
-          .post(`${API}/venues/${venue.venueId}/tables/${table.id}/qr/rotate`)
-          .set(browser)
-          .send({});
+      const rotateHere = (who: supertest.Agent) => rotateQr(who, venue.venueId, table.id);
       expect((await rotateHere(agent)).status).toBe(201); // 2
       expect((await rotateHere(agent)).status).toBe(201); // 3
       const refused = await rotateHere(agent);

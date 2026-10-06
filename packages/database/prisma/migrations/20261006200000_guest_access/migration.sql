@@ -1,14 +1,40 @@
 -- =============================================================================
 -- Phase 3: QR codes and guest sessions.
 --
--- No table, column, index or enum changes (schema.prisma is untouched).
--- This migration only adds integrity that Prisma cannot model:
+-- PART 1 (in step with schema.prisma): a guest session's QR code must be a code
+-- of the session's own table. Until now the session referenced its table and
+-- its code separately, so nothing tied the two together.
+--
+-- PART 2 adds integrity that Prisma cannot model:
 --
 --   1. resolve_guest_session() additionally returns the state of the QR code
 --      the session was created from, so "the code was rotated or revoked" ends
 --      the session in the same lookup, without a mass UPDATE at rotation time.
 --   2. Triggers that make a QR code and a guest session tamper-proof even for
 --      the owner role and for application code that forgets a WHERE clause.
+-- =============================================================================
+
+-- =============================================================================
+-- PART 1: schema
+-- =============================================================================
+
+-- CreateIndex
+CREATE UNIQUE INDEX "qr_codes_venue_id_table_id_id_key" ON "qr_codes"("venue_id", "table_id", "id");
+
+-- DropForeignKey
+ALTER TABLE "guest_sessions" DROP CONSTRAINT "guest_sessions_venue_id_qr_code_id_fkey";
+
+-- DropIndex
+DROP INDEX "guest_sessions_venue_id_table_id_idx";
+
+-- CreateIndex
+CREATE INDEX "guest_sessions_venue_id_table_id_qr_code_id_idx" ON "guest_sessions"("venue_id", "table_id", "qr_code_id");
+
+-- AddForeignKey
+ALTER TABLE "guest_sessions" ADD CONSTRAINT "guest_sessions_venue_id_table_id_qr_code_id_fkey" FOREIGN KEY ("venue_id", "table_id", "qr_code_id") REFERENCES "qr_codes"("venue_id", "table_id", "id") ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+-- =============================================================================
+-- PART 2: integrity that Prisma cannot model
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------

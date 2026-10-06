@@ -289,6 +289,50 @@ describe('a QR code is a printed object', () => {
   });
 });
 
+describe("a guest session's code is a code of the session's own table", () => {
+  const insert = (tableId: string, qrCodeId: string, venueId = a.venueId) =>
+    sqlStateOfRejection(
+      db.owner.query(
+        `INSERT INTO guest_sessions (id, venue_id, table_id, qr_code_id, token_hash, expires_at)
+         VALUES ($1, $2, $3, $4, $5, now() + interval '1 hour')`,
+        [uuidv7(), venueId, tableId, qrCodeId, randomTokenHash()],
+      ),
+    );
+
+  it('refuses a session on one table with the code of another table of the same venue', async () => {
+    expect(await insert(a.tableId, a.secondQrCodeId)).toBe(E.FOREIGN_KEY_VIOLATION);
+    expect(await insert(a.secondTableId, a.qrCodeId)).toBe(E.FOREIGN_KEY_VIOLATION);
+  });
+
+  it('refuses the code or the table of another venue', async () => {
+    expect(await insert(a.tableId, b.qrCodeId)).toBe(E.FOREIGN_KEY_VIOLATION);
+    expect(await insert(b.tableId, a.qrCodeId)).toBe(E.FOREIGN_KEY_VIOLATION);
+    expect(await insert(b.tableId, b.qrCodeId, a.venueId)).toBe(E.FOREIGN_KEY_VIOLATION);
+  });
+
+  it('accepts the matching pair', async () => {
+    for (const [tableId, qrCodeId] of [
+      [a.tableId, a.qrCodeId],
+      [a.secondTableId, a.secondQrCodeId],
+    ] as const) {
+      const inserted = await db.owner.query(
+        `INSERT INTO guest_sessions (id, venue_id, table_id, qr_code_id, token_hash, expires_at)
+         VALUES ($1, $2, $3, $4, $5, now() + interval '1 hour')`,
+        [uuidv7(), a.venueId, tableId, qrCodeId, randomTokenHash()],
+      );
+      expect(inserted.rowCount).toBe(1);
+    }
+  });
+
+  it('a code cannot be deleted while a session refers to it', async () => {
+    const code = await newCode('REVOKED');
+    await newSession(code);
+    expect(await rejected(`DELETE FROM qr_codes WHERE id = $1`, [code.qrCodeId])).toBe(
+      E.FOREIGN_KEY_VIOLATION,
+    );
+  });
+});
+
 describe('a guest session is what it was created as', () => {
   it.each([
     ['token_hash', `token_hash = '${'b'.repeat(64)}'`],

@@ -11,6 +11,7 @@ import {
   createTable,
   createTestApp,
   createVenue,
+  deleteTable,
   scan,
   signIn,
   tokenOfQrUrl,
@@ -47,8 +48,10 @@ const post = (agent: supertest.Agent, body: Record<string, unknown>, venueId = a
   agent.post(tablesUrl(venueId)).set(browser).send(body);
 const getTable = (agent: supertest.Agent, tableId: string, venueId = a.venueId) =>
   agent.get(`${tablesUrl(venueId)}/${tableId}`);
-const etagOf = async (agent: supertest.Agent, tableId: string) =>
-  (await getTable(agent, tableId)).headers.etag;
+const etagOf = async (agent: supertest.Agent, tableId: string) => {
+  const response = await getTable(agent, tableId);
+  return response.status === 200 ? response.headers.etag : undefined;
+};
 
 /** PATCH as an editor who has just read the table (fresh ETag), unless `ifMatch` is given. */
 const patch = async (
@@ -63,8 +66,8 @@ const patch = async (
     .set(browser)
     .set('If-Match', ifMatch ?? (await etagOf(agent, tableId)) ?? '"0"')
     .send(body);
-const remove = (agent: supertest.Agent, tableId: string, venueId = a.venueId) =>
-  agent.delete(`${tablesUrl(venueId)}/${tableId}`).set(browser);
+const remove = (agent: supertest.Agent, tableId: string, venueId = a.venueId, ifMatch?: string) =>
+  deleteTable(agent, venueId, tableId, ifMatch);
 
 const auditOf = async (entityId: string) =>
   (
@@ -479,6 +482,28 @@ describe('DELETE /venues/:venueId/tables/:tableId', () => {
     expect(reused.token).not.toBe(table.token);
     // Deleting twice: it no longer exists.
     expect((await remove(manager, table.id)).status).toBe(404);
+  });
+
+  it('If-Match is required; a table that changed since it was read is not deleted', async () => {
+    const table = await createTable(owner, a.venueId);
+    const missing = await owner.delete(`${tablesUrl()}/${table.id}`).set(browser);
+    expect(missing.status).toBe(422);
+    expect(missing.body.error.details.issues).toEqual([
+      { path: 'headers.if-match', message: 'required' },
+    ]);
+    expect((await remove(owner, table.id, a.venueId, '*')).status).toBe(422);
+
+    // Someone renames the table; a delete based on the old read is refused.
+    expect((await patch(manager, table.id, { name: 'Renamed meanwhile' })).status).toBe(200);
+    const stale = await remove(owner, table.id, a.venueId, '"0"');
+    expect(stale.status).toBe(409);
+    expect(stale.body.error).toMatchObject({
+      code: 'VERSION_CONFLICT',
+      details: { current_version: 1 },
+    });
+    expect((await getTable(owner, table.id)).status).toBe(200);
+    expect((await scan(t, table.token)).status).toBe(201);
+    expect((await remove(owner, table.id, a.venueId, '"1"')).status).toBe(204);
   });
 
   it('a guest who was sitting at the table loses the session', async () => {

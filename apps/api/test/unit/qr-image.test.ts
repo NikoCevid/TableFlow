@@ -14,7 +14,9 @@ describe('renderQrPng', () => {
     const width = png.readUInt32BE(16);
     const height = png.readUInt32BE(20);
     expect(width).toBe(height);
-    expect(width).toBeGreaterThanOrEqual(1024);
+    // The library rounds the requested 1024 px down to a whole number of pixels per module.
+    expect(width).toBeGreaterThanOrEqual(1000);
+    expect(width).toBeLessThanOrEqual(1024);
     expect(png.length).toBeLessThan(200_000);
   });
 

@@ -35,6 +35,10 @@ export class GuestController {
   @Public()
   @OptionalGuest()
   @RateLimit(
+    // Narrowest first, and evaluation stops at the first refusal: one phone
+    // hammering one code is stopped by its own budget and spends neither the
+    // budget of its network (a whole café shares one address) nor the table's.
+    { rule: 'guestSessionCreatePerCodeAndIp', by: 'qrTokenAndIp', onLimiterFailure: 'closed' },
     { rule: 'guestSessionCreatePerIp', by: 'ip', onLimiterFailure: 'closed' },
     { rule: 'guestSessionCreatePerCode', by: 'qrToken', onLimiterFailure: 'closed' },
   )
@@ -52,6 +56,8 @@ export class GuestController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<GuestSessionView> {
     const started = await this.sessions.start(body.token, current, meta);
+    // The view first: if it fails, no cookie for a session that cannot be used is sent.
+    const view = await this.sessions.view(started.guest);
     if (started.token === undefined) {
       // The same code was scanned again: the existing session answers.
       res.status(200);
@@ -59,14 +65,14 @@ export class GuestController {
       setGuestCookie(res, this.env, started.token, started.guest.expiresAt);
       res.status(201);
     }
-    return this.sessions.view(started.guest);
+    return view;
   }
 
   @Get('session')
   @GuestOnly()
   @RateLimit(
-    { rule: 'guestReadPerIp', by: 'ip', onLimiterFailure: 'closed' },
     { rule: 'guestReadPerSession', by: 'guest', onLimiterFailure: 'closed' },
+    { rule: 'guestReadPerIp', by: 'ip', onLimiterFailure: 'closed' },
   )
   @ApiDoc({
     tag: 'guest',

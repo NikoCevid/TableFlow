@@ -1,5 +1,5 @@
 import type { Env } from '@tableflow/config';
-import { GUEST_COOKIE_NAME, SESSION_COOKIE_NAME } from '@tableflow/shared';
+import { GUEST_COOKIE_NAME, HOST_COOKIE_PREFIX, SESSION_COOKIE_NAME } from '@tableflow/shared';
 import type { CookieOptions, Response } from 'express';
 
 function baseOptions(env: Env): CookieOptions {
@@ -27,13 +27,25 @@ export function clearSessionCookie(res: Response, env: Env): void {
 }
 
 /**
+ * Name of the guest cookie in this deployment: `__Host-tf_guest` wherever the
+ * browser can enforce the prefix (Secure cookies and no cookie domain), plain
+ * `tf_guest` otherwise (local development over http, or a deployment that
+ * deliberately shares cookies across subdomains). Only this one name is read.
+ */
+export function guestCookieName(env: Env): string {
+  return env.secureCookies && env.cookieDomain === undefined
+    ? `${HOST_COOKIE_PREFIX}${GUEST_COOKIE_NAME}`
+    : GUEST_COOKIE_NAME;
+}
+
+/**
  * Sets the guest session cookie. It expires with the session; the session
  * cannot be extended, so neither can the cookie.
  */
 export function setGuestCookie(res: Response, env: Env, token: string, expiresAt: Date): void {
-  res.cookie(GUEST_COOKIE_NAME, token, { ...baseOptions(env), expires: expiresAt });
+  res.cookie(guestCookieName(env), token, { ...baseOptions(env), expires: expiresAt });
 }
 
 export function clearGuestCookie(res: Response, env: Env): void {
-  res.clearCookie(GUEST_COOKIE_NAME, baseOptions(env));
+  res.clearCookie(guestCookieName(env), baseOptions(env));
 }

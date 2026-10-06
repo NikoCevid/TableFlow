@@ -49,6 +49,62 @@ export const DEV_ONLY = {
   ] as readonly string[],
 } as const;
 
+/**
+ * One rule of a rate limit: how many attempts per window. Which rules exist is
+ * known to the API (it rejects unknown names at start-up); this package only
+ * validates the shape.
+ */
+export interface RateLimitOverride {
+  readonly limit: number;
+  readonly windowSeconds: number;
+}
+
+const rateLimitOverrides = z
+  .string()
+  .optional()
+  .transform((value, ctx): Readonly<Record<string, RateLimitOverride>> => {
+    if (value === undefined) return {};
+    const fail = (message: string) => {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+      return z.NEVER;
+    };
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return fail('must be a JSON object');
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return fail('must be a JSON object');
+    }
+    const result: Record<string, RateLimitOverride> = {};
+    for (const [name, rule] of Object.entries(parsed as Record<string, unknown>)) {
+      const candidate = rule as { limit?: unknown; windowSeconds?: unknown } | null;
+      const limit = candidate?.limit;
+      const windowSeconds = candidate?.windowSeconds;
+      const valid =
+        /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(name) &&
+        typeof candidate === 'object' &&
+        candidate !== null &&
+        Object.keys(candidate).every((key) => key === 'limit' || key === 'windowSeconds') &&
+        typeof limit === 'number' &&
+        Number.isInteger(limit) &&
+        limit >= 1 &&
+        limit <= 1_000_000 &&
+        typeof windowSeconds === 'number' &&
+        Number.isInteger(windowSeconds) &&
+        windowSeconds >= 1 &&
+        windowSeconds <= 86_400;
+      if (!valid) {
+        return fail(
+          'every entry must be "<ruleName>": {"limit": 1..1000000, "windowSeconds": 1..86400}',
+        );
+      }
+      result[name] = { limit, windowSeconds };
+    }
+    return result;
+  });
+
 /** Git-ignored. Relative to the repository root. */
 export const DEFAULT_STORAGE_LOCAL_DIR = '.data/storage';
 
@@ -177,6 +233,9 @@ const schema = z
         (value) => value === undefined || (value.length <= 1024 && !value.includes('\0')),
         'must be a directory path',
       ),
+    RATE_LIMIT_OVERRIDES: rateLimitOverrides,
+    GUEST_SESSIONS_PER_CODE_MAX: integer(1, 1000, 60),
+    GUEST_SESSIONS_PER_CODE_AND_IP_MAX: integer(1, 1000, 12),
     COOKIE_DOMAIN: z
       .string()
       .optional()
@@ -201,6 +260,9 @@ const schema = z
         'DATABASE_URL',
         'must use the runtime role, not the same connection as DATABASE_MIGRATION_URL',
       );
+    }
+    if (env.GUEST_SESSIONS_PER_CODE_AND_IP_MAX > env.GUEST_SESSIONS_PER_CODE_MAX) {
+      issue('GUEST_SESSIONS_PER_CODE_AND_IP_MAX', 'must not exceed GUEST_SESSIONS_PER_CODE_MAX');
     }
     if (env.EMAIL_PROVIDER === 'memory' && env.APP_ENV !== 'test') {
       issue('EMAIL_PROVIDER', 'the "memory" provider is only allowed when APP_ENV=test');
@@ -272,6 +334,15 @@ export interface Env {
   readonly storageProvider: StorageProviderName;
   /** Directory of the `local` storage provider. Relative paths are resolved by the API against the repository root. */
   readonly storageLocalDir: string;
+  /**
+   * Replaces individual rate limits of the API (`RATE_LIMIT_OVERRIDES`, JSON).
+   * Rule names are checked by the API at start-up.
+   */
+  readonly rateLimitOverrides: Readonly<Record<string, RateLimitOverride>>;
+  /** Live guest sessions one QR code may hold; beyond it the stalest idle session makes room. */
+  readonly guestSessionsPerCodeMax: number;
+  /** The same, for one client address at one QR code. */
+  readonly guestSessionsPerCodeAndIpMax: number;
   readonly cookieDomain: string | undefined;
   /** Cookies carry the Secure flag in staging and production. */
   readonly secureCookies: boolean;
@@ -346,6 +417,9 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>> = p
     emailProvider: env.EMAIL_PROVIDER,
     storageProvider: env.STORAGE_PROVIDER,
     storageLocalDir: env.STORAGE_LOCAL_DIR ?? DEFAULT_STORAGE_LOCAL_DIR,
+    rateLimitOverrides: Object.freeze(env.RATE_LIMIT_OVERRIDES),
+    guestSessionsPerCodeMax: env.GUEST_SESSIONS_PER_CODE_MAX,
+    guestSessionsPerCodeAndIpMax: env.GUEST_SESSIONS_PER_CODE_AND_IP_MAX,
     cookieDomain: env.COOKIE_DOMAIN,
     secureCookies: isProductionLike(env.APP_ENV),
   });

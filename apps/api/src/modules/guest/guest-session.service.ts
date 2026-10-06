@@ -1,10 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  GUEST_SESSION_TOUCH_INTERVAL_SECONDS,
-  MAX_ACTIVE_GUEST_SESSIONS_PER_TABLE,
-  isQrCodeUsable,
-  uuidv7,
-} from '@tableflow/shared';
+import type { Env } from '@tableflow/config';
+import type { TransactionClient } from '@tableflow/database';
+import { GUEST_SESSION_TOUCH_INTERVAL_SECONDS, isQrCodeUsable, uuidv7 } from '@tableflow/shared';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
 import type {
@@ -13,8 +10,9 @@ import type {
   SessionProblem,
 } from '../../common/http/request-context.ts';
 import { generateOpaqueToken, isOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
-import { CLOCK } from '../../common/tokens.ts';
-import { Db } from '../../infra/db/db.service.ts';
+import { CLOCK, ENV, LOGGER } from '../../common/tokens.ts';
+import { Db, type QrTokenRow } from '../../infra/db/db.service.ts';
+import type { AppLogger } from '../../infra/logging/logger.ts';
 
 export type GuestResolution =
   | { readonly ok: true; readonly guest: GuestPrincipal }
@@ -41,13 +39,16 @@ export interface StartedGuestSession {
  * A session is bound to one table and to the QR code it was created from, lives
  * for the venue's `guest_session_ttl_minutes` and cannot be extended. It ends
  * early when its code is rotated (after the optional grace period) or revoked,
- * when the table is deactivated or deleted, or when the venue stops being ACTIVE.
+ * when the table is deactivated or deleted, when the venue stops being ACTIVE,
+ * or when it is the stalest idle session of a code that has reached its cap.
  */
 @Injectable()
 export class GuestSessionService {
   constructor(
     @Inject(Db) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(ENV) private readonly env: Env,
+    @Inject(LOGGER) private readonly logger: AppLogger,
   ) {}
 
   /**
@@ -128,30 +129,41 @@ export class GuestSessionService {
     const expiresAt = new Date(now.getTime() + code.guest_session_ttl_minutes * 60_000);
 
     await this.db.run({ venueId: code.venue_id }, async (tx) => {
-      // Serialises session creation per table, so the cap below is exact.
+      // Serialises session creation per table with itself and with rotation,
+      // revocation and deletion of the table (they take the same row lock).
       // NO KEY UPDATE: does not block orders or other rows that reference the table.
       await tx.$queryRaw`
         SELECT 1 FROM tables
          WHERE id = ${code.table_id}::uuid AND venue_id = ${code.venue_id}::uuid
            FOR NO KEY UPDATE`;
-      // A printed code can be photographed. However many requests arrive, and
-      // whatever the rate limiter does, one code cannot hold more than this
-      // many live sessions. Counted per code: sessions of a rotated code are
-      // dead and must not keep new guests out.
-      const live = await tx.guestSession.count({
-        where: {
-          venueId: code.venue_id,
-          qrCodeId: code.qr_code_id,
-          status: 'ACTIVE',
-          expiresAt: { gt: now },
+
+      // The lookup above ran before the lock. A rotation or a deletion may have
+      // committed in between, so the decision is taken again on what is true now.
+      const fresh = await tx.qrCode.findFirst({
+        where: { id: code.qr_code_id, venueId: code.venue_id, tableId: code.table_id },
+        select: {
+          status: true,
+          graceUntil: true,
+          table: {
+            select: {
+              active: true,
+              orderingEnabled: true,
+              deletedAt: true,
+              venue: { select: { status: true } },
+            },
+          },
         },
       });
-      if (live >= MAX_ACTIVE_GUEST_SESSIONS_PER_TABLE) {
-        throw new AppError('RATE_LIMITED', {
-          details: { reason: 'table_session_limit' },
-          headers: { 'Retry-After': '60' },
-        });
-      }
+      const stillUsable =
+        fresh !== null &&
+        isQrCodeUsable(fresh.status, fresh.graceUntil, now) &&
+        fresh.table.active &&
+        fresh.table.deletedAt === null &&
+        fresh.table.venue.status === 'ACTIVE';
+      if (!stillUsable) throw new AppError('QR_INVALID');
+      if (!fresh.table.orderingEnabled) throw new AppError('ORDERING_PAUSED');
+
+      await this.makeRoom(tx, code, meta, now);
       await tx.guestSession.createMany({
         data: [
           {
@@ -180,6 +192,83 @@ export class GuestSessionService {
         orderingEnabled: true,
       },
     };
+  }
+
+  /**
+   * Keeps the number of live sessions of one code bounded, in the database and
+   * therefore independently of the rate limiter. A printed code can be
+   * photographed; without a bound it could mint sessions without end.
+   *
+   * Two bounds: per client address at this code, and for the code as a whole.
+   * When a bound is reached the new guest is NOT turned away (that would let
+   * one phone lock a table for hours, and a busy table would lock itself):
+   * the stalest sessions make room instead. A session with an order that is
+   * not finished is never ended this way, so nobody loses sight of an order.
+   * Only if nothing can make room is the request refused.
+   */
+  private async makeRoom(
+    tx: TransactionClient,
+    code: QrTokenRow,
+    meta: RequestMeta,
+    now: Date,
+  ): Promise<void> {
+    const live = await tx.guestSession.findMany({
+      where: {
+        venueId: code.venue_id,
+        qrCodeId: code.qr_code_id,
+        status: 'ACTIVE',
+        expiresAt: { gt: now },
+      },
+      select: {
+        id: true,
+        ipHash: true,
+        orders: {
+          where: { status: { notIn: ['DELIVERED', 'CANCELLED'] } },
+          select: { id: true },
+          take: 1,
+        },
+      },
+      // Stalest first.
+      orderBy: [{ lastSeenAt: 'asc' }, { id: 'asc' }],
+    });
+    const idle = (session: (typeof live)[number]) => session.orders.length === 0;
+    const ending = new Set<string>();
+    const refuse = () =>
+      new AppError('RATE_LIMITED', {
+        details: { reason: 'table_session_limit' },
+        headers: { 'Retry-After': '60' },
+      });
+
+    // 1. This client address at this code.
+    const sameAddress = live.filter((session) => session.ipHash === meta.ipHash);
+    let excess = sameAddress.length + 1 - this.env.guestSessionsPerCodeAndIpMax;
+    for (const session of sameAddress) {
+      if (excess <= 0) break;
+      if (!idle(session)) continue;
+      ending.add(session.id);
+      excess -= 1;
+    }
+    if (excess > 0) throw refuse();
+
+    // 2. The code as a whole.
+    excess = live.length - ending.size + 1 - this.env.guestSessionsPerCodeMax;
+    for (const session of live) {
+      if (excess <= 0) break;
+      if (ending.has(session.id) || !idle(session)) continue;
+      ending.add(session.id);
+      excess -= 1;
+    }
+    if (excess > 0) throw refuse();
+
+    if (ending.size === 0) return;
+    await tx.guestSession.updateMany({
+      where: { id: { in: [...ending] }, venueId: code.venue_id, status: 'ACTIVE' },
+      data: { status: 'REVOKED' },
+    });
+    this.logger.info(
+      { request_id: meta.requestId, venue_id: code.venue_id, ended: ending.size },
+      'guest sessions ended to make room at a table',
+    );
   }
 
   /** The guest's own table and venue, read inside the venue context of the session. */

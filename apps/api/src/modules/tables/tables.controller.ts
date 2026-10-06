@@ -20,7 +20,12 @@ import {
   updateTableSchema,
 } from '@tableflow/validation';
 import type { Response } from 'express';
-import { requireIfMatchVersion, versionEtag } from '../../common/http/etag.ts';
+import {
+  qrEtag,
+  requireIfMatchQr,
+  requireIfMatchVersion,
+  versionEtag,
+} from '../../common/http/etag.ts';
 import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
@@ -110,16 +115,18 @@ export class TablesController {
   @RequirePermission('table.write')
   @ApiDoc({
     tag: 'tables',
-    summary: 'Delete a table (soft): its QR codes and guest sessions stop working',
+    summary:
+      'Delete a table (soft): its QR codes and guest sessions stop working. Requires If-Match with the ETag of GET.',
     status: 204,
-    errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT'],
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT', 'CONFLICT'],
   })
   async remove(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('tableId', new UuidParamPipe()) tableId: string,
+    @Headers('if-match') ifMatch: unknown,
     @Meta() meta: RequestMeta,
   ): Promise<void> {
-    await this.tables.remove(principal, tableId, meta);
+    await this.tables.remove(principal, tableId, requireIfMatchVersion(ifMatch), meta);
   }
 
   // ---- QR codes -------------------------------------------------------------
@@ -131,11 +138,15 @@ export class TablesController {
     summary: 'The working QR codes of a table (never the token)',
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
-  qrCodes(
+  async qrCodes(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('tableId', new UuidParamPipe()) tableId: string,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<TableQrView> {
-    return this.tables.qrCodes(principal, tableId);
+    const codes = await this.tables.qrCodes(principal, tableId);
+    // What rotate and revoke must send back in If-Match.
+    res.setHeader('ETag', qrEtag(codes.active?.id ?? null));
+    return codes;
   }
 
   @Post(':tableId/qr/rotate')
@@ -145,18 +156,28 @@ export class TablesController {
   @ApiDoc({
     tag: 'qr',
     summary:
-      'Replace the QR code of a table. The printed code stops working (at once, or after graceMinutes); the new QR URL is returned once.',
+      'Replace the QR code of a table. The printed code stops working (at once, or after graceMinutes); the new QR URL is returned once. Requires If-Match with the ETag of GET .../qr.',
     body: rotateQrSchema,
     status: 201,
-    errors: ['NOT_FOUND', 'FORBIDDEN', 'RATE_LIMITED'],
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT', 'RATE_LIMITED'],
   })
-  rotate(
+  async rotate(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('tableId', new UuidParamPipe()) tableId: string,
+    @Headers('if-match') ifMatch: unknown,
     @Body(new ZodPipe(rotateQrSchema)) body: RotateQrInput,
     @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<NewQrCodeView> {
-    return this.tables.rotate(principal, tableId, body.graceMinutes, meta);
+    const code = await this.tables.rotate(
+      principal,
+      tableId,
+      body.graceMinutes,
+      requireIfMatchQr(ifMatch),
+      meta,
+    );
+    res.setHeader('ETag', qrEtag(code.id));
+    return code;
   }
 
   @Delete(':tableId/qr')
@@ -164,16 +185,18 @@ export class TablesController {
   @RequirePermission('qr.manage')
   @ApiDoc({
     tag: 'qr',
-    summary: 'Revoke every working QR code of a table without issuing a new one',
+    summary:
+      'Revoke every working QR code of a table without issuing a new one. Requires If-Match with the ETag of GET .../qr.',
     status: 204,
-    errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT'],
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT', 'CONFLICT'],
   })
   async revoke(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('tableId', new UuidParamPipe()) tableId: string,
+    @Headers('if-match') ifMatch: unknown,
     @Meta() meta: RequestMeta,
   ): Promise<void> {
-    await this.tables.revoke(principal, tableId, meta);
+    await this.tables.revoke(principal, tableId, requireIfMatchQr(ifMatch), meta);
   }
 
   @Get(':tableId/qr/image')

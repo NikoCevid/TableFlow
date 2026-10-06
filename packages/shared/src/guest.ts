@@ -8,6 +8,13 @@
 /** Cookie of an anonymous guest session. Separate from the staff cookie on purpose. */
 export const GUEST_COOKIE_NAME = 'tf_guest';
 
+/**
+ * Prefix the guest cookie carries where the browser can enforce it (HTTPS and
+ * no cookie domain). A `__Host-` cookie can only be set by the exact host,
+ * over HTTPS, for the whole site: a sibling subdomain cannot plant one.
+ */
+export const HOST_COOKIE_PREFIX = '__Host-';
+
 /** Path of the QR landing page in the web app. */
 export const QR_PATH_PREFIX = '/t/';
 
@@ -19,14 +26,6 @@ export const QR_TOKEN_PREFIX_LENGTH = 8;
  * still works (also a CHECK constraint on qr_codes).
  */
 export const MAX_QR_GRACE_MINUTES = 24 * 60;
-
-/**
- * Active guest sessions one table may have at once. A table seats a handful of
- * people; a statically printed code can be photographed, so the number of
- * simultaneous sessions it can mint is bounded in the database, independently
- * of the rate limiter.
- */
-export const MAX_ACTIVE_GUEST_SESSIONS_PER_TABLE = 40;
 
 /**
  * Live (not deleted) tables one venue may have. Far above any real café, low

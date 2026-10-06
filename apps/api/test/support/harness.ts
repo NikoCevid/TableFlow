@@ -329,6 +329,61 @@ export async function createTable(
   };
 }
 
+/** The ETag of a successful GET. (Error responses carry an unrelated, auto-generated one.) */
+const etagOf = async (agent: supertest.Agent, url: string) => {
+  const response = await agent.get(url);
+  return response.status === 200
+    ? (response.headers as Record<string, string | undefined>).etag
+    : undefined;
+};
+
+/**
+ * Rotates a table's QR code as someone who has just looked at it: sends the
+ * ETag of a fresh GET .../qr in If-Match (or `ifMatch` when given).
+ */
+export async function rotateQr(
+  agent: supertest.Agent,
+  venueId: string,
+  tableId: string,
+  body: Record<string, unknown> = {},
+  ifMatch?: string,
+) {
+  const url = `${API}/venues/${venueId}/tables/${tableId}/qr`;
+  return agent
+    .post(`${url}/rotate`)
+    .set(browser)
+    .set('If-Match', ifMatch ?? (await etagOf(agent, url)) ?? '"none"')
+    .send(body);
+}
+
+/** Revokes a table's QR codes, with the ETag of a fresh GET .../qr unless `ifMatch` is given. */
+export async function revokeQr(
+  agent: supertest.Agent,
+  venueId: string,
+  tableId: string,
+  ifMatch?: string,
+) {
+  const url = `${API}/venues/${venueId}/tables/${tableId}/qr`;
+  return agent
+    .delete(url)
+    .set(browser)
+    .set('If-Match', ifMatch ?? (await etagOf(agent, url)) ?? '"none"');
+}
+
+/** Deletes a table, with the ETag of a fresh GET unless `ifMatch` is given. */
+export async function deleteTable(
+  agent: supertest.Agent,
+  venueId: string,
+  tableId: string,
+  ifMatch?: string,
+) {
+  const url = `${API}/venues/${venueId}/tables/${tableId}`;
+  return agent
+    .delete(url)
+    .set(browser)
+    .set('If-Match', ifMatch ?? (await etagOf(agent, url)) ?? '"0"');
+}
+
 /** What a guest's browser does after scanning: posts the token. `agent` keeps the guest cookie. */
 export function scan(t: TestApp, token: string, agent: supertest.Agent = t.request()) {
   return agent.post(`${API}/guest/sessions`).set(browser).send({ token });

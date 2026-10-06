@@ -1,9 +1,14 @@
 import { Writable } from 'node:stream';
-import type supertest from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { insertOrder, transitionOrder } from '@tableflow/database/testing';
+import supertest from 'supertest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../src/app.factory.ts';
+import { AppError } from '../src/common/errors/app-error.ts';
 import { sha256Hex } from '../src/common/security/tokens.ts';
 import { createLogger } from '../src/infra/logging/logger.ts';
+import { MemoryRateLimiter } from '../src/infra/rate-limit/memory-rate-limiter.ts';
 import type { RateLimiter } from '../src/infra/rate-limit/rate-limiter.ts';
+import { GuestSessionService } from '../src/modules/guest/guest-session.service.ts';
 import {
   API,
   PASSWORD,
@@ -14,12 +19,17 @@ import {
   createTable,
   createTestApp,
   createVenue,
+  deleteTable,
   expectedIpHash,
   guestCookieOf,
+  revokeQr,
+  rotateQr,
   scan,
   sessionCookieOf,
   setCookieHeader,
   signIn,
+  tokenOfQrUrl,
+  waitForBlockedStatement,
 } from './support/harness.ts';
 
 let t: TestApp;
@@ -207,15 +217,12 @@ describe('POST /guest/sessions', () => {
 describe('no enumeration: every unusable code gets the same answer', () => {
   it('unknown, rotated, revoked, inactive table, deleted table, suspended venue', async () => {
     const rotated = await createTable(owner, a.venueId);
-    await owner
-      .post(`${API}/venues/${a.venueId}/tables/${rotated.id}/qr/rotate`)
-      .set(browser)
-      .send({});
+    expect((await rotateQr(owner, a.venueId, rotated.id)).status).toBe(201);
     const revoked = await createTable(owner, a.venueId);
-    await owner.delete(`${API}/venues/${a.venueId}/tables/${revoked.id}/qr`).set(browser);
+    expect((await revokeQr(owner, a.venueId, revoked.id)).status).toBe(204);
     const inactive = await createTable(owner, a.venueId, { active: false });
     const deleted = await createTable(owner, a.venueId);
-    await owner.delete(`${API}/venues/${a.venueId}/tables/${deleted.id}`).set(browser);
+    expect((await deleteTable(owner, a.venueId, deleted.id)).status).toBe(204);
     const c = await createVenue(t, 'Suspended');
     const suspended = await createTable(await signIn(t, c.owner.email), c.venueId);
     await t.db.owner.query(`UPDATE venues SET status = 'SUSPENDED' WHERE id = $1`, [c.venueId]);
@@ -434,48 +441,312 @@ describe('session lifetime', () => {
   });
 });
 
-describe('spam protection in the database (holds whatever the rate limiter does)', () => {
-  it('one code can hold at most 40 live sessions; expired ones do not count', async () => {
-    const table = await createTable(owner, a.venueId);
-    const other = await createTable(owner, a.venueId);
-    for (let guest = 1; guest <= 40; guest += 1) {
-      expect((await scan(t, table.token)).status, `guest ${String(guest)}`).toBe(201);
+describe('live sessions per code are bounded in the database (whatever the rate limiter does)', () => {
+  // Small caps, and a trusted proxy so that tests can come from different addresses.
+  let capped: TestApp;
+  let venue: VenueWithUsers;
+  let staff: supertest.Agent;
+
+  beforeAll(async () => {
+    capped = await createTestApp({
+      database: 'guest_caps',
+      env: {
+        TRUST_PROXY_HOPS: '1',
+        GUEST_SESSIONS_PER_CODE_MAX: '6',
+        GUEST_SESSIONS_PER_CODE_AND_IP_MAX: '3',
+      },
+    });
+    venue = await createVenue(capped, 'A');
+    staff = await signIn(capped, venue.owner.email);
+  });
+
+  afterAll(async () => {
+    await capped.close();
+  });
+
+  /** A scan from a given client address. Each scan is one second after the previous one. */
+  const scanFrom = async (ip: string, token: string) => {
+    capped.clock.advance(1000);
+    const agent = capped.request();
+    const response = await agent
+      .post(`${API}/guest/sessions`)
+      .set(browser)
+      .set('X-Forwarded-For', ip)
+      .send({ token });
+    return { agent, response, ip };
+  };
+  const alive = async (guest: { agent: supertest.Agent; ip: string }) =>
+    (await guest.agent.get(`${API}/guest/session`).set('X-Forwarded-For', guest.ip)).status === 200;
+  const liveCount = async (table: CreatedTable) =>
+    Number(
+      (
+        await capped.db.owner.query<{ n: string }>(
+          `SELECT count(*) AS n FROM guest_sessions WHERE table_id = $1 AND status = 'ACTIVE'`,
+          [table.id],
+        )
+      ).rows[0]?.n,
+    );
+
+  it('one address at one code: a new session ends the stalest one of that address, and nobody is turned away', async () => {
+    const table = await createTable(staff, venue.venueId);
+    const first = await scanFrom('198.51.100.1', table.token);
+    const second = await scanFrom('198.51.100.1', table.token);
+    const third = await scanFrom('198.51.100.1', table.token);
+    expect([first, second, third].map((guest) => guest.response.status)).toEqual([201, 201, 201]);
+
+    const fourth = await scanFrom('198.51.100.1', table.token);
+    expect(fourth.response.status).toBe(201); // not refused: the table is never locked
+    const ended = await first.agent
+      .get(`${API}/guest/session`)
+      .set('X-Forwarded-For', '198.51.100.1');
+    expect(ended.status).toBe(401);
+    expect(ended.body.error.code).toBe('SESSION_EXPIRED');
+    expect(await alive(second)).toBe(true);
+    expect(await alive(third)).toBe(true);
+    expect(await alive(fourth)).toBe(true);
+    expect(await liveCount(table)).toBe(3);
+  });
+
+  it('a phone that keeps scanning one code only ever replaces its own sessions', async () => {
+    const table = await createTable(staff, venue.venueId);
+    const realGuest = await scanFrom('203.0.113.50', table.token);
+    for (let attempt = 1; attempt <= 15; attempt += 1) {
+      expect((await scanFrom('198.51.100.66', table.token)).response.status).toBe(201);
     }
-    const refused = await scan(t, table.token);
-    expect(refused.status).toBe(429);
-    expect(refused.body.error).toMatchObject({
+    expect(await alive(realGuest)).toBe(true);
+    expect(await liveCount(table)).toBe(4); // 3 of the scanner + the real guest
+  });
+
+  it('the code as a whole: beyond the cap the stalest session overall makes room', async () => {
+    const table = await createTable(staff, venue.venueId);
+    const guests = [];
+    for (let n = 1; n <= 6; n += 1) {
+      guests.push(await scanFrom(`203.0.113.${String(n)}`, table.token));
+    }
+    expect(await liveCount(table)).toBe(6);
+
+    const seventh = await scanFrom('203.0.113.7', table.token);
+    expect(seventh.response.status).toBe(201);
+    expect(await liveCount(table)).toBe(6);
+    expect(await alive(guests[0] ?? seventh)).toBe(false); // the stalest
+    for (const guest of guests.slice(1)) expect(await alive(guest)).toBe(true);
+  });
+
+  it('"stalest" means least recently seen, not oldest', async () => {
+    const table = await createTable(staff, venue.venueId);
+    const early = await scanFrom('198.51.100.9', table.token);
+    const middle = await scanFrom('198.51.100.9', table.token);
+    const late = await scanFrom('198.51.100.9', table.token);
+    // The first guest comes back after a while and is active again.
+    capped.clock.advanceMinutes(6);
+    expect(await alive(early)).toBe(true);
+
+    await scanFrom('198.51.100.9', table.token);
+    expect(await alive(early)).toBe(true);
+    expect(await alive(middle)).toBe(false);
+    expect(await alive(late)).toBe(true);
+  });
+
+  it('a session with an order that is not finished is never ended to make room', async () => {
+    const table = await createTable(staff, venue.venueId);
+    const withOrder = await scanFrom('198.51.100.20', table.token);
+    const sessionId = (
+      await capped.db.owner.query<{ id: string }>(
+        `SELECT id FROM guest_sessions WHERE table_id = $1`,
+        [table.id],
+      )
+    ).rows[0]?.id;
+    const order = await insertOrder(capped.db.owner, venue, {
+      tableId: table.id,
+      ...(sessionId === undefined ? {} : { guestSessionId: sessionId }),
+    });
+    const others = [
+      await scanFrom('198.51.100.20', table.token),
+      await scanFrom('198.51.100.20', table.token),
+    ];
+
+    // The address is at its cap; the stalest session has an open order, so the next stalest goes.
+    expect((await scanFrom('198.51.100.20', table.token)).response.status).toBe(201);
+    expect(await alive(withOrder)).toBe(true);
+    expect(await alive(others[0] ?? withOrder)).toBe(false);
+
+    // If every session of the address has an open order, the scan is refused rather than ending one.
+    const live = await capped.db.owner.query<{ id: string }>(
+      `SELECT id FROM guest_sessions WHERE table_id = $1 AND status = 'ACTIVE' AND id <> $2`,
+      [table.id, sessionId],
+    );
+    for (const row of live.rows) {
+      await insertOrder(capped.db.owner, venue, { tableId: table.id, guestSessionId: row.id });
+    }
+    const refused = await scanFrom('198.51.100.20', table.token);
+    expect(refused.response.status).toBe(429);
+    expect(refused.response.body.error).toMatchObject({
       code: 'RATE_LIMITED',
       details: { reason: 'table_session_limit' },
     });
-    expect(refused.headers['set-cookie']).toBeUndefined();
-    expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
-    expect(await sessionsOf(table)).toHaveLength(40);
-    // Another table is not affected.
-    expect((await scan(t, other.token)).status).toBe(201);
-
-    // When sessions expire, there is room again.
-    t.clock.advanceMinutes(181);
-    expect((await scan(t, table.token)).status).toBe(201);
+    expect(refused.response.headers['set-cookie']).toBeUndefined();
+    expect(Number(refused.response.headers['retry-after'])).toBeGreaterThan(0);
+    // Another address still gets in, and so does this one once an order is finished.
+    expect((await scanFrom('198.51.100.21', table.token)).response.status).toBe(201);
+    expect(
+      await transitionOrder(capped.db.owner, order.orderId, 'PENDING', 'CANCELLED', 0, null),
+    ).toBe(1);
+    expect((await scanFrom('198.51.100.20', table.token)).response.status).toBe(201);
+    expect(await alive(withOrder)).toBe(false);
   });
 
-  it('a burst of 60 simultaneous scans of one code creates exactly 40 sessions', async () => {
-    const table = await createTable(owner, a.venueId);
-    const responses = await Promise.all(Array.from({ length: 60 }, () => scan(t, table.token)));
-    const statuses = responses.map((response) => response.status).sort();
-    expect(statuses).toEqual([...Array<number>(40).fill(201), ...Array<number>(20).fill(429)]);
-    expect(await sessionsOf(table)).toHaveLength(40);
+  it('a burst of 30 simultaneous scans from one address leaves exactly the cap alive', async () => {
+    const table = await createTable(staff, venue.venueId);
+    const responses = await Promise.all(
+      Array.from({ length: 30 }, () =>
+        capped
+          .request()
+          .post(`${API}/guest/sessions`)
+          .set(browser)
+          .set('X-Forwarded-For', '198.51.100.77')
+          .send({ token: table.token }),
+      ),
+    );
+    expect(responses.map((response) => response.status)).toEqual(Array<number>(30).fill(201));
+    expect(await liveCount(table)).toBe(3);
   });
 
-  it('rotating the code makes room: sessions of a dead code do not keep new guests out', async () => {
+  it('sessions of a rotated code do not count against the new one', async () => {
+    const table = await createTable(staff, venue.venueId);
+    for (let n = 1; n <= 6; n += 1) await scanFrom(`203.0.113.${String(100 + n)}`, table.token);
+    const rotated = await rotateQr(staff, venue.venueId, table.id);
+    const newToken = tokenOfQrUrl((rotated.body as { url: string }).url);
+    const guests = [];
+    for (let n = 1; n <= 6; n += 1) {
+      guests.push(await scanFrom(`203.0.113.${String(200 + n)}`, newToken));
+    }
+    for (const guest of guests) expect(await alive(guest)).toBe(true);
+  });
+
+  it('addresses in one IPv6 /64 are one address', async () => {
+    const table = await createTable(staff, venue.venueId);
+    const guests = [];
+    for (const host of ['1', '2', 'aaaa:bbbb', 'ffff']) {
+      guests.push(await scanFrom(`2001:db8:77:1::${host}`, table.token));
+    }
+    expect(await liveCount(table)).toBe(3);
+    expect(await alive(guests[0] ?? guests[3]!)).toBe(false);
+    // A different /64 is a different network.
+    await scanFrom('2001:db8:77:2::1', table.token);
+    expect(await liveCount(table)).toBe(4);
+  });
+});
+
+describe('a scan that loses a race with a rotation creates nothing', () => {
+  it('the code is checked again under the table lock', async () => {
     const table = await createTable(owner, a.venueId);
-    await Promise.all(Array.from({ length: 40 }, () => scan(t, table.token)));
-    expect((await scan(t, table.token)).status).toBe(429);
-    const rotated = await owner
-      .post(`${API}/venues/${a.venueId}/tables/${table.id}/qr/rotate`)
-      .set(browser)
-      .send({});
-    const newToken = (rotated.body as { url: string }).url.split('/t/')[1] ?? '';
-    expect((await scan(t, newToken)).status).toBe(201);
+    // Hold the table row: the scan resolves its (still valid) token and then
+    // waits for the lock. Meanwhile the code is revoked.
+    const blocker = await t.db.owner.connect();
+    let pending: Promise<supertest.Response> | undefined;
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query(`SELECT 1 FROM tables WHERE id = $1 FOR UPDATE`, [table.id]);
+      pending = scan(t, table.token).then((response) => response);
+      await waitForBlockedStatement(t);
+      await blocker.query(`UPDATE qr_codes SET status = 'REVOKED' WHERE id = $1`, [table.qrCodeId]);
+      await blocker.query('COMMIT');
+      const response = await pending;
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe('QR_INVALID');
+      expect(response.headers['set-cookie']).toBeUndefined();
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+      await pending?.catch(() => undefined);
+    }
+    expect(await sessionsOf(table)).toHaveLength(0);
+  });
+});
+
+describe('a session that cannot be shown is not handed out', () => {
+  it('no cookie is set when the answer fails after the session was created', async () => {
+    const table = await createTable(owner, a.venueId);
+    const sessions = t.app.get(GuestSessionService);
+    const spy = vi.spyOn(sessions, 'view').mockRejectedValueOnce(new AppError('SESSION_EXPIRED'));
+    const response = await scan(t, table.token);
+    spy.mockRestore();
+    expect(response.status).toBe(401);
+    expect(response.headers['set-cookie']).toBeUndefined();
+  });
+});
+
+describe('the guest cookie where the browser can protect it', () => {
+  it('is named __Host-tf_guest over HTTPS without a cookie domain, and only that name is read', async () => {
+    const origin = 'https://app.tableflow.example';
+    const table = await createTable(owner, a.venueId);
+    const app = await createApp({
+      env: { ...t.env, appEnv: 'staging', secureCookies: true, webOrigin: origin },
+      prisma: t.prisma,
+      redis: null,
+      clock: t.clock,
+      emailProvider: t.emails,
+      storageProvider: t.storage,
+      rateLimiter: new MemoryRateLimiter(t.clock),
+      logger: createLogger('silent'),
+    });
+    await app.listen(0, '127.0.0.1');
+    try {
+      const agent = supertest.agent(await app.getUrl());
+      const scanned = await agent
+        .post(`${API}/guest/sessions`)
+        .set({ Origin: origin })
+        .send({ token: table.token });
+      expect(scanned.status).toBe(201);
+      const header = setCookieHeader(scanned);
+      expect(header).toMatch(/^__Host-tf_guest=[A-Za-z0-9_-]{43};/);
+      // What the __Host- prefix requires of the cookie:
+      expect(header).toContain('Secure');
+      expect(header).toContain('Path=/');
+      expect(header).not.toContain('Domain=');
+      const value = /^__Host-tf_guest=([^;]+)/.exec(header)?.[1] ?? '';
+
+      const read = (cookie: string) => agent.get(`${API}/guest/session`).set('Cookie', cookie);
+      expect((await read(`__Host-tf_guest=${value}`)).status).toBe(200);
+      // A cookie a sibling subdomain could have planted is not looked at.
+      expect((await read(`tf_guest=${value}`)).status).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('with a cookie domain configured the prefix cannot be used, and is not', async () => {
+    const origin = 'https://app.tableflow.example';
+    const table = await createTable(owner, a.venueId);
+    const app = await createApp({
+      env: {
+        ...t.env,
+        appEnv: 'staging',
+        secureCookies: true,
+        webOrigin: origin,
+        cookieDomain: 'tableflow.example',
+      },
+      prisma: t.prisma,
+      redis: null,
+      clock: t.clock,
+      emailProvider: t.emails,
+      storageProvider: t.storage,
+      rateLimiter: new MemoryRateLimiter(t.clock),
+      logger: createLogger('silent'),
+    });
+    await app.listen(0, '127.0.0.1');
+    try {
+      const scanned = await supertest
+        .agent(await app.getUrl())
+        .post(`${API}/guest/sessions`)
+        .set({ Origin: origin })
+        .send({ token: table.token });
+      const header = setCookieHeader(scanned);
+      expect(header).toMatch(/^tf_guest=/);
+      expect(header).toContain('Domain=tableflow.example');
+    } finally {
+      await app.close();
+    }
   });
 });
 
@@ -487,8 +758,10 @@ describe('rate limiting of guest endpoints', () => {
   beforeAll(async () => {
     limited = await createTestApp({
       database: 'guest_rate',
+      env: { TRUST_PROXY_HOPS: '1' },
       rateLimits: {
-        guestSessionCreatePerCode: { limit: 3, windowSeconds: 300 },
+        guestSessionCreatePerCodeAndIp: { limit: 3, windowSeconds: 300 },
+        guestSessionCreatePerCode: { limit: 5, windowSeconds: 300 },
         guestSessionCreatePerIp: { limit: 8, windowSeconds: 300 },
         guestReadPerSession: { limit: 4, windowSeconds: 60 },
       },
@@ -501,36 +774,84 @@ describe('rate limiting of guest endpoints', () => {
     await limited.close();
   });
 
-  it('limits scans per code (per table) and answers 429 with Retry-After', async () => {
+  const scanFrom = (ip: string, token: string, agent = limited.request()) =>
+    agent.post(`${API}/guest/sessions`).set(browser).set('X-Forwarded-For', ip).send({ token });
+
+  it('one address at one code is limited, with Retry-After; the window ends', async () => {
     limited.limiter.reset();
     const table = await createTable(staff, venue.venueId);
     const other = await createTable(staff, venue.venueId);
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      expect((await scan(limited, table.token)).status).toBe(201);
+      expect((await scanFrom('198.51.100.1', table.token)).status).toBe(201);
     }
-    const refused = await scan(limited, table.token);
+    const refused = await scanFrom('198.51.100.1', table.token);
     expect(refused.status).toBe(429);
     expect(refused.body.error.code).toBe('RATE_LIMITED');
     expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
     expect(refused.headers['set-cookie']).toBeUndefined();
-    // Another table's code has its own counter.
-    expect((await scan(limited, other.token)).status).toBe(201);
-    // The window ends.
+    // Another table's code has its own counter, also for this address.
+    expect((await scanFrom('198.51.100.1', other.token)).status).toBe(201);
     limited.clock.advanceMinutes(6);
-    expect((await scan(limited, table.token)).status).toBe(201);
+    expect((await scanFrom('198.51.100.1', table.token)).status).toBe(201);
   });
 
-  it('limits scans per IP across codes, including invalid ones (guessing tokens)', async () => {
+  it("a phone hammering one code spends neither the table's budget nor its network's", async () => {
+    limited.limiter.reset();
+    const table = await createTable(staff, venue.venueId);
+    const statuses = [];
+    for (let attempt = 1; attempt <= 20; attempt += 1) {
+      statuses.push((await scanFrom('198.51.100.66', table.token)).status);
+    }
+    expect(statuses).toEqual([201, 201, 201, ...Array<number>(17).fill(429)]);
+
+    // The table: its per-code budget is 5 and only 3 were counted, so two more
+    // guests from other addresses get in. (Had the 17 refusals counted, nobody would.)
+    expect((await scanFrom('203.0.113.1', table.token)).status).toBe(201);
+    expect((await scanFrom('203.0.113.2', table.token)).status).toBe(201);
+    // ...and then the per-code backstop holds, whatever the address.
+    expect((await scanFrom('203.0.113.3', table.token)).status).toBe(429);
+
+    // The network: its budget is 8 and only 3 were counted, so the same
+    // address can still scan five other codes.
+    for (let n = 1; n <= 5; n += 1) {
+      const another = await createTable(staff, venue.venueId);
+      expect((await scanFrom('198.51.100.66', another.token)).status, `code ${String(n)}`).toBe(
+        201,
+      );
+    }
+    const sixth = await createTable(staff, venue.venueId);
+    expect((await scanFrom('198.51.100.66', sixth.token)).status).toBe(429);
+  });
+
+  it('limits scans per address across codes, including invalid ones (guessing tokens)', async () => {
     limited.limiter.reset();
     for (let attempt = 1; attempt <= 8; attempt += 1) {
-      const response = await scan(limited, String(attempt).padEnd(43, 'x'));
+      const response = await scanFrom('198.51.100.7', String(attempt).padEnd(43, 'x'));
       expect(response.status).toBe(404);
     }
     const table = await createTable(staff, venue.venueId);
-    expect((await scan(limited, table.token)).status).toBe(429); // even a valid code
-    // Malformed tokens are counted per IP too.
-    const malformed = await limited.request().post(`${API}/guest/sessions`).set(browser).send({});
+    expect((await scanFrom('198.51.100.7', table.token)).status).toBe(429); // even a valid code
+    // Malformed bodies are counted per address too.
+    const malformed = await limited
+      .request()
+      .post(`${API}/guest/sessions`)
+      .set(browser)
+      .set('X-Forwarded-For', '198.51.100.7')
+      .send({});
     expect(malformed.status).toBe(429);
+    // Another address is unaffected.
+    expect((await scanFrom('198.51.100.8', table.token)).status).toBe(201);
+  });
+
+  it('an IPv6 client cannot get a fresh budget by changing address inside its /64', async () => {
+    limited.limiter.reset();
+    const table = await createTable(staff, venue.venueId);
+    const statuses = [];
+    for (let host = 1; host <= 5; host += 1) {
+      statuses.push((await scanFrom(`2001:db8:1:2::${host.toString(16)}`, table.token)).status);
+    }
+    expect(statuses).toEqual([201, 201, 201, 429, 429]);
+    expect((await scanFrom('2001:db8:1:3::1', table.token)).status).toBe(201);
   });
 
   it('limits reads per guest session, not across sessions', async () => {
@@ -538,8 +859,8 @@ describe('rate limiting of guest endpoints', () => {
     const table = await createTable(staff, venue.venueId);
     const ana = limited.request();
     const ivan = limited.request();
-    await scan(limited, table.token, ana);
-    await scan(limited, table.token, ivan);
+    await scanFrom('198.51.100.30', table.token, ana);
+    await scanFrom('198.51.100.30', table.token, ivan);
     for (let attempt = 1; attempt <= 4; attempt += 1) {
       expect((await ana.get(`${API}/guest/session`)).status).toBe(200);
     }
@@ -615,10 +936,7 @@ describe('logging', () => {
       const scanned = await scan(app, table.token, guest);
       await guest.get(`${API}/guest/session`);
       await scan(app, 'Z'.repeat(43));
-      await staff
-        .post(`${API}/venues/${venue.venueId}/tables/${table.id}/qr/rotate`)
-        .set(browser)
-        .send({});
+      expect((await rotateQr(staff, venue.venueId, table.id)).status).toBe(201);
 
       const log = lines.join('');
       expect(log).toContain('/api/v1/guest/sessions');

@@ -298,6 +298,8 @@ model QrCode {
   guestSessions GuestSession[]
 
   @@unique([venueId, id])
+  /// Target of guest_sessions' foreign key: a session's code is a code of the session's table.
+  @@unique([venueId, tableId, id])
   /// At most one ACTIVE code per table.
   @@unique([tableId], where: raw("status = 'ACTIVE'::qr_status"))
   @@index([venueId, tableId])
@@ -319,13 +321,14 @@ model GuestSession {
   createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
 
   table         Table                @relation(fields: [venueId, tableId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
-  qrCode        QrCode               @relation(fields: [venueId, qrCodeId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
+  qrCode        QrCode               @relation(fields: [venueId, tableId, qrCodeId], references: [venueId, tableId, id], onDelete: Restrict, onUpdate: Restrict)
   orders        Order[]
   statusChanges OrderStatusHistory[]
 
   @@unique([venueId, id])
   @@index([expiresAt])
-  @@index([venueId, tableId])
+  /// Supports both foreign keys (table, and table + code).
+  @@index([venueId, tableId, qrCodeId])
   @@index([venueId, qrCodeId])
   @@map("guest_sessions")
 }

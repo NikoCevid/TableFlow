@@ -1,11 +1,14 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { GUEST_COOKIE_NAME, SESSION_COOKIE_NAME } from '@tableflow/shared';
+import type { Env } from '@tableflow/config';
+import { SESSION_COOKIE_NAME } from '@tableflow/shared';
 import type { Request } from 'express';
 import { SessionService } from '../../modules/auth/session.service.ts';
 import { GuestSessionService } from '../../modules/guest/guest-session.service.ts';
 import { requestState } from '../http/request-context.ts';
+import { guestCookieName } from '../http/session-cookie.ts';
 import { OPTIONAL_GUEST_KEY, POLICY_KEY, type Policy } from '../security/policies.ts';
+import { ENV } from '../tokens.ts';
 
 /**
  * Resolves the session cookies, if any, and attaches the principals to the
@@ -23,6 +26,7 @@ export class SessionGuard implements CanActivate {
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(GuestSessionService) private readonly guests: GuestSessionService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -37,7 +41,7 @@ export class SessionGuard implements CanActivate {
       this.reflector.get<boolean | undefined>(OPTIONAL_GUEST_KEY, handler) === true;
 
     if (wantsGuest) {
-      const guestCookie = cookies?.[GUEST_COOKIE_NAME];
+      const guestCookie = cookies?.[guestCookieName(this.env)];
       if (guestCookie !== undefined) {
         const resolution = await this.guests.resolve(guestCookie);
         if (resolution.ok) state.guest = resolution.guest;

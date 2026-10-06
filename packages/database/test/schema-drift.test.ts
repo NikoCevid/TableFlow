@@ -197,14 +197,21 @@ describe('schema.prisma conventions', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('children reference tenant-scoped parents with a composite (venue_id, id) key', () => {
+  it('children reference tenant-scoped parents with a composite key that starts with venue_id', () => {
     const global = new Set(['users', 'venues']);
     const offenders = expected.tables.flatMap((table) =>
       table.foreignKeys
         .filter((key) => !global.has(key.referencedTable))
         .filter(
           (key) =>
-            !(key.columns[0] === 'venue_id' && key.referencedColumns.join(',') === 'venue_id,id'),
+            // (venue_id, id), or a wider key that additionally pins the row to
+            // its parent, e.g. a guest session's code to the session's table.
+            !(
+              key.columns[0] === 'venue_id' &&
+              key.referencedColumns[0] === 'venue_id' &&
+              key.referencedColumns.at(-1) === 'id' &&
+              key.columns.length === key.referencedColumns.length
+            ),
         )
         .map((key) => key.name),
     );
@@ -401,7 +408,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.indexes.map((index) => `${table.name}: ${describeIndex(index)}`))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(66);
+    expect(actual.length).toBe(67);
   });
 
   it('has exactly the modelled foreign keys: name, columns, target, actions', async () => {
