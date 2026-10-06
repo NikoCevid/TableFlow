@@ -94,6 +94,9 @@ export const updateProductSchema = z
   .strict()
   .refine(hasAnyField, 'nothing_to_update');
 
+/** GET /venues/:venueId/products: optionally only the products of one category. */
+export const listProductsQuerySchema = z.object({ categoryId: uuidSchema.optional() }).strict();
+
 // ---- modifier groups and modifiers ------------------------------------------
 
 const selectCount = (min: number) =>
@@ -190,6 +193,7 @@ export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+export type ListProductsQuery = z.infer<typeof listProductsQuerySchema>;
 export type CreateModifierGroupInput = z.infer<typeof createModifierGroupSchema>;
 export type UpdateModifierGroupInput = z.infer<typeof updateModifierGroupSchema>;
 export type CreateModifierInput = z.infer<typeof createModifierSchema>;

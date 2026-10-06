@@ -126,6 +126,15 @@ export class Db {
   }
 
   /**
+   * A READ that assembles one answer from several queries and must not mix two
+   * states of the database (REPEATABLE READ). Never used for writes: a write
+   * in such a transaction can fail with a serialisation error.
+   */
+  snapshot<T>(context: TenantContext, fn: (tx: TransactionClient) => Promise<T>): Promise<T> {
+    return withTenantContext(this.prisma, context, fn, { isolation: 'snapshot' });
+  }
+
+  /**
    * A transaction whose principal becomes known INSIDE it (password reset: the
    * token is consumed first). Starts with no context (nothing visible); the
    * callback narrows it with `setContext` once it knows who it acts for.

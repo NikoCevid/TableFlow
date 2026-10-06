@@ -1,0 +1,441 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
+import {
+  type CreateCategoryInput,
+  type CreateModifierGroupInput,
+  type CreateModifierInput,
+  type CreateProductInput,
+  type ListProductsQuery,
+  type UpdateCategoryInput,
+  type UpdateModifierGroupInput,
+  type UpdateModifierInput,
+  type UpdateProductInput,
+  createCategorySchema,
+  createModifierGroupSchema,
+  createModifierSchema,
+  createProductSchema,
+  listProductsQuerySchema,
+  updateCategorySchema,
+  updateModifierGroupSchema,
+  updateModifierSchema,
+  updateProductSchema,
+} from '@tableflow/validation';
+import type { Response } from 'express';
+import { requireIfMatchVersion, versionEtag } from '../../common/http/etag.ts';
+import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
+import { ZodPipe } from '../../common/http/zod.pipe.ts';
+import { CurrentPrincipal, Meta, RequirePermission } from '../../common/security/policies.ts';
+import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
+import { CategoriesService } from './categories.service.ts';
+import type { CategoryView, ModifierGroupView, ModifierView, ProductView } from './menu-common.ts';
+import { MenuService, type StaffMenuView } from './menu.service.ts';
+import { ModifiersService } from './modifiers.service.ts';
+import { ProductsService } from './products.service.ts';
+
+/**
+ * Menu administration. Reading needs `menu.read` (every role), changing needs
+ * `menu.write` (owner, manager).
+ *
+ * Every change of an existing item must send `If-Match` with the ETag the
+ * editor got from GET (or from the previous change): two people editing the
+ * same item cannot silently overwrite each other.
+ */
+const READ_ERRORS = ['NOT_FOUND', 'FORBIDDEN'] as const;
+const CREATE_ERRORS = ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'CONFLICT'] as const;
+const CHANGE_ERRORS = [...CREATE_ERRORS, 'VERSION_CONFLICT'] as const;
+
+function withEtag<T extends { readonly version: number }>(res: Response, view: T): T {
+  res.setHeader('ETag', versionEtag(view.version));
+  return view;
+}
+
+@Controller('venues/:venueId/menu')
+export class StaffMenuController {
+  constructor(@Inject(MenuService) private readonly menu: MenuService) {}
+
+  @Get()
+  @RequirePermission('menu.read')
+  @ApiDoc({
+    tag: 'menu',
+    summary:
+      'The whole menu of the venue in one answer: categories, products, modifier groups (also what guests do not see)',
+    errors: READ_ERRORS,
+  })
+  get(@CurrentPrincipal() principal: StaffPrincipal): Promise<StaffMenuView> {
+    return this.menu.staffMenu(principal);
+  }
+}
+
+@Controller('venues/:venueId/categories')
+export class CategoriesController {
+  constructor(@Inject(CategoriesService) private readonly categories: CategoriesService) {}
+
+  @Get()
+  @RequirePermission('menu.read')
+  @ApiDoc({ tag: 'menu', summary: 'Categories in display order', errors: READ_ERRORS })
+  list(@CurrentPrincipal() principal: StaffPrincipal): Promise<CategoryView[]> {
+    return this.categories.list(principal);
+  }
+
+  @Post()
+  @HttpCode(201)
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Create a category',
+    body: createCategorySchema,
+    status: 201,
+    errors: CREATE_ERRORS,
+  })
+  async create(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Body(new ZodPipe(createCategorySchema)) body: CreateCategoryInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<CategoryView> {
+    return withEtag(res, await this.categories.create(principal, body, meta));
+  }
+
+  @Get(':categoryId')
+  @RequirePermission('menu.read')
+  @ApiDoc({ tag: 'menu', summary: 'One category', errors: READ_ERRORS })
+  async get(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('categoryId', new UuidParamPipe()) categoryId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<CategoryView> {
+    return withEtag(res, await this.categories.get(principal, categoryId));
+  }
+
+  @Patch(':categoryId')
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Update a category (rename, reorder, show or hide). Requires If-Match.',
+    body: updateCategorySchema,
+    errors: CHANGE_ERRORS,
+  })
+  async update(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('categoryId', new UuidParamPipe()) categoryId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Body(new ZodPipe(updateCategorySchema)) body: UpdateCategoryInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<CategoryView> {
+    return withEtag(
+      res,
+      await this.categories.update(
+        principal,
+        categoryId,
+        body,
+        requireIfMatchVersion(ifMatch),
+        meta,
+      ),
+    );
+  }
+
+  @Delete(':categoryId')
+  @HttpCode(204)
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Delete a category. Refused while it has products. Requires If-Match.',
+    status: 204,
+    errors: CHANGE_ERRORS,
+  })
+  async remove(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('categoryId', new UuidParamPipe()) categoryId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Meta() meta: RequestMeta,
+  ): Promise<void> {
+    await this.categories.remove(principal, categoryId, requireIfMatchVersion(ifMatch), meta);
+  }
+}
+
+@Controller('venues/:venueId/products')
+export class ProductsController {
+  constructor(@Inject(ProductsService) private readonly products: ProductsService) {}
+
+  @Get()
+  @RequirePermission('menu.read')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Products in display order, optionally of one category',
+    query: listProductsQuerySchema,
+    errors: [...READ_ERRORS, 'VALIDATION_FAILED'],
+  })
+  list(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Query(new ZodPipe(listProductsQuerySchema)) query: ListProductsQuery,
+  ): Promise<ProductView[]> {
+    return this.products.list(principal, query);
+  }
+
+  @Post()
+  @HttpCode(201)
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Create a product. The price is the gross price in minor units (cents).',
+    body: createProductSchema,
+    status: 201,
+    errors: CREATE_ERRORS,
+  })
+  async create(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Body(new ZodPipe(createProductSchema)) body: CreateProductInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ProductView> {
+    return withEtag(res, await this.products.create(principal, body, meta));
+  }
+
+  @Get(':productId')
+  @RequirePermission('menu.read')
+  @ApiDoc({ tag: 'menu', summary: 'One product', errors: READ_ERRORS })
+  async get(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('productId', new UuidParamPipe()) productId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ProductView> {
+    return withEtag(res, await this.products.get(principal, productId));
+  }
+
+  @Patch(':productId')
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary:
+      'Update a product: price, texts, image, category, availability, modifier groups. Requires If-Match.',
+    body: updateProductSchema,
+    errors: CHANGE_ERRORS,
+  })
+  async update(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('productId', new UuidParamPipe()) productId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Body(new ZodPipe(updateProductSchema)) body: UpdateProductInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ProductView> {
+    return withEtag(
+      res,
+      await this.products.update(principal, productId, body, requireIfMatchVersion(ifMatch), meta),
+    );
+  }
+
+  @Delete(':productId')
+  @HttpCode(204)
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Delete a product (soft: past orders keep it). Requires If-Match.',
+    status: 204,
+    errors: CHANGE_ERRORS,
+  })
+  async remove(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('productId', new UuidParamPipe()) productId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Meta() meta: RequestMeta,
+  ): Promise<void> {
+    await this.products.remove(principal, productId, requireIfMatchVersion(ifMatch), meta);
+  }
+}
+
+@Controller('venues/:venueId/modifier-groups')
+export class ModifierGroupsController {
+  constructor(@Inject(ModifiersService) private readonly modifiers: ModifiersService) {}
+
+  @Get()
+  @RequirePermission('menu.read')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Modifier groups with their modifiers, in display order',
+    errors: READ_ERRORS,
+  })
+  list(@CurrentPrincipal() principal: StaffPrincipal): Promise<ModifierGroupView[]> {
+    return this.modifiers.listGroups(principal);
+  }
+
+  @Post()
+  @HttpCode(201)
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Create a modifier group (how many of its modifiers a guest must and may choose)',
+    body: createModifierGroupSchema,
+    status: 201,
+    errors: CREATE_ERRORS,
+  })
+  async create(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Body(new ZodPipe(createModifierGroupSchema)) body: CreateModifierGroupInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ModifierGroupView> {
+    return withEtag(res, await this.modifiers.createGroup(principal, body, meta));
+  }
+
+  @Get(':groupId')
+  @RequirePermission('menu.read')
+  @ApiDoc({ tag: 'menu', summary: 'One modifier group with its modifiers', errors: READ_ERRORS })
+  async get(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('groupId', new UuidParamPipe()) groupId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ModifierGroupView> {
+    return withEtag(res, await this.modifiers.getGroup(principal, groupId));
+  }
+
+  @Patch(':groupId')
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Update a modifier group. Requires If-Match.',
+    body: updateModifierGroupSchema,
+    errors: CHANGE_ERRORS,
+  })
+  async update(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('groupId', new UuidParamPipe()) groupId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Body(new ZodPipe(updateModifierGroupSchema)) body: UpdateModifierGroupInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ModifierGroupView> {
+    return withEtag(
+      res,
+      await this.modifiers.updateGroup(
+        principal,
+        groupId,
+        body,
+        requireIfMatchVersion(ifMatch),
+        meta,
+      ),
+    );
+  }
+
+  @Delete(':groupId')
+  @HttpCode(204)
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary:
+      'Delete a modifier group and its modifiers. Refused while a product offers it. Requires If-Match.',
+    status: 204,
+    errors: CHANGE_ERRORS,
+  })
+  async remove(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('groupId', new UuidParamPipe()) groupId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Meta() meta: RequestMeta,
+  ): Promise<void> {
+    await this.modifiers.removeGroup(principal, groupId, requireIfMatchVersion(ifMatch), meta);
+  }
+
+  // ---- modifiers of a group ------------------------------------------------
+
+  @Post(':groupId/modifiers')
+  @HttpCode(201)
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Add a modifier to a group. The price is added to the unit price, in minor units.',
+    body: createModifierSchema,
+    status: 201,
+    errors: CREATE_ERRORS,
+  })
+  async createModifier(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('groupId', new UuidParamPipe()) groupId: string,
+    @Body(new ZodPipe(createModifierSchema)) body: CreateModifierInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ModifierView> {
+    return withEtag(res, await this.modifiers.createModifier(principal, groupId, body, meta));
+  }
+
+  @Get(':groupId/modifiers/:modifierId')
+  @RequirePermission('menu.read')
+  @ApiDoc({ tag: 'menu', summary: 'One modifier', errors: READ_ERRORS })
+  async getModifier(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('groupId', new UuidParamPipe()) groupId: string,
+    @Param('modifierId', new UuidParamPipe()) modifierId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ModifierView> {
+    return withEtag(res, await this.modifiers.getModifier(principal, groupId, modifierId));
+  }
+
+  @Patch(':groupId/modifiers/:modifierId')
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Update a modifier. Requires If-Match with the ETag of the modifier.',
+    body: updateModifierSchema,
+    errors: CHANGE_ERRORS,
+  })
+  async updateModifier(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('groupId', new UuidParamPipe()) groupId: string,
+    @Param('modifierId', new UuidParamPipe()) modifierId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Body(new ZodPipe(updateModifierSchema)) body: UpdateModifierInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ModifierView> {
+    return withEtag(
+      res,
+      await this.modifiers.updateModifier(
+        principal,
+        groupId,
+        modifierId,
+        body,
+        requireIfMatchVersion(ifMatch),
+        meta,
+      ),
+    );
+  }
+
+  @Delete(':groupId/modifiers/:modifierId')
+  @HttpCode(204)
+  @RequirePermission('menu.write')
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Delete a modifier. Requires If-Match with the ETag of the modifier.',
+    status: 204,
+    errors: CHANGE_ERRORS,
+  })
+  async removeModifier(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('groupId', new UuidParamPipe()) groupId: string,
+    @Param('modifierId', new UuidParamPipe()) modifierId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Meta() meta: RequestMeta,
+  ): Promise<void> {
+    await this.modifiers.removeModifier(
+      principal,
+      groupId,
+      modifierId,
+      requireIfMatchVersion(ifMatch),
+      meta,
+    );
+  }
+}

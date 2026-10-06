@@ -438,6 +438,60 @@ describe('tenant isolation through Prisma', () => {
   });
 });
 
+describe('snapshot isolation', () => {
+  it('a snapshot transaction keeps seeing the state of its first read; a normal one does not', async () => {
+    const priceOf = async (tx: Parameters<Parameters<typeof withTenantContext>[2]>[0]) =>
+      (
+        await tx.product.findFirst({
+          where: { id: a.secondProductId },
+          select: { priceGross: true },
+        })
+      )?.priceGross;
+    const change = (price: number) =>
+      db.owner.query('UPDATE products SET price_gross = $1 WHERE id = $2', [
+        price,
+        a.secondProductId,
+      ]);
+    const original = await withTenantContext(prisma, { venueId: a.venueId }, priceOf);
+    if (original === undefined) throw new Error('fixture product missing');
+
+    try {
+      const snapshot = await withTenantContext(
+        prisma,
+        { venueId: a.venueId },
+        async (tx) => {
+          const before = await priceOf(tx);
+          await change(original + 100);
+          return [before, await priceOf(tx)];
+        },
+        { isolation: 'snapshot' },
+      );
+      expect(snapshot).toEqual([original, original]);
+
+      await change(original);
+      const readCommitted = await withTenantContext(prisma, { venueId: a.venueId }, async (tx) => {
+        const before = await priceOf(tx);
+        await change(original + 100);
+        return [before, await priceOf(tx)];
+      });
+      expect(readCommitted).toEqual([original, original + 100]);
+    } finally {
+      await change(original);
+    }
+  });
+
+  it('the tenant context still applies inside a snapshot transaction', async () => {
+    const seen = await withTenantContext(
+      prisma,
+      { venueId: a.venueId },
+      (tx) => tx.product.findMany({ select: { venueId: true } }),
+      { isolation: 'snapshot' },
+    );
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((row) => row.venueId === a.venueId)).toBe(true);
+  });
+});
+
 describe('withTenantContext() input validation', () => {
   it.each(['not-a-uuid', "'; DROP TABLE orders; --", '123', ' ', 'a'.repeat(36)])(
     'refuses a malformed venue id %j before touching the database',

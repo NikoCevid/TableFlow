@@ -1,0 +1,381 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { DB_ERROR_CODES, Prisma, type TransactionClient, sqlStateOf } from '@tableflow/database';
+import { MENU_LIMITS, uuidv7 } from '@tableflow/shared';
+import type {
+  CreateProductInput,
+  ListProductsQuery,
+  UpdateProductInput,
+} from '@tableflow/validation';
+import type { Clock } from '../../common/clock.ts';
+import { AppError } from '../../common/errors/app-error.ts';
+import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import { CLOCK } from '../../common/tokens.ts';
+import { AuditService } from '../../infra/audit/audit.service.ts';
+import { Db } from '../../infra/db/db.service.ts';
+import {
+  DISPLAY_ORDER,
+  PRODUCT_SELECT,
+  type ProductView,
+  changesOf,
+  context,
+  invalidField,
+  limitReached,
+  lockMenu,
+  pick,
+  sameI18n,
+  sameList,
+  staffAudit,
+  toProductView,
+  versionConflict,
+} from './menu-common.ts';
+
+type EditableProduct = Pick<
+  ProductView,
+  | 'categoryId'
+  | 'name'
+  | 'description'
+  | 'imageId'
+  | 'priceGross'
+  | 'active'
+  | 'available'
+  | 'sortOrder'
+  | 'modifierGroupIds'
+>;
+
+/**
+ * Products of a venue's menu.
+ *
+ * The price is the gross price in minor units and the source of truth for
+ * every order placed from now on; orders already placed keep the price they
+ * were placed at (they carry their own snapshot). Every price change is
+ * written to the audit trail as its own entry.
+ */
+@Injectable()
+export class ProductsService {
+  constructor(
+    @Inject(Db) private readonly db: Db,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async list(principal: StaffPrincipal, query: ListProductsQuery): Promise<ProductView[]> {
+    const rows = await this.db.run(context(principal), (tx) =>
+      tx.product.findMany({
+        where: {
+          venueId: principal.venueId,
+          deletedAt: null,
+          ...(query.categoryId === undefined ? {} : { categoryId: query.categoryId }),
+        },
+        select: PRODUCT_SELECT,
+        orderBy: [...DISPLAY_ORDER],
+        take: MENU_LIMITS.productsPerVenue,
+      }),
+    );
+    return rows.map((row) => toProductView(principal.venueId, row));
+  }
+
+  async get(principal: StaffPrincipal, productId: string): Promise<ProductView> {
+    const row = await this.db.run(context(principal), (tx) => this.find(tx, principal, productId));
+    if (row === null) throw new AppError('NOT_FOUND');
+    return toProductView(principal.venueId, row);
+  }
+
+  private find(tx: TransactionClient, principal: StaffPrincipal, productId: string) {
+    return tx.product.findFirst({
+      where: { id: productId, venueId: principal.venueId, deletedAt: null },
+      select: PRODUCT_SELECT,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // What a product may refer to. Called under the menu lock.
+  // ---------------------------------------------------------------------------
+
+  private async assertCategory(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    categoryId: string,
+  ): Promise<void> {
+    const category = await tx.category.findFirst({
+      where: { id: categoryId, venueId: principal.venueId, deletedAt: null },
+      select: { id: true },
+    });
+    if (category === null) throw invalidField('categoryId', 'unknown_category');
+  }
+
+  /** The image must be one of this venue's images, processed and not deleted. */
+  private async assertImage(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    imageId: string,
+  ): Promise<void> {
+    const image = await tx.mediaAsset.findFirst({
+      where: { id: imageId, venueId: principal.venueId, deletedAt: null },
+      select: { status: true },
+    });
+    if (image === null || image.status === 'REJECTED')
+      throw invalidField('imageId', 'unknown_image');
+    if (image.status !== 'READY') throw invalidField('imageId', 'image_not_ready');
+  }
+
+  private async assertGroups(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    groupIds: readonly string[],
+  ): Promise<void> {
+    if (groupIds.length === 0) return;
+    const found = await tx.modifierGroup.count({
+      where: { id: { in: [...groupIds] }, venueId: principal.venueId, deletedAt: null },
+    });
+    if (found !== groupIds.length) throw invalidField('modifierGroupIds', 'unknown_modifier_group');
+  }
+
+  /**
+   * Makes the product offer exactly `desired`, in that order. An attachment
+   * that existed before is revived rather than duplicated (one row per pair).
+   */
+  private async setGroups(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    productId: string,
+    desired: readonly string[],
+    now: Date,
+  ): Promise<void> {
+    const pair = { venueId: principal.venueId, productId };
+    const existing = await tx.productModifierGroup.findMany({
+      where: pair,
+      select: { modifierGroupId: true, deletedAt: true, sortOrder: true },
+    });
+    const byGroup = new Map(existing.map((link) => [link.modifierGroupId, link]));
+
+    for (const [index, modifierGroupId] of desired.entries()) {
+      const link = byGroup.get(modifierGroupId);
+      if (link === undefined) {
+        await tx.productModifierGroup.createMany({
+          data: [{ ...pair, modifierGroupId, sortOrder: index, createdAt: now }],
+        });
+      } else if (link.deletedAt !== null || link.sortOrder !== index) {
+        await tx.productModifierGroup.updateMany({
+          where: { ...pair, modifierGroupId },
+          data: { deletedAt: null, sortOrder: index },
+        });
+      }
+    }
+    const keep = new Set(desired);
+    const dropped = existing
+      .filter((link) => link.deletedAt === null && !keep.has(link.modifierGroupId))
+      .map((link) => link.modifierGroupId);
+    if (dropped.length > 0) {
+      await tx.productModifierGroup.updateMany({
+        where: { ...pair, modifierGroupId: { in: dropped }, deletedAt: null },
+        data: { deletedAt: now },
+      });
+    }
+  }
+
+  /** The image was deleted between our check and the write: the database refused it. */
+  private translate(error: unknown): unknown {
+    if (sqlStateOf(error) === DB_ERROR_CODES.IMAGE_NOT_READY) {
+      return invalidField('imageId', 'unknown_image', error);
+    }
+    return error;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Changes
+  // ---------------------------------------------------------------------------
+
+  async create(
+    principal: StaffPrincipal,
+    input: CreateProductInput,
+    meta: RequestMeta,
+  ): Promise<ProductView> {
+    const id = uuidv7();
+    const now = this.clock.now();
+    const groupIds = input.modifierGroupIds ?? [];
+    try {
+      return await this.db.run(context(principal), async (tx) => {
+        await lockMenu(tx, principal);
+        const count = await tx.product.count({
+          where: { venueId: principal.venueId, deletedAt: null },
+        });
+        if (count >= MENU_LIMITS.productsPerVenue) {
+          throw limitReached('too_many_products', MENU_LIMITS.productsPerVenue);
+        }
+        await this.assertCategory(tx, principal, input.categoryId);
+        if (input.imageId !== undefined && input.imageId !== null) {
+          await this.assertImage(tx, principal, input.imageId);
+        }
+        await this.assertGroups(tx, principal, groupIds);
+
+        await tx.product.createMany({
+          data: [
+            {
+              id,
+              venueId: principal.venueId,
+              categoryId: input.categoryId,
+              nameI18n: input.name,
+              ...(input.description === undefined || input.description === null
+                ? {}
+                : { descriptionI18n: input.description }),
+              imageId: input.imageId ?? null,
+              priceGross: input.priceGross,
+              active: input.active ?? true,
+              available: input.available ?? true,
+              sortOrder: input.sortOrder ?? 0,
+              createdAt: now,
+            },
+          ],
+        });
+        await this.setGroups(tx, principal, id, groupIds, now);
+
+        const created = await this.find(tx, principal, id);
+        if (created === null) throw new Error('The product that was just created is not visible');
+        const view = toProductView(principal.venueId, created);
+        await this.audit.record(tx, {
+          ...staffAudit(principal, meta),
+          action: 'product.created',
+          entityType: 'product',
+          entityId: id,
+          after: {
+            categoryId: view.categoryId,
+            name: view.name,
+            priceGross: view.priceGross,
+            active: view.active,
+            available: view.available,
+            sortOrder: view.sortOrder,
+            imageId: view.imageId,
+            modifierGroupIds: [...view.modifierGroupIds],
+          },
+        });
+        return view;
+      });
+    } catch (error) {
+      throw this.translate(error);
+    }
+  }
+
+  /** `expectedVersion` is the version the editor read (If-Match); a stale one changes nothing. */
+  async update(
+    principal: StaffPrincipal,
+    productId: string,
+    input: UpdateProductInput,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<ProductView> {
+    const now = this.clock.now();
+    try {
+      return await this.db.run(context(principal), async (tx) => {
+        await lockMenu(tx, principal);
+        const row = await this.find(tx, principal, productId);
+        if (row === null) throw new AppError('NOT_FOUND');
+        if (row.version !== expectedVersion) throw versionConflict(row.version);
+
+        const current = toProductView(principal.venueId, row);
+        const changed = changesOf<EditableProduct>(current, input, {
+          name: sameI18n,
+          description: sameI18n,
+          modifierGroupIds: sameList,
+        });
+        const fields = Object.keys(changed) as (keyof EditableProduct)[];
+        if (fields.length === 0) return current;
+
+        if (changed.categoryId !== undefined) {
+          await this.assertCategory(tx, principal, changed.categoryId);
+        }
+        if (changed.imageId !== undefined && changed.imageId !== null) {
+          await this.assertImage(tx, principal, changed.imageId);
+        }
+        if (changed.modifierGroupIds !== undefined) {
+          await this.assertGroups(tx, principal, changed.modifierGroupIds);
+        }
+
+        await tx.product.updateMany({
+          where: { id: productId, venueId: principal.venueId, deletedAt: null },
+          data: {
+            ...(changed.categoryId === undefined ? {} : { categoryId: changed.categoryId }),
+            ...(changed.name === undefined ? {} : { nameI18n: changed.name }),
+            ...(changed.description === undefined
+              ? {}
+              : // Prisma's way of writing SQL NULL into a JSON column.
+                { descriptionI18n: changed.description ?? Prisma.DbNull }),
+            ...(changed.imageId === undefined ? {} : { imageId: changed.imageId }),
+            ...(changed.priceGross === undefined ? {} : { priceGross: changed.priceGross }),
+            ...(changed.active === undefined ? {} : { active: changed.active }),
+            ...(changed.available === undefined ? {} : { available: changed.available }),
+            ...(changed.sortOrder === undefined ? {} : { sortOrder: changed.sortOrder }),
+            version: { increment: 1 },
+          },
+        });
+        if (changed.modifierGroupIds !== undefined) {
+          await this.setGroups(tx, principal, productId, changed.modifierGroupIds, now);
+        }
+
+        // A price change is its own audit entry, so the price history of a
+        // product can be read without wading through renames and reorderings.
+        const { priceGross, ...other } = changed;
+        if (priceGross !== undefined) {
+          await this.audit.record(tx, {
+            ...staffAudit(principal, meta),
+            action: 'product.price_changed',
+            entityType: 'product',
+            entityId: productId,
+            before: { priceGross: current.priceGross },
+            after: { priceGross },
+          });
+        }
+        const otherFields = Object.keys(other) as (keyof typeof other)[];
+        if (otherFields.length > 0) {
+          await this.audit.record(tx, {
+            ...staffAudit(principal, meta),
+            action: 'product.updated',
+            entityType: 'product',
+            entityId: productId,
+            before: pick(current, otherFields),
+            after: other,
+          });
+        }
+
+        const after = await this.find(tx, principal, productId);
+        if (after === null) throw new AppError('NOT_FOUND');
+        return toProductView(principal.venueId, after);
+      });
+    } catch (error) {
+      throw this.translate(error);
+    }
+  }
+
+  /**
+   * Soft delete: the product leaves the menu, the row stays (orders refer to
+   * it and keep their own snapshot of its name and price).
+   */
+  async remove(
+    principal: StaffPrincipal,
+    productId: string,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<void> {
+    await this.db.run(context(principal), async (tx) => {
+      await lockMenu(tx, principal);
+      const row = await this.find(tx, principal, productId);
+      if (row === null) throw new AppError('NOT_FOUND');
+      if (row.version !== expectedVersion) throw versionConflict(row.version);
+      const current = toProductView(principal.venueId, row);
+      await tx.product.updateMany({
+        where: { id: productId, venueId: principal.venueId, deletedAt: null },
+        data: { deletedAt: this.clock.now(), version: { increment: 1 } },
+      });
+      await this.audit.record(tx, {
+        ...staffAudit(principal, meta),
+        action: 'product.deleted',
+        entityType: 'product',
+        entityId: productId,
+        before: {
+          categoryId: current.categoryId,
+          name: current.name,
+          priceGross: current.priceGross,
+        },
+      });
+    });
+  }
+}

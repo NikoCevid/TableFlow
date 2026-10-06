@@ -95,3 +95,61 @@ export function isSelectionValid(rule: SelectionRule, chosen: readonly string[])
     chosen.length <= rule.maxSelect
   );
 }
+
+// ---------------------------------------------------------------------------
+// What a guest is offered. Defined once, so that the menu a guest sees and the
+// order the server later accepts are decided by the same rules.
+// ---------------------------------------------------------------------------
+
+export interface OfferedModifier {
+  /** Shown to guests at all. */
+  readonly active: boolean;
+  /** Can be chosen right now. */
+  readonly available: boolean;
+}
+
+export interface OfferedGroup extends SelectionRule {
+  readonly active: boolean;
+  readonly modifiers: readonly OfferedModifier[];
+}
+
+/** The modifiers of a group a guest can see. */
+export function visibleModifiers<M extends OfferedModifier>(group: {
+  readonly modifiers: readonly M[];
+}): M[] {
+  return group.modifiers.filter((modifier) => modifier.active);
+}
+
+/** The modifiers of a group a guest can choose right now. */
+export function selectableModifiers<M extends OfferedModifier>(group: {
+  readonly modifiers: readonly M[];
+}): M[] {
+  return group.modifiers.filter((modifier) => modifier.active && modifier.available);
+}
+
+/**
+ * Whether a group takes part in a product at all. An inactive group is
+ * switched off: it is neither shown nor required.
+ */
+export function isGroupInEffect(group: OfferedGroup): boolean {
+  return group.active;
+}
+
+/**
+ * Whether a product can be ordered right now: it is on the menu, not sold
+ * out, and every group in effect can be satisfied with what is selectable.
+ * A required group with nothing to choose from makes the product impossible
+ * to order, and the guest must see that before trying.
+ */
+export function isProductOrderable(
+  product: { readonly active: boolean; readonly available: boolean },
+  groups: readonly OfferedGroup[],
+): boolean {
+  return (
+    product.active &&
+    product.available &&
+    groups
+      .filter(isGroupInEffect)
+      .every((group) => isSelectionSatisfiable(group, selectableModifiers(group).length))
+  );
+}

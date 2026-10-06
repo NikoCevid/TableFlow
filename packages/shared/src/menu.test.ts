@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   IMAGE_UPLOAD,
   STORED_IMAGE_CONTENT_TYPE,
+  isGroupInEffect,
+  isProductOrderable,
   isSelectionSatisfiable,
   isSelectionValid,
+  selectableModifiers,
   sniffImageType,
+  visibleModifiers,
 } from './menu.ts';
 
 const bytes = (...values: number[]) => new Uint8Array(values);
@@ -60,5 +64,61 @@ describe('modifier selection rules', () => {
     expect(isSelectionValid(rule, ['a', 'b', 'c'])).toBe(false);
     expect(isSelectionValid(rule, ['a', 'a'])).toBe(false);
     expect(isSelectionValid({ minSelect: 0, maxSelect: 1 }, [])).toBe(true);
+  });
+});
+
+describe('what a guest is offered', () => {
+  const on = { active: true, available: true };
+  const soldOut = { active: true, available: false };
+  const hidden = { active: false, available: true };
+  const product = { active: true, available: true };
+  const group = (
+    minSelect: number,
+    maxSelect: number,
+    modifiers: (typeof on)[],
+    active = true,
+  ) => ({
+    active,
+    minSelect,
+    maxSelect,
+    modifiers,
+  });
+
+  it('visible modifiers are the active ones; selectable ones are also available', () => {
+    const modifiers = [on, soldOut, hidden, { active: false, available: false }];
+    expect(visibleModifiers({ modifiers })).toEqual([on, soldOut]);
+    expect(selectableModifiers({ modifiers })).toEqual([on]);
+  });
+
+  it('an inactive group is not in effect', () => {
+    expect(isGroupInEffect(group(1, 1, [on]))).toBe(true);
+    expect(isGroupInEffect(group(1, 1, [on], false))).toBe(false);
+  });
+
+  it('a product without groups is orderable exactly when it is active and available', () => {
+    expect(isProductOrderable(product, [])).toBe(true);
+    expect(isProductOrderable({ active: true, available: false }, [])).toBe(false);
+    expect(isProductOrderable({ active: false, available: true }, [])).toBe(false);
+  });
+
+  it('optional groups never block a product, even when empty or sold out', () => {
+    expect(isProductOrderable(product, [group(0, 1, []), group(0, 3, [soldOut, hidden])])).toBe(
+      true,
+    );
+  });
+
+  it('a required group blocks the product unless enough modifiers are selectable', () => {
+    expect(isProductOrderable(product, [group(1, 1, [on])])).toBe(true);
+    expect(isProductOrderable(product, [group(1, 1, [])])).toBe(false);
+    expect(isProductOrderable(product, [group(1, 1, [soldOut])])).toBe(false);
+    expect(isProductOrderable(product, [group(1, 1, [hidden])])).toBe(false);
+    expect(isProductOrderable(product, [group(2, 3, [on, soldOut])])).toBe(false);
+    expect(isProductOrderable(product, [group(2, 3, [on, on])])).toBe(true);
+    // One blocking group is enough.
+    expect(isProductOrderable(product, [group(1, 1, [on]), group(1, 2, [soldOut])])).toBe(false);
+  });
+
+  it('a required group that is switched off does not block the product', () => {
+    expect(isProductOrderable(product, [group(1, 1, [], false)])).toBe(true);
   });
 });

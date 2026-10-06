@@ -16,6 +16,13 @@ export interface TenantContext {
 export interface TenantTransactionOptions {
   readonly maxWaitMs?: number;
   readonly timeoutMs?: number;
+  /**
+   * `snapshot`: REPEATABLE READ. Every statement of the transaction sees the
+   * database as it was at its first statement. For reads that assemble one
+   * answer from several queries (a whole menu) and must not mix two states.
+   * Default: the database default (READ COMMITTED).
+   */
+  readonly isolation?: 'snapshot';
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -76,6 +83,7 @@ export async function withTenantContext<T>(
     {
       ...(options.maxWaitMs === undefined ? {} : { maxWait: options.maxWaitMs }),
       ...(options.timeoutMs === undefined ? {} : { timeout: options.timeoutMs }),
+      ...(options.isolation === 'snapshot' ? { isolationLevel: 'RepeatableRead' as const } : {}),
     },
   );
 }

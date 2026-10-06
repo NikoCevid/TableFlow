@@ -58,6 +58,16 @@ import { MembersController } from './modules/members/members.controller.ts';
 import { MembersService } from './modules/members/members.service.ts';
 import { MediaController } from './modules/media/media.controller.ts';
 import { MediaService } from './modules/media/media.service.ts';
+import { CategoriesService } from './modules/menu/categories.service.ts';
+import {
+  CategoriesController,
+  ModifierGroupsController,
+  ProductsController,
+  StaffMenuController,
+} from './modules/menu/menu.controller.ts';
+import { MenuService } from './modules/menu/menu.service.ts';
+import { ModifiersService } from './modules/menu/modifiers.service.ts';
+import { ProductsService } from './modules/menu/products.service.ts';
 import { TablesController } from './modules/tables/tables.controller.ts';
 import { TablesService } from './modules/tables/tables.service.ts';
 import { PlatformVenuesController, VenuesController } from './modules/venues/venues.controller.ts';
@@ -244,6 +254,10 @@ export class AppModule {
         MembersController,
         TablesController,
         MediaController,
+        StaffMenuController,
+        CategoriesController,
+        ProductsController,
+        ModifierGroupsController,
         GuestController,
       ],
       providers: [
@@ -255,6 +269,10 @@ export class AppModule {
         MembersService,
         TablesService,
         MediaService,
+        MenuService,
+        CategoriesService,
+        ProductsService,
+        ModifiersService,
         GuestSessionService,
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
         // ORDER MATTERS: guards run in the order they are registered.
