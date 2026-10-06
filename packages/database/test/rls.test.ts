@@ -971,6 +971,7 @@ describe('least privilege of the runtime role', () => {
       'tf_mfa_factors_before_update',
       'tf_order_transition_allowed',
       'tf_orders_before_update',
+      'tf_prevent_group_change',
       'tf_prevent_mutation',
       'tf_prevent_unconsume',
       'tf_prevent_user_change',

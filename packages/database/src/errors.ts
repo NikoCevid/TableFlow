@@ -20,6 +20,10 @@ export const DB_ERROR_CODES = {
   CANCEL_REASON_REQUIRED: 'TF007',
   /** Order or line totals do not match their parts (checked at COMMIT). */
   TOTALS_MISMATCH: 'TF008',
+  /** A product image must be a READY media asset that is not deleted. */
+  IMAGE_NOT_READY: 'TF009',
+  /** A media asset that a live product shows cannot be deleted. */
+  MEDIA_IN_USE: 'TF010',
   /** Order version compare-and-swap lost (standard serialization_failure). */
   VERSION_CONFLICT: '40001',
   /** Caller is not a platform administrator (standard insufficient_privilege). */

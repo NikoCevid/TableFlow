@@ -142,8 +142,8 @@ export async function createVenueFixture(db: Queryable, label: string): Promise<
     [f.categoryId, f.venueId],
   );
   await db.query(
-    `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, status)
-     VALUES ($1, $2, $3, 'image/webp', 1024, 'READY')`,
+    `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, width, height, status)
+     VALUES ($1, $2, $3, 'image/webp', 1024, 640, 480, 'READY')`,
     [f.mediaAssetId, f.venueId, `venues/${f.venueId}/media/${f.mediaAssetId}.webp`],
   );
   await db.query(

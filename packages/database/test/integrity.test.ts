@@ -556,18 +556,32 @@ describe('CHECK constraints', () => {
     ],
     [
       'SVG media asset',
+      // INSERTs, not UPDATEs: a trigger makes a READY asset immutable.
       () => [
-        `UPDATE media_assets SET content_type = 'image/svg+xml' WHERE id = $1`,
-        [a.mediaAssetId],
+        `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, status) VALUES (gen_random_uuid(), $1, gen_random_uuid()::text, 'image/svg+xml', 100, 'PENDING')`,
+        [a.venueId],
       ],
     ],
     [
       'empty media asset',
-      () => [`UPDATE media_assets SET size_bytes = 0 WHERE id = $1`, [a.mediaAssetId]],
+      () => [
+        `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, status) VALUES (gen_random_uuid(), $1, gen_random_uuid()::text, 'image/png', 0, 'PENDING')`,
+        [a.venueId],
+      ],
     ],
     [
       'oversized media asset',
-      () => [`UPDATE media_assets SET size_bytes = 20971521 WHERE id = $1`, [a.mediaAssetId]],
+      () => [
+        `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, status) VALUES (gen_random_uuid(), $1, gen_random_uuid()::text, 'image/png', 20971521, 'PENDING')`,
+        [a.venueId],
+      ],
+    ],
+    [
+      'READY media asset without dimensions',
+      () => [
+        `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, status) VALUES (gen_random_uuid(), $1, gen_random_uuid()::text, 'image/webp', 100, 'READY')`,
+        [a.venueId],
+      ],
     ],
     [
       'invitation with an uppercase email',
