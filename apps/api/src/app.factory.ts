@@ -1,0 +1,85 @@
+import 'reflect-metadata';
+import type { INestApplication } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import cookieParser from 'cookie-parser';
+import type { NextFunction, Request, Response } from 'express';
+import helmet from 'helmet';
+import { AppModule, type AppDependencies } from './app.module.ts';
+import { corsMiddleware } from './common/http/cors.middleware.ts';
+import { jsonBodyMiddleware } from './common/http/json-body.middleware.ts';
+import { requestIdMiddleware } from './common/http/request-id.middleware.ts';
+import { requestMetaMiddleware } from './common/http/request-meta.middleware.ts';
+import { listRoutes } from './common/security/route-catalog.ts';
+import { LOGGER } from './common/tokens.ts';
+import type { AppLogger } from './infra/logging/logger.ts';
+import { requestLoggerMiddleware } from './infra/logging/request-logger.middleware.ts';
+import { OPENAPI_UI_PATH, mountOpenApi } from './openapi/document.ts';
+
+export const API_PREFIX = 'api/v1';
+
+/**
+ * Builds the fully configured application. `main.ts` and the tests both use
+ * this function, so tests exercise exactly the production middleware, guards,
+ * filters and headers.
+ */
+export async function createApp(deps: AppDependencies): Promise<INestApplication> {
+  const { env } = deps;
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.register(deps), {
+    logger: false, // application logs go through pino only
+    bodyParser: false, // replaced by jsonBodyMiddleware (JSON only, enveloped errors)
+  });
+  const logger = app.get<AppLogger>(LOGGER);
+
+  app.disable('x-powered-by');
+  // Client IP behind reverse proxies. MUST equal the real number of proxies:
+  // too high lets a client forge X-Forwarded-For and dodge rate limits.
+  app.set('trust proxy', env.trustProxyHops === 0 ? false : env.trustProxyHops);
+
+  // Order matters: the request id first (every later error body carries it),
+  // CORS before anything that can answer, the body parser after the headers.
+  app.use(requestIdMiddleware);
+  app.use(requestLoggerMiddleware(logger));
+  app.use(requestMetaMiddleware(env));
+  app.use(corsMiddleware(env));
+
+  // The API serves JSON only: nothing may be framed, embedded or executed.
+  const strictHeaders = helmet({
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] },
+    },
+    crossOriginResourcePolicy: { policy: 'same-site' },
+    referrerPolicy: { policy: 'no-referrer' },
+    // HSTS only where HTTPS is guaranteed (staging and production).
+    strictTransportSecurity: env.secureCookies ? { maxAge: 31_536_000, includeSubDomains: true } : false,
+  });
+  // Swagger UI (never mounted in production) needs inline scripts and styles.
+  const docsHeaders = helmet({ contentSecurityPolicy: false, strictTransportSecurity: false });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    (req.path.startsWith(OPENAPI_UI_PATH) ? docsHeaders : strictHeaders)(req, res, next);
+  });
+  // Responses carry session and tenant data: never cache them.
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  app.use(jsonBodyMiddleware());
+  app.use(cookieParser());
+
+  app.setGlobalPrefix(API_PREFIX);
+  app.enableShutdownHooks();
+
+  if (env.appEnv !== 'production') mountOpenApi(app);
+
+  await app.init();
+
+  // Deny by default is enforced per request; this makes a missing policy loud at start-up too.
+  for (const route of listRoutes(app)) {
+    if (route.policy === undefined) {
+      logger.error({ route: `${route.method} ${route.path}`, handler: `${route.controller}.${route.handler}` }, 'route has no access policy and will answer 403');
+    }
+  }
+  return app;
+}

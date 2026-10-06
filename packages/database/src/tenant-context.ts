@@ -35,6 +35,19 @@ function normalise(field: 'venueId' | 'userId', value: string | null | undefined
 }
 
 /**
+ * Sets (or replaces) the context of an ALREADY OPEN transaction.
+ *
+ * Only for flows where the principal becomes known inside the transaction,
+ * e.g. a password reset: the token is consumed first and only then is the
+ * user known. Everything else uses withTenantContext().
+ */
+export async function setTenantContext(tx: TransactionClient, context: TenantContext): Promise<void> {
+  const venueId = normalise('venueId', context.venueId);
+  const userId = normalise('userId', context.userId);
+  await tx.$queryRaw`SELECT set_config('app.venue_id', ${venueId}, true), set_config('app.user_id', ${userId}, true)`;
+}
+
+/**
  * Runs `fn` in ONE transaction with the Row Level Security context set.
  *
  * `set_config(name, value, true)` is transaction-local: the context cannot leak
@@ -48,12 +61,13 @@ export async function withTenantContext<T>(
   fn: (tx: TransactionClient) => Promise<T>,
   options: TenantTransactionOptions = {},
 ): Promise<T> {
-  const venueId = normalise('venueId', context.venueId);
-  const userId = normalise('userId', context.userId);
+  // Validate before opening a transaction: a malformed id never reaches the database.
+  normalise('venueId', context.venueId);
+  normalise('userId', context.userId);
 
   return prisma.$transaction(
     async (tx) => {
-      await tx.$queryRaw`SELECT set_config('app.venue_id', ${venueId}, true), set_config('app.user_id', ${userId}, true)`;
+      await setTenantContext(tx, context);
       return fn(tx);
     },
     {

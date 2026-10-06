@@ -42,5 +42,44 @@ export const venueLegalSchema = z
   })
   .strict();
 
+/**
+ * PATCH /venues/:venueId. Any subset of the settings and legal fields, at
+ * least one. Whether the caller may touch the legal fields is decided by the
+ * service (`venue.update_legal`), not here.
+ */
+export const updateVenueSchema = venueSettingsSchema
+  .partial()
+  .merge(venueLegalSchema.partial())
+  .strict()
+  .refine((value) => Object.values(value).some((entry) => entry !== undefined), 'nothing_to_update');
+
+export const VENUE_LEGAL_FIELDS = ['legalName', 'oib'] as const;
+
+/** POST /platform/venues. Creates the venue and invites its first owner. */
+export const createVenueSchema = z
+  .object({
+    name: singleLineText(1, 120),
+    ownerEmail: emailSchema,
+    legalName: singleLineText(1, 200).optional(),
+    oib: oibSchema.optional(),
+    address: singleLineText(1, 200).optional(),
+    city: singleLineText(1, 100).optional(),
+    postalCode: singleLineText(1, 16).optional(),
+    contactEmail: emailSchema.optional(),
+    contactPhone: singleLineText(3, 32).optional(),
+  })
+  .strict();
+
+/** GET /platform/venues. Offset paging: a small, administrator-only list. */
+export const platformVenuesQuerySchema = z
+  .object({
+    limit: z.coerce.number().int('must_be_integer').min(1, 'too_small').max(100, 'too_large').default(50),
+    offset: z.coerce.number().int('must_be_integer').min(0, 'too_small').max(1_000_000, 'too_large').default(0),
+  })
+  .strict();
+
+export type UpdateVenueInput = z.infer<typeof updateVenueSchema>;
+export type CreateVenueInput = z.infer<typeof createVenueSchema>;
+export type PlatformVenuesQuery = z.infer<typeof platformVenuesQuerySchema>;
 export type VenueSettings = z.infer<typeof venueSettingsSchema>;
 export type VenueLegal = z.infer<typeof venueLegalSchema>;

@@ -1,0 +1,344 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { TransactionClient } from '@tableflow/database';
+import { INVITATION_TTL_DAYS, canManageRole, hasPermission, uuidv7 } from '@tableflow/shared';
+import type { MemberStatus, Role } from '@tableflow/types';
+import type { CreateInvitationInput, UpdateMemberInput } from '@tableflow/validation';
+import type { Clock } from '../../common/clock.ts';
+import { AppError } from '../../common/errors/app-error.ts';
+import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
+import { CLOCK } from '../../common/tokens.ts';
+import { AuditService } from '../../infra/audit/audit.service.ts';
+import { BackgroundTasks } from '../../infra/background-tasks.service.ts';
+import { Db } from '../../infra/db/db.service.ts';
+import { Mailer } from '../../infra/email/mailer.service.ts';
+
+export interface MemberView {
+  readonly id: string;
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: Role;
+  readonly status: MemberStatus;
+  readonly createdAt: Date;
+}
+
+export interface InvitationView {
+  readonly id: string;
+  readonly email: string;
+  readonly role: Role;
+  readonly createdAt: Date;
+  readonly expiresAt: Date;
+  readonly expired: boolean;
+}
+
+interface TargetMember {
+  readonly id: string;
+  readonly userId: string;
+  readonly role: Role;
+  readonly status: MemberStatus;
+}
+
+/**
+ * Memberships and invitations of one venue.
+ *
+ * Rules (all enforced here, on the server):
+ *  - nobody changes their own role or status, or removes themselves;
+ *  - an actor may only manage roles `canManageRole` allows: OWNER everyone,
+ *    MANAGER only WAITER and KITCHEN (no privilege escalation);
+ *  - changing a role needs `member.change_role` (OWNER);
+ *  - the last active OWNER can never be removed, demoted or disabled.
+ */
+@Injectable()
+export class MembersService {
+  constructor(
+    @Inject(Db) private readonly db: Db,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(Mailer) private readonly mailer: Mailer,
+    @Inject(BackgroundTasks) private readonly background: BackgroundTasks,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  private context(principal: StaffPrincipal) {
+    return { venueId: principal.venueId, userId: principal.userId };
+  }
+
+  /**
+   * Serialises every membership change of the venue by locking the venue row,
+   * so "is this the last owner?" cannot be answered concurrently by two
+   * transactions that then both remove an owner.
+   */
+  private async lockVenue(tx: TransactionClient, venueId: string): Promise<void> {
+    await tx.$queryRaw`SELECT 1 FROM venues WHERE id = ${venueId}::uuid FOR UPDATE`;
+  }
+
+  /**
+   * The actor's role as it is NOW, read after the venue lock. The principal on
+   * the request was resolved before the lock; if the actor was demoted, disabled
+   * or removed in the meantime, the stale role must not be used for one last
+   * privileged action.
+   */
+  private async currentRole(tx: TransactionClient, principal: StaffPrincipal): Promise<Role> {
+    const actor = await tx.venueMember.findFirst({
+      where: { id: principal.memberId, venueId: principal.venueId, status: 'ACTIVE', deletedAt: null },
+      select: { role: true },
+    });
+    if (actor === null) throw new AppError('FORBIDDEN', { details: { reason: 'membership_changed' } });
+    return actor.role;
+  }
+
+  async list(principal: StaffPrincipal): Promise<MemberView[]> {
+    const rows = await this.db.run(this.context(principal), (tx) =>
+      tx.venueMember.findMany({
+        where: { venueId: principal.venueId, deletedAt: null },
+        select: {
+          id: true,
+          role: true,
+          status: true,
+          createdAt: true,
+          user: { select: { id: true, name: true, email: true } },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      userId: row.user.id,
+      name: row.user.name,
+      email: row.user.email,
+      role: row.role,
+      status: row.status,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Invitations
+  // ---------------------------------------------------------------------------
+
+  async invite(principal: StaffPrincipal, input: CreateInvitationInput, meta: RequestMeta): Promise<InvitationView> {
+    const token = generateOpaqueToken();
+    const now = this.clock.now();
+    const expiresAt = new Date(now.getTime() + INVITATION_TTL_DAYS * 86_400_000);
+    const invitationId = uuidv7();
+
+    const venueName = await this.db.run(this.context(principal), async (tx) => {
+      await this.lockVenue(tx, principal.venueId);
+      if (!canManageRole(await this.currentRole(tx, principal), input.role)) {
+        throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
+      }
+
+      const alreadyMember = await tx.venueMember.findFirst({
+        where: { venueId: principal.venueId, deletedAt: null, user: { email: input.email } },
+        select: { id: true },
+      });
+      if (alreadyMember !== null) throw new AppError('ALREADY_MEMBER');
+
+      // At most one pending invitation per e-mail: a new one replaces the old.
+      await tx.venueInvitation.updateMany({
+        where: { venueId: principal.venueId, email: input.email, acceptedAt: null, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      await tx.venueInvitation.createMany({
+        data: [
+          {
+            id: invitationId,
+            venueId: principal.venueId,
+            email: input.email,
+            role: input.role,
+            tokenHash: sha256Hex(token),
+            invitedByUserId: principal.userId,
+            createdAt: now,
+            expiresAt,
+          },
+        ],
+      });
+      // The e-mail address stays out of the append-only audit trail.
+      await this.audit.record(tx, {
+        venueId: principal.venueId,
+        actorType: 'STAFF',
+        actorUserId: principal.userId,
+        action: 'invitation.created',
+        entityType: 'venue_invitation',
+        entityId: invitationId,
+        after: { role: input.role },
+        meta,
+      });
+      const venue = await tx.venue.findUnique({ where: { id: principal.venueId }, select: { name: true } });
+      return venue?.name ?? '';
+    });
+
+    this.background.run('invitation_email', () => this.mailer.sendInvitation(input.email, token, venueName));
+    return { id: invitationId, email: input.email, role: input.role, createdAt: now, expiresAt, expired: false };
+  }
+
+  /** Pending invitations (not accepted, not revoked). The token is never returned. */
+  async listInvitations(principal: StaffPrincipal): Promise<InvitationView[]> {
+    const now = this.clock.now();
+    const rows = await this.db.run(this.context(principal), (tx) =>
+      tx.venueInvitation.findMany({
+        where: { venueId: principal.venueId, acceptedAt: null, revokedAt: null },
+        select: { id: true, email: true, role: true, createdAt: true, expiresAt: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
+    return rows.map((row) => ({ ...row, expired: row.expiresAt <= now }));
+  }
+
+  async revokeInvitation(principal: StaffPrincipal, invitationId: string, meta: RequestMeta): Promise<void> {
+    await this.db.run(this.context(principal), async (tx) => {
+      await this.lockVenue(tx, principal.venueId);
+      const actorRole = await this.currentRole(tx, principal);
+      const invitation = await tx.venueInvitation.findFirst({
+        where: { id: invitationId, venueId: principal.venueId },
+        select: { id: true, role: true, acceptedAt: true, revokedAt: true },
+      });
+      if (invitation === null) throw new AppError('NOT_FOUND');
+      if (!canManageRole(actorRole, invitation.role)) {
+        throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
+      }
+      const revoked = await tx.venueInvitation.updateMany({
+        where: { id: invitationId, acceptedAt: null, revokedAt: null },
+        data: { revokedAt: this.clock.now() },
+      });
+      if (revoked.count !== 1) throw new AppError('CONFLICT', { details: { reason: 'invitation_not_pending' } });
+
+      await this.audit.record(tx, {
+        venueId: principal.venueId,
+        actorType: 'STAFF',
+        actorUserId: principal.userId,
+        action: 'invitation.revoked',
+        entityType: 'venue_invitation',
+        entityId: invitationId,
+        before: { role: invitation.role },
+        meta,
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Members
+  // ---------------------------------------------------------------------------
+
+  private async target(tx: TransactionClient, principal: StaffPrincipal, memberId: string): Promise<TargetMember> {
+    const member = await tx.venueMember.findFirst({
+      where: { id: memberId, venueId: principal.venueId, deletedAt: null },
+      select: { id: true, userId: true, role: true, status: true },
+    });
+    if (member === null) throw new AppError('NOT_FOUND');
+    return member;
+  }
+
+  /**
+   * Common gate for every change to a member. `losesOwnership` says whether the
+   * change would leave the target without active ownership.
+   */
+  private async assertMayChange(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    actorRole: Role,
+    target: TargetMember,
+    losesOwnership: boolean,
+  ): Promise<void> {
+    const isSelf = target.userId === principal.userId;
+    // Authorisation first: someone who may not manage this role learns nothing
+    // about the venue's ownership from the answer.
+    if (!isSelf && !canManageRole(actorRole, target.role)) {
+      throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
+    }
+    if (losesOwnership && target.role === 'OWNER' && target.status === 'ACTIVE') {
+      const activeOwners = await tx.venueMember.count({
+        where: { venueId: principal.venueId, role: 'OWNER', status: 'ACTIVE', deletedAt: null },
+      });
+      if (activeOwners <= 1) throw new AppError('LAST_OWNER');
+    }
+    if (isSelf) {
+      throw new AppError('FORBIDDEN', { details: { reason: 'cannot_change_own_membership' } });
+    }
+  }
+
+  async update(
+    principal: StaffPrincipal,
+    memberId: string,
+    input: UpdateMemberInput,
+    meta: RequestMeta,
+  ): Promise<{ id: string; role: Role; status: MemberStatus }> {
+    return this.db.run(this.context(principal), async (tx) => {
+      await this.lockVenue(tx, principal.venueId);
+      const actorRole = await this.currentRole(tx, principal);
+      const target = await this.target(tx, principal, memberId);
+
+      const role = input.role ?? target.role;
+      const status = input.status ?? target.status;
+      const roleChanges = role !== target.role;
+      const statusChanges = status !== target.status;
+
+      await this.assertMayChange(tx, principal, actorRole, target, role !== 'OWNER' || status !== 'ACTIVE');
+
+      if (roleChanges) {
+        if (!hasPermission(actorRole, 'member.change_role')) {
+          throw new AppError('FORBIDDEN', { details: { required_permission: 'member.change_role' } });
+        }
+        if (!canManageRole(actorRole, role)) {
+          throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
+        }
+      }
+      if (!roleChanges && !statusChanges) return { id: target.id, role, status };
+
+      await tx.venueMember.updateMany({ where: { id: target.id, deletedAt: null }, data: { role, status } });
+
+      if (roleChanges) {
+        await this.audit.record(tx, {
+          venueId: principal.venueId,
+          actorType: 'STAFF',
+          actorUserId: principal.userId,
+          action: 'member.role_changed',
+          entityType: 'venue_member',
+          entityId: target.id,
+          before: { role: target.role },
+          after: { role },
+          meta,
+        });
+      }
+      if (statusChanges) {
+        await this.audit.record(tx, {
+          venueId: principal.venueId,
+          actorType: 'STAFF',
+          actorUserId: principal.userId,
+          action: status === 'DISABLED' ? 'member.disabled' : 'member.enabled',
+          entityType: 'venue_member',
+          entityId: target.id,
+          before: { status: target.status },
+          after: { status },
+          meta,
+        });
+      }
+      return { id: target.id, role, status };
+    });
+  }
+
+  /** Soft delete: the membership row stays for history, the person loses access immediately. */
+  async remove(principal: StaffPrincipal, memberId: string, meta: RequestMeta): Promise<void> {
+    await this.db.run(this.context(principal), async (tx) => {
+      await this.lockVenue(tx, principal.venueId);
+      const actorRole = await this.currentRole(tx, principal);
+      const target = await this.target(tx, principal, memberId);
+      await this.assertMayChange(tx, principal, actorRole, target, true);
+
+      await tx.venueMember.updateMany({
+        where: { id: target.id, deletedAt: null },
+        data: { deletedAt: this.clock.now() },
+      });
+      await this.audit.record(tx, {
+        venueId: principal.venueId,
+        actorType: 'STAFF',
+        actorUserId: principal.userId,
+        action: 'member.removed',
+        entityType: 'venue_member',
+        entityId: target.id,
+        before: { role: target.role, status: target.status },
+        meta,
+      });
+    });
+  }
+}

@@ -1,0 +1,109 @@
+import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { Env } from '@tableflow/config';
+import { hasPermission } from '@tableflow/shared';
+import type { Request, Response } from 'express';
+import { Db } from '../../infra/db/db.service.ts';
+import type { AppLogger } from '../../infra/logging/logger.ts';
+import { AppError } from '../errors/app-error.ts';
+import { type SessionContext, requestState } from '../http/request-context.ts';
+import { clearSessionCookie } from '../http/session-cookie.ts';
+import { ALLOW_PENDING_MFA_KEY, POLICY_KEY, type Policy } from '../security/policies.ts';
+import { ENV, LOGGER } from '../tokens.ts';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Authorisation (last guard). DENY BY DEFAULT.
+ *
+ *  1. A route without a policy is refused (403) and reported as an error.
+ *  2. @Public passes.
+ *  3. Everything else needs a valid session (401 otherwise).
+ *  4. While the second factor is pending, only @AllowPendingMfa routes pass
+ *     (403 MFA_REQUIRED otherwise).
+ *  5. @PlatformAdminOnly needs the platform flag.
+ *  6. @RequirePermission needs an ACTIVE membership in :venueId, looked up by
+ *     the session's user id:
+ *       - not a member (or malformed id)  -> 404, so venue ids cannot be probed;
+ *       - member, venue not ACTIVE        -> 403;
+ *       - member without the permission   -> 403.
+ *     The principal is built from the membership row. A platform administrator
+ *     has no membership and therefore no access to venue routes.
+ */
+@Injectable()
+export class PolicyGuard implements CanActivate {
+  constructor(
+    @Inject(Reflector) private readonly reflector: Reflector,
+    @Inject(Db) private readonly db: Db,
+    @Inject(ENV) private readonly env: Env,
+    @Inject(LOGGER) private readonly logger: AppLogger,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const http = context.switchToHttp();
+    const req = http.getRequest<Request>();
+    const state = requestState(req);
+    const policy = this.reflector.get<Policy | undefined>(POLICY_KEY, context.getHandler());
+
+    if (policy === undefined) {
+      this.logger.error(
+        { request_id: state.requestId, handler: `${context.getClass().name}.${context.getHandler().name}` },
+        'route has no access policy: denied by default',
+      );
+      throw new AppError('FORBIDDEN');
+    }
+    if (policy.kind === 'public') return true;
+
+    const session = state.session;
+    if (session === undefined) {
+      if (state.sessionProblem !== undefined) clearSessionCookie(http.getResponse<Response>(), this.env);
+      throw new AppError(state.sessionProblem === 'expired' ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED');
+    }
+
+    const mfaPending = session.mfaState === 'VERIFICATION_REQUIRED' || session.mfaState === 'ENROLLMENT_REQUIRED';
+    if (mfaPending && this.reflector.get<boolean | undefined>(ALLOW_PENDING_MFA_KEY, context.getHandler()) !== true) {
+      throw new AppError('MFA_REQUIRED', { details: { mfa_state: session.mfaState } });
+    }
+
+    switch (policy.kind) {
+      case 'authenticated':
+        return true;
+      case 'platform_admin':
+        if (!session.isPlatformAdmin) throw new AppError('FORBIDDEN');
+        return true;
+      case 'permission':
+        await this.authoriseVenue(req, session, policy.permission);
+        return true;
+    }
+  }
+
+  private async authoriseVenue(
+    req: Request,
+    session: SessionContext,
+    permission: Parameters<typeof hasPermission>[1],
+  ): Promise<void> {
+    const venueId = req.params.venueId;
+    if (typeof venueId !== 'string' || !UUID.test(venueId)) throw new AppError('NOT_FOUND');
+
+    // User-scoped context: RLS shows this user's own memberships and the venues
+    // they are an active member of, nothing else.
+    const membership = await this.db.run({ userId: session.userId }, (tx) =>
+      tx.venueMember.findFirst({
+        where: { venueId, userId: session.userId, status: 'ACTIVE', deletedAt: null },
+        select: { id: true, role: true, venue: { select: { status: true } } },
+      }),
+    );
+    if (membership === null) throw new AppError('NOT_FOUND');
+    if (membership.venue.status !== 'ACTIVE') {
+      throw new AppError('FORBIDDEN', { details: { reason: 'venue_inactive' } });
+    }
+    if (!hasPermission(membership.role, permission)) throw new AppError('FORBIDDEN');
+
+    requestState(req).principal = {
+      userId: session.userId,
+      venueId,
+      memberId: membership.id,
+      role: membership.role,
+    };
+  }
+}

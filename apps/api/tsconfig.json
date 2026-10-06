@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // NestJS decorators WITHOUT emitDecoratorMetadata (esbuild/Vitest cannot
+    // emit it). Consequence: every constructor parameter needs an explicit
+    // @Inject(Token), and request bodies are validated with ZodPipe.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": false,
+    "useDefineForClassFields": false
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"],
+  "exclude": ["node_modules"]
+}

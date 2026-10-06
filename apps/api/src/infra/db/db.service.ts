@@ -1,0 +1,158 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  type PrismaClient,
+  type TenantContext,
+  type TransactionClient,
+  setTenantContext,
+  withTenantContext,
+} from '@tableflow/database';
+import type { Role } from '@tableflow/types';
+import { PRISMA } from '../../common/tokens.ts';
+
+/** Row returned by auth_find_user_by_email(). */
+export interface UserLoginRow {
+  readonly user_id: string;
+  readonly email: string;
+  readonly name: string;
+  readonly status: 'ACTIVE' | 'DISABLED';
+  readonly is_platform_admin: boolean;
+  readonly password_hash: string | null;
+  readonly failed_attempts: number;
+  readonly locked_until: Date | null;
+}
+
+/** Row returned by auth_resolve_session(). */
+export interface SessionRow {
+  readonly session_id: string;
+  readonly user_id: string;
+  readonly email: string;
+  readonly name: string;
+  readonly user_status: 'ACTIVE' | 'DISABLED';
+  readonly user_deleted: boolean;
+  readonly is_platform_admin: boolean;
+  readonly created_at: Date;
+  readonly last_seen_at: Date;
+  readonly expires_at: Date;
+  readonly absolute_expires_at: Date;
+  readonly revoked_at: Date | null;
+  readonly mfa_verified_at: Date | null;
+  readonly role_requires_mfa: boolean;
+  readonly mfa_enrolled: boolean;
+}
+
+/** Row returned by resolve_invitation(). */
+export interface InvitationRow {
+  readonly invitation_id: string;
+  readonly venue_id: string;
+  readonly venue_name: string;
+  readonly venue_status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+  readonly email: string;
+  readonly role: Role;
+  readonly expires_at: Date;
+  readonly accepted_at: Date | null;
+  readonly revoked_at: Date | null;
+}
+
+export interface PlatformVenueRow {
+  readonly id: string;
+  readonly name: string;
+  readonly legal_name: string | null;
+  readonly city: string | null;
+  readonly status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+  readonly created_at: Date;
+}
+
+export interface NewVenue {
+  readonly id: string;
+  readonly name: string;
+  readonly legalName?: string | undefined;
+  readonly oib?: string | undefined;
+  readonly address?: string | undefined;
+  readonly city?: string | undefined;
+  readonly postalCode?: string | undefined;
+  readonly contactEmail?: string | undefined;
+  readonly contactPhone?: string | undefined;
+}
+
+/**
+ * The ONLY way application code reaches the database.
+ *
+ *   db.run({ venueId, userId }, (tx) => ...)
+ *
+ * runs one transaction with the Row Level Security context set from the
+ * authenticated principal. There is no bare Prisma call in domain code.
+ *
+ * The few lookups that must happen before a principal exists go through the
+ * SECURITY DEFINER wrappers below; each takes an unguessable secret (or an
+ * e-mail for login) and returns at most one row.
+ */
+@Injectable()
+export class Db {
+  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
+
+  run<T>(context: TenantContext, fn: (tx: TransactionClient) => Promise<T>): Promise<T> {
+    return withTenantContext(this.prisma, context, fn);
+  }
+
+  /**
+   * A transaction whose principal becomes known INSIDE it (password reset: the
+   * token is consumed first). Starts with no context (nothing visible); the
+   * callback narrows it with `setContext` once it knows who it acts for.
+   */
+  runLate<T>(
+    fn: (tx: TransactionClient, setContext: (context: TenantContext) => Promise<void>) => Promise<T>,
+  ): Promise<T> {
+    return withTenantContext(this.prisma, {}, (tx) => fn(tx, (context) => setTenantContext(tx, context)));
+  }
+
+  async ping(): Promise<void> {
+    await this.prisma.$queryRaw`SELECT 1`;
+  }
+
+  // ---- SECURITY DEFINER lookups (no tenant context) ------------------------
+
+  async findUserByEmail(email: string): Promise<UserLoginRow | undefined> {
+    const rows = await this.prisma.$queryRaw<UserLoginRow[]>`SELECT * FROM auth_find_user_by_email(${email})`;
+    return rows[0];
+  }
+
+  async resolveSession(tokenHash: string): Promise<SessionRow | undefined> {
+    const rows = await this.prisma.$queryRaw<SessionRow[]>`SELECT * FROM auth_resolve_session(${tokenHash})`;
+    return rows[0];
+  }
+
+  async resolveInvitation(tokenHash: string): Promise<InvitationRow | undefined> {
+    const rows = await this.prisma.$queryRaw<InvitationRow[]>`SELECT * FROM resolve_invitation(${tokenHash})`;
+    return rows[0];
+  }
+
+  // ---- SECURITY DEFINER writes (must run inside the caller's transaction) --
+
+  /** Creates a user with credentials. Throws unique_violation (23505) for a known e-mail. */
+  async createUser(
+    tx: TransactionClient,
+    user: { id: string; email: string; name: string; passwordHash: string },
+  ): Promise<void> {
+    await tx.$queryRaw`SELECT auth_create_user(${user.id}::uuid, ${user.email}, ${user.name}, ${user.passwordHash})`;
+  }
+
+  /** Atomically consumes a reset token; returns the user id or undefined. */
+  async consumeResetToken(tx: TransactionClient, tokenHash: string): Promise<string | undefined> {
+    const rows = await tx.$queryRaw<{ user_id: string | null }[]>`
+      SELECT auth_consume_reset_token(${tokenHash}) AS user_id`;
+    return rows[0]?.user_id ?? undefined;
+  }
+
+  /** Creates a venue. The database refuses unless the context user is a platform administrator. */
+  async platformCreateVenue(tx: TransactionClient, venue: NewVenue): Promise<void> {
+    await tx.$queryRaw`
+      SELECT platform_create_venue(
+        ${venue.id}::uuid, ${venue.name}, ${venue.legalName ?? null}, ${venue.oib ?? null},
+        ${venue.address ?? null}, ${venue.city ?? null}, ${venue.postalCode ?? null},
+        ${venue.contactEmail ?? null}, ${venue.contactPhone ?? null})`;
+  }
+
+  async platformListVenues(tx: TransactionClient, limit: number, offset: number): Promise<PlatformVenueRow[]> {
+    return tx.$queryRaw<PlatformVenueRow[]>`SELECT * FROM platform_list_venues(${limit}::integer, ${offset}::integer)`;
+  }
+}

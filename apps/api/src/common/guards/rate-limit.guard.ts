@@ -1,0 +1,76 @@
+import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { Request } from 'express';
+import type { AppLogger } from '../../infra/logging/logger.ts';
+import type { RateLimiter, RateLimits } from '../../infra/rate-limit/rate-limiter.ts';
+import { AppError } from '../errors/app-error.ts';
+import { type RequestState, requestState } from '../http/request-context.ts';
+import { RATE_LIMIT_KEY, type RateLimitSpec, type RateLimitSubject } from '../security/rate-limit.decorator.ts';
+import { sha256Hex } from '../security/tokens.ts';
+import { LOGGER, RATE_LIMITER, RATE_LIMITS } from '../tokens.ts';
+
+/**
+ * Applies the @RateLimit rules of the route (third guard, after the session is
+ * known). Every rule is evaluated, so one request counts against all of its
+ * subjects; the request is refused if any of them is over its limit.
+ */
+@Injectable()
+export class RateLimitGuard implements CanActivate {
+  constructor(
+    @Inject(Reflector) private readonly reflector: Reflector,
+    @Inject(RATE_LIMITER) private readonly limiter: RateLimiter,
+    @Inject(RATE_LIMITS) private readonly limits: RateLimits,
+    @Inject(LOGGER) private readonly logger: AppLogger,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const specs = this.reflector.get<RateLimitSpec[] | undefined>(RATE_LIMIT_KEY, context.getHandler());
+    if (specs === undefined || specs.length === 0) return true;
+
+    const req = context.switchToHttp().getRequest<Request>();
+    const state = requestState(req);
+    let retryAfter = 0;
+
+    for (const spec of specs) {
+      const subject = this.subject(spec.by, req, state);
+      if (subject === undefined) continue;
+      const rule = this.limits[spec.rule];
+      // The subject is hashed: no e-mail address or session id ends up as a Redis key.
+      const key = `${spec.rule}:${sha256Hex(subject)}`;
+      try {
+        const result = await this.limiter.hit(key, rule.limit, rule.windowSeconds);
+        if (!result.allowed) retryAfter = Math.max(retryAfter, result.retryAfterSeconds);
+      } catch (error) {
+        this.logger.error({ rule: spec.rule, err: error, request_id: state.requestId }, 'rate limiter unavailable');
+        if (spec.onLimiterFailure === 'closed') {
+          throw new AppError('RATE_LIMITED', { headers: { 'Retry-After': '30' } });
+        }
+      }
+    }
+
+    if (retryAfter > 0) {
+      throw new AppError('RATE_LIMITED', {
+        details: { retry_after_seconds: retryAfter },
+        headers: { 'Retry-After': String(retryAfter) },
+      });
+    }
+    return true;
+  }
+
+  private subject(by: RateLimitSubject, req: Request, state: RequestState): string | undefined {
+    switch (by) {
+      case 'ip':
+        return state.meta?.ipHash;
+      case 'session':
+        return state.session?.sessionId;
+      case 'user':
+        return state.session?.userId;
+      case 'email': {
+        const body = req.body as { email?: unknown } | undefined;
+        return typeof body?.email === 'string' && body.email.length <= 254
+          ? body.email.trim().toLowerCase()
+          : undefined;
+      }
+    }
+  }
+}

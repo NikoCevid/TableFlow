@@ -1,10 +1,12 @@
 import { defineConfig } from 'vitest/config';
 
 /**
- * Two projects:
+ * Three projects:
  *  - unit:     pure logic, no I/O, runs anywhere;
  *  - database: integration tests against a REAL PostgreSQL 16 (never mocks).
  *              Every test file creates its own database, so files run in parallel.
+ *  - api:      the real NestJS application over HTTP (supertest) against a real
+ *              PostgreSQL, as the runtime database role.
  */
 export default defineConfig({
   test: {
@@ -22,6 +24,16 @@ export default defineConfig({
           environment: 'node',
           include: ['packages/database/**/*.test.ts'],
           exclude: ['**/node_modules/**', 'packages/database/src/generated/**'],
+          testTimeout: 30_000,
+          hookTimeout: 60_000,
+        },
+      },
+      {
+        test: {
+          name: 'api',
+          environment: 'node',
+          include: ['apps/api/**/*.test.ts'],
+          exclude: ['**/node_modules/**'],
           testTimeout: 30_000,
           hookTimeout: 60_000,
         },

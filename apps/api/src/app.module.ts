@@ -1,0 +1,160 @@
+import { type DynamicModule, Global, Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD, DiscoveryModule } from '@nestjs/core';
+import type { Env } from '@tableflow/config';
+import { type PrismaClient, createPrismaClient } from '@tableflow/database';
+import { Redis } from 'ioredis';
+import { type Clock, systemClock } from './common/clock.ts';
+import { AllExceptionsFilter } from './common/errors/all-exceptions.filter.ts';
+import { OriginGuard } from './common/guards/origin.guard.ts';
+import { PolicyGuard } from './common/guards/policy.guard.ts';
+import { RateLimitGuard } from './common/guards/rate-limit.guard.ts';
+import { SessionGuard } from './common/guards/session.guard.ts';
+import { CLOCK, EMAIL_PROVIDER, ENV, LOGGER, PRISMA, RATE_LIMITER, RATE_LIMITS, REDIS } from './common/tokens.ts';
+import { AuditService } from './infra/audit/audit.service.ts';
+import { BackgroundTasks } from './infra/background-tasks.service.ts';
+import { Db } from './infra/db/db.service.ts';
+import { ConsoleEmailProvider } from './infra/email/console-email-provider.ts';
+import type { EmailProvider } from './infra/email/email-provider.ts';
+import { InMemoryEmailProvider } from './infra/email/in-memory-email-provider.ts';
+import { Mailer } from './infra/email/mailer.service.ts';
+import { type AppLogger, createLogger } from './infra/logging/logger.ts';
+import { DEFAULT_RATE_LIMITS, type RateLimiter, type RateLimits } from './infra/rate-limit/rate-limiter.ts';
+import { RedisRateLimiter } from './infra/rate-limit/redis-rate-limiter.ts';
+import { AuthController } from './modules/auth/auth.controller.ts';
+import { AuthService } from './modules/auth/auth.service.ts';
+import { MfaService } from './modules/auth/mfa.service.ts';
+import { PasswordService } from './modules/auth/password.service.ts';
+import { SessionService } from './modules/auth/session.service.ts';
+import { HealthController } from './modules/health/health.controller.ts';
+import { MembersController } from './modules/members/members.controller.ts';
+import { MembersService } from './modules/members/members.service.ts';
+import { PlatformVenuesController, VenuesController } from './modules/venues/venues.controller.ts';
+import { VenuesService } from './modules/venues/venues.service.ts';
+
+/**
+ * Everything the application needs from the outside. Only `env` is mandatory;
+ * the rest are created from it. Tests pass their own (in-memory email, memory
+ * rate limiter, fake clock, a Prisma client for the test database).
+ */
+export interface AppDependencies {
+  readonly env: Env;
+  readonly prisma?: PrismaClient;
+  /** Pass `null` to run without Redis (tests); /ready then reports Redis as failed. */
+  readonly redis?: Redis | null;
+  readonly logger?: AppLogger;
+  readonly clock?: Clock;
+  readonly rateLimiter?: RateLimiter;
+  readonly rateLimits?: RateLimits;
+  readonly emailProvider?: EmailProvider;
+}
+
+interface Owned {
+  prisma?: PrismaClient;
+  redis?: Redis;
+}
+
+const OWNED = Symbol('OWNED');
+
+function emailProviderFor(env: Env, logger: AppLogger): EmailProvider {
+  switch (env.emailProvider) {
+    case 'console':
+      return new ConsoleEmailProvider(logger);
+    case 'memory':
+      return new InMemoryEmailProvider();
+  }
+}
+
+/** Closes what the module created itself (never what the caller passed in). */
+class ResourceCloser implements OnApplicationShutdown {
+  constructor(
+    @Inject(OWNED) private readonly owned: Owned,
+    @Inject(BackgroundTasks) private readonly background: BackgroundTasks,
+  ) {}
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.background.drain();
+    await this.owned.prisma?.$disconnect();
+    this.owned.redis?.disconnect();
+  }
+}
+
+@Global()
+@Module({})
+class InfraModule {
+  static register(deps: AppDependencies): DynamicModule {
+    const owned: Owned = {};
+    const logger = deps.logger ?? createLogger(deps.env.logLevel);
+
+    let prisma = deps.prisma;
+    if (prisma === undefined) {
+      prisma = createPrismaClient({ connectionString: deps.env.databaseUrl });
+      owned.prisma = prisma;
+    }
+
+    let redis: Redis | undefined;
+    if (deps.redis === undefined) {
+      redis = new Redis(deps.env.redisUrl, { maxRetriesPerRequest: 2, enableOfflineQueue: false, lazyConnect: false });
+      // Without a listener an unreachable Redis would crash the process. Rate
+      // limiting and /ready report the outage instead.
+      redis.on('error', (error: Error) => {
+        logger.warn({ err: error }, 'redis connection error');
+      });
+      owned.redis = redis;
+    } else if (deps.redis !== null) {
+      redis = deps.redis;
+    }
+
+    const clock = deps.clock ?? systemClock;
+    let rateLimiter = deps.rateLimiter;
+    if (rateLimiter === undefined) {
+      if (redis === undefined) throw new Error('A rate limiter must be provided when Redis is disabled');
+      rateLimiter = new RedisRateLimiter(redis);
+    }
+
+    return {
+      module: InfraModule,
+      providers: [
+        { provide: ENV, useValue: deps.env },
+        { provide: LOGGER, useValue: logger },
+        { provide: CLOCK, useValue: clock },
+        { provide: PRISMA, useValue: prisma },
+        { provide: REDIS, useValue: redis },
+        { provide: RATE_LIMITER, useValue: rateLimiter },
+        { provide: RATE_LIMITS, useValue: deps.rateLimits ?? DEFAULT_RATE_LIMITS },
+        { provide: EMAIL_PROVIDER, useValue: deps.emailProvider ?? emailProviderFor(deps.env, logger) },
+        { provide: OWNED, useValue: owned },
+        Db,
+        AuditService,
+        Mailer,
+        BackgroundTasks,
+        ResourceCloser,
+      ],
+      exports: [ENV, LOGGER, CLOCK, PRISMA, REDIS, RATE_LIMITER, RATE_LIMITS, EMAIL_PROVIDER, Db, AuditService, Mailer, BackgroundTasks],
+    };
+  }
+}
+
+@Module({})
+export class AppModule {
+  static register(deps: AppDependencies): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [InfraModule.register(deps), DiscoveryModule],
+      controllers: [HealthController, AuthController, VenuesController, PlatformVenuesController, MembersController],
+      providers: [
+        PasswordService,
+        SessionService,
+        MfaService,
+        AuthService,
+        VenuesService,
+        MembersService,
+        { provide: APP_FILTER, useClass: AllExceptionsFilter },
+        // ORDER MATTERS: guards run in the order they are registered.
+        { provide: APP_GUARD, useClass: OriginGuard },
+        { provide: APP_GUARD, useClass: SessionGuard },
+        { provide: APP_GUARD, useClass: RateLimitGuard },
+        { provide: APP_GUARD, useClass: PolicyGuard },
+      ],
+    };
+  }
+}

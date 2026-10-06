@@ -1,0 +1,59 @@
+import { ROLES } from '@tableflow/types';
+import { z } from 'zod';
+import { emailSchema, opaqueTokenSchema, singleLineText } from './primitives.ts';
+
+/**
+ * Request bodies of the authentication endpoints.
+ *
+ * Passwords are deliberately NOT validated against the password policy here.
+ * The policy is applied by the service, which answers WEAK_PASSWORD with the
+ * list of broken rules; a login must accept whatever was once a valid password.
+ * The only limit here is a size cap, so nobody can make the server hash megabytes.
+ */
+const passwordInput = z.string().min(1, 'required').max(1024, 'too_long');
+
+export const loginSchema = z.object({ email: emailSchema, password: passwordInput }).strict();
+
+export const changePasswordSchema = z
+  .object({ currentPassword: passwordInput, newPassword: passwordInput })
+  .strict();
+
+export const forgotPasswordSchema = z.object({ email: emailSchema }).strict();
+
+export const resetPasswordSchema = z.object({ token: opaqueTokenSchema, newPassword: passwordInput }).strict();
+
+const totpCode = z.string().regex(/^[0-9]{6}$/, 'invalid_code');
+
+export const mfaEnrollConfirmSchema = z.object({ code: totpCode }).strict();
+
+/** Exactly one of `code` (TOTP) or `recoveryCode`. */
+export const mfaVerifySchema = z.union([
+  z.object({ code: totpCode }).strict(),
+  z.object({ recoveryCode: z.string().min(10, 'invalid_code').max(32, 'invalid_code') }).strict(),
+]);
+
+/** Accepting an invitation as a new user: creates the account. */
+export const acceptInvitationSchema = z
+  .object({ token: opaqueTokenSchema, name: singleLineText(1, 200), password: passwordInput })
+  .strict();
+
+/** Accepting an invitation as an already signed-in user. */
+export const acceptInvitationExistingSchema = z.object({ token: opaqueTokenSchema }).strict();
+
+export const createInvitationSchema = z.object({ email: emailSchema, role: z.enum(ROLES) }).strict();
+
+export const updateMemberSchema = z
+  .object({ role: z.enum(ROLES).optional(), status: z.enum(['ACTIVE', 'DISABLED']).optional() })
+  .strict()
+  .refine((value) => value.role !== undefined || value.status !== undefined, 'nothing_to_update');
+
+export type LoginInput = z.infer<typeof loginSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type MfaEnrollConfirmInput = z.infer<typeof mfaEnrollConfirmSchema>;
+export type MfaVerifyInput = z.infer<typeof mfaVerifySchema>;
+export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
+export type AcceptInvitationExistingInput = z.infer<typeof acceptInvitationExistingSchema>;
+export type CreateInvitationInput = z.infer<typeof createInvitationSchema>;
+export type UpdateMemberInput = z.infer<typeof updateMemberSchema>;

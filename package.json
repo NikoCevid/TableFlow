@@ -24,7 +24,9 @@
     "db:diff": "pnpm --filter @tableflow/database run migrate:diff",
     "db:seed": "pnpm --filter @tableflow/database run seed",
     "roles:create": "bash infrastructure/postgres/init/01-roles.sh",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test"
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
+    "test:api": "vitest run --project api",
+    "dev:api": "pnpm --filter @tableflow/api run dev"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -45,7 +47,14 @@
       "vite": "^6.4.3",
       "vitest": "^4.1.11",
       "mysql2": ">=3.22.0",
-      "deepmerge-ts": ">=8.0.0"
-    }
+      "deepmerge-ts": ">=8.0.0",
+      "js-yaml@>=5.0.0 <5.4.1": "^5.4.1"
+    },
+    "neverBuiltDependencies": [
+      "@scarf/scarf"
+    ]
+  },
+  "scarfSettings": {
+    "enabled": false
   }
 }

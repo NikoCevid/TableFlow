@@ -1,0 +1,153 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { INVITATION_TTL_DAYS, hasPermission, uuidv7 } from '@tableflow/shared';
+import { type CreateVenueInput, type UpdateVenueInput, VENUE_LEGAL_FIELDS } from '@tableflow/validation';
+import type { Clock } from '../../common/clock.ts';
+import { AppError } from '../../common/errors/app-error.ts';
+import type { RequestMeta, SessionContext, StaffPrincipal } from '../../common/http/request-context.ts';
+import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
+import { CLOCK } from '../../common/tokens.ts';
+import { AuditService } from '../../infra/audit/audit.service.ts';
+import { BackgroundTasks } from '../../infra/background-tasks.service.ts';
+import { Db, type PlatformVenueRow } from '../../infra/db/db.service.ts';
+import { Mailer } from '../../infra/email/mailer.service.ts';
+
+const VENUE_SELECT = {
+  id: true,
+  name: true,
+  legalName: true,
+  oib: true,
+  address: true,
+  city: true,
+  postalCode: true,
+  country: true,
+  timezone: true,
+  currency: true,
+  contactEmail: true,
+  contactPhone: true,
+  status: true,
+  acceptanceMode: true,
+  businessDayCutoffMinutes: true,
+  guestSessionTtlMinutes: true,
+  unacknowledgedAlertSeconds: true,
+  version: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+@Injectable()
+export class VenuesService {
+  constructor(
+    @Inject(Db) private readonly db: Db,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(Mailer) private readonly mailer: Mailer,
+    @Inject(BackgroundTasks) private readonly background: BackgroundTasks,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async get(principal: StaffPrincipal) {
+    const venue = await this.db.run({ venueId: principal.venueId, userId: principal.userId }, (tx) =>
+      tx.venue.findUnique({ where: { id: principal.venueId }, select: VENUE_SELECT }),
+    );
+    if (venue === null) throw new AppError('NOT_FOUND');
+    return venue;
+  }
+
+  /**
+   * Updates venue settings. `legalName` and `oib` additionally need
+   * `venue.update_legal` (OWNER only). The audit row holds exactly the fields
+   * that changed, before and after.
+   */
+  async update(principal: StaffPrincipal, input: UpdateVenueInput, meta: RequestMeta) {
+    const changesLegal = VENUE_LEGAL_FIELDS.some((field) => input[field] !== undefined);
+
+    return this.db.run({ venueId: principal.venueId, userId: principal.userId }, async (tx) => {
+      // Row lock: the before-image and the update cannot interleave with another
+      // editor, and membership changes of this venue are serialised with it.
+      await tx.$queryRaw`SELECT 1 FROM venues WHERE id = ${principal.venueId}::uuid FOR UPDATE`;
+      // The role as it is now, not as it was when the request was authorised.
+      const actor = await tx.venueMember.findFirst({
+        where: { id: principal.memberId, venueId: principal.venueId, status: 'ACTIVE', deletedAt: null },
+        select: { role: true },
+      });
+      if (actor === null || !hasPermission(actor.role, 'venue.update')) throw new AppError('FORBIDDEN');
+      if (changesLegal && !hasPermission(actor.role, 'venue.update_legal')) {
+        throw new AppError('FORBIDDEN', { details: { required_permission: 'venue.update_legal' } });
+      }
+      const before = await tx.venue.findUnique({ where: { id: principal.venueId }, select: VENUE_SELECT });
+      if (before === null) throw new AppError('NOT_FOUND');
+
+      const changed = Object.entries(input).filter(
+        ([field, value]) => value !== undefined && before[field as keyof typeof before] !== value,
+      );
+      if (changed.length === 0) return before;
+
+      const data = Object.fromEntries(changed) as UpdateVenueInput;
+      const after = await tx.venue.update({
+        where: { id: principal.venueId },
+        data: { ...data, version: { increment: 1 } },
+        select: VENUE_SELECT,
+      });
+      await this.audit.record(tx, {
+        venueId: principal.venueId,
+        actorType: 'STAFF',
+        actorUserId: principal.userId,
+        action: changesLegal ? 'venue.legal_updated' : 'venue.updated',
+        entityType: 'venue',
+        entityId: principal.venueId,
+        before: Object.fromEntries(changed.map(([field]) => [field, before[field as keyof typeof before]])),
+        after: Object.fromEntries(changed),
+        meta,
+      });
+      return after;
+    });
+  }
+
+  /**
+   * Platform administrator: creates a venue (through the SECURITY DEFINER
+   * function, the only way a venue can be created) and invites its first owner,
+   * in ONE transaction.
+   */
+  async createAsPlatformAdmin(session: SessionContext, input: CreateVenueInput, meta: RequestMeta) {
+    const venueId = uuidv7();
+    const invitationId = uuidv7();
+    const token = generateOpaqueToken();
+    const now = this.clock.now();
+    const expiresAt = new Date(now.getTime() + INVITATION_TTL_DAYS * 86_400_000);
+    const { ownerEmail, ...venue } = input;
+
+    await this.db.run({ venueId, userId: session.userId }, async (tx) => {
+      await this.db.platformCreateVenue(tx, { id: venueId, ...venue });
+      await tx.venueInvitation.createMany({
+        data: [
+          {
+            id: invitationId,
+            venueId,
+            email: ownerEmail,
+            role: 'OWNER',
+            tokenHash: sha256Hex(token),
+            invitedByUserId: session.userId,
+            createdAt: now,
+            expiresAt,
+          },
+        ],
+      });
+      await this.audit.record(tx, {
+        venueId,
+        actorType: 'PLATFORM',
+        actorUserId: session.userId,
+        action: 'venue.created',
+        entityType: 'venue',
+        entityId: venueId,
+        after: { name: venue.name, owner_invitation_id: invitationId },
+        meta,
+      });
+    });
+
+    this.background.run('owner_invitation_email', () => this.mailer.sendInvitation(ownerEmail, token, venue.name));
+    return { id: venueId, name: venue.name, ownerInvitation: { id: invitationId, email: ownerEmail, expiresAt } };
+  }
+
+  listAsPlatformAdmin(session: SessionContext, limit: number, offset: number): Promise<PlatformVenueRow[]> {
+    return this.db.run({ userId: session.userId }, (tx) => this.db.platformListVenues(tx, limit, offset));
+  }
+}
