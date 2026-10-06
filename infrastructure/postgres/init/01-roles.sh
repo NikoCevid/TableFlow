@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Creates the two TableFlow cluster roles and the development database.
+#
+#   tableflow      owner role: runs migrations, seed and tests. NOT a superuser.
+#   tableflow_app  runtime role used by the API and worker. Not an owner,
+#                  NOSUPERUSER, NOBYPASSRLS; subject to Row Level Security.
+#
+# Roles are infrastructure, never created by migrations (docs/DATABASE.md).
+# Runs automatically from /docker-entrypoint-initdb.d on first container start
+# and can be re-run manually (idempotent): `pnpm roles:create`.
+#
+# Connection: standard libpq variables (PGHOST, PGPORT, PGUSER, PGPASSWORD).
+# The connecting role must be allowed to CREATE ROLE and CREATE DATABASE.
+#
+# The default passwords below are DEVELOPMENT ONLY. Staging/production roles are
+# provisioned by the hosting platform with generated secrets, and
+# packages/config rejects these defaults outside development/test.
+set -euo pipefail
+
+OWNER_PASSWORD="${TABLEFLOW_OWNER_PASSWORD:-tableflow}"
+APP_PASSWORD="${TABLEFLOW_APP_PASSWORD:-tableflow_app}"
+DATABASE_NAME="${TABLEFLOW_DATABASE:-tableflow}"
+
+psql --no-psqlrc -v ON_ERROR_STOP=1 \
+  --username "${POSTGRES_USER:-${PGUSER:-postgres}}" --dbname postgres \
+  -v owner_password="${OWNER_PASSWORD}" \
+  -v app_password="${APP_PASSWORD}" \
+  -v database_name="${DATABASE_NAME}" <<'SQL'
+-- Owner: migrations, seed, tests. CREATEDB is needed for per-suite test databases
+-- and the Prisma shadow database. Grant it only in development/CI.
+SELECT format(
+  'CREATE ROLE tableflow LOGIN NOSUPERUSER NOCREATEROLE NOBYPASSRLS CREATEDB PASSWORD %L',
+  :'owner_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tableflow') \gexec
+
+-- Runtime: least privilege. Table privileges are granted by the migrations.
+SELECT format(
+  'CREATE ROLE tableflow_app LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS NOINHERIT PASSWORD %L',
+  :'app_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tableflow_app') \gexec
+
+-- Re-assert attributes on every run so a hand-edited role cannot drift.
+ALTER ROLE tableflow NOSUPERUSER NOCREATEROLE NOBYPASSRLS CREATEDB LOGIN;
+ALTER ROLE tableflow_app NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS NOINHERIT LOGIN;
+
+SELECT format('CREATE DATABASE %I OWNER tableflow', :'database_name')
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'database_name') \gexec
+SQL
+
+echo "tableflow roles ready (database: ${DATABASE_NAME})"

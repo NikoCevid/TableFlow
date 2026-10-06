@@ -1,0 +1,8 @@
+node_modules
+dist
+build
+.next
+coverage
+pnpm-lock.yaml
+packages/database/src/generated
+packages/database/prisma/migrations/**/*.sql

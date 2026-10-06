@@ -1,0 +1,137 @@
+import { ROLES, type OrderStatus, type Role } from '@tableflow/types';
+import { canTransition, requiresManagerApproval } from './order-state.ts';
+
+/**
+ * RBAC. The ONLY place where "who may do what" is defined.
+ *
+ * The server is always the authority. The web app may import this catalogue
+ * solely to hide controls the user cannot use.
+ *
+ * permissions.test.ts holds an inline snapshot of the whole matrix; that
+ * snapshot is the reviewed specification. Changing this file must show up as a
+ * snapshot diff in code review.
+ */
+export const PERMISSIONS = [
+  'venue.read',
+  'venue.update',
+  'venue.update_legal',
+  'member.read',
+  'member.invite',
+  'member.disable',
+  'member.change_role',
+  'table.read',
+  'table.write',
+  'qr.manage',
+  'menu.read',
+  'menu.write',
+  'order.read',
+  'order.transition',
+  'order.cancel_started',
+  'audit.read',
+  'analytics.read',
+] as const;
+
+export type Permission = (typeof PERMISSIONS)[number];
+
+const EVERYONE: readonly Permission[] = [
+  'venue.read',
+  'table.read',
+  'menu.read',
+  'order.read',
+  'order.transition',
+];
+
+const MANAGEMENT: readonly Permission[] = [
+  'venue.update',
+  'member.read',
+  'member.invite',
+  'member.disable',
+  'table.write',
+  'qr.manage',
+  'menu.write',
+  'order.cancel_started',
+  'audit.read',
+  'analytics.read',
+];
+
+const OWNER_ONLY: readonly Permission[] = ['venue.update_legal', 'member.change_role'];
+
+const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> = {
+  OWNER: new Set([...EVERYONE, ...MANAGEMENT, ...OWNER_ONLY]),
+  MANAGER: new Set([...EVERYONE, ...MANAGEMENT]),
+  WAITER: new Set(EVERYONE),
+  KITCHEN: new Set(EVERYONE),
+};
+
+export function isRole(value: unknown): value is Role {
+  return typeof value === 'string' && (ROLES as readonly string[]).includes(value);
+}
+
+export function isPermission(value: unknown): value is Permission {
+  return typeof value === 'string' && (PERMISSIONS as readonly string[]).includes(value);
+}
+
+export function hasPermission(role: Role, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role].has(permission);
+}
+
+/** Permissions of a role, in catalogue order. */
+export function permissionsFor(role: Role): readonly Permission[] {
+  return PERMISSIONS.filter((permission) => ROLE_PERMISSIONS[role].has(permission));
+}
+
+/** Roles that must have MFA enrolled. PLATFORM_ADMIN (a user flag, not a role) must too. */
+export const MFA_REQUIRED_ROLES: readonly Role[] = ['OWNER', 'MANAGER'];
+
+export function roleRequiresMfa(role: Role): boolean {
+  return MFA_REQUIRED_ROLES.includes(role);
+}
+
+/**
+ * May `actor` invite, disable, remove or re-role a member whose role is (or
+ * would become) `target`? Prevents privilege escalation:
+ *   OWNER   manages every role;
+ *   MANAGER manages WAITER and KITCHEN only;
+ *   WAITER and KITCHEN manage nobody.
+ *
+ * This is the role-level rule only. The caller must additionally hold the
+ * matching permission, must not act on themselves, and must not remove the
+ * last OWNER; those checks live in the members service.
+ */
+export function canManageRole(actor: Role, target: Role): boolean {
+  if (actor === 'OWNER') return true;
+  if (actor === 'MANAGER') return target === 'WAITER' || target === 'KITCHEN';
+  return false;
+}
+
+/**
+ * May a staff member with `role` move an order from `from` to `to`?
+ *   KITCHEN: only CONFIRMED -> IN_PREPARATION and IN_PREPARATION -> READY;
+ *   WAITER:  every valid transition except cancelling a started order;
+ *   MANAGER, OWNER: every valid transition.
+ * Always false for transitions the state machine does not allow.
+ */
+export function canRoleTransition(role: Role, from: OrderStatus, to: OrderStatus): boolean {
+  if (!canTransition(from, to)) return false;
+  if (!hasPermission(role, 'order.transition')) return false;
+  if (requiresManagerApproval(from, to)) return hasPermission(role, 'order.cancel_started');
+  if (role === 'KITCHEN') {
+    return (
+      (from === 'CONFIRMED' && to === 'IN_PREPARATION') ||
+      (from === 'IN_PREPARATION' && to === 'READY')
+    );
+  }
+  return true;
+}
+
+/** Transitions `role` may perform from `from`. This is what the API returns to the client. */
+export function allowedTransitionsForRole(role: Role, from: OrderStatus): readonly OrderStatus[] {
+  const targets: readonly OrderStatus[] = [
+    'CONFIRMED',
+    'IN_PREPARATION',
+    'READY',
+    'DELIVERED',
+    'CANCELLED',
+  ];
+  return targets.filter((to) => canRoleTransition(role, from, to));
+}

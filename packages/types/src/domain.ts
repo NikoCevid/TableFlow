@@ -1,0 +1,60 @@
+/**
+ * Domain enumerations. These are the single TypeScript source of truth; the
+ * Postgres enums in packages/database must match them exactly (enforced by the
+ * schema drift test).
+ */
+
+/** Staff roles inside one venue. GUEST is a principal type, not an RBAC role. */
+export const ROLES = ['OWNER', 'MANAGER', 'WAITER', 'KITCHEN'] as const;
+export type Role = (typeof ROLES)[number];
+
+export const MEMBER_STATUSES = ['ACTIVE', 'DISABLED'] as const;
+export type MemberStatus = (typeof MEMBER_STATUSES)[number];
+
+export const USER_STATUSES = ['ACTIVE', 'DISABLED'] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+
+export const VENUE_STATUSES = ['ACTIVE', 'SUSPENDED', 'ARCHIVED'] as const;
+export type VenueStatus = (typeof VENUE_STATUSES)[number];
+
+export const ACCEPTANCE_MODES = ['AUTO', 'MANUAL'] as const;
+export type AcceptanceMode = (typeof ACCEPTANCE_MODES)[number];
+
+export const QR_STATUSES = ['ACTIVE', 'ROTATED', 'REVOKED'] as const;
+export type QrStatus = (typeof QR_STATUSES)[number];
+
+export const GUEST_SESSION_STATUSES = ['ACTIVE', 'EXPIRED', 'REVOKED'] as const;
+export type GuestSessionStatus = (typeof GUEST_SESSION_STATUSES)[number];
+
+export const MEDIA_STATUSES = ['PENDING', 'READY', 'REJECTED'] as const;
+export type MediaStatus = (typeof MEDIA_STATUSES)[number];
+
+/** There is no DRAFT: the cart lives on the client and an order is born PENDING. */
+export const ORDER_STATUSES = [
+  'PENDING',
+  'CONFIRMED',
+  'IN_PREPARATION',
+  'READY',
+  'DELIVERED',
+  'CANCELLED',
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** Who performed an action (status history, audit log). */
+export const ACTOR_TYPES = ['STAFF', 'GUEST', 'SYSTEM', 'PLATFORM'] as const;
+export type ActorType = (typeof ACTOR_TYPES)[number];
+
+/** Languages the i18n JSONB columns may carry. `hr` is mandatory, the rest optional. */
+export const SUPPORTED_LOCALES = ['hr', 'en', 'de', 'it'] as const;
+export type Locale = (typeof SUPPORTED_LOCALES)[number];
+export const DEFAULT_LOCALE: Locale = 'hr';
+
+/** Translated text as stored in `*_i18n` JSONB columns. */
+export type I18nText = { readonly hr: string } & Readonly<
+  Partial<Record<Exclude<Locale, 'hr'>, string>>
+>;
+
+/** Currencies the money module can represent (ISO 4217, with minor-unit exponent). */
+export const SUPPORTED_CURRENCIES = ['EUR'] as const;
+export type Currency = (typeof SUPPORTED_CURRENCIES)[number];
+export const DEFAULT_CURRENCY: Currency = 'EUR';

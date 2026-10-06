@@ -1,0 +1,352 @@
+import { z } from 'zod';
+
+/**
+ * Environment validation. Fail fast at process start, and NEVER print a value:
+ * error messages contain variable names and reasons only.
+ */
+
+export const APP_ENVS = ['development', 'test', 'staging', 'production'] as const;
+export type AppEnv = (typeof APP_ENVS)[number];
+
+export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
+/**
+ * `console` prints mail to stdout (development); `memory` keeps it in process
+ * (tests). Neither delivers anything, so neither is allowed in production. Real
+ * provider adapters are added behind the EmailProvider port in a later phase.
+ */
+export const EMAIL_PROVIDERS = ['console', 'memory'] as const;
+export type EmailProviderName = (typeof EMAIL_PROVIDERS)[number];
+
+/** True for environments that hold real data and must use hardened settings. */
+export function isProductionLike(appEnv: AppEnv): boolean {
+  return appEnv === 'staging' || appEnv === 'production';
+}
+
+/**
+ * Well-known development values (.env.example, docker-compose, the role
+ * script). They are public, therefore forbidden in staging and production.
+ */
+export const DEV_ONLY = {
+  ipHashSecret: 'dev-only-ip-hash-secret-change-me-0000000000',
+  /** base64 of the 32 ASCII bytes "tableflow-dev-only-mfa-key-00000". */
+  mfaEncryptionKey: 'dGFibGVmbG93LWRldi1vbmx5LW1mYS1rZXktMDAwMDA=',
+  databaseCredentials: [
+    'tableflow:tableflow',
+    'tableflow_app:tableflow_app',
+    'postgres:postgres',
+  ] as readonly string[],
+} as const;
+
+const REQUIRED = 'is required';
+
+function parseUrl(value: string): URL | undefined {
+  try {
+    return new URL(value);
+  } catch {
+    return undefined;
+  }
+}
+
+const postgresUrl = z.string({ required_error: REQUIRED }).refine((value) => {
+  const url = parseUrl(value);
+  return (
+    url !== undefined &&
+    (url.protocol === 'postgresql:' || url.protocol === 'postgres:') &&
+    url.hostname !== '' &&
+    url.username !== '' &&
+    url.pathname.length > 1
+  );
+}, 'must be a postgresql:// URL with a user, host and database name');
+
+const redisUrl = z.string({ required_error: REQUIRED }).refine((value) => {
+  const url = parseUrl(value);
+  return (
+    url !== undefined &&
+    (url.protocol === 'redis:' || url.protocol === 'rediss:') &&
+    url.hostname !== ''
+  );
+}, 'must be a redis:// or rediss:// URL');
+
+const webOrigin = z.string({ required_error: REQUIRED }).refine((value) => {
+  const url = parseUrl(value);
+  return (
+    url !== undefined &&
+    (url.protocol === 'http:' || url.protocol === 'https:') &&
+    url.origin === value
+  );
+}, 'must be an origin such as https://app.example.com (scheme and host, no path, no trailing slash)');
+
+function integer(min: number, max: number, fallback: number) {
+  return z
+    .string()
+    .optional()
+    .transform((value, ctx) => {
+      if (value === undefined) return fallback;
+      const parsed = /^\d{1,9}$/.test(value) ? Number.parseInt(value, 10) : Number.NaN;
+      if (Number.isNaN(parsed) || parsed < min || parsed > max) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `must be an integer between ${min} and ${max}`,
+        });
+        return z.NEVER;
+      }
+      return parsed;
+    });
+}
+
+function oneOf<const T extends readonly [string, ...string[]]>(values: T, fallback: T[number]) {
+  return z
+    .string()
+    .optional()
+    .transform((value, ctx): T[number] => {
+      if (value === undefined) return fallback;
+      if (!values.includes(value)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `must be one of: ${values.join(', ')}`,
+        });
+        return z.NEVER;
+      }
+      return value;
+    });
+}
+
+function boolean(fallback: boolean) {
+  return z
+    .string()
+    .optional()
+    .transform((value, ctx) => {
+      if (value === undefined) return fallback;
+      if (value === 'true') return true;
+      if (value === 'false') return false;
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'must be "true" or "false"' });
+      return z.NEVER;
+    });
+}
+
+/** Standard base64 of exactly 32 bytes (an AES-256 key). */
+function isBase64Of32Bytes(value: string): boolean {
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) return false;
+  const decoded = Buffer.from(value, 'base64');
+  return decoded.length === 32 && decoded.toString('base64') === value;
+}
+
+const HOSTNAME =
+  /^\.?(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+const schema = z
+  .object({
+    APP_ENV: oneOf(APP_ENVS, 'development'),
+    DATABASE_URL: postgresUrl,
+    DATABASE_MIGRATION_URL: postgresUrl.optional(),
+    REDIS_URL: redisUrl,
+    API_PORT: integer(1, 65_535, 3001),
+    WEB_ORIGIN: webOrigin,
+    LOG_LEVEL: oneOf(LOG_LEVELS, 'info'),
+    IP_HASH_SECRET: z
+      .string({ required_error: REQUIRED })
+      .refine((value) => value.length >= 32, 'must be at least 32 characters long'),
+    MFA_ENCRYPTION_KEY: z
+      .string({ required_error: REQUIRED })
+      .refine(isBase64Of32Bytes, 'must be the base64 encoding of exactly 32 bytes'),
+    MFA_ENFORCEMENT: boolean(true),
+    SESSION_IDLE_MINUTES: integer(5, 1440, 720),
+    SESSION_ABSOLUTE_HOURS: integer(1, 720, 168),
+    TRUST_PROXY_HOPS: integer(0, 10, 0),
+    EMAIL_PROVIDER: oneOf(EMAIL_PROVIDERS, 'console'),
+    COOKIE_DOMAIN: z
+      .string()
+      .optional()
+      .refine(
+        (value) => value === undefined || HOSTNAME.test(value),
+        'must be a lowercase hostname',
+      ),
+  })
+  .superRefine((env, ctx) => {
+    const issue = (variable: string, message: string) => {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [variable], message });
+    };
+
+    if (env.SESSION_IDLE_MINUTES > env.SESSION_ABSOLUTE_HOURS * 60) {
+      issue('SESSION_IDLE_MINUTES', 'must not exceed SESSION_ABSOLUTE_HOURS');
+    }
+    if (
+      env.DATABASE_MIGRATION_URL !== undefined &&
+      env.DATABASE_MIGRATION_URL === env.DATABASE_URL
+    ) {
+      issue(
+        'DATABASE_URL',
+        'must use the runtime role, not the same connection as DATABASE_MIGRATION_URL',
+      );
+    }
+    if (env.EMAIL_PROVIDER === 'memory' && env.APP_ENV !== 'test') {
+      issue('EMAIL_PROVIDER', 'the "memory" provider is only allowed when APP_ENV=test');
+    }
+
+    if (!isProductionLike(env.APP_ENV)) return;
+
+    // ---- staging and production only -------------------------------------
+    if (!env.WEB_ORIGIN.startsWith('https://')) {
+      issue('WEB_ORIGIN', `must use https when APP_ENV=${env.APP_ENV}`);
+    }
+    if (!env.MFA_ENFORCEMENT) {
+      issue('MFA_ENFORCEMENT', `must not be disabled when APP_ENV=${env.APP_ENV}`);
+    }
+    if (env.IP_HASH_SECRET === DEV_ONLY.ipHashSecret) {
+      issue('IP_HASH_SECRET', `must not be the development default when APP_ENV=${env.APP_ENV}`);
+    }
+    if (env.MFA_ENCRYPTION_KEY === DEV_ONLY.mfaEncryptionKey) {
+      issue(
+        'MFA_ENCRYPTION_KEY',
+        `must not be the development default when APP_ENV=${env.APP_ENV}`,
+      );
+    }
+    for (const variable of ['DATABASE_URL', 'DATABASE_MIGRATION_URL'] as const) {
+      const value = env[variable];
+      const url = value === undefined ? undefined : parseUrl(value);
+      if (url === undefined) continue;
+      const credentials = `${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`;
+      if (url.password === '' || DEV_ONLY.databaseCredentials.includes(credentials)) {
+        issue(
+          variable,
+          `must not use empty or development credentials when APP_ENV=${env.APP_ENV}`,
+        );
+      }
+    }
+    if (env.APP_ENV === 'production' && env.EMAIL_PROVIDER === 'console') {
+      issue('EMAIL_PROVIDER', 'the "console" provider is not allowed when APP_ENV=production');
+    }
+  });
+
+export interface Env {
+  readonly appEnv: AppEnv;
+  /** Runtime role connection (subject to Row Level Security). */
+  readonly databaseUrl: string;
+  /** Owner role connection. Only migration/seed tooling may use it; absent at runtime. */
+  readonly databaseMigrationUrl: string | undefined;
+  readonly redisUrl: string;
+  readonly apiPort: number;
+  readonly webOrigin: string;
+  readonly logLevel: LogLevel;
+  readonly ipHashSecret: string;
+  /** base64 of a 32-byte AES-256-GCM key. */
+  readonly mfaEncryptionKey: string;
+  readonly mfaEnforcement: boolean;
+  readonly sessionIdleMinutes: number;
+  readonly sessionAbsoluteHours: number;
+  readonly trustProxyHops: number;
+  readonly emailProvider: EmailProviderName;
+  readonly cookieDomain: string | undefined;
+  /** Cookies carry the Secure flag in staging and production. */
+  readonly secureCookies: boolean;
+}
+
+export interface EnvIssue {
+  readonly variable: string;
+  readonly message: string;
+}
+
+export class EnvValidationError extends Error {
+  readonly issues: readonly EnvIssue[];
+
+  constructor(issues: readonly EnvIssue[]) {
+    super(
+      `Invalid environment configuration:\n${issues
+        .map((entry) => `  - ${entry.variable} ${entry.message}`)
+        .join('\n')}`,
+    );
+    this.name = 'EnvValidationError';
+    this.issues = issues;
+  }
+}
+
+/**
+ * Turns a Zod issue into a message that can never contain the offending value.
+ * Only messages authored in this file (custom issues) are passed through; any
+ * built-in Zod message is replaced by a generic one.
+ */
+function describe(issue: z.ZodIssue): string {
+  if (issue.code === z.ZodIssueCode.custom) return issue.message;
+  if (issue.code === z.ZodIssueCode.invalid_type && issue.received === 'undefined') return REQUIRED;
+  return 'has an invalid value';
+}
+
+/** Empty strings (e.g. `COOKIE_DOMAIN=` in a .env file) are treated as unset. */
+function withoutEmpty(
+  source: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (typeof value === 'string' && value.trim() !== '') result[key] = value.trim();
+  }
+  return result;
+}
+
+/** Validates the environment. Throws EnvValidationError listing every problem at once. */
+export function loadEnv(source: Readonly<Record<string, string | undefined>> = process.env): Env {
+  const parsed = schema.safeParse(withoutEmpty(source));
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) => ({
+      variable: String(issue.path[0] ?? 'environment'),
+      message: describe(issue),
+    }));
+    throw new EnvValidationError(issues);
+  }
+  const env = parsed.data;
+  return Object.freeze({
+    appEnv: env.APP_ENV,
+    databaseUrl: env.DATABASE_URL,
+    databaseMigrationUrl: env.DATABASE_MIGRATION_URL,
+    redisUrl: env.REDIS_URL,
+    apiPort: env.API_PORT,
+    webOrigin: env.WEB_ORIGIN,
+    logLevel: env.LOG_LEVEL,
+    ipHashSecret: env.IP_HASH_SECRET,
+    mfaEncryptionKey: env.MFA_ENCRYPTION_KEY,
+    mfaEnforcement: env.MFA_ENFORCEMENT,
+    sessionIdleMinutes: env.SESSION_IDLE_MINUTES,
+    sessionAbsoluteHours: env.SESSION_ABSOLUTE_HOURS,
+    trustProxyHops: env.TRUST_PROXY_HOPS,
+    emailProvider: env.EMAIL_PROVIDER,
+    cookieDomain: env.COOKIE_DOMAIN,
+    secureCookies: isProductionLike(env.APP_ENV),
+  });
+}
+
+const toolingSchema = z.object({
+  APP_ENV: oneOf(APP_ENVS, 'development'),
+  DATABASE_MIGRATION_URL: postgresUrl,
+  WEB_ORIGIN: webOrigin.optional(),
+});
+
+export interface ToolingEnv {
+  readonly appEnv: AppEnv;
+  readonly databaseMigrationUrl: string;
+  readonly webOrigin: string | undefined;
+}
+
+/**
+ * Environment for database tooling (migrations, seed). Deliberately separate
+ * from loadEnv(): tooling needs the owner connection, the running application
+ * must not have it.
+ */
+export function loadToolingEnv(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+): ToolingEnv {
+  const parsed = toolingSchema.safeParse(withoutEmpty(source));
+  if (!parsed.success) {
+    throw new EnvValidationError(
+      parsed.error.issues.map((issue) => ({
+        variable: String(issue.path[0] ?? 'environment'),
+        message: describe(issue),
+      })),
+    );
+  }
+  return Object.freeze({
+    appEnv: parsed.data.APP_ENV,
+    databaseMigrationUrl: parsed.data.DATABASE_MIGRATION_URL,
+    webOrigin: parsed.data.WEB_ORIGIN,
+  });
+}

@@ -1,0 +1,51 @@
+{
+  "name": "tableflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TableFlow - multi-tenant QR ordering SaaS for hospitality venues (Lite)",
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.12 <23",
+    "pnpm": ">=9 <10"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:db": "vitest run --project database",
+    "db:generate": "pnpm --filter @tableflow/database run generate",
+    "db:validate": "pnpm --filter @tableflow/database run validate",
+    "db:migrate": "pnpm --filter @tableflow/database run migrate:deploy",
+    "db:migrate:offline": "pnpm --filter @tableflow/database run migrate:offline",
+    "db:diff": "pnpm --filter @tableflow/database run migrate:diff",
+    "db:seed": "pnpm --filter @tableflow/database run seed",
+    "roles:create": "bash infrastructure/postgres/init/01-roles.sh",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.5",
+    "eslint": "^10.12.0",
+    "eslint-config-prettier": "^10.1.8",
+    "fast-check": "^4.10.2",
+    "globals": "^17.13.0",
+    "prettier": "^3.9.9",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.71.1",
+    "vite": "^6.4.3",
+    "vitest": "^4.1.11"
+  },
+  "pnpm": {
+    "overrides": {
+      "vite": "^6.4.3",
+      "vitest": "^4.1.11",
+      "mysql2": ">=3.22.0",
+      "deepmerge-ts": ">=8.0.0"
+    }
+  }
+}

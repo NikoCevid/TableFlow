@@ -1,0 +1,62 @@
+import { ORDER_STATUSES, type OrderStatus } from '@tableflow/types';
+
+/**
+ * Order state machine. Single source of truth for which status changes exist.
+ * The Postgres trigger `orders_before_update` mirrors this table, and the
+ * database test suite checks every (from, to) pair against these functions.
+ *
+ *   PENDING        -> CONFIRMED | CANCELLED
+ *   CONFIRMED      -> IN_PREPARATION | CANCELLED
+ *   IN_PREPARATION -> READY | CANCELLED
+ *   READY          -> DELIVERED | CANCELLED
+ *   DELIVERED, CANCELLED are terminal
+ */
+const TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
+  PENDING: ['CONFIRMED', 'CANCELLED'],
+  CONFIRMED: ['IN_PREPARATION', 'CANCELLED'],
+  IN_PREPARATION: ['READY', 'CANCELLED'],
+  READY: ['DELIVERED', 'CANCELLED'],
+  DELIVERED: [],
+  CANCELLED: [],
+};
+
+export const INITIAL_ORDER_STATUS: OrderStatus = 'PENDING';
+
+export function isOrderStatus(value: unknown): value is OrderStatus {
+  return typeof value === 'string' && (ORDER_STATUSES as readonly string[]).includes(value);
+}
+
+export function allowedTransitions(from: OrderStatus): readonly OrderStatus[] {
+  return TRANSITIONS[from];
+}
+
+export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
+  return TRANSITIONS[from].includes(to);
+}
+
+export function isTerminal(status: OrderStatus): boolean {
+  return TRANSITIONS[status].length === 0;
+}
+
+/** Statuses in which preparation has started: cancelling is a manager decision. */
+const STARTED: readonly OrderStatus[] = ['IN_PREPARATION', 'READY'];
+
+/** Statuses of an order the venue has already accepted. */
+const ACCEPTED: readonly OrderStatus[] = ['CONFIRMED', 'IN_PREPARATION', 'READY'];
+
+/**
+ * True when the transition may only be performed by MANAGER or OWNER:
+ * cancelling an order whose preparation has already started.
+ */
+export function requiresManagerApproval(from: OrderStatus, to: OrderStatus): boolean {
+  return to === 'CANCELLED' && STARTED.includes(from);
+}
+
+/**
+ * True when a reason is mandatory: cancelling an order the venue has already
+ * accepted (CONFIRMED, IN_PREPARATION or READY). Rejecting a PENDING order may
+ * carry a reason but does not have to. See docs/DECISIONS.md (A-04).
+ */
+export function requiresReason(from: OrderStatus, to: OrderStatus): boolean {
+  return to === 'CANCELLED' && ACCEPTED.includes(from);
+}

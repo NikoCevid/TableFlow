@@ -1,0 +1,308 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { DEV_ONLY, EnvValidationError, loadEnv, loadToolingEnv } from './env.ts';
+
+type Source = Record<string, string | undefined>;
+
+const DEV: Source = {
+  APP_ENV: 'development',
+  DATABASE_URL: 'postgresql://tableflow_app:tableflow_app@localhost:5432/tableflow',
+  DATABASE_MIGRATION_URL: 'postgresql://tableflow:tableflow@localhost:5432/tableflow',
+  REDIS_URL: 'redis://localhost:6379',
+  WEB_ORIGIN: 'http://localhost:3000',
+  IP_HASH_SECRET: DEV_ONLY.ipHashSecret,
+  MFA_ENCRYPTION_KEY: DEV_ONLY.mfaEncryptionKey,
+};
+
+const REAL_MFA_KEY = Buffer.alloc(32, 7).toString('base64');
+const SENSITIVE_MARKER = 'S3cr3t-Value-That-Must-Never-Be-Printed';
+
+const PROD: Source = {
+  APP_ENV: 'production',
+  DATABASE_URL: `postgresql://tf_runtime:${SENSITIVE_MARKER}@db.internal:5432/tableflow`,
+  REDIS_URL: 'rediss://cache.internal:6379',
+  WEB_ORIGIN: 'https://app.tableflow.example',
+  IP_HASH_SECRET: 'x'.repeat(48),
+  MFA_ENCRYPTION_KEY: REAL_MFA_KEY,
+  // There is no production-grade email adapter yet, so production cannot be
+  // configured validly. Tests that need a passing hardened env use staging.
+  EMAIL_PROVIDER: 'console',
+};
+const STAGING: Source = { ...PROD, APP_ENV: 'staging' };
+
+function issuesOf(source: Source): Record<string, string> {
+  try {
+    loadEnv(source);
+  } catch (error) {
+    expect(error).toBeInstanceOf(EnvValidationError);
+    return Object.fromEntries(
+      (error as EnvValidationError).issues.map((i) => [i.variable, i.message]),
+    );
+  }
+  throw new Error('Expected loadEnv to throw');
+}
+
+describe('loadEnv() in development', () => {
+  it('accepts the documented development environment and applies defaults', () => {
+    const env = loadEnv(DEV);
+    expect(env).toMatchObject({
+      appEnv: 'development',
+      apiPort: 3001,
+      logLevel: 'info',
+      mfaEnforcement: true,
+      sessionIdleMinutes: 720,
+      sessionAbsoluteHours: 168,
+      trustProxyHops: 0,
+      emailProvider: 'console',
+      cookieDomain: undefined,
+      secureCookies: false,
+    });
+    expect(Object.isFrozen(env)).toBe(true);
+  });
+
+  it('defaults APP_ENV to development', () => {
+    expect(loadEnv({ ...DEV, APP_ENV: undefined }).appEnv).toBe('development');
+  });
+
+  it('treats empty strings as unset', () => {
+    const env = loadEnv({ ...DEV, COOKIE_DOMAIN: '', API_PORT: '  ' });
+    expect(env.cookieDomain).toBeUndefined();
+    expect(env.apiPort).toBe(3001);
+  });
+
+  it('allows MFA_ENFORCEMENT=false in development and test only', () => {
+    expect(loadEnv({ ...DEV, MFA_ENFORCEMENT: 'false' }).mfaEnforcement).toBe(false);
+    expect(loadEnv({ ...DEV, APP_ENV: 'test', MFA_ENFORCEMENT: 'false' }).mfaEnforcement).toBe(
+      false,
+    );
+  });
+
+  it('the memory email provider is allowed only in test', () => {
+    expect(loadEnv({ ...DEV, APP_ENV: 'test', EMAIL_PROVIDER: 'memory' }).emailProvider).toBe(
+      'memory',
+    );
+    expect(issuesOf({ ...DEV, EMAIL_PROVIDER: 'memory' })).toHaveProperty('EMAIL_PROVIDER');
+  });
+
+  it('.env.example is a valid development environment that production rejects', () => {
+    const path = fileURLToPath(new URL('../../../.env.example', import.meta.url));
+    const example: Source = {};
+    for (const line of readFileSync(path, 'utf8').split('\n')) {
+      const match = /^([A-Z_]+)=(.*)$/.exec(line.trim());
+      if (match?.[1] !== undefined) example[match[1]] = match[2];
+    }
+    expect(loadEnv(example).appEnv).toBe('development');
+    expect(example.IP_HASH_SECRET).toBe(DEV_ONLY.ipHashSecret);
+    expect(example.MFA_ENCRYPTION_KEY).toBe(DEV_ONLY.mfaEncryptionKey);
+
+    const rejected = issuesOf({ ...example, APP_ENV: 'production' });
+    expect(Object.keys(rejected).sort()).toEqual([
+      'DATABASE_MIGRATION_URL',
+      'DATABASE_URL',
+      'EMAIL_PROVIDER',
+      'IP_HASH_SECRET',
+      'MFA_ENCRYPTION_KEY',
+      'WEB_ORIGIN',
+    ]);
+  });
+});
+
+describe('loadEnv() validation', () => {
+  it('reports every missing required variable at once', () => {
+    expect(issuesOf({})).toEqual({
+      DATABASE_URL: 'is required',
+      REDIS_URL: 'is required',
+      WEB_ORIGIN: 'is required',
+      IP_HASH_SECRET: 'is required',
+      MFA_ENCRYPTION_KEY: 'is required',
+    });
+  });
+
+  it.each([
+    ['DATABASE_URL', 'mysql://u:p@localhost/db'],
+    ['DATABASE_URL', 'postgresql://localhost:5432/tableflow'],
+    ['DATABASE_URL', 'postgresql://user:pw@localhost:5432'],
+    ['DATABASE_URL', 'not a url'],
+    ['REDIS_URL', 'http://localhost:6379'],
+    ['WEB_ORIGIN', 'http://localhost:3000/'],
+    ['WEB_ORIGIN', 'http://localhost:3000/app'],
+    ['WEB_ORIGIN', 'localhost:3000'],
+    ['WEB_ORIGIN', 'ftp://localhost'],
+    ['API_PORT', '0'],
+    ['API_PORT', '70000'],
+    ['API_PORT', '3001.5'],
+    ['API_PORT', 'abc'],
+    ['LOG_LEVEL', 'verbose'],
+    ['APP_ENV', 'prod'],
+    ['IP_HASH_SECRET', 'too-short'],
+    ['MFA_ENCRYPTION_KEY', 'not-base64'],
+    ['MFA_ENCRYPTION_KEY', Buffer.alloc(16, 1).toString('base64')],
+    ['MFA_ENCRYPTION_KEY', Buffer.alloc(33, 1).toString('base64')],
+    ['MFA_ENCRYPTION_KEY', Buffer.alloc(32, 1).toString('base64url')],
+    ['MFA_ENFORCEMENT', '1'],
+    ['MFA_ENFORCEMENT', 'yes'],
+    ['SESSION_IDLE_MINUTES', '1'],
+    ['SESSION_ABSOLUTE_HOURS', '0'],
+    ['TRUST_PROXY_HOPS', '-1'],
+    ['TRUST_PROXY_HOPS', '11'],
+    ['EMAIL_PROVIDER', 'smtp'],
+    ['COOKIE_DOMAIN', 'Not A Domain'],
+    ['COOKIE_DOMAIN', 'https://example.com'],
+  ])('rejects %s=%j', (variable, value) => {
+    expect(issuesOf({ ...DEV, [variable]: value })).toHaveProperty(variable);
+  });
+
+  it('accepts a leading-dot cookie domain and custom numeric settings', () => {
+    const env = loadEnv({
+      ...DEV,
+      COOKIE_DOMAIN: '.tableflow.example',
+      API_PORT: '8080',
+      TRUST_PROXY_HOPS: '2',
+      SESSION_IDLE_MINUTES: '30',
+      SESSION_ABSOLUTE_HOURS: '24',
+      LOG_LEVEL: 'warn',
+    });
+    expect(env).toMatchObject({
+      cookieDomain: '.tableflow.example',
+      apiPort: 8080,
+      trustProxyHops: 2,
+      sessionIdleMinutes: 30,
+      sessionAbsoluteHours: 24,
+      logLevel: 'warn',
+    });
+  });
+
+  it('the idle timeout cannot exceed the absolute limit', () => {
+    expect(
+      issuesOf({ ...DEV, SESSION_IDLE_MINUTES: '600', SESSION_ABSOLUTE_HOURS: '5' }),
+    ).toHaveProperty('SESSION_IDLE_MINUTES');
+  });
+
+  it('the runtime connection must differ from the migration connection', () => {
+    expect(issuesOf({ ...DEV, DATABASE_URL: DEV.DATABASE_MIGRATION_URL })).toHaveProperty(
+      'DATABASE_URL',
+    );
+  });
+
+  it('never includes a value in the error, only names and reasons', () => {
+    const bad: Source = {
+      ...DEV,
+      DATABASE_URL: `mysql://admin:${SENSITIVE_MARKER}@host/db`,
+      REDIS_URL: `http://:${SENSITIVE_MARKER}@host`,
+      IP_HASH_SECRET: SENSITIVE_MARKER.slice(0, 10),
+      MFA_ENCRYPTION_KEY: SENSITIVE_MARKER,
+      LOG_LEVEL: SENSITIVE_MARKER,
+      APP_ENV: SENSITIVE_MARKER,
+      API_PORT: SENSITIVE_MARKER,
+      COOKIE_DOMAIN: SENSITIVE_MARKER,
+      EMAIL_PROVIDER: SENSITIVE_MARKER,
+      MFA_ENFORCEMENT: SENSITIVE_MARKER,
+    };
+    let caught: unknown;
+    try {
+      loadEnv(bad);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(EnvValidationError);
+    const error = caught as EnvValidationError;
+    expect(error.issues.length).toBeGreaterThanOrEqual(9);
+    const everything = `${error.message}\n${error.stack ?? ''}\n${JSON.stringify(error.issues)}`;
+    expect(everything).not.toContain(SENSITIVE_MARKER);
+    expect(everything).not.toContain(SENSITIVE_MARKER.slice(0, 10));
+  });
+});
+
+describe('loadEnv() in staging and production', () => {
+  it('accepts a hardened staging environment and turns on secure cookies', () => {
+    const env = loadEnv(STAGING);
+    expect(env.appEnv).toBe('staging');
+    expect(env.secureCookies).toBe(true);
+    expect(env.mfaEnforcement).toBe(true);
+    expect(env.databaseMigrationUrl).toBeUndefined();
+  });
+
+  it.each(['staging', 'production'])('%s requires an https origin', (appEnv) => {
+    expect(
+      issuesOf({ ...PROD, APP_ENV: appEnv, WEB_ORIGIN: 'http://app.tableflow.example' }),
+    ).toHaveProperty('WEB_ORIGIN');
+  });
+
+  it.each(['staging', 'production'])('%s cannot disable MFA enforcement', (appEnv) => {
+    expect(issuesOf({ ...PROD, APP_ENV: appEnv, MFA_ENFORCEMENT: 'false' })).toHaveProperty(
+      'MFA_ENFORCEMENT',
+    );
+  });
+
+  it.each(['staging', 'production'])('%s rejects the development secrets', (appEnv) => {
+    const issues = issuesOf({
+      ...PROD,
+      APP_ENV: appEnv,
+      IP_HASH_SECRET: DEV_ONLY.ipHashSecret,
+      MFA_ENCRYPTION_KEY: DEV_ONLY.mfaEncryptionKey,
+    });
+    expect(issues).toHaveProperty('IP_HASH_SECRET');
+    expect(issues).toHaveProperty('MFA_ENCRYPTION_KEY');
+  });
+
+  it.each([
+    'postgresql://tableflow_app:tableflow_app@db.internal:5432/tableflow',
+    'postgresql://tableflow:tableflow@db.internal:5432/tableflow',
+    'postgresql://postgres:postgres@db.internal:5432/tableflow',
+    'postgresql://tf_runtime@db.internal:5432/tableflow',
+  ])('staging rejects development or empty database credentials (%s)', (url) => {
+    expect(issuesOf({ ...STAGING, DATABASE_URL: url })).toHaveProperty('DATABASE_URL');
+    expect(
+      issuesOf({
+        ...STAGING,
+        DATABASE_MIGRATION_URL: url.replace('db.internal', 'other.internal'),
+      }),
+    ).toHaveProperty('DATABASE_MIGRATION_URL');
+  });
+
+  it('production forbids the console email provider; staging allows it', () => {
+    expect(issuesOf(PROD)).toEqual({
+      EMAIL_PROVIDER: 'the "console" provider is not allowed when APP_ENV=production',
+    });
+    expect(loadEnv(STAGING).emailProvider).toBe('console');
+  });
+
+  it('production has no valid email provider until a real adapter exists', () => {
+    for (const provider of ['console', 'memory', undefined]) {
+      expect(issuesOf({ ...PROD, EMAIL_PROVIDER: provider })).toHaveProperty('EMAIL_PROVIDER');
+    }
+  });
+
+  it('never prints the database password when rejecting credentials', () => {
+    try {
+      loadEnv({ ...PROD, WEB_ORIGIN: 'http://insecure.example' });
+    } catch (error) {
+      expect((error as Error).message).not.toContain(SENSITIVE_MARKER);
+      return;
+    }
+    throw new Error('Expected loadEnv to throw');
+  });
+});
+
+describe('loadToolingEnv()', () => {
+  it('requires only the owner connection', () => {
+    expect(loadToolingEnv({ DATABASE_MIGRATION_URL: DEV.DATABASE_MIGRATION_URL })).toEqual({
+      appEnv: 'development',
+      databaseMigrationUrl: DEV.DATABASE_MIGRATION_URL,
+      webOrigin: undefined,
+    });
+  });
+
+  it('fails without it and never echoes values', () => {
+    expect(() => loadToolingEnv({})).toThrow(EnvValidationError);
+    try {
+      loadToolingEnv({ DATABASE_MIGRATION_URL: `mysql://x:${SENSITIVE_MARKER}@h/db` });
+    } catch (error) {
+      expect((error as Error).message).toContain('DATABASE_MIGRATION_URL');
+      expect((error as Error).message).not.toContain(SENSITIVE_MARKER);
+      return;
+    }
+    throw new Error('Expected loadToolingEnv to throw');
+  });
+});
