@@ -605,6 +605,15 @@ describe('products', () => {
     expect((await patch(owner, `products/${id}`, { modifierGroupIds: [] })).status).toBe(200);
     expect(await groupsOf()).toEqual([]);
 
+    // Attached again in the very position it had before it was detached.
+    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [g1] })).status).toBe(200);
+    expect(await groupsOf()).toEqual([g1]);
+    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [] })).status).toBe(200);
+    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [g1] })).status).toBe(200);
+    expect(await groupsOf()).toEqual([g1]);
+    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [] })).status).toBe(200);
+    expect(await groupsOf()).toEqual([]);
+
     // One row per pair, ever: an attachment is revived, not duplicated.
     const rows = await t.db.owner.query<{ n: string }>(
       'SELECT count(*) AS n FROM product_modifier_groups WHERE product_id = $1',
@@ -614,10 +623,10 @@ describe('products', () => {
     const audit = await auditOf(id);
     expect(audit.at(-1)).toMatchObject({
       action: 'product.updated',
-      before: { modifierGroupIds: [g1, g3] },
+      before: { modifierGroupIds: [g1] },
       after: { modifierGroupIds: [] },
     });
-    expect((await get(owner, `products/${id}`)).body.version).toBe(4);
+    expect((await get(owner, `products/${id}`)).body.version).toBe(8);
   });
 
   it('description and image can be removed with null; the category can change', async () => {

@@ -127,11 +127,13 @@ describe('a media asset has a one-way life', () => {
     ['REJECTED', 'READY'],
   ] as const)('%s never becomes %s', async (from, to) => {
     const asset = await newAsset(from);
+    // Only the status: no other rule (immutable columns of a READY asset) can
+    // be what refuses this.
     expect(
-      await rejected(
-        `UPDATE media_assets SET status = $2::media_status, width = 10, height = 10 WHERE id = $1`,
-        [asset, to],
-      ),
+      await rejected(`UPDATE media_assets SET status = $2::media_status WHERE id = $1`, [
+        asset,
+        to,
+      ]),
     ).toBe(E.IMMUTABLE_COLUMN);
   });
 
@@ -367,6 +369,70 @@ describe('an image that a live product shows cannot be deleted', () => {
     const deletedProduct = await newProduct(second);
     await db.owner.query(`UPDATE products SET deleted_at = now() WHERE id = $1`, [deletedProduct]);
     await db.owner.query(`UPDATE media_assets SET deleted_at = now() WHERE id = $1`, [second]);
+  });
+
+  it('a deletion waits for an attachment that has not committed yet, and is then refused', async () => {
+    const asset = await newAsset('READY');
+    const product = await newProduct(null);
+    const attaching = await db.owner.connect();
+    try {
+      await attaching.query('BEGIN');
+      await attaching.query(`UPDATE products SET image_id = $2 WHERE id = $1`, [product, asset]);
+      // The attachment is not visible to anyone else yet, and still the
+      // deletion cannot go ahead: it has to wait for the row the product locked.
+      const deleting = await db.owner.connect();
+      try {
+        await deleting.query(`SET lock_timeout = '300ms'`);
+        expect(
+          await sqlStateOfRejection(
+            deleting.query(`UPDATE media_assets SET deleted_at = now() WHERE id = $1`, [asset]),
+          ),
+        ).toBe('55P03'); // lock_not_available: it was waiting
+        await attaching.query('COMMIT');
+        expect(
+          await sqlStateOfRejection(
+            deleting.query(`UPDATE media_assets SET deleted_at = now() WHERE id = $1`, [asset]),
+          ),
+        ).toBe(E.MEDIA_IN_USE);
+      } finally {
+        await deleting.query('RESET lock_timeout');
+        deleting.release();
+      }
+    } finally {
+      await attaching.query('ROLLBACK').catch(() => undefined);
+      attaching.release();
+    }
+  });
+
+  it('an attachment waits for a deletion that has not committed yet, and is then refused', async () => {
+    const asset = await newAsset('READY');
+    const product = await newProduct(null);
+    const deleting = await db.owner.connect();
+    try {
+      await deleting.query('BEGIN');
+      await deleting.query(`UPDATE media_assets SET deleted_at = now() WHERE id = $1`, [asset]);
+      const attaching = await db.owner.connect();
+      try {
+        await attaching.query(`SET lock_timeout = '300ms'`);
+        expect(
+          await sqlStateOfRejection(
+            attaching.query(`UPDATE products SET image_id = $2 WHERE id = $1`, [product, asset]),
+          ),
+        ).toBe('55P03');
+        await deleting.query('COMMIT');
+        expect(
+          await sqlStateOfRejection(
+            attaching.query(`UPDATE products SET image_id = $2 WHERE id = $1`, [product, asset]),
+          ),
+        ).toBe(E.IMAGE_NOT_READY);
+      } finally {
+        await attaching.query('RESET lock_timeout');
+        attaching.release();
+      }
+    } finally {
+      await deleting.query('ROLLBACK').catch(() => undefined);
+      deleting.release();
+    }
   });
 
   it('attaching and deleting the same asset at the same moment: never a live product with a deleted image', async () => {
