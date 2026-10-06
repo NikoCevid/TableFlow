@@ -966,6 +966,7 @@ describe('least privilege of the runtime role', () => {
     expect(result.rows.map((row) => row.name)).toEqual([
       'app_user_id',
       'app_venue_id',
+      'tf_guest_sessions_before_update',
       'tf_is_valid_i18n',
       'tf_mfa_factors_before_update',
       'tf_order_transition_allowed',
@@ -974,6 +975,7 @@ describe('least privilege of the runtime role', () => {
       'tf_prevent_unconsume',
       'tf_prevent_user_change',
       'tf_prevent_venue_change',
+      'tf_qr_codes_before_update',
       'tf_set_updated_at',
       'tf_user_sessions_before_update',
       'tf_validate_venue_timezone',

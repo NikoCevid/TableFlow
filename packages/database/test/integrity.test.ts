@@ -490,19 +490,26 @@ describe('CHECK constraints', () => {
     ],
     [
       'uppercase QR token hash',
+      // INSERTs, not UPDATEs: a trigger makes the token of an existing code immutable.
       () => [
-        `UPDATE qr_codes SET token_hash = $2 WHERE id = $1`,
-        [a.qrCodeId, hash().toUpperCase()],
+        `INSERT INTO qr_codes (id, venue_id, table_id, token_hash, token_prefix, status) VALUES (gen_random_uuid(), $1, $2, $3, 'abcd1234', 'REVOKED')`,
+        [a.venueId, a.tableId, hash().toUpperCase()],
       ],
     ],
     // CHAR(64) pads, so a short hash is rejected by the format CHECK, not by "value too long".
     [
       'short QR token hash',
-      () => [`UPDATE qr_codes SET token_hash = 'abc123' WHERE id = $1`, [a.qrCodeId]],
+      () => [
+        `INSERT INTO qr_codes (id, venue_id, table_id, token_hash, token_prefix, status) VALUES (gen_random_uuid(), $1, $2, 'abc123', 'abcd1234', 'REVOKED')`,
+        [a.venueId, a.tableId],
+      ],
     ],
     [
       'QR token prefix with illegal characters',
-      () => [`UPDATE qr_codes SET token_prefix = 'ab cd!' WHERE id = $1`, [a.qrCodeId]],
+      () => [
+        `INSERT INTO qr_codes (id, venue_id, table_id, token_hash, token_prefix, status) VALUES (gen_random_uuid(), $1, $2, $3, 'ab cd!', 'REVOKED')`,
+        [a.venueId, a.tableId, hash()],
+      ],
     ],
     [
       'ACTIVE QR code with a rotation timestamp',
@@ -528,13 +535,16 @@ describe('CHECK constraints', () => {
     ],
     [
       'short guest session token hash',
-      () => [`UPDATE guest_sessions SET token_hash = 'deadbeef' WHERE id = $1`, [a.guestSessionId]],
+      () => [
+        `INSERT INTO guest_sessions (id, venue_id, table_id, qr_code_id, token_hash, expires_at, ip_hash) VALUES (gen_random_uuid(), $1, $2, $3, 'deadbeef', now() + interval '1 hour', NULL)`,
+        [a.venueId, a.tableId, a.qrCodeId],
+      ],
     ],
     [
       'raw IP stored instead of a hash',
       () => [
-        `UPDATE guest_sessions SET ip_hash = '192.168.1.10' WHERE id = $1`,
-        [a.guestSessionId],
+        `INSERT INTO guest_sessions (id, venue_id, table_id, qr_code_id, token_hash, expires_at, ip_hash) VALUES (gen_random_uuid(), $1, $2, $3, $4, now() + interval '1 hour', '192.168.1.10')`,
+        [a.venueId, a.tableId, a.qrCodeId, hash()],
       ],
     ],
     [
