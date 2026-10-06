@@ -56,6 +56,8 @@ import { GuestController } from './modules/guest/guest.controller.ts';
 import { HealthController } from './modules/health/health.controller.ts';
 import { MembersController } from './modules/members/members.controller.ts';
 import { MembersService } from './modules/members/members.service.ts';
+import { MediaController } from './modules/media/media.controller.ts';
+import { MediaService } from './modules/media/media.service.ts';
 import { TablesController } from './modules/tables/tables.controller.ts';
 import { TablesService } from './modules/tables/tables.service.ts';
 import { PlatformVenuesController, VenuesController } from './modules/venues/venues.controller.ts';
@@ -241,6 +243,7 @@ export class AppModule {
         PlatformVenuesController,
         MembersController,
         TablesController,
+        MediaController,
         GuestController,
       ],
       providers: [
@@ -251,6 +254,7 @@ export class AppModule {
         VenuesService,
         MembersService,
         TablesService,
+        MediaService,
         GuestSessionService,
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
         // ORDER MATTERS: guards run in the order they are registered.

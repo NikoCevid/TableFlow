@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { AppModule, type AppDependencies } from './app.module.ts';
+import { API_PREFIX } from './common/http/api-paths.ts';
 import { corsMiddleware } from './common/http/cors.middleware.ts';
 import { jsonBodyMiddleware } from './common/http/json-body.middleware.ts';
 import { requestIdMiddleware } from './common/http/request-id.middleware.ts';
@@ -16,7 +17,7 @@ import type { AppLogger } from './infra/logging/logger.ts';
 import { requestLoggerMiddleware } from './infra/logging/request-logger.middleware.ts';
 import { OPENAPI_UI_PATH, mountOpenApi } from './openapi/document.ts';
 
-export const API_PREFIX = 'api/v1';
+export { API_PREFIX };
 
 /**
  * Builds the fully configured application. `main.ts` and the tests both use

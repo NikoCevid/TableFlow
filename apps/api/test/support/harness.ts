@@ -18,6 +18,7 @@ import {
 } from '@tableflow/shared';
 import type { Role } from '@tableflow/types';
 import * as OTPAuth from 'otpauth';
+import sharp from 'sharp';
 import supertest from 'supertest';
 import { createApp } from '../../src/app.factory.ts';
 import type { Clock } from '../../src/common/clock.ts';
@@ -293,6 +294,75 @@ export interface CreatedTable {
 }
 
 let tableCounter = 0;
+
+// ---------------------------------------------------------------------------
+// Images
+// ---------------------------------------------------------------------------
+
+const sampleImages = new Map<string, Promise<Buffer>>();
+
+/** A small real image (cached per format and size). */
+export function sampleImage(
+  format: 'jpeg' | 'png' | 'webp' = 'jpeg',
+  width = 320,
+  height = 240,
+): Promise<Buffer> {
+  const key = `${format}:${String(width)}x${String(height)}`;
+  let image = sampleImages.get(key);
+  if (image === undefined) {
+    image = sharp({ create: { width, height, channels: 3, background: { r: 120, g: 80, b: 40 } } })
+      .toFormat(format)
+      .toBuffer();
+    sampleImages.set(key, image);
+  }
+  return image;
+}
+
+export const IMAGE_TYPE = {
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+} as const;
+
+export interface UploadedImage {
+  readonly id: string;
+  readonly contentPath: string;
+}
+
+/**
+ * Uploads an image the way the admin UI does (announce, send the bytes,
+ * complete) and returns the READY image. Fails the test if any step fails.
+ */
+export async function uploadImage(
+  agent: supertest.Agent,
+  venueId: string,
+  bytes?: Buffer,
+  contentType: string = IMAGE_TYPE.jpeg,
+): Promise<UploadedImage> {
+  const body = bytes ?? (await sampleImage());
+  const announced = await agent
+    .post(`${API}/venues/${venueId}/media`)
+    .set(browser)
+    .send({ contentType, sizeBytes: body.length });
+  if (announced.status !== 201) {
+    throw new Error(`announce failed: ${announced.status} ${JSON.stringify(announced.body)}`);
+  }
+  const { media, upload } = announced.body as {
+    media: { id: string };
+    upload: { url: string; headers: Record<string, string> };
+  };
+  const sent = await agent.put(upload.url).set(browser).set(upload.headers).send(body);
+  if (sent.status !== 204) {
+    throw new Error(`upload failed: ${sent.status} ${JSON.stringify(sent.body)}`);
+  }
+  const completed = await agent
+    .post(`${API}/venues/${venueId}/media/${media.id}/complete`)
+    .set(browser);
+  if (completed.status !== 200) {
+    throw new Error(`complete failed: ${completed.status} ${JSON.stringify(completed.body)}`);
+  }
+  return completed.body as UploadedImage;
+}
 
 /** The token a QR URL carries (`<origin>/t/<token>`). */
 export function tokenOfQrUrl(url: string): string {

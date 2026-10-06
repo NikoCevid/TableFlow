@@ -32,6 +32,11 @@ export interface GetOptions {
 }
 
 export interface StorageProvider {
+  /**
+   * Whether clients upload straight to this storage (`createUploadUrl` returns
+   * a target). When false, uploads go through the API's own upload endpoint.
+   */
+  readonly directUploads: boolean;
   /** Creates or replaces the object. */
   put(key: string, body: Buffer, options: { readonly contentType: string }): Promise<void>;
   /** The object, or undefined if there is none. */

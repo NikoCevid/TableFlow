@@ -38,6 +38,8 @@ export interface S3StorageConfig {
  * This is the only file that knows the vendor.
  */
 export class S3StorageProvider implements StorageProvider {
+  readonly directUploads = true;
+
   private readonly client: S3Client;
   private readonly bucket: string;
 

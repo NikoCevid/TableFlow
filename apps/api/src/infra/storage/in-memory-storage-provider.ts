@@ -4,11 +4,17 @@ import {
   type StorageProvider,
   type StoredObject,
   type UploadTarget,
+  type UploadUrlOptions,
   assertValidStorageKey,
 } from './storage-provider.ts';
 
 /** TEST ONLY. Keeps objects in process; tests can inspect and fail it. */
 export class InMemoryStorageProvider implements StorageProvider {
+  /**
+   * Tests set this to stand in for object storage with pre-signed uploads; the
+   * "upload" is then a test writing into `objects`.
+   */
+  directUploads = false;
   readonly objects = new Map<string, StoredObject>();
   /** When set, the next put() rejects (to test that a storage failure leaves no half-made state). */
   failNextPut = false;
@@ -57,8 +63,19 @@ export class InMemoryStorageProvider implements StorageProvider {
     });
   }
 
-  /** No direct uploads: bytes go through the API's own upload endpoint. */
-  createUploadUrl(key: string): Promise<UploadTarget | undefined> {
-    return this.run(key, () => undefined);
+  /** No direct uploads unless a test asks for them: bytes go through the API's own endpoint. */
+  createUploadUrl(key: string, options?: UploadUrlOptions): Promise<UploadTarget | undefined> {
+    return this.run(key, () => {
+      if (!this.directUploads || options === undefined) return undefined;
+      return {
+        url: `https://storage.test/${key}?signature=test`,
+        method: 'PUT' as const,
+        headers: {
+          'content-type': options.contentType,
+          'content-length': String(options.contentLength),
+        },
+        expiresAt: new Date(Date.now() + options.expiresInSeconds * 1000),
+      };
+    });
   }
 }

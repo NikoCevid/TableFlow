@@ -26,6 +26,8 @@ function isMissing(error: unknown): boolean {
  * (temporary file + rename), so a reader never sees half an object.
  */
 export class LocalStorageProvider implements StorageProvider {
+  readonly directUploads = false;
+
   private readonly root: string;
 
   constructor(root: string) {
