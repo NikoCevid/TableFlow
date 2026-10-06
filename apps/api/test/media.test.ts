@@ -1,9 +1,14 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { IMAGE_UPLOAD, MENU_LIMITS, SESSION_COOKIE_NAME, sniffImageType } from '@tableflow/shared';
 import sharp from 'sharp';
-import type supertest from 'supertest';
+import supertest from 'supertest';
+import { connect } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.factory.ts';
 import { IMAGE_CACHE_SECONDS } from '../src/common/http/image-response.ts';
+import { createLogger } from '../src/infra/logging/logger.ts';
+import { MemoryRateLimiter } from '../src/infra/rate-limit/memory-rate-limiter.ts';
+import { MediaService } from '../src/modules/media/media.service.ts';
 import { mediaKey, pendingUploadKey } from '../src/infra/storage/storage-provider.ts';
 import {
   API,
@@ -265,28 +270,73 @@ describe('uploading an image', () => {
     expect(await auditOf(image.id)).toEqual(['media.uploaded']);
   });
 
-  it('two completions at once produce one READY image and one audit entry', async () => {
+  it('many completions at once: the upload is inspected once and the image stored once', async () => {
     const mediaId = await sent(owner, await sampleImage());
-    const [first, second] = await Promise.all([
-      complete(owner, mediaId),
-      complete(manager, mediaId),
-    ]);
-    expect([first.status, second.status]).toEqual([200, 200]);
-    expect(first.body).toEqual(second.body);
+    const service = t.app.get(MediaService);
+    let release!: () => void;
+    t.storage.holdGets = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      // The first completion is held while it reads the upload...
+      const first = complete(owner, mediaId).then((r) => r);
+      for (let waited = 0; service.workload.running < 1; waited += 10) {
+        if (waited > 5000) throw new Error('the completion never started');
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      // ...and every other one is refused at once instead of buffering the same upload again.
+      const others = await Promise.all(
+        Array.from({ length: 5 }, (_unused, index) =>
+          complete(index % 2 === 0 ? manager : owner, mediaId),
+        ),
+      );
+      for (const response of others) {
+        expect(response.status).toBe(409);
+        expect(response.body.error.details).toEqual({ reason: 'processing_in_progress' });
+        expect(response.headers['retry-after']).toBe('2');
+      }
+      expect(service.workload).toEqual({ running: 1, waiting: 0 });
+      release();
+      t.storage.holdGets = undefined;
+      const done = await first;
+      expect(done.status).toBe(200);
+      expect(done.body).toMatchObject({ id: mediaId, status: 'READY' });
+    } finally {
+      release();
+      t.storage.holdGets = undefined;
+    }
+    expect(t.storage.puts.filter((key) => key === mediaKey(a.venueId, mediaId))).toHaveLength(1);
     expect(await auditOf(mediaId)).toEqual(['media.uploaded']);
+    // Afterwards it simply answers the READY image.
+    expect((await complete(manager, mediaId)).status).toBe(200);
     expect((await owner.get(`${mediaUrl()}/${mediaId}/content`)).status).toBe(200);
   });
 
   it('the bytes can be sent again before completing; the last upload counts', async () => {
-    const small = await sampleImage('jpeg', 100, 50);
-    const { media } = await announced(owner, small);
-    // Same size and type as announced, different picture.
-    const other = Buffer.from(small);
-    expect((await put(owner, media.id, small)).status).toBe(204);
-    expect((await put(owner, media.id, other)).status).toBe(204);
-    expect((await complete(owner, media.id)).body).toMatchObject({ width: 100, height: 50 });
+    // Two different pictures with exactly the same file size (uncompressed PNG).
+    const solid = (r: number, g: number, b: number) =>
+      sharp({ create: { width: 40, height: 20, channels: 3, background: { r, g, b } } })
+        .png({ compressionLevel: 0 })
+        .toBuffer();
+    const [red, blue] = [await solid(250, 0, 0), await solid(0, 0, 250)];
+    expect(red.length).toBe(blue.length);
+    expect(red.equals(blue)).toBe(false);
+
+    const { media } = await announced(owner, red, IMAGE_TYPE.png);
+    expect((await put(owner, media.id, red, IMAGE_TYPE.png)).status).toBe(204);
+    expect((await put(owner, media.id, blue, IMAGE_TYPE.png)).status).toBe(204);
+    expect((await complete(owner, media.id)).status).toBe(200);
+
+    const served = await owner.get(`${mediaUrl()}/${media.id}/content`).buffer(true);
+    const pixel = await sharp(served.body as Buffer)
+      .raw()
+      .toBuffer();
+    // Blue, not red (WebP is lossy: compare loosely).
+    expect(pixel[0]).toBeLessThan(40);
+    expect(pixel[2]).toBeGreaterThan(200);
     // Once READY, nothing more can be sent.
-    expect((await put(owner, media.id, small)).status).toBe(404);
+    expect((await put(owner, media.id, red, IMAGE_TYPE.png)).status).toBe(404);
+    expect(t.storage.objects.has(pendingUploadKey(a.venueId, media.id))).toBe(false);
   });
 });
 
@@ -395,6 +445,45 @@ describe('sending the bytes through the API', () => {
     expect(((await response.json()) as { error: { details: unknown } }).error.details).toEqual({
       reason: 'content_length_required',
     });
+  });
+
+  it('an upload that is cut off stores nothing and does not disturb the server', async () => {
+    const image = await sampleImage();
+    const { media } = await announced(owner, image);
+    const login = await t
+      .request()
+      .post(`${API}/auth/login`)
+      .set(browser)
+      .send({ email: a.owner.email, password: PASSWORD });
+    const { hostname, port } = new URL(t.baseUrl);
+    await new Promise<void>((resolve, reject) => {
+      const socket = connect(Number(port), hostname, () => {
+        socket.write(
+          [
+            `PUT ${mediaUrl()}/${media.id}/content HTTP/1.1`,
+            `Host: ${hostname}:${port}`,
+            `Origin: ${browser.Origin}`,
+            `Cookie: ${SESSION_COOKIE_NAME}=${sessionCookieOf(login) ?? ''}`,
+            `Content-Type: ${IMAGE_TYPE.jpeg}`,
+            `Content-Length: ${String(image.length)}`,
+            '',
+            '',
+          ].join('\r\n'),
+        );
+        // Half of the announced bytes, then the connection dies.
+        socket.write(image.subarray(0, Math.floor(image.length / 2)), () => {
+          setTimeout(() => {
+            socket.destroy();
+            resolve();
+          }, 150);
+        });
+      });
+      socket.on('error', reject);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(t.storage.objects.has(pendingUploadKey(a.venueId, media.id))).toBe(false);
+    // The announcement is still good and the server still answers.
+    expect((await put(owner, media.id, image)).status).toBe(204);
   });
 
   it('a JSON body is not an upload', async () => {
@@ -616,6 +705,144 @@ describe('object storage with pre-signed uploads', () => {
   });
 });
 
+describe('more than one API instance', () => {
+  it("two instances completing different uploads of one asset: one wins, and the stored file is the winner's", async () => {
+    // A second API process over the same database and the same storage.
+    const second = await createApp({
+      env: t.env,
+      prisma: t.prisma,
+      redis: null,
+      clock: t.clock,
+      emailProvider: t.emails,
+      storageProvider: t.storage,
+      rateLimiter: new MemoryRateLimiter(t.clock),
+      logger: createLogger('silent'),
+    });
+    await second.listen(0, '127.0.0.1');
+    const blocker = await t.db.owner.connect();
+    try {
+      const other = supertest.agent(await second.getUrl());
+      const login = await other
+        .post(`${API}/auth/login`)
+        .set(browser)
+        .send({ email: a.manager.email, password: PASSWORD });
+      expect(login.status).toBe(200);
+
+      // Different pictures of exactly the same file size (a JPEG may carry
+      // trailing bytes; they are ignored and dropped by the pipeline).
+      const [wideJpeg, tallJpeg] = [
+        await sampleImage('jpeg', 60, 20),
+        await sampleImage('jpeg', 20, 60),
+      ];
+      const size = Math.max(wideJpeg.length, tallJpeg.length) + 8;
+      const padded = (image: Buffer) => Buffer.concat([image, Buffer.alloc(size - image.length)]);
+      const [wide, tall] = [padded(wideJpeg), padded(tallJpeg)];
+      expect(wide.length).toBe(tall.length);
+      const key = pendingUploadKey(a.venueId, '');
+      const { media } = await announced(owner, wide, IMAGE_TYPE.jpeg);
+      const uploadKey = `${key}${media.id}`;
+      const finalKey = mediaKey(a.venueId, media.id);
+      await t.storage.put(uploadKey, wide, { contentType: IMAGE_TYPE.jpeg });
+
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM venues WHERE id = $1 FOR UPDATE', [a.venueId]);
+      // Instance 1 inspects the first upload and waits at the venue lock...
+      const first = complete(owner, media.id).then((r) => r);
+      await waitForBlockedStatement(t, 1);
+      // ...the client uploads again (a pre-signed URL can be used more than once)...
+      await t.storage.put(uploadKey, tall, { contentType: IMAGE_TYPE.jpeg });
+      // ...and instance 2 inspects the second upload and waits too.
+      const again = other
+        .post(`${mediaUrl()}/${media.id}/complete`)
+        .set(browser)
+        .then((r) => r);
+      await waitForBlockedStatement(t, 2);
+      expect(t.storage.puts).not.toContain(finalKey);
+      await blocker.query('COMMIT');
+
+      const [one, two] = await Promise.all([first, again]);
+      expect([one.status, two.status]).toEqual([200, 200]);
+      expect(one.body).toEqual(two.body);
+
+      // Written exactly once, and what is stored is what the row and the audit describe.
+      expect(t.storage.puts.filter((written) => written === finalKey)).toHaveLength(1);
+      const row = await rowOf(media.id);
+      const stored = t.storage.objects.get(finalKey)?.body ?? Buffer.alloc(0);
+      const metadata = await sharp(stored).metadata();
+      expect([metadata.width, metadata.height]).toEqual([row.width, row.height]);
+      expect(stored.length).toBe(row.size_bytes);
+      expect([
+        [60, 20],
+        [20, 60],
+      ]).toContainEqual([row.width, row.height]);
+      const audit = await t.db.owner.query<{ after: { size_bytes: number; width: number } }>(
+        `SELECT after FROM audit_logs WHERE entity_id = $1 AND action = 'media.uploaded'`,
+        [media.id],
+      );
+      expect(audit.rows).toEqual([
+        { after: { size_bytes: row.size_bytes, width: row.width, height: row.height } },
+      ]);
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+      await second.close();
+    }
+  });
+});
+
+describe('bounded work', () => {
+  it('refuses new images at once when too many are already being inspected', async () => {
+    const venue = await createVenue(t, 'Busy');
+    const agent = await signIn(t, venue.owner.email);
+    const image = await sampleImage('jpeg', 64, 64);
+    const ids: string[] = [];
+    // 2 at work + 8 in line is the most one process takes on; one more is too many.
+    for (let n = 0; n < 11; n += 1) {
+      const response = await agent
+        .post(mediaUrl(venue.venueId))
+        .set(browser)
+        .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: image.length });
+      const id = (response.body as Announced).media.id;
+      await t.storage.put(pendingUploadKey(venue.venueId, id), image, {
+        contentType: IMAGE_TYPE.jpeg,
+      });
+      ids.push(id);
+    }
+    const finish = (id: string) =>
+      agent.post(`${mediaUrl(venue.venueId)}/${id}/complete`).set(browser);
+
+    let release!: () => void;
+    t.storage.holdGets = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      const inFlight = ids.slice(0, 10).map((id) => finish(id).then((r) => r));
+      // Wait until all ten are in: two at work, eight in line.
+      const service = t.app.get(MediaService);
+      for (let waited = 0; service.workload.waiting < 8; waited += 10) {
+        if (waited > 5000) throw new Error('the queue never filled up');
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(service.workload).toEqual({ running: 2, waiting: 8 });
+      const refused = await finish(ids[10] ?? '');
+      expect(refused.status).toBe(429);
+      expect(refused.body.error.code).toBe('RATE_LIMITED');
+      expect(refused.body.error.details).toEqual({ reason: 'image_queue_full' });
+      expect(refused.headers['retry-after']).toBe('5');
+
+      release();
+      t.storage.holdGets = undefined;
+      const done = await Promise.all(inFlight);
+      expect(done.map((response) => response.status)).toEqual(Array<number>(10).fill(200));
+    } finally {
+      release();
+      t.storage.holdGets = undefined;
+    }
+    // The refused one lost nothing: it is still open and completes now.
+    expect((await finish(ids[10] ?? '')).status).toBe(200);
+  });
+});
+
 describe('reading images', () => {
   it('every role of the venue can list, read and fetch; only READY images are listed', async () => {
     const image = await uploadImage(owner, a.venueId);
@@ -816,8 +1043,9 @@ describe('deleting', () => {
       await blocker.query('SELECT 1 FROM venues WHERE id = $1 FOR UPDATE', [a.venueId]);
       const pending = complete(owner, mediaId).then((r) => r);
       await waitForBlockedStatement(t);
-      // The processed file is already stored; the row does not say READY yet.
-      expect(t.storage.objects.has(mediaKey(a.venueId, mediaId))).toBe(true);
+      // The image is processed, and nothing of it has been stored yet: the
+      // file is written only once the row is locked and found PENDING.
+      expect(t.storage.objects.has(mediaKey(a.venueId, mediaId))).toBe(false);
       await blocker.query(`UPDATE media_assets SET deleted_at = now() WHERE id = $1`, [mediaId]);
       await blocker.query('COMMIT');
       expect((await pending).status).toBe(404);
@@ -825,11 +1053,49 @@ describe('deleting', () => {
       blocker.release();
     }
     expect((await rowOf(mediaId)).status).toBe('PENDING');
-    expect(t.storage.objects.has(mediaKey(a.venueId, mediaId))).toBe(false);
-    expect(t.storage.objects.has(pendingUploadKey(a.venueId, mediaId))).toBe(false);
+    // The processed file was never written.
+    expect(t.storage.puts).not.toContain(mediaKey(a.venueId, mediaId));
     expect(await auditOf(mediaId)).toEqual([]);
   });
+
+  it('a deletion through the API in the same moment leaves no file behind, whoever comes first', async () => {
+    for (let round = 0; round < 6; round += 1) {
+      const mediaId = await sent(owner, await sampleImage());
+      const [completed, removed] = await Promise.all([
+        complete(owner, mediaId),
+        remove(manager, mediaId),
+      ]);
+      expect(removed.status).toBe(204);
+      expect([200, 404]).toContain(completed.status);
+      const row = await rowOf(mediaId);
+      expect(row.deleted_at).not.toBeNull();
+      expect(t.storage.objects.has(mediaKey(a.venueId, mediaId))).toBe(false);
+      expect(t.storage.objects.has(pendingUploadKey(a.venueId, mediaId))).toBe(false);
+      expect((await owner.get(`${mediaUrl()}/${mediaId}/content`)).status).toBe(404);
+    }
+  });
+
+  it('a storage failure while deleting the file does not undo or fail the deletion', async () => {
+    const image = await uploadImage(owner, a.venueId);
+    t.storage.failNextDelete = true;
+    expect((await remove(owner, image.id)).status).toBe(204);
+    expect((await rowOf(image.id)).deleted_at).not.toBeNull();
+    // Whatever is left in storage is unreachable: the row is gone for every reader.
+    expect((await owner.get(`${mediaUrl()}/${image.id}`)).status).toBe(404);
+    expect((await owner.get(`${mediaUrl()}/${image.id}/content`)).status).toBe(404);
+  });
 });
+
+/** Fills a venue with images the way the database allows: announced, then processed. */
+const FILL_WITH_PENDING = `
+  INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes)
+  SELECT id, $1::uuid, 'uploads/venues/' || $1 || '/' || id, 'image/png', 10
+    FROM (SELECT gen_random_uuid() AS id FROM generate_series(1, $2::int)) AS ids`;
+const MAKE_READY = `
+  UPDATE media_assets
+     SET status = 'READY', storage_key = 'venues/' || venue_id || '/media/' || id || '.webp',
+         content_type = 'image/webp', width = 1, height = 1
+   WHERE venue_id = $1 AND status = 'PENDING'`;
 
 describe('limits', () => {
   it('announced uploads that nobody completed are closed after an hour and stop counting', async () => {
@@ -860,18 +1126,49 @@ describe('limits', () => {
     expect(t.storage.objects.has(pendingUploadKey(venue.venueId, stale.media.id))).toBe(false);
     // One that is not an hour old yet is left alone.
     expect((await rowOf(recent.media.id)).status).toBe('PENDING');
+    // Housekeeping is recorded as the system's act, not the member's.
+    const audit = await t.db.owner.query<{
+      action: string;
+      actor_type: string;
+      actor_user_id: unknown;
+    }>(`SELECT action, actor_type, actor_user_id FROM audit_logs WHERE entity_id = $1`, [
+      stale.media.id,
+    ]);
+    expect(audit.rows).toEqual([
+      { action: 'media.upload_expired', actor_type: 'SYSTEM', actor_user_id: null },
+    ]);
+  });
+
+  it('an upload that was left for more than an hour can no longer be completed', async () => {
+    const mediaId = await sent(owner, await sampleImage());
+    t.clock.advanceMinutes(61);
+    const late = await complete(owner, mediaId);
+    expect(late.status).toBe(409);
+    expect(late.body.error.details).toEqual({ reason: 'upload_expired' });
+    expect((await rowOf(mediaId)).status).toBe('PENDING');
+    expect(t.storage.puts).not.toContain(mediaKey(a.venueId, mediaId));
+  });
+
+  it('closing stale uploads never touches an image that became READY', async () => {
+    const venue = await createVenue(t, 'StaleReady');
+    const agent = await signIn(t, venue.owner.email);
+    const image = await uploadImage(agent, venue.venueId);
+    t.clock.advanceMinutes(120);
+    const response = await agent
+      .post(mediaUrl(venue.venueId))
+      .set(browser)
+      .send({ contentType: IMAGE_TYPE.png, sizeBytes: 10 });
+    expect(response.status).toBe(201);
+    expect((await rowOf(image.id)).status).toBe('READY');
+    expect((await agent.get(`${mediaUrl(venue.venueId)}/${image.id}/content`)).status).toBe(200);
   });
 
   it('a venue cannot hold more images than the limit; deleted ones do not count', async () => {
     const venue = await createVenue(t, 'Full');
     const agent = await signIn(t, venue.owner.email);
     // The fixture has one image already.
-    await t.db.owner.query(
-      `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, width, height, status)
-       SELECT gen_random_uuid(), $1, 'venues/full/media/' || n || '.webp', 'image/webp', 10, 1, 1, 'READY'
-         FROM generate_series(1, $2::int) AS n`,
-      [venue.venueId, MENU_LIMITS.mediaAssetsPerVenue - 2],
-    );
+    await t.db.owner.query(FILL_WITH_PENDING, [venue.venueId, MENU_LIMITS.mediaAssetsPerVenue - 2]);
+    await t.db.owner.query(MAKE_READY, [venue.venueId]);
     const post = () =>
       agent
         .post(mediaUrl(venue.venueId))
@@ -899,12 +1196,8 @@ describe('limits', () => {
   it('simultaneous announcements cannot exceed the limit', async () => {
     const venue = await createVenue(t, 'Race');
     const agent = await signIn(t, venue.owner.email);
-    await t.db.owner.query(
-      `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, width, height, status)
-       SELECT gen_random_uuid(), $1, 'venues/race/media/' || n || '.webp', 'image/webp', 10, 1, 1, 'READY'
-         FROM generate_series(1, $2::int) AS n`,
-      [venue.venueId, MENU_LIMITS.mediaAssetsPerVenue - 3],
-    );
+    await t.db.owner.query(FILL_WITH_PENDING, [venue.venueId, MENU_LIMITS.mediaAssetsPerVenue - 3]);
+    await t.db.owner.query(MAKE_READY, [venue.venueId]);
     const responses = await Promise.all(
       Array.from({ length: 6 }, () =>
         agent

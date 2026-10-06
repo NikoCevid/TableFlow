@@ -4,9 +4,11 @@
 -- No table, column, index or enum changes (schema.prisma is untouched).
 -- Integrity that Prisma cannot model:
 --
---   1. A media asset has a one-way life (PENDING -> READY | REJECTED) and a
---      READY asset is immutable: what a product shows can never be swapped
---      behind its back.
+--   1. A media asset has a one-way life (PENDING -> READY | REJECTED), starting
+--      at PENDING, and a READY asset is immutable: what a product shows can
+--      never be swapped behind its back. Its storage key is DERIVED from its
+--      venue and id, so a row can never point at another venue's object (the
+--      object storage is the one place Row Level Security does not reach).
 --   2. A product may only show an image that is READY and not deleted, and an
 --      image that a live product shows cannot be deleted.
 --   3. A modifier never moves to another group.
@@ -18,9 +20,48 @@ ALTER TABLE media_assets
     status <> 'READY' OR (width IS NOT NULL AND height IS NOT NULL)
   );
 
+-- A READY image is always the WebP this system encoded.
+ALTER TABLE media_assets
+  ADD CONSTRAINT media_assets_ready_is_webp CHECK (
+    status <> 'READY' OR content_type = 'image/webp'
+  );
+
+-- The storage key is a function of (status, venue, id) and nothing else:
+--   not yet processed:  uploads/venues/<venue>/<id>          (never served)
+--   READY:              venues/<venue>/media/<id>.webp
+-- Mirrors pendingUploadKey() and mediaKey() in the API's storage port.
+ALTER TABLE media_assets
+  ADD CONSTRAINT media_assets_storage_key_bound CHECK (
+    storage_key = CASE
+      WHEN status = 'READY' THEN 'venues/' || venue_id::text || '/media/' || id::text || '.webp'
+      ELSE 'uploads/venues/' || venue_id::text || '/' || id::text
+    END
+  );
+
 -- -----------------------------------------------------------------------------
 -- 1 + 2b. media_assets
 -- -----------------------------------------------------------------------------
+
+-- Every asset starts as an announced upload; READY is reached only through
+-- the transition below, never by an INSERT.
+CREATE FUNCTION tf_media_assets_before_insert() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.status <> 'PENDING'
+     OR NEW.deleted_at IS NOT NULL
+     OR NEW.width IS NOT NULL
+     OR NEW.height IS NOT NULL THEN
+    RAISE EXCEPTION 'a media asset is created as a PENDING upload'
+      USING ERRCODE = 'TF011', TABLE = 'media_assets';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER media_assets_before_insert
+  BEFORE INSERT ON media_assets
+  FOR EACH ROW EXECUTE FUNCTION tf_media_assets_before_insert();
 
 -- Reads `products`, therefore pins its search_path.
 CREATE FUNCTION tf_media_assets_before_update() RETURNS trigger
@@ -96,7 +137,11 @@ BEGIN
   IF NEW.image_id IS NULL THEN
     RETURN NEW;
   END IF;
-  IF TG_OP = 'UPDATE' AND NEW.image_id IS NOT DISTINCT FROM OLD.image_id THEN
+  -- Checked when the image changes, and when a deleted product comes back
+  -- (its image may have been deleted while nothing showed it).
+  IF TG_OP = 'UPDATE'
+     AND NEW.image_id IS NOT DISTINCT FROM OLD.image_id
+     AND NOT (OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NULL) THEN
     RETURN NEW;
   END IF;
 
@@ -115,7 +160,7 @@ END
 $$;
 
 CREATE TRIGGER products_check_image
-  BEFORE INSERT OR UPDATE OF image_id ON products
+  BEFORE INSERT OR UPDATE OF image_id, deleted_at ON products
   FOR EACH ROW EXECUTE FUNCTION tf_products_check_image();
 
 -- -----------------------------------------------------------------------------

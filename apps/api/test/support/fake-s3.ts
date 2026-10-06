@@ -1,5 +1,6 @@
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { crc32 } from 'node:zlib';
 
 export interface FakeS3Request {
   readonly method: string;
@@ -16,6 +17,8 @@ export interface FakeS3 {
   readonly requests: FakeS3Request[];
   /** When > 0, the next N requests are answered 500 (and the counter decreases). */
   failNext: number;
+  /** When set, objects are sent without a Content-Length (chunked), as some stores and proxies do. */
+  omitContentLength: boolean;
   close(): Promise<void>;
 }
 
@@ -28,14 +31,15 @@ const xmlError = (code: string, message: string) =>
  * an HTTP server in tests.
  *
  * It checks what a client must get right (bucket, key, an AWS4 signature being
- * present, signed headers of presigned uploads, the declared length) but it
- * does NOT verify signatures. It proves the adapter speaks the protocol; it is
+ * present, signed headers of presigned uploads, the declared length, a
+ * checksum matching the body when one is sent) but it does NOT verify
+ * signatures. It proves the adapter speaks the protocol; it is
  * not evidence about any particular storage service.
  */
 export async function startFakeS3(bucket = 'tableflow-test'): Promise<FakeS3> {
   const objects = new Map<string, { body: Buffer; contentType: string }>();
   const requests: FakeS3Request[] = [];
-  const state = { failNext: 0 };
+  const state = { failNext: 0, omitContentLength: false };
 
   const handle = (req: IncomingMessage, res: ServerResponse, body: Buffer): void => {
     const url = new URL(req.url ?? '/', 'http://fake-s3.local');
@@ -96,6 +100,18 @@ export async function startFakeS3(bucket = 'tableflow-test'): Promise<FakeS3> {
         send(400, xmlError('IncompleteBody', 'length mismatch'));
         return;
       }
+      // A checksum carried by the request (header or pre-signed query) must be
+      // the checksum of the body that arrived, as real stores require.
+      const checksum =
+        url.searchParams.get('x-amz-checksum-crc32') ?? req.headers['x-amz-checksum-crc32'];
+      if (typeof checksum === 'string') {
+        const actual = Buffer.alloc(4);
+        actual.writeUInt32BE(crc32(body));
+        if (checksum !== actual.toString('base64')) {
+          send(400, xmlError('BadDigest', 'the checksum does not match the body'));
+          return;
+        }
+      }
       objects.set(key, {
         body,
         contentType: req.headers['content-type'] ?? 'binary/octet-stream',
@@ -107,6 +123,15 @@ export async function startFakeS3(bucket = 'tableflow-test'): Promise<FakeS3> {
       const object = objects.get(key);
       if (object === undefined) {
         send(404, xmlError('NoSuchKey', 'The specified key does not exist.'));
+        return;
+      }
+      if (state.omitContentLength && method === 'GET') {
+        res.writeHead(200, { 'content-type': object.contentType });
+        // Several chunks, so a bounded reader has to count as it goes.
+        for (let offset = 0; offset < object.body.length; offset += 1024) {
+          res.write(object.body.subarray(offset, offset + 1024));
+        }
+        res.end();
         return;
       }
       send(200, method === 'HEAD' ? Buffer.alloc(0) : object.body, {
@@ -143,6 +168,12 @@ export async function startFakeS3(bucket = 'tableflow-test'): Promise<FakeS3> {
     },
     set failNext(value: number) {
       state.failNext = value;
+    },
+    get omitContentLength() {
+      return state.omitContentLength;
+    },
+    set omitContentLength(value: boolean) {
+      state.omitContentLength = value;
     },
     close: () =>
       new Promise<void>((resolve, reject) => {

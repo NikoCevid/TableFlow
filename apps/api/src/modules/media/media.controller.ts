@@ -21,7 +21,7 @@ import {
 } from '@tableflow/validation';
 import type { Request, Response } from 'express';
 import { sendImage } from '../../common/http/image-response.ts';
-import { readRawBody } from '../../common/http/raw-body.ts';
+import { declaredBodyLength, readRawBody } from '../../common/http/raw-body.ts';
 import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
@@ -127,9 +127,13 @@ export class MediaController {
     @Req() req: Request,
   ): Promise<void> {
     this.media.assertUploadsThroughApi();
-    // Read here, not in a middleware: every guard has already passed.
-    const body = await readRawBody(req, IMAGE_UPLOAD.maxBytes);
-    await this.media.receive(principal, mediaId, req.headers['content-type'], body);
+    // Only the headers so far. The body is read by the service once it knows
+    // the upload is expected, and here rather than in a middleware: every
+    // guard has already passed.
+    const declared = declaredBodyLength(req, IMAGE_UPLOAD.maxBytes);
+    await this.media.receive(principal, mediaId, req.headers['content-type'], declared, () =>
+      readRawBody(req, IMAGE_UPLOAD.maxBytes),
+    );
   }
 
   @Post(':mediaId/complete')
@@ -153,11 +157,12 @@ export class MediaController {
   @Delete(':mediaId')
   @HttpCode(204)
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'media',
     summary: 'Delete an image. Refused while a product shows it.',
     status: 204,
-    errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT'],
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT', 'RATE_LIMITED'],
   })
   async remove(
     @CurrentPrincipal() principal: StaffPrincipal,

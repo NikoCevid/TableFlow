@@ -556,32 +556,44 @@ describe('CHECK constraints', () => {
     ],
     [
       'SVG media asset',
-      // INSERTs, not UPDATEs: a trigger makes a READY asset immutable.
-      () => [
-        `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, status) VALUES (gen_random_uuid(), $1, gen_random_uuid()::text, 'image/svg+xml', 100, 'PENDING')`,
-        [a.venueId],
-      ],
+      // INSERTs with a valid upload key, so that exactly the named rule refuses them.
+      () => {
+        const id = uuidv7();
+        return [
+          `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes) VALUES ($1, $2, $3, 'image/svg+xml', 100)`,
+          [id, a.venueId, `uploads/venues/${a.venueId}/${id}`],
+        ];
+      },
     ],
     [
       'empty media asset',
-      () => [
-        `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, status) VALUES (gen_random_uuid(), $1, gen_random_uuid()::text, 'image/png', 0, 'PENDING')`,
-        [a.venueId],
-      ],
+      () => {
+        const id = uuidv7();
+        return [
+          `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes) VALUES ($1, $2, $3, 'image/png', 0)`,
+          [id, a.venueId, `uploads/venues/${a.venueId}/${id}`],
+        ];
+      },
     ],
     [
       'oversized media asset',
-      () => [
-        `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, status) VALUES (gen_random_uuid(), $1, gen_random_uuid()::text, 'image/png', 20971521, 'PENDING')`,
-        [a.venueId],
-      ],
+      () => {
+        const id = uuidv7();
+        return [
+          `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes) VALUES ($1, $2, $3, 'image/png', 20971521)`,
+          [id, a.venueId, `uploads/venues/${a.venueId}/${id}`],
+        ];
+      },
     ],
     [
-      'READY media asset without dimensions',
-      () => [
-        `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, status) VALUES (gen_random_uuid(), $1, gen_random_uuid()::text, 'image/webp', 100, 'READY')`,
-        [a.venueId],
-      ],
+      'media asset whose storage key is not its own',
+      () => {
+        const id = uuidv7();
+        return [
+          `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes) VALUES ($1, $2, $3, 'image/png', 100)`,
+          [id, a.venueId, `uploads/venues/${b.venueId}/${id}`],
+        ];
+      },
     ],
     [
       'invitation with an uppercase email',

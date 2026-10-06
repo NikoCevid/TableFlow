@@ -44,6 +44,40 @@ export interface VenueFixture {
 }
 
 /**
+ * A READY image, reached the only way the database allows: announced as a
+ * PENDING upload, then processed. (No object exists in any storage for it.)
+ */
+export async function insertReadyMediaAsset(
+  db: Queryable,
+  venueId: string,
+  id: string = uuidv7(),
+): Promise<string> {
+  await insertPendingMediaAsset(db, venueId, id);
+  await db.query(
+    `UPDATE media_assets
+        SET status = 'READY', storage_key = $2, content_type = 'image/webp',
+            size_bytes = 1024, width = 640, height = 480
+      WHERE id = $1`,
+    [id, `venues/${venueId}/media/${id}.webp`],
+  );
+  return id;
+}
+
+/** An announced upload that has not been processed. */
+export async function insertPendingMediaAsset(
+  db: Queryable,
+  venueId: string,
+  id: string = uuidv7(),
+): Promise<string> {
+  await db.query(
+    `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes)
+     VALUES ($1, $2, $3, 'image/jpeg', 2048)`,
+    [id, venueId, `uploads/venues/${venueId}/${id}`],
+  );
+  return id;
+}
+
+/**
  * Inserts one complete, valid venue graph. Run it on the OWNER pool: fixtures
  * are not subject to RLS.
  */
@@ -141,11 +175,7 @@ export async function createVenueFixture(db: Queryable, label: string): Promise<
     `INSERT INTO categories (id, venue_id, name_i18n) VALUES ($1, $2, '{"hr":"Kava"}')`,
     [f.categoryId, f.venueId],
   );
-  await db.query(
-    `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, width, height, status)
-     VALUES ($1, $2, $3, 'image/webp', 1024, 640, 480, 'READY')`,
-    [f.mediaAssetId, f.venueId, `venues/${f.venueId}/media/${f.mediaAssetId}.webp`],
-  );
+  await insertReadyMediaAsset(db, f.venueId, f.mediaAssetId);
   await db.query(
     `INSERT INTO products (id, venue_id, category_id, name_i18n, price_gross, image_id) VALUES
        ($1, $3, $4, '{"hr":"Espresso","en":"Espresso"}', $5, $6),

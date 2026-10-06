@@ -6,7 +6,7 @@ import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { AppModule, type AppDependencies } from './app.module.ts';
-import { API_PREFIX } from './common/http/api-paths.ts';
+import { API_PREFIX, apiPath } from './common/http/api-paths.ts';
 import { corsMiddleware } from './common/http/cors.middleware.ts';
 import { jsonBodyMiddleware } from './common/http/json-body.middleware.ts';
 import { requestIdMiddleware } from './common/http/request-id.middleware.ts';
@@ -18,6 +18,9 @@ import { requestLoggerMiddleware } from './infra/logging/request-logger.middlewa
 import { OPENAPI_UI_PATH, mountOpenApi } from './openapi/document.ts';
 
 export { API_PREFIX };
+
+/** The routes that answer `If-None-Match` with 304. */
+const CONDITIONAL_GET_PATHS: ReadonlySet<string> = new Set([apiPath('/guest/menu')]);
 
 /**
  * Builds the fully configured application. `main.ts` and the tests both use
@@ -70,6 +73,17 @@ export async function createApp(deps: AppDependencies): Promise<INestApplication
   // Responses carry session and tenant data: never cache them.
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  // ETags are set by the routes that mean one (a version for If-Match, the
+  // menu's content tag); nothing is tagged automatically. And a conditional GET
+  // is honoured only where a route supports it: elsewhere the ETag is a version
+  // for optimistic concurrency, not a promise that the answer is unchanged
+  // (Express would otherwise answer 304 on its own whenever the two match).
+  app.set('etag', false);
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    if (!CONDITIONAL_GET_PATHS.has(req.path)) delete req.headers['if-none-match'];
     next();
   });
 

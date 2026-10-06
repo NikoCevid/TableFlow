@@ -24,8 +24,10 @@ import {
   pendingUploadKey,
 } from '../../infra/storage/storage-provider.ts';
 import {
+  ImageQueueFullError,
   ImageRejectedError,
   type ImageRejectionReason,
+  ImageWorkQueue,
   type ProcessedImage,
   processImage,
 } from './image-processing.ts';
@@ -47,6 +49,14 @@ interface MediaRow {
   readonly sizeBytes: number;
   readonly width: number | null;
   readonly height: number | null;
+  readonly createdAt: Date;
+}
+
+/** What the row lock returns: enough to decide, nothing to show. */
+interface LockedAsset {
+  readonly status: MediaStatus;
+  readonly contentType: string;
+  readonly sizeBytes: number;
   readonly createdAt: Date;
 }
 
@@ -87,10 +97,15 @@ export interface MediaPage {
   readonly nextCursor: string | null;
 }
 
-/** An announced upload that was never completed is discarded after this long. */
+/** An announced upload that was never completed is closed after this long. */
 const STALE_UPLOAD_MINUTES = 60;
 /** How many stale uploads one request cleans up at most. */
 const STALE_UPLOAD_BATCH = 25;
+/**
+ * The transaction that stores the processed file holds a row lock while it
+ * talks to the object storage; it gets more time than the default.
+ */
+const STORE_TRANSACTION_TIMEOUT_MS = 20_000;
 
 /**
  * Images of a venue (product pictures).
@@ -107,9 +122,24 @@ const STALE_UPLOAD_BATCH = 25;
  *                  prefix. Only then is the row READY. The original is deleted.
  *
  * Nothing a client uploaded is ever served as it arrived.
+ *
+ * STORAGE KEYS are never read from the database: they are derived from the
+ * venue of the authenticated principal and the id (and the database enforces
+ * the same derivation), so no row can make this service read another venue's
+ * object.
+ *
+ * THE PROCESSED FILE is written only while the asset's row is locked and
+ * verified to be PENDING, in the transaction that makes it READY. A READY
+ * asset's file is therefore never written again, and the file a READY row has
+ * is the one its size, dimensions and audit entry describe.
  */
 @Injectable()
 export class MediaService {
+  /** Bounds the memory uploads being inspected can take in this process. */
+  private readonly work = new ImageWorkQueue();
+  /** Assets this process is completing right now: one completion per asset at a time. */
+  private readonly completing = new Set<string>();
+
   constructor(
     @Inject(Db) private readonly db: Db,
     @Inject(AuditService) private readonly audit: AuditService,
@@ -117,6 +147,11 @@ export class MediaService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(LOGGER) private readonly logger: AppLogger,
   ) {}
+
+  /** Images being inspected and waiting in this process (for metrics and tests). */
+  get workload(): { readonly running: number; readonly waiting: number } {
+    return this.work.stats;
+  }
 
   private context(principal: StaffPrincipal) {
     return { venueId: principal.venueId, userId: principal.userId };
@@ -140,7 +175,10 @@ export class MediaService {
     };
   }
 
-  /** Best effort: a leftover object is never served, a failed request is worse. */
+  /**
+   * Best effort: a leftover object is never served, a failed request is worse.
+   * (A sweep that removes what is left behind belongs to the worker.)
+   */
   private async discard(keys: readonly string[], requestId: string): Promise<void> {
     for (const key of keys) {
       try {
@@ -168,6 +206,42 @@ export class MediaService {
     });
     if (row === null) throw new AppError('NOT_FOUND');
     return row;
+  }
+
+  /**
+   * Locks the asset's row for the rest of the transaction and returns its
+   * state, or undefined if this venue has no such live asset. Everything that
+   * changes an asset or writes one of its files goes through this lock.
+   */
+  private async lock(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    mediaId: string,
+  ): Promise<LockedAsset | undefined> {
+    const rows = await tx.$queryRaw<
+      { status: MediaStatus; content_type: string; size_bytes: number; created_at: Date }[]
+    >`
+      SELECT status, content_type, size_bytes, created_at FROM media_assets
+       WHERE id = ${mediaId}::uuid AND venue_id = ${principal.venueId}::uuid
+         AND deleted_at IS NULL AND status IN ('PENDING', 'READY')
+         FOR UPDATE`;
+    const row = rows[0];
+    return row === undefined
+      ? undefined
+      : {
+          status: row.status,
+          contentType: row.content_type,
+          sizeBytes: row.size_bytes,
+          createdAt: row.created_at,
+        };
+  }
+
+  private isUploadWindowOver(createdAt: Date, now: Date): boolean {
+    return now.getTime() > createdAt.getTime() + IMAGE_UPLOAD.uploadUrlTtlSeconds * 1000;
+  }
+
+  private isStale(createdAt: Date, now: Date): boolean {
+    return now.getTime() > createdAt.getTime() + STALE_UPLOAD_MINUTES * 60_000;
   }
 
   // ---------------------------------------------------------------------------
@@ -209,11 +283,11 @@ export class MediaService {
     const row = await this.db.run(this.context(principal), (tx) =>
       tx.mediaAsset.findFirst({
         where: { id: mediaId, venueId: principal.venueId, deletedAt: null, status: 'READY' },
-        select: { storageKey: true },
+        select: { id: true },
       }),
     );
     if (row === null) throw new AppError('NOT_FOUND');
-    return this.read(row.storageKey);
+    return this.read(principal.venueId, row.id);
   }
 
   /**
@@ -233,18 +307,20 @@ export class MediaService {
             some: { deletedAt: null, active: true, category: { deletedAt: null, active: true } },
           },
         },
-        select: { storageKey: true },
+        select: { id: true },
       }),
     );
     if (row === null) throw new AppError('NOT_FOUND');
-    return this.read(row.storageKey);
+    return this.read(guest.venueId, row.id);
   }
 
-  private async read(storageKey: string): Promise<StoredObject> {
-    const object = await this.storage.get(storageKey);
-    // The row says there is an image and storage does not have it.
-    if (object === undefined)
+  /** `venueId` is the caller's own venue, from the principal: the key is built from it. */
+  private async read(venueId: string, mediaId: string): Promise<StoredObject> {
+    const object = await this.storage.get(mediaKey(venueId, mediaId));
+    if (object === undefined) {
+      // The row says there is an image and storage does not have it.
       throw new AppError('NOT_FOUND', { details: { reason: 'image_missing' } });
+    }
     // Whatever the adapter reports: a READY image is the WebP we wrote.
     return { body: object.body, contentType: STORED_IMAGE_CONTENT_TYPE };
   }
@@ -274,10 +350,10 @@ export class MediaService {
       expiresInSeconds: IMAGE_UPLOAD.uploadUrlTtlSeconds,
     });
 
-    const { row, staleKeys } = await this.db.run(this.context(principal), async (tx) => {
+    const { row, expired } = await this.db.run(this.context(principal), async (tx) => {
       // Exclusive: serialises announcements of the venue, so the limit is exact.
       await assertStillPermitted(tx, principal, 'menu.write', 'exclusive');
-      const stale = await this.expireStaleUploads(tx, principal, now);
+      const closed = await this.expireStaleUploads(tx, principal, now, meta);
       const count = await tx.mediaAsset.count({
         where: { venueId: principal.venueId, deletedAt: null },
       });
@@ -305,9 +381,16 @@ export class MediaService {
         select: MEDIA_SELECT,
       });
       if (created === null) throw new Error('The media asset that was just created is not visible');
-      return { row: created, staleKeys: stale };
+      return { row: created, expired: closed };
     });
-    await this.discard(staleKeys, meta.requestId);
+    await this.discard(
+      expired.flatMap((expiredId) => [
+        pendingUploadKey(principal.venueId, expiredId),
+        // A completion may have been cut off after storing its result.
+        mediaKey(principal.venueId, expiredId),
+      ]),
+      meta.requestId,
+    );
 
     return {
       media: this.view(principal.venueId, row),
@@ -332,35 +415,41 @@ export class MediaService {
 
   /**
    * Announced uploads that nobody completed are closed, so they stop counting
-   * against the venue's limit. Returns the storage keys to discard after commit.
+   * against the venue's limit. Returns the ids that were ACTUALLY closed: an
+   * asset that became READY in the meantime is not among them, so its file is
+   * not discarded.
    */
   private async expireStaleUploads(
     tx: TransactionClient,
     principal: StaffPrincipal,
     now: Date,
+    meta: RequestMeta,
   ): Promise<string[]> {
-    const stale = await tx.mediaAsset.findMany({
-      where: {
+    const before = new Date(now.getTime() - STALE_UPLOAD_MINUTES * 60_000);
+    const closed = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE media_assets SET status = 'REJECTED', deleted_at = ${now}
+       WHERE id IN (
+               SELECT id FROM media_assets
+                WHERE venue_id = ${principal.venueId}::uuid AND deleted_at IS NULL
+                  AND status = 'PENDING' AND created_at < ${before}
+                ORDER BY id
+                LIMIT ${STALE_UPLOAD_BATCH}
+                  FOR UPDATE SKIP LOCKED
+             )
+         AND status = 'PENDING' AND deleted_at IS NULL
+      RETURNING id`;
+    for (const { id } of closed) {
+      await this.audit.record(tx, {
         venueId: principal.venueId,
-        deletedAt: null,
-        status: 'PENDING',
-        createdAt: { lt: new Date(now.getTime() - STALE_UPLOAD_MINUTES * 60_000) },
-      },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-      take: STALE_UPLOAD_BATCH,
-    });
-    if (stale.length === 0) return [];
-    const ids = stale.map((row) => row.id);
-    await tx.mediaAsset.updateMany({
-      where: { id: { in: ids }, venueId: principal.venueId, status: 'PENDING', deletedAt: null },
-      data: { status: 'REJECTED', deletedAt: now },
-    });
-    // Both keys: a completion may have been cut off between storing and committing.
-    return ids.flatMap((id) => [
-      pendingUploadKey(principal.venueId, id),
-      mediaKey(principal.venueId, id),
-    ]);
+        // Housekeeping that happens to run on this request: not the member's act.
+        actorType: 'SYSTEM',
+        action: 'media.upload_expired',
+        entityType: 'media_asset',
+        entityId: id,
+        meta,
+      });
+    }
+    return closed.map((row) => row.id);
   }
 
   /**
@@ -374,10 +463,32 @@ export class MediaService {
     }
   }
 
+  /** What an upload through the API must be: the same promises a pre-signed URL holds the client to. */
+  private assertMatchesAnnouncement(
+    row: Pick<LockedAsset, 'status' | 'contentType' | 'sizeBytes' | 'createdAt'>,
+    contentType: string | undefined,
+    length: number,
+    now: Date,
+  ): void {
+    if (row.status !== 'PENDING') throw new AppError('NOT_FOUND');
+    if (this.isUploadWindowOver(row.createdAt, now)) {
+      throw new AppError('CONFLICT', { details: { reason: 'upload_expired' } });
+    }
+    if (contentType !== row.contentType || length !== row.sizeBytes) {
+      throw new AppError('VALIDATION_FAILED', {
+        details: { reason: 'upload_does_not_match_announcement' },
+      });
+    }
+  }
+
   /**
    * Receives the bytes of an announced upload through the API. Only when the
    * storage adapter cannot take uploads directly (local development, tests):
    * with object storage the bytes never pass through this process.
+   *
+   * The announcement is checked against the request HEADERS first, and only
+   * then is the body read (`readBody`): an upload for an unknown asset, of the
+   * wrong type or of the wrong size costs no memory.
    *
    * The bytes are stored as an UNINSPECTED upload; nothing here looks at them.
    */
@@ -385,34 +496,26 @@ export class MediaService {
     principal: StaffPrincipal,
     mediaId: string,
     contentType: string | undefined,
-    body: Buffer,
+    declaredLength: number,
+    readBody: () => Promise<Buffer>,
   ): Promise<void> {
     this.assertUploadsThroughApi();
+    const announced = await this.db.run(this.context(principal), (tx) =>
+      this.find(tx, principal, mediaId),
+    );
+    this.assertMatchesAnnouncement(announced, contentType, declaredLength, this.clock.now());
+
+    const body = await readBody();
+
     const uploadKey = pendingUploadKey(principal.venueId, mediaId);
-    const now = this.clock.now();
     await this.db.run(this.context(principal), async (tx) => {
       await assertStillPermitted(tx, principal, 'menu.write');
       // The row is locked until the bytes are stored: a deletion of the asset
       // waits, and then removes what was stored, instead of leaving it behind.
-      const rows = await tx.$queryRaw<
-        { content_type: string; size_bytes: number; created_at: Date }[]
-      >`
-        SELECT content_type, size_bytes, created_at FROM media_assets
-         WHERE id = ${mediaId}::uuid AND venue_id = ${principal.venueId}::uuid
-           AND deleted_at IS NULL AND status = 'PENDING'
-           FOR UPDATE`;
-      const row = rows[0];
+      const row = await this.lock(tx, principal, mediaId);
       if (row === undefined) throw new AppError('NOT_FOUND');
-      if (now.getTime() > row.created_at.getTime() + IMAGE_UPLOAD.uploadUrlTtlSeconds * 1000) {
-        throw new AppError('CONFLICT', { details: { reason: 'upload_expired' } });
-      }
-      // The same two promises a pre-signed URL holds the client to.
-      if (contentType !== row.content_type || body.length !== row.size_bytes) {
-        throw new AppError('VALIDATION_FAILED', {
-          details: { reason: 'upload_does_not_match_announcement' },
-        });
-      }
-      await this.storage.put(uploadKey, body, { contentType: row.content_type });
+      this.assertMatchesAnnouncement(row, contentType, body.length, this.clock.now());
+      await this.storage.put(uploadKey, body, { contentType: row.contentType });
     });
   }
 
@@ -422,11 +525,6 @@ export class MediaService {
    * Idempotent: completing a READY asset returns it. A file that is not an
    * acceptable image is refused (VALIDATION_FAILED with a fixed reason) and the
    * asset is closed; the client announces a new upload to try again.
-   *
-   * The image is processed OUTSIDE any database transaction (it takes time),
-   * and the processed file is stored BEFORE the row says READY: a READY row
-   * without its file would be a broken product picture, while a file without
-   * a row is merely unused.
    */
   async complete(
     principal: StaffPrincipal,
@@ -437,27 +535,67 @@ export class MediaService {
       this.find(tx, principal, mediaId),
     );
     if (current.status === 'READY') return this.view(principal.venueId, current);
+    if (this.isStale(current.createdAt, this.clock.now())) {
+      throw new AppError('CONFLICT', { details: { reason: 'upload_expired' } });
+    }
+    // One completion per asset at a time in this process: a double click or a
+    // retry storm must not buffer the same upload many times over.
+    if (this.completing.has(mediaId)) {
+      throw new AppError('CONFLICT', {
+        details: { reason: 'processing_in_progress' },
+        headers: { 'Retry-After': '2' },
+      });
+    }
+    this.completing.add(mediaId);
+    try {
+      return await this.inspectAndStore(principal, mediaId, meta);
+    } finally {
+      this.completing.delete(mediaId);
+    }
+  }
 
+  private async inspectAndStore(
+    principal: StaffPrincipal,
+    mediaId: string,
+    meta: RequestMeta,
+  ): Promise<MediaView> {
     const uploadKey = pendingUploadKey(principal.venueId, mediaId);
     const finalKey = mediaKey(principal.venueId, mediaId);
 
+    // The image is processed OUTSIDE any database transaction (it takes time),
+    // and inside the work queue: reading the upload is part of the bounded work.
     let processed: ProcessedImage;
     try {
-      let original: StoredObject | undefined;
-      try {
-        original = await this.storage.get(uploadKey, { maxBytes: IMAGE_UPLOAD.maxBytes });
-      } catch (error) {
-        if (error instanceof ObjectTooLargeError) throw new ImageRejectedError('too_large', error);
-        throw error;
-      }
-      if (original === undefined) {
-        // Nothing was uploaded (yet): not a rejection, the client may still upload.
-        throw new AppError('CONFLICT', { details: { reason: 'upload_missing' } });
-      }
-      processed = await processImage(original.body);
+      processed = await this.work.run(async () => {
+        let original: StoredObject | undefined;
+        try {
+          original = await this.storage.get(uploadKey, { maxBytes: IMAGE_UPLOAD.maxBytes });
+        } catch (error) {
+          if (error instanceof ObjectTooLargeError) {
+            throw new ImageRejectedError('too_large', error);
+          }
+          throw error;
+        }
+        if (original === undefined) {
+          // Nothing was uploaded (yet): not a rejection, the client may still upload.
+          throw new AppError('CONFLICT', { details: { reason: 'upload_missing' } });
+        }
+        return processImage(original.body);
+      });
     } catch (error) {
+      if (error instanceof ImageQueueFullError) {
+        throw new AppError('RATE_LIMITED', {
+          details: { reason: 'image_queue_full' },
+          headers: { 'Retry-After': '5' },
+          cause: error,
+        });
+      }
       if (!(error instanceof ImageRejectedError)) throw error;
-      await this.reject(principal, mediaId, error.reason, meta);
+      const completedElsewhere = await this.reject(principal, mediaId, error.reason, meta);
+      // Another completion (of an earlier upload of this asset) won meanwhile.
+      if (completedElsewhere !== undefined) {
+        return this.view(principal.venueId, completedElsewhere);
+      }
       await this.discard([uploadKey], meta.requestId);
       throw new AppError('VALIDATION_FAILED', {
         details: { reason: 'image_rejected', why: error.reason },
@@ -465,28 +603,32 @@ export class MediaService {
       });
     }
 
-    await this.storage.put(finalKey, processed.body, { contentType: processed.contentType });
-
-    let outcome: MediaRow | undefined;
-    try {
-      outcome = await this.db.run(this.context(principal), async (tx) => {
+    // The processed file is written ONLY under the row lock, with the asset
+    // verified to be PENDING, in the transaction that makes it READY:
+    //  - a READY asset's file is never written again (not by a second
+    //    completion that inspected a different upload, not by a retry);
+    //  - a deletion waits for this transaction and then removes the file;
+    //  - if the commit fails after the file was stored, the asset is still
+    //    PENDING and the next completion overwrites the same key.
+    const outcome = await this.db.run(
+      this.context(principal),
+      async (tx) => {
         await assertStillPermitted(tx, principal, 'menu.write');
-        const updated = await tx.mediaAsset.updateMany({
-          where: { id: mediaId, venueId: principal.venueId, deletedAt: null, status: 'PENDING' },
-          data: {
-            status: 'READY',
-            storageKey: finalKey,
-            contentType: processed.contentType,
-            sizeBytes: processed.body.length,
-            width: processed.width,
-            height: processed.height,
-          },
-        });
-        const row = await tx.mediaAsset.findFirst({
-          where: { id: mediaId, venueId: principal.venueId, deletedAt: null, status: 'READY' },
-          select: MEDIA_SELECT,
-        });
-        if (updated.count === 1) {
+        const row = await this.lock(tx, principal, mediaId);
+        if (row === undefined) return undefined;
+        if (row.status === 'PENDING') {
+          await this.storage.put(finalKey, processed.body, { contentType: processed.contentType });
+          await tx.mediaAsset.updateMany({
+            where: { id: mediaId, venueId: principal.venueId, deletedAt: null, status: 'PENDING' },
+            data: {
+              status: 'READY',
+              storageKey: finalKey,
+              contentType: processed.contentType,
+              sizeBytes: processed.body.length,
+              width: processed.width,
+              height: processed.height,
+            },
+          });
           await this.audit.record(tx, {
             venueId: principal.venueId,
             actorType: 'STAFF',
@@ -502,18 +644,15 @@ export class MediaService {
             meta,
           });
         }
-        // count 0: someone else completed it (row is READY) or it was deleted (no row).
-        return row ?? undefined;
-      });
-    } catch (error) {
-      await this.discardIfClosed(principal, mediaId, finalKey, meta.requestId);
-      throw error;
-    }
+        // Otherwise it is READY already: completed by someone else. Nothing is written.
+        return this.find(tx, principal, mediaId);
+      },
+      { timeoutMs: STORE_TRANSACTION_TIMEOUT_MS },
+    );
 
     if (outcome === undefined) {
-      // Deleted while it was being processed (a deletion is final): the file we
-      // just stored belongs to nothing.
-      await this.discard([finalKey, uploadKey], meta.requestId);
+      // Deleted while it was being processed. Whoever deleted it removes the
+      // files; nothing was written here.
       throw new AppError('NOT_FOUND');
     }
     await this.discard([uploadKey], meta.requestId);
@@ -521,58 +660,24 @@ export class MediaService {
   }
 
   /**
-   * After a failed completion transaction: removes the processed file ONLY if
-   * the asset can no longer become READY (it is deleted or gone).
-   *
-   * While the asset is PENDING or READY the file is kept: a parallel completion
-   * stores the same file under the same key and may be about to commit, and our
-   * own commit may have gone through with only its acknowledgement lost.
-   * Deleting then would leave a READY asset without its file, i.e. a broken
-   * product picture. A kept file is removed when the asset is deleted or its
-   * upload expires. If the state cannot be read, the file is kept too.
+   * Closes an asset whose upload was not an acceptable image. If the asset is
+   * no longer PENDING because another completion made it READY, that row is
+   * returned and nothing is closed.
    */
-  private async discardIfClosed(
-    principal: StaffPrincipal,
-    mediaId: string,
-    finalKey: string,
-    requestId: string,
-  ): Promise<void> {
-    try {
-      const open = await this.db.run(this.context(principal), (tx) =>
-        tx.mediaAsset.findFirst({
-          where: {
-            id: mediaId,
-            venueId: principal.venueId,
-            deletedAt: null,
-            status: { in: ['PENDING', 'READY'] },
-          },
-          select: { id: true },
-        }),
-      );
-      if (open !== null) return;
-    } catch (error) {
-      this.logger.warn(
-        { err: error, request_id: requestId },
-        'could not check the state of an image; its file is kept',
-      );
-      return;
-    }
-    await this.discard([finalKey], requestId);
-  }
-
-  /** Closes an asset whose upload was not an acceptable image. */
   private async reject(
     principal: StaffPrincipal,
     mediaId: string,
     reason: ImageRejectionReason,
     meta: RequestMeta,
-  ): Promise<void> {
-    await this.db.run(this.context(principal), async (tx) => {
-      const updated = await tx.mediaAsset.updateMany({
+  ): Promise<MediaRow | undefined> {
+    return this.db.run(this.context(principal), async (tx) => {
+      const row = await this.lock(tx, principal, mediaId);
+      if (row === undefined) return undefined;
+      if (row.status === 'READY') return this.find(tx, principal, mediaId);
+      await tx.mediaAsset.updateMany({
         where: { id: mediaId, venueId: principal.venueId, deletedAt: null, status: 'PENDING' },
         data: { status: 'REJECTED', deletedAt: this.clock.now() },
       });
-      if (updated.count !== 1) return;
       await this.audit.record(tx, {
         venueId: principal.venueId,
         actorType: 'STAFF',
@@ -583,6 +688,7 @@ export class MediaService {
         after: { reason },
         meta,
       });
+      return undefined;
     });
   }
 
@@ -599,12 +705,12 @@ export class MediaService {
     try {
       await this.db.run(this.context(principal), async (tx) => {
         await assertStillPermitted(tx, principal, 'menu.write');
-        const row = await this.find(tx, principal, mediaId);
-        const updated = await tx.mediaAsset.updateMany({
+        const row = await this.lock(tx, principal, mediaId);
+        if (row === undefined) throw new AppError('NOT_FOUND');
+        await tx.mediaAsset.updateMany({
           where: { id: mediaId, venueId: principal.venueId, deletedAt: null },
           data: { deletedAt: this.clock.now() },
         });
-        if (updated.count !== 1) throw new AppError('NOT_FOUND');
         await this.audit.record(tx, {
           venueId: principal.venueId,
           actorType: 'STAFF',

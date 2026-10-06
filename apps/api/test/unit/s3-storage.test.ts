@@ -72,6 +72,34 @@ describe('S3StorageProvider against an S3-compatible endpoint', () => {
     expect((await storage.get(key, { maxBytes: 2048 }))?.body.length).toBe(2048);
   });
 
+  it('bounds the read itself when the store does not announce a length', async () => {
+    const key = pendingUploadKey(VENUE, '0199c2f4-7a10-7c3e-9b1d-2f6a4c8e1b0d');
+    await storage.put(key, Buffer.alloc(10_000, 7), { contentType: 'image/png' });
+    s3.omitContentLength = true;
+    try {
+      await expect(storage.get(key, { maxBytes: 9_999 })).rejects.toBeInstanceOf(
+        ObjectTooLargeError,
+      );
+      const whole = await storage.get(key, { maxBytes: 10_000 });
+      expect(whole?.body.equals(Buffer.alloc(10_000, 7))).toBe(true);
+      expect((await storage.get(key))?.body.length).toBe(10_000);
+    } finally {
+      s3.omitContentLength = false;
+    }
+  });
+
+  it('a missing bucket is an error, not a missing object', async () => {
+    const misconfigured = new S3StorageProvider({
+      bucket: 'no-such-bucket',
+      region: 'eu-central-1',
+      endpoint: s3.endpoint,
+      forcePathStyle: true,
+      accessKeyId: ACCESS_KEY,
+      secretAccessKey: SECRET_KEY,
+    });
+    await expect(misconfigured.get(mediaKey(VENUE, ASSET))).rejects.toThrow();
+  });
+
   it('delete removes the object and is idempotent', async () => {
     const key = mediaKey(VENUE, '0199c2f4-7a10-7c3e-9b1d-2f6a4c8e1b0a');
     await storage.put(key, Buffer.from('x'), { contentType: 'image/webp' });
@@ -136,6 +164,9 @@ describe('presigned upload URLs', () => {
       'host',
     ]);
     expect(url.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/);
+    // No checksum of a body the signer never saw (the SDK default would add
+    // the CRC32 of an empty body, and a real store would refuse the upload).
+    expect([...url.searchParams.keys()].filter((name) => /checksum/i.test(name))).toEqual([]);
     expect(target.url).not.toContain(SECRET_KEY);
     expect(target.expiresAt.getTime()).toBeGreaterThanOrEqual(before + 299_000);
     expect(target.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 300_000);

@@ -7,6 +7,9 @@ import {
   createTestDatabase,
   createVenueFixture,
   inContext,
+  inRolledBackContext,
+  insertPendingMediaAsset,
+  insertReadyMediaAsset,
   sqlStateOfRejection,
 } from '../src/testing/index.ts';
 
@@ -36,16 +39,26 @@ async function newAsset(
   status: 'PENDING' | 'READY' | 'REJECTED',
   venueId = a.venueId,
 ): Promise<string> {
-  const id = uuidv7();
-  await db.owner.query(
-    `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, width, height, status)
-     VALUES ($1, $2, $3, 'image/webp', 2048,
-             CASE WHEN $4 = 'READY' THEN 800 END, CASE WHEN $4 = 'READY' THEN 600 END,
-             $4::media_status)`,
-    [id, venueId, `venues/${venueId}/media/${id}.webp`, status],
-  );
+  if (status === 'READY') return insertReadyMediaAsset(db.owner, venueId);
+  const id = await insertPendingMediaAsset(db.owner, venueId);
+  if (status === 'REJECTED') {
+    await db.owner.query(`UPDATE media_assets SET status = 'REJECTED' WHERE id = $1`, [id]);
+  }
   return id;
 }
+
+const uploadKeyOf = (venueId: string, id: string) => `uploads/venues/${venueId}/${id}`;
+const mediaKeyOf = (venueId: string, id: string) => `venues/${venueId}/media/${id}.webp`;
+
+/** The PENDING -> READY transition with one thing changed from the valid one. */
+const makeReady = (id: string, overrides: { key?: string; contentType?: string } = {}) =>
+  db.owner.query(
+    `UPDATE media_assets
+        SET status = 'READY', storage_key = $2, content_type = $3, size_bytes = 999,
+            width = 1600, height = 1200
+      WHERE id = $1`,
+    [id, overrides.key ?? mediaKeyOf(a.venueId, id), overrides.contentType ?? 'image/webp'],
+  );
 
 async function newProduct(imageId: string | null, venueId = a.venueId): Promise<string> {
   const id = uuidv7();
@@ -60,13 +73,12 @@ async function newProduct(imageId: string | null, venueId = a.venueId): Promise<
 describe('a media asset has a one-way life', () => {
   it('PENDING becomes READY (with its final key, type, size and dimensions) or REJECTED', async () => {
     const ready = await newAsset('PENDING');
-    await db.owner.query(
-      `UPDATE media_assets
-          SET status = 'READY', storage_key = $2, content_type = 'image/webp', size_bytes = 999,
-              width = 1600, height = 1200
-        WHERE id = $1`,
-      [ready, `venues/${a.venueId}/media/${ready}-final.webp`],
+    await makeReady(ready);
+    const row = await db.owner.query<{ status: string; storage_key: string }>(
+      'SELECT status, storage_key FROM media_assets WHERE id = $1',
+      [ready],
     );
+    expect(row.rows[0]).toEqual({ status: 'READY', storage_key: mediaKeyOf(a.venueId, ready) });
     const rejectedAsset = await newAsset('PENDING');
     await db.owner.query(`UPDATE media_assets SET status = 'REJECTED' WHERE id = $1`, [
       rejectedAsset,
@@ -75,9 +87,37 @@ describe('a media asset has a one-way life', () => {
 
   it('READY needs dimensions', async () => {
     const asset = await newAsset('PENDING');
-    expect(await rejected(`UPDATE media_assets SET status = 'READY' WHERE id = $1`, [asset])).toBe(
-      E.CHECK_VIOLATION,
-    );
+    expect(
+      await rejected(
+        `UPDATE media_assets SET status = 'READY', storage_key = $2, content_type = 'image/webp' WHERE id = $1`,
+        [asset, mediaKeyOf(a.venueId, asset)],
+      ),
+    ).toBe(E.CHECK_VIOLATION);
+  });
+
+  it('READY is always WebP', async () => {
+    for (const contentType of ['image/jpeg', 'image/png']) {
+      const asset = await newAsset('PENDING');
+      expect(await sqlStateOfRejection(makeReady(asset, { contentType }))).toBe(E.CHECK_VIOLATION);
+    }
+  });
+
+  it.each([
+    ['READY', `'READY', 640, 480, NULL`],
+    ['REJECTED', `'REJECTED', NULL, NULL, NULL`],
+    ['PENDING with dimensions', `'PENDING', 640, 480, NULL`],
+    ['already deleted', `'PENDING', NULL, NULL, now()`],
+  ])('cannot be created %s: every asset starts as a PENDING upload', async (_name, values) => {
+    const id = uuidv7();
+    const insert = (key: string) =>
+      rejected(
+        `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, status, width, height, deleted_at)
+         VALUES ($1, $2, $3, 'image/webp', 100, ${values})`,
+        [id, a.venueId, key],
+      );
+    // Whichever key it claims.
+    expect(await insert(uploadKeyOf(a.venueId, id))).toBe(E.INVALID_INITIAL_MEDIA);
+    expect(await insert(mediaKeyOf(a.venueId, id))).toBe(E.INVALID_INITIAL_MEDIA);
   });
 
   it.each([
@@ -96,7 +136,7 @@ describe('a media asset has a one-way life', () => {
   });
 
   it.each([
-    ['storage_key', `storage_key = 'venues/x/other.webp'`],
+    ['storage_key', `storage_key = 'uploads/venues/' || venue_id || '/' || id`],
     ['content_type', `content_type = 'image/png'`],
     ['size_bytes', `size_bytes = size_bytes + 1`],
     ['width', `width = 1`],
@@ -131,6 +171,116 @@ describe('a media asset has a one-way life', () => {
     expect(await rejected(`UPDATE media_assets SET deleted_at = NULL WHERE id = $1`, [asset])).toBe(
       E.IMMUTABLE_COLUMN,
     );
+  });
+});
+
+describe("an asset's storage key is derived from its venue and id", () => {
+  it('a PENDING asset can only name its own upload', async () => {
+    const id = uuidv7();
+    const other = uuidv7();
+    for (const key of [
+      uploadKeyOf(b.venueId, id),
+      uploadKeyOf(a.venueId, other),
+      mediaKeyOf(a.venueId, id),
+      mediaKeyOf(b.venueId, b.mediaAssetId),
+      `venues/${b.venueId}/qr/${b.qrCodeId}.png`,
+      `${uploadKeyOf(a.venueId, id)}/extra`,
+      `${uploadKeyOf(a.venueId, id)}.webp`,
+      uploadKeyOf(a.venueId, id).toUpperCase(),
+      '',
+    ]) {
+      expect(
+        await rejected(
+          `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes)
+           VALUES ($1, $2, $3, 'image/png', 100)`,
+          [id, a.venueId, key],
+        ),
+        key,
+      ).toBe(E.CHECK_VIOLATION);
+    }
+    await insertPendingMediaAsset(db.owner, a.venueId, id);
+    // ...and cannot be re-pointed afterwards.
+    expect(
+      await rejected(`UPDATE media_assets SET storage_key = $2 WHERE id = $1`, [
+        id,
+        uploadKeyOf(b.venueId, id),
+      ]),
+    ).toBe(E.CHECK_VIOLATION);
+  });
+
+  it('a READY asset can only name its own processed file', async () => {
+    const asset = await newAsset('PENDING');
+    const foreign = await newAsset('READY', b.venueId);
+    for (const key of [
+      uploadKeyOf(a.venueId, asset),
+      mediaKeyOf(b.venueId, asset),
+      mediaKeyOf(b.venueId, foreign),
+      mediaKeyOf(a.venueId, a.mediaAssetId),
+      `venues/${b.venueId}/qr/${b.qrCodeId}.png`,
+      `venues/${a.venueId}/media/${asset}.png`,
+      `venues/${a.venueId}/media/${asset}-final.webp`,
+    ]) {
+      const state = await sqlStateOfRejection(makeReady(asset, { key }));
+      // A key another row already has fails on uniqueness first; both refuse.
+      expect([E.CHECK_VIOLATION, E.UNIQUE_VIOLATION], key).toContain(state);
+    }
+    await makeReady(asset);
+  });
+
+  it("the runtime role, inside its venue, cannot point a row at another venue's object", async () => {
+    const victim = await newAsset('READY', b.venueId);
+    const id = uuidv7();
+    const asVenueA = <T>(fn: Parameters<typeof inRolledBackContext<T>>[2]) =>
+      sqlStateOfRejection(inRolledBackContext(db.app, { venueId: a.venueId }, fn));
+
+    // Created READY, pointing at B's image.
+    expect(
+      await asVenueA((client) =>
+        client.query(
+          `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes, width, height, status)
+           VALUES ($1, $2, $3, 'image/webp', 100, 1, 1, 'READY')`,
+          [id, a.venueId, mediaKeyOf(b.venueId, victim)],
+        ),
+      ),
+    ).toBe(E.INVALID_INITIAL_MEDIA);
+    // Created PENDING with B's key, or with A's own QR image.
+    for (const key of [mediaKeyOf(b.venueId, victim), `venues/${a.venueId}/qr/${a.qrCodeId}.png`]) {
+      expect(
+        await asVenueA((client) =>
+          client.query(
+            `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes)
+             VALUES ($1, $2, $3, 'image/png', 100)`,
+            [id, a.venueId, key],
+          ),
+        ),
+      ).toBe(E.CHECK_VIOLATION);
+    }
+    // A legitimate PENDING asset, made READY with B's key.
+    expect(
+      await asVenueA(async (client) => {
+        await client.query(
+          `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes)
+           VALUES ($1, $2, $3, 'image/png', 100)`,
+          [id, a.venueId, uploadKeyOf(a.venueId, id)],
+        );
+        await client.query(
+          `UPDATE media_assets
+              SET status = 'READY', storage_key = $2, content_type = 'image/webp', width = 1, height = 1
+            WHERE id = $1`,
+          [id, mediaKeyOf(b.venueId, id)],
+        );
+      }),
+    ).toBe(E.CHECK_VIOLATION);
+    // Claiming to be a row of venue B is refused by Row Level Security.
+    expect(
+      await asVenueA((client) =>
+        client.query(
+          `INSERT INTO media_assets (id, venue_id, storage_key, content_type, size_bytes)
+           VALUES ($1, $2, $3, 'image/png', 100)`,
+          [id, b.venueId, uploadKeyOf(b.venueId, id)],
+        ),
+      ),
+    ).toBe(E.RLS_VIOLATION);
   });
 });
 
@@ -169,6 +319,26 @@ describe('a product shows only an image that is READY and not deleted', () => {
     await db.owner.query(`UPDATE products SET name_i18n = '{"hr":"Novo ime"}' WHERE id = $1`, [
       a.productId,
     ]);
+  });
+
+  it('a deleted product cannot come back showing an image that was deleted meanwhile', async () => {
+    const asset = await newAsset('READY');
+    const product = await newProduct(asset);
+    await db.owner.query(`UPDATE products SET deleted_at = now() WHERE id = $1`, [product]);
+    await db.owner.query(`UPDATE media_assets SET deleted_at = now() WHERE id = $1`, [asset]);
+    expect(await rejected(`UPDATE products SET deleted_at = NULL WHERE id = $1`, [product])).toBe(
+      E.IMAGE_NOT_READY,
+    );
+    // Without the image it can.
+    await db.owner.query(`UPDATE products SET deleted_at = NULL, image_id = NULL WHERE id = $1`, [
+      product,
+    ]);
+
+    // A product whose image is still there comes back as it was.
+    const kept = await newAsset('READY');
+    const other = await newProduct(kept);
+    await db.owner.query(`UPDATE products SET deleted_at = now() WHERE id = $1`, [other]);
+    await db.owner.query(`UPDATE products SET deleted_at = NULL WHERE id = $1`, [other]);
   });
 
   it('the rule holds for the runtime role inside its venue', async () => {

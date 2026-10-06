@@ -968,6 +968,7 @@ describe('least privilege of the runtime role', () => {
       'app_venue_id',
       'tf_guest_sessions_before_update',
       'tf_is_valid_i18n',
+      'tf_media_assets_before_insert',
       'tf_mfa_factors_before_update',
       'tf_order_transition_allowed',
       'tf_orders_before_update',

@@ -24,6 +24,8 @@ export const DB_ERROR_CODES = {
   IMAGE_NOT_READY: 'TF009',
   /** A media asset that a live product shows cannot be deleted. */
   MEDIA_IN_USE: 'TF010',
+  /** A media asset must be created as a PENDING upload. */
+  INVALID_INITIAL_MEDIA: 'TF011',
   /** Order version compare-and-swap lost (standard serialization_failure). */
   VERSION_CONFLICT: '40001',
   /** Caller is not a platform administrator (standard insufficient_privilege). */

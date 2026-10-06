@@ -50,6 +50,6 @@ describe('sqlStateOf()', () => {
   it('custom codes are unique', () => {
     const custom = Object.values(DB_ERROR_CODES).filter((code) => code.startsWith('TF'));
     expect(new Set(custom).size).toBe(custom.length);
-    expect(custom).toHaveLength(10);
+    expect(custom).toHaveLength(11);
   });
 });

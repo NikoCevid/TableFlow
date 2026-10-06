@@ -3,8 +3,10 @@ import { IMAGE_UPLOAD, sniffImageType } from '@tableflow/shared';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import {
+  ImageQueueFullError,
   ImageRejectedError,
   type ImageRejectionReason,
+  ImageWorkQueue,
   processImage,
 } from '../../src/modules/media/image-processing.ts';
 
@@ -229,18 +231,112 @@ describe('processImage: what is refused', () => {
   });
 });
 
-describe('processImage: load', () => {
-  it('many images at once all complete (they queue for the decoder slots)', async () => {
-    const input = await canvas(1200, 900).jpeg().toBuffer();
-    const results = await Promise.all(Array.from({ length: 12 }, () => processImage(input)));
-    expect(results.every((result) => result.width === 1200)).toBe(true);
-    // A rejection in the line does not leak a slot.
-    const mixed = await Promise.allSettled(
-      Array.from({ length: 12 }, (_unused, index) =>
-        processImage(index % 2 === 0 ? input : Buffer.from([0xff, 0xd8, 0xff, 0x00])),
-      ),
+describe('the decoder library itself', () => {
+  // Defence in depth behind the signature gate: importing the pipeline switches
+  // off every loader except the three accepted formats, for the whole process.
+  it('can no longer read other formats, whoever asks', async () => {
+    const others: [string, Buffer][] = [
+      ['gif', await canvas(10, 10).gif().toBuffer()],
+      ['tiff', await canvas(10, 10).tiff().toBuffer()],
+      ['svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')],
+    ];
+    for (const [name, bytes] of others) {
+      await expect(sharp(bytes).metadata(), name).rejects.toThrow();
+    }
+  });
+
+  it('still reads the three accepted formats', async () => {
+    for (const format of ['jpeg', 'png', 'webp'] as const) {
+      const metadata = await sharp(await canvas(10, 10).toFormat(format).toBuffer()).metadata();
+      expect(metadata.format).toBe(format);
+    }
+  });
+});
+
+describe('ImageWorkQueue', () => {
+  const deferred = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+
+  it('runs at most the allowed number at once, in arrival order', async () => {
+    const queue = new ImageWorkQueue(2, 10);
+    const gates = Array.from({ length: 6 }, deferred);
+    const started: number[] = [];
+    let running = 0;
+    let peak = 0;
+    const work = gates.map((gate, index) =>
+      queue.run(async () => {
+        started.push(index);
+        running += 1;
+        peak = Math.max(peak, running);
+        await gate.promise;
+        running -= 1;
+        return index;
+      }),
     );
-    expect(mixed.filter((entry) => entry.status === 'fulfilled')).toHaveLength(6);
-    expect((await processImage(input)).height).toBe(900);
+    await Promise.resolve();
+    expect(started).toEqual([0, 1]);
+    expect(queue.stats).toEqual({ running: 2, waiting: 4 });
+    // Finishing the second one lets exactly the next in line start.
+    gates[1]?.resolve();
+    await work[1];
+    expect(started).toEqual([0, 1, 2]);
+    for (const gate of gates) gate.resolve();
+    expect(await Promise.all(work)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(queue.stats).toEqual({ running: 0, waiting: 0 });
+    expect(started).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(peak).toBe(2);
+  });
+
+  it('refuses at once when the line is full, without starting the work', async () => {
+    const queue = new ImageWorkQueue(1, 2);
+    const gate = deferred();
+    const first = queue.run(() => gate.promise);
+    const waiting = [queue.run(() => Promise.resolve('a')), queue.run(() => Promise.resolve('b'))];
+    let started = false;
+    await expect(
+      queue.run(() => {
+        started = true;
+        return Promise.resolve('never');
+      }),
+    ).rejects.toBeInstanceOf(ImageQueueFullError);
+    expect(started).toBe(false);
+    gate.resolve();
+    await first;
+    expect(await Promise.all(waiting)).toEqual(['a', 'b']);
+    // Room again.
+    expect(await queue.run(() => Promise.resolve('later'))).toBe('later');
+  });
+
+  it('work that fails gives its place back', async () => {
+    const queue = new ImageWorkQueue(1, 5);
+    const results = await Promise.allSettled([
+      queue.run(() => Promise.reject(new Error('boom'))),
+      queue.run(() => Promise.resolve('ok')),
+      queue.run(() => {
+        throw new Error('sync boom');
+      }),
+      queue.run(() => Promise.resolve('still ok')),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([
+      'rejected',
+      'fulfilled',
+      'rejected',
+      'fulfilled',
+    ]);
+    expect(await queue.run(() => Promise.resolve('free'))).toBe('free');
+  });
+
+  it('real images queue up and all complete', async () => {
+    const queue = new ImageWorkQueue(2, 20);
+    const input = await canvas(1200, 900).jpeg().toBuffer();
+    const results = await Promise.all(
+      Array.from({ length: 12 }, () => queue.run(() => processImage(input))),
+    );
+    expect(results.every((result) => result.width === 1200)).toBe(true);
   });
 });

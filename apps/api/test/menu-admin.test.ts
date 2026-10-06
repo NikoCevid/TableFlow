@@ -1202,6 +1202,95 @@ describe('roles and tenants', () => {
 // The whole menu for staff
 // =============================================================================
 
+describe('rate limit of menu changes', () => {
+  it('limits changes per user across the whole menu; reading is not limited', async () => {
+    const limited = await createTestApp({
+      database: 'menu_admin_rate',
+      rateLimits: { menuWritePerUser: { limit: 3, windowSeconds: 600 } },
+    });
+    try {
+      const venue = await createVenue(limited, 'L');
+      const agent = await signIn(limited, venue.owner.email);
+      const base = `${API}/venues/${venue.venueId}`;
+      const statuses = [
+        (
+          await agent
+            .post(`${base}/categories`)
+            .set(browser)
+            .send({ name: { hr: 'A' } })
+        ).status,
+        (
+          await agent
+            .post(`${base}/modifier-groups`)
+            .set(browser)
+            .send({ name: { hr: 'B' } })
+        ).status,
+        (
+          await agent
+            .patch(`${base}/products/${venue.productId}`)
+            .set(browser)
+            .set('If-Match', '"0"')
+            .send({ priceGross: 999 })
+        ).status,
+      ];
+      expect(statuses).toEqual([201, 201, 200]);
+      const refused = await agent
+        .patch(`${base}/products/${venue.productId}`)
+        .set(browser)
+        .set('If-Match', '"1"')
+        .send({ priceGross: 1 });
+      expect(refused.status).toBe(429);
+      expect(refused.body.error.code).toBe('RATE_LIMITED');
+      expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+      expect((await agent.get(`${base}/products/${venue.productId}`)).body.priceGross).toBe(999);
+      expect((await agent.get(`${base}/menu`)).status).toBe(200);
+      // Another member has their own budget.
+      const other = await signIn(limited, venue.manager.email);
+      expect(
+        (
+          await other
+            .post(`${base}/categories`)
+            .set(browser)
+            .send({ name: { hr: 'C' } })
+        ).status,
+      ).toBe(201);
+    } finally {
+      await limited.close();
+    }
+  });
+});
+
+describe('version ETags are for If-Match only', () => {
+  it('a staff GET is never answered 304: the version is not a cache validator', async () => {
+    const group = await newGroup();
+    const before = await get(owner, `modifier-groups/${group}`);
+    expect(before.headers.etag).toBe('"0"');
+    // A modifier is added: the group's answer changes, its version does not.
+    await newModifier(group);
+    for (const path of [`modifier-groups/${group}`, `products/${a.productId}`, 'categories']) {
+      const etag = (await get(owner, path)).headers.etag ?? '"0"';
+      for (const header of [etag, '*', `W/${etag}`]) {
+        const response = await get(owner, path).set('If-None-Match', header);
+        expect(response.status, `${path} ${header}`).toBe(200);
+        expect(response.text.length).toBeGreaterThan(2);
+      }
+    }
+    const after = await get(owner, `modifier-groups/${group}`).set('If-None-Match', '"0"');
+    expect((after.body as { modifiers: unknown[] }).modifiers).toHaveLength(1);
+  });
+
+  it('answers that have no version carry no ETag at all', async () => {
+    for (const path of ['categories', 'products', 'modifier-groups', 'menu', 'media']) {
+      const response = await get(owner, path);
+      expect(response.status).toBe(200);
+      expect(response.headers.etag, path).toBeUndefined();
+    }
+    const missing = await get(owner, `products/${UNKNOWN_ID}`);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.etag).toBeUndefined();
+  });
+});
+
 describe('GET /venues/:venueId/menu', () => {
   it('returns everything that is not deleted, hidden items included, in display order', async () => {
     const venue = await createVenue(t, 'Tree');

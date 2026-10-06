@@ -55,6 +55,12 @@ export class S3StorageProvider implements StorageProvider {
           accessKeyId: config.accessKeyId,
           secretAccessKey: config.secretAccessKey,
         },
+        // Checksums only where the operation requires one. The SDK default
+        // ("when supported") would bake the CRC32 of an EMPTY body into every
+        // pre-signed upload URL, and a store that checks it would then refuse
+        // every real upload.
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
         // Fail fast instead of holding a request open behind a stalled store.
         maxAttempts: 2,
         requestHandler: { connectionTimeout: 3000, requestTimeout: 15_000 },
@@ -83,17 +89,34 @@ export class S3StorageProvider implements StorageProvider {
       if (isMissing(error)) return undefined;
       throw error;
     }
+    const stream = response.Body as
+      (AsyncIterable<Uint8Array> & { destroy?: () => void }) | undefined;
+    if (stream === undefined) return undefined;
     const maxBytes = options.maxBytes ?? Infinity;
-    if ((response.ContentLength ?? 0) > maxBytes || response.Body === undefined) {
+    const release = (): void => {
+      stream.destroy?.();
+    };
+    if ((response.ContentLength ?? 0) > maxBytes) {
       // Do not read it at all; release the connection.
-      (response.Body as { destroy?: () => void } | undefined)?.destroy?.();
-      if (response.Body === undefined) return undefined;
+      release();
       throw new ObjectTooLargeError();
     }
-    const body = Buffer.from(await response.Body.transformToByteArray());
-    // The declared length is not trusted on its own.
-    if (body.length > maxBytes) throw new ObjectTooLargeError();
-    return { body, contentType: response.ContentType ?? 'application/octet-stream' };
+    // The declared length is not trusted (and may be absent): the read itself
+    // is bounded, so an oversized object is never held in memory.
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    for await (const chunk of stream) {
+      received += chunk.length;
+      if (received > maxBytes) {
+        release();
+        throw new ObjectTooLargeError();
+      }
+      chunks.push(chunk);
+    }
+    return {
+      body: Buffer.concat(chunks, received),
+      contentType: response.ContentType ?? 'application/octet-stream',
+    };
   }
 
   async delete(key: string): Promise<void> {
@@ -131,7 +154,11 @@ export class S3StorageProvider implements StorageProvider {
   }
 }
 
+/**
+ * Only "this key does not exist". Any other failure (also a 404 for a missing
+ * bucket, i.e. a misconfiguration) must surface as an error, not look like an
+ * object that was never uploaded.
+ */
 function isMissing(error: unknown): boolean {
-  if (!(error instanceof S3ServiceException)) return false;
-  return error.name === 'NoSuchKey' || error.$metadata.httpStatusCode === 404;
+  return error instanceof S3ServiceException && error.name === 'NoSuchKey';
 }

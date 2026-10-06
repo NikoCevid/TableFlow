@@ -38,6 +38,7 @@ import type { RequestMeta, StaffPrincipal } from '../../common/http/request-cont
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
 import { CurrentPrincipal, Meta, RequirePermission } from '../../common/security/policies.ts';
+import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import { CategoriesService } from './categories.service.ts';
 import type { CategoryView, ModifierGroupView, ModifierView, ProductView } from './menu-common.ts';
@@ -54,8 +55,17 @@ import { ProductsService } from './products.service.ts';
  * same item cannot silently overwrite each other.
  */
 const READ_ERRORS = ['NOT_FOUND', 'FORBIDDEN'] as const;
-const CREATE_ERRORS = ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'CONFLICT'] as const;
+const CREATE_ERRORS = [
+  'NOT_FOUND',
+  'FORBIDDEN',
+  'VALIDATION_FAILED',
+  'CONFLICT',
+  'RATE_LIMITED',
+] as const;
 const CHANGE_ERRORS = [...CREATE_ERRORS, 'VERSION_CONFLICT'] as const;
+
+/** Fails open like every staff limit: the session, the permission and the audit trail still apply. */
+const WRITE_LIMIT = { rule: 'menuWritePerUser', by: 'user', onLimiterFailure: 'open' } as const;
 
 function withEtag<T extends { readonly version: number }>(res: Response, view: T): T {
   res.setHeader('ETag', versionEtag(view.version));
@@ -93,6 +103,7 @@ export class CategoriesController {
   @Post()
   @HttpCode(201)
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary: 'Create a category',
@@ -122,6 +133,7 @@ export class CategoriesController {
 
   @Patch(':categoryId')
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary: 'Update a category (rename, reorder, show or hide). Requires If-Match.',
@@ -151,6 +163,7 @@ export class CategoriesController {
   @Delete(':categoryId')
   @HttpCode(204)
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary: 'Delete a category. Refused while it has products. Requires If-Match.',
@@ -189,6 +202,7 @@ export class ProductsController {
   @Post()
   @HttpCode(201)
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary: 'Create a product. The price is the gross price in minor units (cents).',
@@ -218,6 +232,7 @@ export class ProductsController {
 
   @Patch(':productId')
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary:
@@ -242,6 +257,7 @@ export class ProductsController {
   @Delete(':productId')
   @HttpCode(204)
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary: 'Delete a product (soft: past orders keep it). Requires If-Match.',
@@ -276,6 +292,7 @@ export class ModifierGroupsController {
   @Post()
   @HttpCode(201)
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary: 'Create a modifier group (how many of its modifiers a guest must and may choose)',
@@ -305,6 +322,7 @@ export class ModifierGroupsController {
 
   @Patch(':groupId')
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary: 'Update a modifier group. Requires If-Match.',
@@ -334,6 +352,7 @@ export class ModifierGroupsController {
   @Delete(':groupId')
   @HttpCode(204)
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary:
@@ -355,6 +374,7 @@ export class ModifierGroupsController {
   @Post(':groupId/modifiers')
   @HttpCode(201)
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary: 'Add a modifier to a group. The price is added to the unit price, in minor units.',
@@ -386,6 +406,7 @@ export class ModifierGroupsController {
 
   @Patch(':groupId/modifiers/:modifierId')
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary: 'Update a modifier. Requires If-Match with the ETag of the modifier.',
@@ -417,6 +438,7 @@ export class ModifierGroupsController {
   @Delete(':groupId/modifiers/:modifierId')
   @HttpCode(204)
   @RequirePermission('menu.write')
+  @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'menu',
     summary: 'Delete a modifier. Requires If-Match with the ETag of the modifier.',

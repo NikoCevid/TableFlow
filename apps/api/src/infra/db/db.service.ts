@@ -121,8 +121,12 @@ export interface NewVenue {
 export class Db {
   constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
 
-  run<T>(context: TenantContext, fn: (tx: TransactionClient) => Promise<T>): Promise<T> {
-    return withTenantContext(this.prisma, context, fn);
+  run<T>(
+    context: TenantContext,
+    fn: (tx: TransactionClient) => Promise<T>,
+    options: { readonly timeoutMs?: number } = {},
+  ): Promise<T> {
+    return withTenantContext(this.prisma, context, fn, options);
   }
 
   /**

@@ -20,6 +20,10 @@ export class InMemoryStorageProvider implements StorageProvider {
   failNextPut = false;
   /** When set, the next delete() rejects (clean-up must be best effort). */
   failNextDelete = false;
+  /** Every key that was written, in order (to prove that something was written once, or never). */
+  readonly puts: string[] = [];
+  /** While set, every get() waits for it (to hold work in progress at a known point). */
+  holdGets: Promise<void> | undefined;
 
   /** Like a real adapter, every failure (also an invalid key) is a rejected promise. */
   private run<T>(key: string, operation: () => T): Promise<T> {
@@ -38,10 +42,12 @@ export class InMemoryStorageProvider implements StorageProvider {
         throw new Error('simulated storage failure');
       }
       this.objects.set(key, { body: Buffer.from(body), contentType: options.contentType });
+      this.puts.push(key);
     });
   }
 
-  get(key: string, options: GetOptions = {}): Promise<StoredObject | undefined> {
+  async get(key: string, options: GetOptions = {}): Promise<StoredObject | undefined> {
+    await this.holdGets;
     return this.run(key, () => {
       const stored = this.objects.get(key);
       if (stored !== undefined && stored.body.length > (options.maxBytes ?? Infinity)) {
