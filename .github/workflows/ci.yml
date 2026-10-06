@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Public development/CI credentials for the throwaway service containers below.
+# They are rejected by packages/config when APP_ENV is staging or production.
+env:
+  APP_ENV: test
+  DATABASE_URL: postgresql://tableflow_app:tableflow_app@localhost:5432/tableflow
+  DATABASE_MIGRATION_URL: postgresql://tableflow:tableflow@localhost:5432/tableflow
+  SHADOW_DATABASE_URL: postgresql://tableflow:tableflow@localhost:5432/tableflow_shadow
+  REDIS_URL: redis://localhost:6379
+
+jobs:
+  verify:
+    name: Lint, typecheck, test, migration drift, audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4 # version comes from "packageManager" in package.json
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Roles are infrastructure, never created by migrations.
+      - name: Create database roles
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          bash infrastructure/postgres/init/01-roles.sh
+          psql --dbname postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE tableflow_shadow OWNER tableflow'
+
+      - name: Validate Prisma schema
+        run: pnpm db:validate
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # The authoritative schema <-> migrations check, using the real Prisma
+      # schema engine and a shadow database. Exit code 2 = drift = failure.
+      - name: Migration drift (prisma migrate diff)
+        run: pnpm db:diff
+
+      # Proves the migrations apply through the real deployment path.
+      - name: Apply migrations (prisma migrate deploy)
+        run: pnpm db:migrate
+
+      - name: Test
+        run: pnpm test
+
+      - name: Dependency audit
+        run: pnpm audit --audit-level high
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Free for personal accounts. An organisation account additionally needs
+      # a GITLEAKS_LICENSE secret (see the action's README).
+      - name: Scan for secrets with gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml

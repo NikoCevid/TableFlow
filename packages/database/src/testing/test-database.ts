@@ -1,0 +1,181 @@
+import pg from 'pg';
+import { readMigrations } from '../migrations.ts';
+
+/**
+ * Test databases. Every suite gets its OWN freshly created database with all
+ * migrations applied, so suites run in parallel and never see each other's
+ * data. Append-only tables cannot be cleaned up, so "reset" always means
+ * drop + create.
+ *
+ * Always a real PostgreSQL. Never mocks.
+ */
+
+const DEFAULT_OWNER_URL = 'postgresql://tableflow:tableflow@127.0.0.1:5432/tableflow';
+const DEFAULT_APP_URL = 'postgresql://tableflow_app:tableflow_app@127.0.0.1:5432/tableflow';
+const TEST_DATABASE_PREFIX = 'tableflow_test_';
+
+export interface TestDatabase {
+  readonly name: string;
+  /** Owner role connection string (bypasses RLS: fixtures, assertions). */
+  readonly ownerUrl: string;
+  /** Runtime role connection string (subject to RLS, least privilege). */
+  readonly appUrl: string;
+  readonly owner: pg.Pool;
+  readonly app: pg.Pool;
+  /** Closes the pools and drops the database. */
+  drop(): Promise<void>;
+}
+
+function withDatabase(url: string, database: string): string {
+  const parsed = new URL(url);
+  parsed.pathname = `/${database}`;
+  return parsed.toString();
+}
+
+function baseUrls(): { owner: string; app: string } {
+  return {
+    owner:
+      process.env.TEST_DATABASE_OWNER_URL ??
+      process.env.DATABASE_MIGRATION_URL ??
+      DEFAULT_OWNER_URL,
+    app: process.env.TEST_DATABASE_APP_URL ?? process.env.DATABASE_URL ?? DEFAULT_APP_URL,
+  };
+}
+
+async function withAdmin<T>(ownerUrl: string, fn: (client: pg.Client) => Promise<T>): Promise<T> {
+  const client = new pg.Client({ connectionString: withDatabase(ownerUrl, 'postgres') });
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Drops (if present) and creates `tableflow_test_<name>`, then applies every
+ * migration. `name` must be unique per test file.
+ */
+export async function createTestDatabase(name: string): Promise<TestDatabase> {
+  if (!/^[a-z][a-z0-9_]{0,40}$/.test(name)) {
+    throw new Error('Test database name must match /^[a-z][a-z0-9_]{0,40}$/');
+  }
+  const database = `${TEST_DATABASE_PREFIX}${name}`;
+  const urls = baseUrls();
+
+  await withAdmin(urls.owner, async (admin) => {
+    // The name is validated above and always carries the test prefix, so this
+    // can never touch a development or production database.
+    await admin.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+    await admin.query(`CREATE DATABASE "${database}"`);
+  });
+
+  const ownerUrl = withDatabase(urls.owner, database);
+  const appUrl = withDatabase(urls.app, database);
+
+  const migrator = new pg.Client({ connectionString: ownerUrl });
+  await migrator.connect();
+  try {
+    for (const migration of readMigrations()) {
+      try {
+        await migrator.query('BEGIN');
+        await migrator.query(migration.sql);
+        await migrator.query('COMMIT');
+      } catch (error) {
+        await migrator.query('ROLLBACK');
+        throw new Error(`Migration ${migration.name} failed: ${(error as Error).message}`, {
+          cause: error,
+        });
+      }
+    }
+  } finally {
+    await migrator.end();
+  }
+
+  const owner = new pg.Pool({ connectionString: ownerUrl, max: 10 });
+  const app = new pg.Pool({ connectionString: appUrl, max: 40 });
+  // A pooled connection that errors while idle must not crash the test process.
+  owner.on('error', () => undefined);
+  app.on('error', () => undefined);
+
+  return {
+    name: database,
+    ownerUrl,
+    appUrl,
+    owner,
+    app,
+    async drop() {
+      await Promise.all([owner.end(), app.end()]);
+      await withAdmin(urls.owner, async (admin) => {
+        await admin.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+      });
+    },
+  };
+}
+
+export interface SqlContext {
+  readonly venueId?: string | null;
+  readonly userId?: string | null;
+}
+
+/**
+ * Runs `fn` in one transaction on `pool` with the RLS context set, exactly as
+ * withTenantContext() does for Prisma. Commits on success, rolls back on error.
+ */
+export async function inContext<T>(
+  pool: pg.Pool,
+  context: SqlContext,
+  fn: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `SELECT set_config('app.venue_id', $1, true), set_config('app.user_id', $2, true)`,
+      [context.venueId ?? '', context.userId ?? ''],
+    );
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Runs `fn` in a transaction that is ALWAYS rolled back (for "must fail" probes). */
+export async function inRolledBackContext<T>(
+  pool: pg.Pool,
+  context: SqlContext,
+  fn: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `SELECT set_config('app.venue_id', $1, true), set_config('app.user_id', $2, true)`,
+      [context.venueId ?? '', context.userId ?? ''],
+    );
+    return await fn(client);
+  } finally {
+    await client.query('ROLLBACK').catch(() => undefined);
+    client.release();
+  }
+}
+
+/**
+ * Awaits a statement that must be rejected by the database and returns its
+ * SQLSTATE. Throws if the statement succeeds.
+ */
+export async function sqlStateOfRejection(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === 'string') return code;
+    throw error;
+  }
+  throw new Error('Expected the database to reject the statement, but it succeeded');
+}

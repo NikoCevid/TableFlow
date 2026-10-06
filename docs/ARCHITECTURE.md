@@ -1,0 +1,156 @@
+# Architecture
+
+TableFlow is a **modular monolith** with a **transactional outbox**. It is
+multi-tenant: one venue is one tenant, and tenant isolation is enforced in the
+database (Row Level Security), not only in application code.
+
+This document describes the target shape and marks what exists today.
+
+## Repository layout
+
+```
+apps/
+  api/        NestJS: REST + WebSocket gateway              (phase 2+)
+  web/        Next.js: guest, waiter and admin UIs           (phase 6+)
+  worker/     BullMQ workers, outbox relay, cleanup jobs     (phase 6)
+packages/
+  types/      error codes, domain enums, realtime event shape      EXISTS
+  shared/     money, order state machine, RBAC, OIB, uuidv7        EXISTS
+  validation/ shared Zod primitives and domain schemas              EXISTS
+  config/     environment validation                                EXISTS
+  database/   Prisma schema, migrations, seed, tenant context,      EXISTS
+              test helpers
+  ui/         design system, no business logic                      (phase 7)
+infrastructure/postgres/init/   cluster roles for local development EXISTS
+docs/
+.github/workflows/ci.yml                                            EXISTS
+```
+
+Workspace packages export TypeScript sources (`main: ./src/index.ts`) and run
+through `tsx` / Vitest. The production bundle of the API is built in the
+deployment phase.
+
+## Request flow
+
+```
+Frontend -> API controller (thin) -> Application service -> Domain (state machine, money, pricing)
+         -> tenant-scoped Prisma / repository -> PostgreSQL / external services
+```
+
+- Controllers contain no business logic. Business logic lives in services and
+  in `packages/shared`.
+- The frontend contains no business logic. It never trusts prices, never sets a
+  status, and never sends `venue_id`, `table_id` or a role as an authority. It
+  may import the permission catalogue only to hide controls.
+- Ports and adapters are used **only** for external integrations
+  (`EmailProvider`, `StorageProvider`, later `PaymentProvider`,
+  `FiscalizationProvider`, `SecretsProvider`). No vendor code outside adapters.
+
+## Package dependency rules
+
+```
+types  <-  shared  <-  validation
+  ^          ^
+  |          |
+config     database  <-  apps/api, apps/worker
+```
+
+Enforced by ESLint (`eslint.config.mjs`):
+
+- `apps/web`, `packages/ui` and `packages/validation` must not import
+  `@prisma/*` or `@tableflow/database`. The web app reaches data through the API only.
+- `parseFloat` is banned everywhere: money is parsed with `parseToMinorUnits()`.
+- `no-explicit-any` is an error.
+
+## Tenant isolation
+
+Every transaction runs with a tenant context taken from the **authenticated
+principal** (never from a request body):
+
+```ts
+await withTenantContext(prisma, { venueId, userId }, async (tx) => {
+  // every query here is filtered by Row Level Security
+});
+```
+
+- `withTenantContext` opens one transaction and calls
+  `set_config('app.venue_id' | 'app.user_id', value, true)`. The setting is
+  transaction-local, so it cannot leak through a connection pool and it works
+  behind PgBouncer in transaction mode.
+- The API connects as `tableflow_app`: not the table owner, `NOSUPERUSER`,
+  `NOBYPASSRLS`. Without a context it sees **nothing** (fail closed).
+- The API will wrap this helper as `Db.run(...)`. There is no "bare" Prisma call
+  in domain code.
+- The few queries that must run before a context exists (resolving a QR token,
+  a guest session cookie, an invitation token) go through `SECURITY DEFINER`
+  functions that return one row for one unguessable secret.
+
+Details: [DATABASE.md](./DATABASE.md).
+
+## Principals
+
+| Principal        | Source                                 | Context it runs with                      |
+| ---------------- | -------------------------------------- | ----------------------------------------- |
+| `StaffPrincipal` | session cookie + **active membership** | `venueId` + `userId`                      |
+| `GuestPrincipal` | guest session cookie (from a QR scan)  | `venueId` only; ids come from the session |
+| `PLATFORM_ADMIN` | flag on the user                       | `userId` only; no implicit venue access   |
+
+`GUEST` is not an RBAC role. The role of a staff principal is derived from the
+membership row, never from the client.
+
+## Money
+
+One module (`packages/shared/src/money.ts`) is the only place where monetary
+arithmetic happens. Amounts are integers in minor units. The gross price is the
+source of truth. Orders snapshot names and prices at creation, so later menu
+changes never alter an existing order.
+
+## Order state machine
+
+```
+PENDING        -> CONFIRMED | CANCELLED
+CONFIRMED      -> IN_PREPARATION | CANCELLED
+IN_PREPARATION -> READY | CANCELLED      (CANCELLED: MANAGER+, reason mandatory)
+READY          -> DELIVERED | CANCELLED  (CANCELLED: MANAGER+, reason mandatory)
+DELIVERED, CANCELLED are terminal
+```
+
+Defined once in `packages/shared/src/order-state.ts` and mirrored by a database
+trigger; a test compares the two for every pair of statuses. Transitions are a
+compare-and-swap on `orders.version`:
+
+```sql
+UPDATE orders SET status = :to, version = version + 1
+ WHERE id = :id AND version = :v AND status = :from
+```
+
+Zero rows means a conflict (or an idempotent no-op if the order is already in
+the target state). Every transition writes `order_status_history` and an outbox
+event in the same transaction.
+
+## Transactional outbox
+
+Critical side effects (realtime events, jobs) are never fired "after commit".
+The service inserts an `outbox_events` row in the same transaction as the state
+change; the worker publishes it. Events carry a per-venue, gap-free `seq`, so a
+client that reconnects can ask for everything after the last `seq` it saw.
+Redis is never a source of truth.
+
+## Errors
+
+Every API error has the same envelope and never a stack trace:
+
+```json
+{ "error": { "code": "...", "message": "...", "details": {}, "request_id": "..." } }
+```
+
+Codes are a closed catalogue in `packages/types/src/errors.ts`. Database
+refusals carry SQLSTATE codes (`DB_ERROR_CODES` in `@tableflow/database`) which
+services map to API codes.
+
+## Lite scope guardrails
+
+- An order is **not** a receipt and **not** a fiscal document. No UI may present
+  it as one. Amounts are an informative sum of menu prices at ordering time.
+- There are no payment, receipt or fiscal tables. They arrive later as additive
+  migrations; nothing in the current schema needs to be rewritten for them.

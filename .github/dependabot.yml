@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      prisma:
+        patterns: ['prisma', '@prisma/*']
+      lint:
+        patterns: ['eslint', '@eslint/*', 'typescript-eslint', 'eslint-*', 'prettier']
+      test:
+        patterns: ['vitest', 'vite', 'fast-check']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

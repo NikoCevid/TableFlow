@@ -15,6 +15,11 @@
 # The default passwords below are DEVELOPMENT ONLY. Staging/production roles are
 # provisioned by the hosting platform with generated secrets, and
 # packages/config rejects these defaults outside development/test.
+
+# The body runs in a subshell: the official postgres image SOURCES this file
+# when it is not executable (e.g. bind-mounted from Windows), and shell options
+# set here must not leak into the image's entrypoint.
+(
 set -euo pipefail
 
 OWNER_PASSWORD="${TABLEFLOW_OWNER_PASSWORD:-tableflow}"
@@ -48,3 +53,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'database_name') \g
 SQL
 
 echo "tableflow roles ready (database: ${DATABASE_NAME})"
+)

@@ -1,0 +1,17 @@
+# gitleaks configuration: default rules plus a narrow allowlist for the
+# PUBLIC development-only values that packages/config rejects outside
+# development/test.
+title = "TableFlow"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented development-only defaults"
+regexes = [
+  '''dGFibGVmbG93LWRldi1vbmx5LW1mYS1rZXktMDAwMDA=''',
+  '''dev-only-ip-hash-secret-change-me-0000000000''',
+]
+paths = [
+  '''pnpm-lock\.yaml$''',
+]
