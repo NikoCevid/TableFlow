@@ -1,6 +1,9 @@
 import {
+  type GetOptions,
+  ObjectTooLargeError,
   type StorageProvider,
   type StoredObject,
+  type UploadTarget,
   assertValidStorageKey,
 } from './storage-provider.ts';
 
@@ -32,9 +35,12 @@ export class InMemoryStorageProvider implements StorageProvider {
     });
   }
 
-  get(key: string): Promise<StoredObject | undefined> {
+  get(key: string, options: GetOptions = {}): Promise<StoredObject | undefined> {
     return this.run(key, () => {
       const stored = this.objects.get(key);
+      if (stored !== undefined && stored.body.length > (options.maxBytes ?? Infinity)) {
+        throw new ObjectTooLargeError();
+      }
       return stored === undefined
         ? undefined
         : { body: Buffer.from(stored.body), contentType: stored.contentType };
@@ -49,5 +55,10 @@ export class InMemoryStorageProvider implements StorageProvider {
       }
       this.objects.delete(key);
     });
+  }
+
+  /** No direct uploads: bytes go through the API's own upload endpoint. */
+  createUploadUrl(key: string): Promise<UploadTarget | undefined> {
+    return this.run(key, () => undefined);
   }
 }

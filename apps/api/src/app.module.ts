@@ -44,6 +44,7 @@ import {
 import { RedisRateLimiter } from './infra/rate-limit/redis-rate-limiter.ts';
 import { InMemoryStorageProvider } from './infra/storage/in-memory-storage-provider.ts';
 import { LocalStorageProvider } from './infra/storage/local-storage-provider.ts';
+import { S3StorageProvider } from './infra/storage/s3-storage-provider.ts';
 import type { StorageProvider } from './infra/storage/storage-provider.ts';
 import { AuthController } from './modules/auth/auth.controller.ts';
 import { AuthService } from './modules/auth/auth.service.ts';
@@ -119,6 +120,10 @@ function storageProviderFor(env: Env): StorageProvider {
       return new LocalStorageProvider(resolve(REPOSITORY_ROOT, env.storageLocalDir));
     case 'memory':
       return new InMemoryStorageProvider();
+    case 's3': {
+      if (env.s3 === undefined) throw new Error('S3 settings are missing');
+      return new S3StorageProvider(env.s3);
+    }
   }
 }
 

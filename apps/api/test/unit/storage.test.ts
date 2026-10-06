@@ -6,8 +6,11 @@ import { InMemoryStorageProvider } from '../../src/infra/storage/in-memory-stora
 import { LocalStorageProvider } from '../../src/infra/storage/local-storage-provider.ts';
 import {
   InvalidStorageKeyError,
+  ObjectTooLargeError,
   type StorageProvider,
   assertValidStorageKey,
+  mediaKey,
+  pendingUploadKey,
   qrImageKey,
 } from '../../src/infra/storage/storage-provider.ts';
 
@@ -42,6 +45,19 @@ describe('storage keys', () => {
     expect(() => {
       assertValidStorageKey(key);
     }).not.toThrow();
+  });
+
+  it('media keys are valid, and an uninspected upload never shares a prefix with served objects', () => {
+    const pending = pendingUploadKey(VENUE, CODE);
+    const processed = mediaKey(VENUE, CODE);
+    expect(pending).toBe(`uploads/venues/${VENUE}/${CODE}`);
+    expect(processed).toBe(`venues/${VENUE}/media/${CODE}.webp`);
+    for (const key of [pending, processed]) {
+      expect(() => {
+        assertValidStorageKey(key);
+      }).not.toThrow();
+    }
+    expect(pending.startsWith('venues/')).toBe(false);
   });
 
   it.each(HOSTILE_KEYS)('refuses the key %j', (key) => {
@@ -101,6 +117,24 @@ describe.each([
     expect((await storage.get(other))?.body.toString()).toBe('original');
   });
 
+  it('refuses to read an object larger than the caller allows, and reads one at the limit', async () => {
+    const sized = qrImageKey(VENUE, '0199c2f4-7a10-7c3e-9b1d-2f6a4c8e1b0b');
+    await storage.put(sized, Buffer.alloc(100, 7), { contentType: 'image/png' });
+    await expect(storage.get(sized, { maxBytes: 99 })).rejects.toBeInstanceOf(ObjectTooLargeError);
+    expect((await storage.get(sized, { maxBytes: 100 }))?.body.length).toBe(100);
+    expect(await storage.get(`${sized}x`, { maxBytes: 1 })).toBeUndefined();
+  });
+
+  it('offers no direct upload URL: the bytes go through the API', async () => {
+    expect(
+      await storage.createUploadUrl(pendingUploadKey(VENUE, CODE), {
+        contentType: 'image/png',
+        contentLength: 10,
+        expiresInSeconds: 60,
+      }),
+    ).toBeUndefined();
+  });
+
   it('delete removes the object and is idempotent', async () => {
     await storage.delete(key);
     expect(await storage.get(key)).toBeUndefined();
@@ -113,6 +147,13 @@ describe.each([
       storage.put(hostile, Buffer.from('x'), { contentType: 'text/plain' }),
     ).rejects.toBeInstanceOf(InvalidStorageKeyError);
     await expect(storage.delete(hostile)).rejects.toBeInstanceOf(InvalidStorageKeyError);
+    await expect(
+      storage.createUploadUrl(hostile, {
+        contentType: 'image/png',
+        contentLength: 1,
+        expiresInSeconds: 60,
+      }),
+    ).rejects.toBeInstanceOf(InvalidStorageKeyError);
   });
 });
 

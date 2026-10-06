@@ -20,13 +20,14 @@ export const EMAIL_PROVIDERS = ['console', 'memory'] as const;
 export type EmailProviderName = (typeof EMAIL_PROVIDERS)[number];
 
 /**
- * `local` keeps objects (QR images, later menu images) in a directory of the
- * machine the API runs on; `memory` keeps them in process (tests). A container's
- * disk is not durable and is not shared between instances, so `local` is not
- * allowed in production. An S3-compatible adapter is added behind the
- * StorageProvider port together with image uploads / deployment.
+ * Where objects (QR images, menu images) are kept:
+ *  - `s3`:     an S3 or S3-compatible bucket. The only choice for production.
+ *  - `local`:  a directory of the machine the API runs on. A container's disk
+ *              is not durable and not shared between instances, so `local` is
+ *              not allowed in production.
+ *  - `memory`: in process, for tests.
  */
-export const STORAGE_PROVIDERS = ['local', 'memory'] as const;
+export const STORAGE_PROVIDERS = ['local', 'memory', 's3'] as const;
 export type StorageProviderName = (typeof STORAGE_PROVIDERS)[number];
 
 /** True for environments that hold real data and must use hardened settings. */
@@ -233,6 +234,38 @@ const schema = z
         (value) => value === undefined || (value.length <= 1024 && !value.includes('\0')),
         'must be a directory path',
       ),
+    S3_BUCKET: z
+      .string()
+      .optional()
+      .refine(
+        (value) => value === undefined || /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(value),
+        'must be a bucket name (3-63 characters: lowercase letters, digits, dots, hyphens)',
+      ),
+    S3_REGION: z
+      .string()
+      .optional()
+      .refine(
+        (value) => value === undefined || /^[a-z0-9][a-z0-9-]{0,62}$/.test(value),
+        'must be a region name such as eu-central-1',
+      ),
+    S3_ENDPOINT: z
+      .string()
+      .optional()
+      .refine((value) => {
+        if (value === undefined) return true;
+        const url = parseUrl(value);
+        return (
+          url !== undefined &&
+          (url.protocol === 'https:' || url.protocol === 'http:') &&
+          url.username === '' &&
+          url.password === '' &&
+          url.search === '' &&
+          url.hash === ''
+        );
+      }, 'must be an http(s) URL without credentials, query or fragment'),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+    S3_FORCE_PATH_STYLE: boolean(false),
     RATE_LIMIT_OVERRIDES: rateLimitOverrides,
     GUEST_SESSIONS_PER_CODE_MAX: integer(1, 1000, 60),
     GUEST_SESSIONS_PER_CODE_AND_IP_MAX: integer(1, 1000, 12),
@@ -269,6 +302,16 @@ const schema = z
     }
     if (env.STORAGE_PROVIDER === 'memory' && env.APP_ENV !== 'test') {
       issue('STORAGE_PROVIDER', 'the "memory" provider is only allowed when APP_ENV=test');
+    }
+    if (env.STORAGE_PROVIDER === 's3') {
+      for (const variable of [
+        'S3_BUCKET',
+        'S3_REGION',
+        'S3_ACCESS_KEY_ID',
+        'S3_SECRET_ACCESS_KEY',
+      ] as const) {
+        if (env[variable] === undefined) issue(variable, 'is required when STORAGE_PROVIDER=s3');
+      }
     }
 
     if (!isProductionLike(env.APP_ENV)) return;
@@ -307,11 +350,24 @@ const schema = z
     if (env.APP_ENV === 'production' && env.STORAGE_PROVIDER === 'local') {
       issue('STORAGE_PROVIDER', 'the "local" provider is not allowed when APP_ENV=production');
     }
+    if (env.STORAGE_PROVIDER === 's3' && env.S3_ENDPOINT?.startsWith('http://') === true) {
+      issue('S3_ENDPOINT', `must use https when APP_ENV=${env.APP_ENV}`);
+    }
     if (env.STORAGE_PROVIDER === 'local' && env.STORAGE_LOCAL_DIR?.startsWith('/') !== true) {
       // A relative path depends on the working directory of the process.
       issue('STORAGE_LOCAL_DIR', `must be an absolute path when APP_ENV=${env.APP_ENV}`);
     }
   });
+
+export interface S3Settings {
+  readonly bucket: string;
+  readonly region: string;
+  /** For S3-compatible services; undefined means AWS. */
+  readonly endpoint: string | undefined;
+  readonly accessKeyId: string;
+  readonly secretAccessKey: string;
+  readonly forcePathStyle: boolean;
+}
 
 export interface Env {
   readonly appEnv: AppEnv;
@@ -334,6 +390,8 @@ export interface Env {
   readonly storageProvider: StorageProviderName;
   /** Directory of the `local` storage provider. Relative paths are resolved by the API against the repository root. */
   readonly storageLocalDir: string;
+  /** Present exactly when storageProvider is `s3`. The secret is never logged or printed. */
+  readonly s3: S3Settings | undefined;
   /**
    * Replaces individual rate limits of the API (`RATE_LIMIT_OVERRIDES`, JSON).
    * Rule names are checked by the API at start-up.
@@ -417,6 +475,18 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>> = p
     emailProvider: env.EMAIL_PROVIDER,
     storageProvider: env.STORAGE_PROVIDER,
     storageLocalDir: env.STORAGE_LOCAL_DIR ?? DEFAULT_STORAGE_LOCAL_DIR,
+    s3:
+      env.STORAGE_PROVIDER === 's3'
+        ? Object.freeze({
+            // Presence is guaranteed by the validation above.
+            bucket: env.S3_BUCKET ?? '',
+            region: env.S3_REGION ?? '',
+            endpoint: env.S3_ENDPOINT,
+            accessKeyId: env.S3_ACCESS_KEY_ID ?? '',
+            secretAccessKey: env.S3_SECRET_ACCESS_KEY ?? '',
+            forcePathStyle: env.S3_FORCE_PATH_STYLE,
+          })
+        : undefined,
     rateLimitOverrides: Object.freeze(env.RATE_LIMIT_OVERRIDES),
     guestSessionsPerCodeMax: env.GUEST_SESSIONS_PER_CODE_MAX,
     guestSessionsPerCodeAndIpMax: env.GUEST_SESSIONS_PER_CODE_AND_IP_MAX,

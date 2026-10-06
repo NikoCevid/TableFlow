@@ -1,10 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import {
+  type GetOptions,
   InvalidStorageKeyError,
+  ObjectTooLargeError,
   type StorageProvider,
   type StoredObject,
+  type UploadTarget,
   assertValidStorageKey,
 } from './storage-provider.ts';
 
@@ -61,9 +64,12 @@ export class LocalStorageProvider implements StorageProvider {
     await this.writeAtomically(path, body);
   }
 
-  async get(key: string): Promise<StoredObject | undefined> {
+  async get(key: string, options: GetOptions = {}): Promise<StoredObject | undefined> {
     const path = this.pathOf(key);
     try {
+      if (options.maxBytes !== undefined && (await stat(path)).size > options.maxBytes) {
+        throw new ObjectTooLargeError();
+      }
       const [body, meta] = await Promise.all([
         readFile(path),
         readFile(path + META_SUFFIX, 'utf8'),
@@ -81,5 +87,15 @@ export class LocalStorageProvider implements StorageProvider {
     const path = this.pathOf(key);
     await rm(path, { force: true });
     await rm(path + META_SUFFIX, { force: true });
+  }
+
+  /** A directory has no upload URLs: bytes go through the API's own upload endpoint. */
+  createUploadUrl(key: string): Promise<UploadTarget | undefined> {
+    try {
+      this.pathOf(key);
+      return Promise.resolve(undefined);
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error('storage failure'));
+    }
   }
 }

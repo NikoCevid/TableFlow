@@ -33,6 +33,14 @@ const PROD: Source = {
   STORAGE_LOCAL_DIR: '/var/lib/tableflow/storage',
 };
 const STAGING: Source = { ...PROD, APP_ENV: 'staging' };
+const S3: Source = {
+  STORAGE_PROVIDER: 's3',
+  STORAGE_LOCAL_DIR: undefined,
+  S3_BUCKET: 'tableflow-media-eu',
+  S3_REGION: 'eu-central-1',
+  S3_ACCESS_KEY_ID: 'AKIAEXAMPLEEXAMPLE00',
+  S3_SECRET_ACCESS_KEY: SENSITIVE_MARKER,
+};
 
 function issuesOf(source: Source): Record<string, string> {
   try {
@@ -60,6 +68,7 @@ describe('loadEnv() in development', () => {
       emailProvider: 'console',
       storageProvider: 'local',
       storageLocalDir: '.data/storage',
+      s3: undefined,
       rateLimitOverrides: {},
       guestSessionsPerCodeMax: 60,
       guestSessionsPerCodeAndIpMax: 12,
@@ -124,8 +133,8 @@ describe('loadEnv() in development', () => {
     expect(issuesOf({ ...DEV, STORAGE_PROVIDER: 'memory' })).toEqual({
       STORAGE_PROVIDER: 'the "memory" provider is only allowed when APP_ENV=test',
     });
-    expect(issuesOf({ ...DEV, STORAGE_PROVIDER: 's3' })).toEqual({
-      STORAGE_PROVIDER: 'must be one of: local, memory',
+    expect(issuesOf({ ...DEV, STORAGE_PROVIDER: 'gcs' })).toEqual({
+      STORAGE_PROVIDER: 'must be one of: local, memory, s3',
     });
   });
 
@@ -350,10 +359,76 @@ describe('loadEnv() in staging and production', () => {
     expect(loadEnv(STAGING).emailProvider).toBe('console');
   });
 
-  it('production has no valid storage provider until a real adapter exists', () => {
+  it('production accepts only s3 storage', () => {
     for (const provider of ['local', 'memory', undefined]) {
       expect(issuesOf({ ...PROD, STORAGE_PROVIDER: provider })).toHaveProperty('STORAGE_PROVIDER');
     }
+    // With s3 configured, the e-mail provider is the only thing still missing.
+    expect(issuesOf({ ...PROD, ...S3 })).toEqual({
+      EMAIL_PROVIDER: 'the "console" provider is not allowed when APP_ENV=production',
+    });
+  });
+
+  it('s3 settings: all four are required, the secret is never printed', () => {
+    const env = loadEnv({ ...STAGING, ...S3 });
+    expect(env.storageProvider).toBe('s3');
+    expect(env.s3).toEqual({
+      bucket: 'tableflow-media-eu',
+      region: 'eu-central-1',
+      endpoint: undefined,
+      accessKeyId: 'AKIAEXAMPLEEXAMPLE00',
+      secretAccessKey: SENSITIVE_MARKER,
+      forcePathStyle: false,
+    });
+    expect(Object.isFrozen(env.s3)).toBe(true);
+
+    expect(
+      issuesOf({
+        ...STAGING,
+        STORAGE_PROVIDER: 's3',
+        STORAGE_LOCAL_DIR: undefined,
+      }),
+    ).toEqual({
+      S3_BUCKET: 'is required when STORAGE_PROVIDER=s3',
+      S3_REGION: 'is required when STORAGE_PROVIDER=s3',
+      S3_ACCESS_KEY_ID: 'is required when STORAGE_PROVIDER=s3',
+      S3_SECRET_ACCESS_KEY: 'is required when STORAGE_PROVIDER=s3',
+    });
+    try {
+      loadEnv({ ...STAGING, ...S3, S3_BUCKET: 'Not A Bucket' });
+      throw new Error('Expected loadEnv to throw');
+    } catch (error) {
+      expect((error as Error).message).toContain('S3_BUCKET');
+      expect((error as Error).message).not.toContain(SENSITIVE_MARKER);
+      expect((error as Error).message).not.toContain('Not A Bucket');
+    }
+  });
+
+  it('an S3-compatible endpoint must be https outside development, and carry no credentials', () => {
+    expect(
+      loadEnv({
+        ...STAGING,
+        ...S3,
+        S3_ENDPOINT: 'https://fsn1.your-objectstorage.example',
+        S3_FORCE_PATH_STYLE: 'true',
+      }).s3,
+    ).toMatchObject({ endpoint: 'https://fsn1.your-objectstorage.example', forcePathStyle: true });
+    expect(issuesOf({ ...STAGING, ...S3, S3_ENDPOINT: 'http://minio.internal:9000' })).toEqual({
+      S3_ENDPOINT: 'must use https when APP_ENV=staging',
+    });
+    for (const endpoint of [
+      'https://user:pass@s3.example',
+      'ftp://s3.example',
+      'not a url',
+      'https://s3.example/?x=1',
+    ]) {
+      expect(issuesOf({ ...STAGING, ...S3, S3_ENDPOINT: endpoint })).toHaveProperty('S3_ENDPOINT');
+    }
+    // Development may talk to a local S3-compatible server over http.
+    expect(
+      loadEnv({ ...DEV, ...S3, STORAGE_LOCAL_DIR: undefined, S3_ENDPOINT: 'http://localhost:9000' })
+        .s3?.endpoint,
+    ).toBe('http://localhost:9000');
   });
 
   it('staging may use local storage, but only with an absolute directory', () => {
