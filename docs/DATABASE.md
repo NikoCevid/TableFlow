@@ -41,13 +41,14 @@ exist before migrating.
 
 ## Tables (27)
 
-Three migrations:
+Four migrations:
 
-| Migration                     | Content                                                                                                                                                                         |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `20261006120000_init`         | 22 tables with CHECKs, counters, triggers, RLS, definer functions, grants                                                                                                       |
-| `20261006150000_auth`         | the five authentication tables, their RLS, triggers and definer functions                                                                                                       |
-| `20261006200000_guest_access` | no new table: a guest session's code must belong to its table (composite foreign key); `resolve_guest_session` follows the QR code; triggers on `qr_codes` and `guest_sessions` |
+| Migration                       | Content                                                                                                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261006120000_init`           | 22 tables with CHECKs, counters, triggers, RLS, definer functions, grants                                                                                                       |
+| `20261006150000_auth`           | the five authentication tables, their RLS, triggers and definer functions                                                                                                       |
+| `20261006200000_guest_access`   | no new table: a guest session's code must belong to its table (composite foreign key); `resolve_guest_session` follows the QR code; triggers on `qr_codes` and `guest_sessions` |
+| `20261006230000_menu_integrity` | no new table: the life of a media asset, its derived storage key, the image a product may show, modifiers that stay in their group                                              |
 
 | Group  | Tables                                                                                              |
 | ------ | --------------------------------------------------------------------------------------------------- |
@@ -91,7 +92,10 @@ protection holds even if application code forgets its `WHERE`).
 - emails are lowercase;
 - venue settings ranges (cut-off 0..1439, guest TTL 15..1440, alert 10..3600);
 - modifier group `min_select >= 0`, `max_select >= 1`, `max_select >= min_select`;
-- media content type is jpeg, png or webp (never SVG);
+- media content type is jpeg, png or webp (never SVG); a READY asset is webp
+  and has dimensions;
+- a media asset's `storage_key` is a function of its status, venue and id
+  (below);
 - QR rotation consistency and a grace period of at most 24 hours;
 - status history: actor consistency, `from_status IS NULL` exactly for the
   creation row, and the transition must be allowed by the state machine.
@@ -130,6 +134,29 @@ context venue.
   application decides on every request. Rows end explicitly only when a
   session makes room for a newer one at a crowded table (`REVOKED`).
 
+### Menu and media (fourth migration)
+
+- **A media asset has a one-way life.** It can only be INSERTed as `PENDING`
+  (not deleted, without dimensions). `PENDING` becomes `READY` or `REJECTED`;
+  both are final. A `READY` asset is immutable (key, type, size, dimensions),
+  and a deletion (`deleted_at`) is final too.
+- **Its storage key is derived**, enforced by a CHECK:
+  `uploads/venues/<venue_id>/<id>` until it is `READY`,
+  `venues/<venue_id>/media/<id>.webp` when it is. A row can never name another
+  venue's object, another asset's object or a QR image. The API builds the same
+  keys itself (`pendingUploadKey`, `mediaKey`) and never reads the column.
+- **A product shows only a `READY` asset that is not deleted** (trigger on
+  INSERT, on a change of `image_id`, and when a deleted product is restored;
+  `TF009`). Another venue's asset is refused by the composite foreign key.
+- **An asset that a live product shows cannot be deleted** (`TF010`). The
+  product trigger takes `FOR SHARE` on the asset row, so an attachment and a
+  deletion of the same asset wait for each other and exactly one succeeds.
+- **A modifier never moves to another group** (`TF002`).
+
+Not enforced by the database, on purpose: whether a category has products or a
+modifier group is in use when it is soft-deleted (the application decides under
+the venue lock), and the limits per venue.
+
 ### Append-only tables
 
 `audit_logs`, `order_items`, `order_item_modifiers`, `order_status_history`
@@ -151,6 +178,9 @@ to read the code from a `pg` or Prisma error.
 | `TF006` | guest session does not belong to the order's table and venue         |
 | `TF007` | `cancel_reason` required                                             |
 | `TF008` | order or line totals do not match their parts (raised at COMMIT)     |
+| `TF009` | a product image must be a READY media asset that is not deleted      |
+| `TF010` | a media asset that a live product shows cannot be deleted            |
+| `TF011` | a media asset must be created as a PENDING upload                    |
 | `40001` | order version compare-and-swap lost                                  |
 | `42501` | permission denied, RLS violation, or platform administrator required |
 

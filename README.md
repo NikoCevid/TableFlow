@@ -19,13 +19,16 @@ only fiscal system and the guest pays the waiter.
 | 1     | Monorepo, tooling, database, migrations, config | done    |
 | 2     | Auth, users, venues, memberships, RBAC (API)    | done    |
 | 3     | Tables, QR codes, guest sessions                | done    |
-| 4     | Categories, products, modifiers, image upload   | next    |
-| 5-13  | Orders, realtime, UIs, hardening, deploy        | planned |
+| 4     | Categories, products, modifiers, image upload   | done    |
+| 5     | Orders, state machine, pricing, idempotency     | next    |
+| 6-13  | Realtime, UIs, hardening, deploy                | planned |
 
 ## Requirements
 
 - Node.js 22, pnpm 9 (`corepack enable`)
 - PostgreSQL 16 and Redis 7: Docker (`docker compose up -d`) or native installs
+- No compiler is needed: the image library (`sharp`) and the password hasher
+  install prebuilt binaries for Windows, macOS and Linux
 
 ## Quick start
 
@@ -43,7 +46,8 @@ pnpm dev:api              # API on http://localhost:3001/api/v1 (docs: /api/docs
 ```
 
 `pnpm db:seed` prints the demo users, their development password and the
-development QR URLs. There is no web UI yet (phases 6-8).
+development QR URLs. There is no web UI yet (phases 6-8); the API can be tried
+from `/api/docs`. Uploaded images are kept in `.data/storage` in development.
 
 Without Docker, or on a network where the Prisma engine cannot be downloaded,
 see [docs/TESTING.md](docs/TESTING.md).
@@ -67,9 +71,10 @@ see [docs/TESTING.md](docs/TESTING.md).
 ## Layout
 
 ```
-apps/api              NestJS REST API: auth, venues, members, tables, QR codes, guest sessions
+apps/api              NestJS REST API: auth, venues, members, tables, QR codes, guest sessions,
+                      menu administration, images, the guest menu
 packages/types        error codes, domain enums, realtime event shape
-packages/shared       money, order state machine, RBAC, OIB, uuidv7
+packages/shared       money, order state machine, RBAC, OIB, uuidv7, menu rules and limits
 packages/validation   shared Zod schemas
 packages/config       environment validation
 packages/database     Prisma schema, migrations, seed, tenant context, test helpers

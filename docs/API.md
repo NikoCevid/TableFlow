@@ -1,7 +1,7 @@
 # API
 
-REST API of TableFlow, phases 2-3: authentication, venues, memberships, tables,
-QR codes, guest sessions, health.
+REST API of TableFlow, phases 2-4: authentication, venues, memberships, tables,
+QR codes, guest sessions, menu administration, images, the guest menu, health.
 Base path **`/api/v1`**. JSON only.
 
 The machine-readable contract is the OpenAPI document, generated from the same
@@ -19,11 +19,13 @@ contains every route of the router.
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Authentication | Staff: session cookie `tf_session` (HttpOnly). Guests: a separate cookie (`tf_guest`, or `__Host-tf_guest` over HTTPS), set by scanning a QR code. Browser clients send requests with credentials. There is no bearer token.                      |
 | CSRF           | POST/PUT/PATCH/DELETE must come from `WEB_ORIGIN` (`Origin` header). Other origins get 403 `ORIGIN_REJECTED`.                                                                                                                                     |
-| Bodies         | `Content-Type: application/json`, at most 100 kB. Unknown properties are rejected (422).                                                                                                                                                          |
+| Bodies         | `Content-Type: application/json`, at most 100 kB. Unknown properties are rejected (422). One exception: an image upload through the API is a raw body (see Images).                                                                               |
 | Request id     | Send `X-Request-Id` (8-128 characters of `A-Z a-z 0-9 . _ -`) or one is generated. It is returned in the header and in every error.                                                                                                               |
-| Concurrency    | Admin changes use `ETag` / `If-Match`: read first, send the ETag back. Missing or malformed: 422. Stale: 409 `VERSION_CONFLICT`.                                                                                                                  |
+| Concurrency    | Admin changes use `ETag` / `If-Match`: read first, send the ETag back. Missing or malformed: 422. Stale: 409 `VERSION_CONFLICT`. A version ETag is not a cache validator: `If-None-Match` is honoured only by `GET /guest/menu`.                  |
 | Tenancy        | Staff routes are `/venues/:venueId/...`. The venue comes from the path, the role from the membership of the session's user. Guest routes are `/guest/...` and take no venue, table or session id at all: everything comes from the guest session. |
-| Caching        | Every response is `Cache-Control: no-store`.                                                                                                                                                                                                      |
+| Money          | Every amount is an **integer in minor units** (cents) of the venue's currency: `350` is 3,50 EUR. Never a decimal, never text. The currency is stated once, at the top of the menu.                                                               |
+| Texts          | Names and descriptions are objects by language, `{ "hr": "Kava", "en": "Coffee" }`: `hr` is required, `en`, `de`, `it` are optional. They are **plain text**: the client must encode them when it displays them.                                  |
+| Caching        | Every response is `Cache-Control: no-store`, except images and the guest menu (both `private`, see there).                                                                                                                                        |
 
 ### Errors
 
@@ -221,12 +223,115 @@ All need `qr.manage` (OWNER, MANAGER).
 - The image is 404 for a table without an active code. Tables created by the
   development seed have codes but no stored image; rotate to get one.
 
+## Menu administration (`/venues/:venueId`)
+
+Reading needs `menu.read` (every role), changing needs `menu.write` (owner,
+manager). Every `PATCH` and `DELETE` requires `If-Match`. Every answer of one
+item carries its `ETag` and a `version`.
+
+| Method and path                                              | Body                                                                                                           | Notes                                                                                            |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `GET /menu`                                                  |                                                                                                                | Everything in one answer: `{ currency, categories, products, modifierGroups }`, hidden items too |
+| `GET /categories`, `GET /categories/:id`                     |                                                                                                                | In display order                                                                                 |
+| `POST /categories`                                           | `{ name, sortOrder?, active? }`                                                                                | 201                                                                                              |
+| `PATCH /categories/:id`                                      | any of the above                                                                                               |                                                                                                  |
+| `DELETE /categories/:id`                                     |                                                                                                                | 204; 409 `category_has_products` while it has products                                           |
+| `GET /products?categoryId=`, `GET /products/:id`             |                                                                                                                |                                                                                                  |
+| `POST /products`                                             | `{ categoryId, name, priceGross, description?, imageId?, active?, available?, sortOrder?, modifierGroupIds? }` | 201                                                                                              |
+| `PATCH /products/:id`                                        | any of the above; `description` and `imageId` accept `null`                                                    | `modifierGroupIds` replaces the list, in display order                                           |
+| `DELETE /products/:id`                                       |                                                                                                                | 204 (soft: past orders keep it)                                                                  |
+| `GET /modifier-groups`, `GET /modifier-groups/:id`           |                                                                                                                | With their modifiers                                                                             |
+| `POST /modifier-groups`                                      | `{ name, minSelect?, maxSelect?, sortOrder?, active? }`                                                        | 201; defaults: optional (`0`), at most one (`1`)                                                 |
+| `PATCH /modifier-groups/:id`                                 | any of the above                                                                                               | `minSelect <= maxSelect` is checked against the stored values                                    |
+| `DELETE /modifier-groups/:id`                                |                                                                                                                | 204, with its modifiers; 409 `modifier_group_in_use` while a product offers it                   |
+| `POST /modifier-groups/:id/modifiers`                        | `{ name, priceDeltaGross?, active?, available?, sortOrder? }`                                                  | 201                                                                                              |
+| `GET`, `PATCH`, `DELETE /modifier-groups/:id/modifiers/:mid` |                                                                                                                | `If-Match` is the modifier's own ETag                                                            |
+
+- `active`: shown to guests at all. `available`: can be ordered right now
+  ("sold out" when false). An inactive category hides its products.
+- A body that names something that does not exist in this venue (a category,
+  an image, a modifier group) is answered 422 with the field:
+  `{ "issues": [{ "path": "imageId", "message": "unknown_image" }] }`
+  (`unknown_category`, `unknown_image`, `image_not_ready`,
+  `unknown_modifier_group`, `min_exceeds_max`).
+- 409 `CONFLICT` with `{ "reason": "too_many_products", "limit": 1000 }` (and
+  `too_many_categories`, `too_many_modifier_groups`, `too_many_modifiers`) at
+  the limits of a venue.
+- 429 `RATE_LIMITED` beyond 600 changes per user in 10 minutes.
+- A price change is written to the audit trail as its own entry.
+
+## Images (`/venues/:venueId/media`)
+
+Uploading one image takes three calls. Only then can it be attached to a
+product (`imageId`).
+
+| Method and path             | Access       | Body                                                         | Success                                                 |
+| --------------------------- | ------------ | ------------------------------------------------------------ | ------------------------------------------------------- |
+| `POST /media`               | `menu.write` | `{ contentType, sizeBytes }` (JPEG, PNG or WebP, max 10 MiB) | 201 `{ media, upload }`                                 |
+| `PUT /media/:id/content`    | `menu.write` | the file itself (raw body)                                   | 204; only when `upload.via` is `"api"`                  |
+| `POST /media/:id/complete`  | `menu.write` |                                                              | 200 the READY image                                     |
+| `GET /media?limit=&cursor=` | `menu.read`  |                                                              | 200 `{ items, nextCursor }`: READY images, newest first |
+| `GET /media/:id`            | `menu.read`  |                                                              | 200 the image's record                                  |
+| `GET /media/:id/content`    | `menu.read`  |                                                              | 200 the image (`image/webp`)                            |
+| `DELETE /media/:id`         | `menu.write` |                                                              | 204; 409 `image_in_use` while a product shows it        |
+
+```json
+{
+  "media": {
+    "id": "...",
+    "status": "PENDING",
+    "contentType": "image/jpeg",
+    "sizeBytes": 35832,
+    "width": null,
+    "height": null,
+    "createdAt": "...",
+    "contentPath": null
+  },
+  "upload": {
+    "via": "api",
+    "method": "PUT",
+    "url": "/api/v1/venues/<venue>/media/<id>/content",
+    "headers": { "content-type": "image/jpeg" },
+    "expiresAt": "2026-10-06T23:15:16.865Z"
+  }
+}
+```
+
+1. **Announce** the file's type and exact size.
+2. **Send the bytes** with `upload.method` to `upload.url`, with exactly
+   `upload.headers`, within 5 minutes.
+   - `via: "storage"`: `url` is an absolute pre-signed URL of the object
+     storage. Send the file there **without credentials** (no cookie).
+   - `via: "api"`: `url` is a path of this API. Send the file as the raw body,
+     with the session cookie. `Content-Length` is required and must equal the
+     announced size.
+3. **Complete.** The server inspects the file and re-encodes it. The answer is
+   the READY image: always WebP, at most 1600 px on its longer side, without
+   any metadata of the original. `contentPath` is where to fetch it.
+
+- 422 `VALIDATION_FAILED` `{ "reason": "image_rejected", "why": ... }` when the
+  file is not an acceptable image (`unsupported_type`, `corrupt`,
+  `too_many_pixels`, `too_large`, `empty`). The upload is closed: announce a
+  new one.
+- 409 `CONFLICT` with a `reason`: `upload_missing` (nothing was sent yet; send
+  and complete again), `upload_expired`, `processing_in_progress` (it is being
+  completed right now; `Retry-After`), `direct_upload_required` (a `PUT`
+  through the API where the storage takes uploads itself), `too_many_images`.
+- 429 `RATE_LIMITED`: more than 300 upload calls per user in 10 minutes, or
+  `{ "reason": "image_queue_full" }` when the server is busy with other
+  images (`Retry-After`).
+- Completing a READY image again answers it (idempotent).
+- Image answers are `Cache-Control: private, max-age=604800, immutable`.
+  Paths are relative to the API origin.
+
 ## Guest (`/guest`)
 
 | Method and path        | Access        | Body        | Success                                                                                                        |
 | ---------------------- | ------------- | ----------- | -------------------------------------------------------------------------------------------------------------- |
 | `POST /guest/sessions` | public        | `{ token }` | 201 guest view, sets the guest cookie; 200 (no new cookie) if this browser already has a session for this code |
 | `GET /guest/session`   | guest session |             | 200 guest view                                                                                                 |
+| `GET /guest/menu`      | guest session |             | 200 the menu on offer (below); 304 with `If-None-Match`                                                        |
+| `GET /guest/media/:id` | guest session |             | 200 an image the menu shows (`image/webp`)                                                                     |
 
 ```json
 {
@@ -252,6 +357,60 @@ All need `qr.manage` (OWNER, MANAGER).
   session). **The web app must ask before switching tables** when a session
   already exists.
 
+### The guest menu
+
+```json
+{
+  "currency": "EUR",
+  "categories": [
+    {
+      "id": "...",
+      "name": { "hr": "Kava" },
+      "products": [
+        {
+          "id": "...",
+          "name": { "hr": "Espresso", "en": "Espresso" },
+          "description": null,
+          "priceGross": 190,
+          "imagePath": "/api/v1/guest/media/<id>",
+          "available": true,
+          "modifierGroups": [
+            {
+              "id": "...",
+              "name": { "hr": "Mlijeko" },
+              "minSelect": 0,
+              "maxSelect": 1,
+              "modifiers": [
+                {
+                  "id": "...",
+                  "name": { "hr": "Zobeno mlijeko" },
+                  "priceDeltaGross": 50,
+                  "available": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Everything is in display order. Only what is on offer is there: hidden
+  categories, products, groups and modifiers are absent, and so are empty
+  categories.
+- `available: false` on a product: it is sold out, or one of its required
+  groups has too few modifiers that can be chosen right now. Show it, do not
+  let it be ordered. `available: false` on a modifier: show it, do not let it
+  be chosen.
+- Prices are informative. The server prices the order itself (phase 5); what a
+  guest pays is settled with the waiter, and none of this is a receipt.
+- `ETag` plus `Cache-Control: private, max-age=30`: re-request with
+  `If-None-Match` and expect 304 while nothing changed.
+- Images: `GET <imagePath>` with the guest cookie (an `<img>` on the web app
+  does this by itself when the API and the web app are on the same site).
+
 ## Health
 
 | Method and path | Access | Answer                                                                                            |
@@ -271,5 +430,5 @@ The source of truth is `packages/shared/src/permissions.ts`.
 
 ## Not in this phase
 
-Menu, orders, the event catch-up endpoint and the WebSocket gateway arrive with
-phases 4-6. Header `Idempotency-Key` is reserved for them.
+Orders, the event catch-up endpoint and the WebSocket gateway arrive with
+phases 5-6. Header `Idempotency-Key` is reserved for them.

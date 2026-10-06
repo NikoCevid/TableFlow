@@ -10,13 +10,15 @@ This document describes the target shape and marks what exists today.
 
 ```
 apps/
-  api/        NestJS: REST (auth, venues, members)          EXISTS
+  api/        NestJS: REST (auth, venues, members, tables,  EXISTS
+              QR codes, guests, menu, images)
               WebSocket gateway                              (phase 6)
   web/        Next.js: guest, waiter and admin UIs           (phase 6+)
   worker/     BullMQ workers, outbox relay, cleanup jobs     (phase 6)
 packages/
   types/      error codes, domain enums, realtime event shape      EXISTS
-  shared/     money, order state machine, RBAC, OIB, uuidv7        EXISTS
+  shared/     money, order state machine, RBAC, OIB, uuidv7,       EXISTS
+              menu rules and limits
   validation/ shared Zod primitives and domain schemas              EXISTS
   config/     environment validation                                EXISTS
   database/   Prisma schema, migrations, seed, tenant context,      EXISTS
@@ -98,12 +100,14 @@ apps/api/src/
   common/
     guards/          OriginGuard -> SessionGuard -> RateLimitGuard -> PolicyGuard
     security/        policy decorators, rate-limit decorator, route catalogue
-    http/            request id, request meta (hashed IP), CORS, JSON body, cookie, ETag, pipes
+    http/            request id, request meta (hashed IP), CORS, JSON body, raw body
+                     (image upload), image responses, cookie, ETag, API paths, pipes
     errors/          AppError and the exception filter (the standard envelope)
   infra/             db (Db.run + definer wrappers), audit, e-mail port and adapters,
                      storage port and adapters, rate limiter port and adapters,
                      logging, background tasks
-  modules/           auth, venues, members, tables (+ QR codes), guest, health
+  modules/           auth, venues, members, tables (+ QR codes), media (images),
+                     menu (categories, products, modifiers, the menu views), guest, health
   openapi/           @ApiDoc and the generated document
 ```
 
@@ -114,16 +118,29 @@ apps/api/src/
   fails. Details: [SECURITY.md](./SECURITY.md).
 - Controllers translate HTTP to a service call and back; they hold no rules.
 - Everything external is injected through `createApp(deps)` (database client,
-  Redis, clock, e-mail provider, rate limiter, logger), which is how the tests
+  Redis, clock, e-mail provider, object storage, rate limiter, logger), which is how the tests
   run the real application with only its edges replaced.
 - A change and its audit row are written in the **same transaction**.
 - **Storage before database** when an object and a row belong together: the QR
   image is stored first and the code registered second. A failure in between
   leaves an image of a token that opens nothing; the opposite order could leave
   a working code whose image can never be rendered again.
-- **Lock order**: the venue row, then a table row. Staff changes re-check the
-  actor's role under a shared lock on the venue row (membership changes take it
-  exclusively); guest session creation locks only the table row.
+- **Lock order**: the venue row first, then one row of a table, a media asset
+  or a product. Staff changes re-check the actor's role under a shared lock on
+  the venue row (membership changes take it exclusively); guest session
+  creation locks only the table row. **Every change of the menu takes the venue
+  row exclusively**, which serialises menu edits per venue.
+- **Whole-menu reads run in one snapshot** (`Db.snapshot`, REPEATABLE READ):
+  an answer assembled from several queries never mixes two states. Never used
+  for writes.
+- **An image has two stores that must agree** (a row and a file). The rule that
+  keeps them in step: the processed file is written only while the row is
+  locked and found PENDING, in the transaction that makes it READY; files are
+  deleted only after the transaction that deleted the row has committed; keys
+  are derived from the venue and the id, never stored and read back.
+- **Rules shared by the menu and the order** live in `packages/shared`
+  (`isProductOrderable`, `isSelectionValid`): what a guest sees as orderable is
+  what the server will accept.
 
 Endpoints: [API.md](./API.md).
 

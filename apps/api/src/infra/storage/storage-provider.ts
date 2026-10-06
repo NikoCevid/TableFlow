@@ -1,9 +1,11 @@
 /**
- * Port for PRIVATE object storage (QR images now, menu images later).
+ * Port for PRIVATE object storage (QR images, menu images, uploads waiting
+ * to be inspected).
  *
- * Nothing stored here is ever reachable by URL: the API reads an object and
- * streams it to a caller it has authorised. Vendor code (S3 and friends) lives
- * only in adapters behind this interface.
+ * Nothing stored here is ever reachable by a public URL: the API reads an
+ * object and streams it to a caller it has authorised. The one thing handed
+ * to a client is a short-lived URL to UPLOAD one object. Vendor code (S3 and
+ * friends) lives only in adapters behind this interface.
  */
 export interface StoredObject {
   readonly body: Buffer;
@@ -75,6 +77,8 @@ export class InvalidStorageKeyError extends Error {
  * in a file-based adapter or an unexpected prefix in a bucket.
  *
  *   venues/<uuid>/qr/<uuid>.png
+ *   venues/<uuid>/media/<uuid>.webp
+ *   uploads/venues/<uuid>/<uuid>
  */
 const SEGMENT = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 

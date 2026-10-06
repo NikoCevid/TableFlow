@@ -9,29 +9,35 @@ Copy `.env.example` to `.env` for local development. `.env` is git-ignored.
 
 ## Variables
 
-| Variable                             | Required | Default         | Description                                                                                                              |
-| ------------------------------------ | :------: | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `APP_ENV`                            |          | `development`   | `development`, `test`, `staging` or `production`.                                                                        |
-| `DATABASE_URL`                       |   yes    |                 | PostgreSQL URL of the **runtime role** (`tableflow_app`, subject to RLS).                                                |
-| `DATABASE_MIGRATION_URL`             | tooling  |                 | PostgreSQL URL of the **owner role**. Only migrations, seed and tests use it.                                            |
-| `SHADOW_DATABASE_URL`                |    CI    |                 | Shadow database for `prisma migrate diff`. Read by `prisma.config.ts` only.                                              |
-| `REDIS_URL`                          |   yes    |                 | `redis://` or `rediss://` URL.                                                                                           |
-| `API_PORT`                           |          | `3001`          | 1-65535.                                                                                                                 |
-| `WEB_ORIGIN`                         |   yes    |                 | Exact origin of the web app (scheme + host, no path). Used for CORS and the CSRF origin check.                           |
-| `LOG_LEVEL`                          |          | `info`          | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`.                                                            |
-| `IP_HASH_SECRET`                     |   yes    |                 | HMAC key for hashing IP addresses. At least 32 characters. Raw IPs are never stored.                                     |
-| `MFA_ENCRYPTION_KEY`                 |   yes    |                 | AES-256-GCM key for TOTP secrets: base64 of exactly 32 bytes (`openssl rand -base64 32`).                                |
-| `MFA_ENFORCEMENT`                    |          | `true`          | `true` or `false`. May be `false` only in development and test.                                                          |
-| `SESSION_IDLE_MINUTES`               |          | `720`           | Sliding idle timeout (5-1440). Must not exceed the absolute limit.                                                       |
-| `SESSION_ABSOLUTE_HOURS`             |          | `168`           | Absolute session lifetime (1-720).                                                                                       |
-| `TRUST_PROXY_HOPS`                   |          | `0`             | Number of trusted reverse proxies (0-10). Must match the real topology (see below).                                      |
-| `EMAIL_PROVIDER`                     |          | `console`       | `console` (development) or `memory` (tests only).                                                                        |
-| `STORAGE_PROVIDER`                   |          | `local`         | `local` (a directory; not allowed in production) or `memory` (tests only).                                               |
-| `STORAGE_LOCAL_DIR`                  |          | `.data/storage` | Directory of the `local` provider. Relative paths are resolved against the repository root; must be absolute in staging. |
-| `GUEST_SESSIONS_PER_CODE_MAX`        |          | `60`            | Live guest sessions one QR code may hold (1-1000). Beyond it the stalest idle session makes room.                        |
-| `GUEST_SESSIONS_PER_CODE_AND_IP_MAX` |          | `12`            | The same for one client address at one code. Must not exceed the per-code value.                                         |
-| `RATE_LIMIT_OVERRIDES`               |          | unset           | JSON object replacing individual rate limits (see below).                                                                |
-| `COOKIE_DOMAIN`                      |          | unset           | Leave empty for host-only cookies (recommended; also lets the guest cookie use the `__Host-` prefix).                    |
+| Variable                             | Required  | Default         | Description                                                                                                              |
+| ------------------------------------ | :-------: | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `APP_ENV`                            |           | `development`   | `development`, `test`, `staging` or `production`.                                                                        |
+| `DATABASE_URL`                       |    yes    |                 | PostgreSQL URL of the **runtime role** (`tableflow_app`, subject to RLS).                                                |
+| `DATABASE_MIGRATION_URL`             |  tooling  |                 | PostgreSQL URL of the **owner role**. Only migrations, seed and tests use it.                                            |
+| `SHADOW_DATABASE_URL`                |    CI     |                 | Shadow database for `prisma migrate diff`. Read by `prisma.config.ts` only.                                              |
+| `REDIS_URL`                          |    yes    |                 | `redis://` or `rediss://` URL.                                                                                           |
+| `API_PORT`                           |           | `3001`          | 1-65535.                                                                                                                 |
+| `WEB_ORIGIN`                         |    yes    |                 | Exact origin of the web app (scheme + host, no path). Used for CORS and the CSRF origin check.                           |
+| `LOG_LEVEL`                          |           | `info`          | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`.                                                            |
+| `IP_HASH_SECRET`                     |    yes    |                 | HMAC key for hashing IP addresses. At least 32 characters. Raw IPs are never stored.                                     |
+| `MFA_ENCRYPTION_KEY`                 |    yes    |                 | AES-256-GCM key for TOTP secrets: base64 of exactly 32 bytes (`openssl rand -base64 32`).                                |
+| `MFA_ENFORCEMENT`                    |           | `true`          | `true` or `false`. May be `false` only in development and test.                                                          |
+| `SESSION_IDLE_MINUTES`               |           | `720`           | Sliding idle timeout (5-1440). Must not exceed the absolute limit.                                                       |
+| `SESSION_ABSOLUTE_HOURS`             |           | `168`           | Absolute session lifetime (1-720).                                                                                       |
+| `TRUST_PROXY_HOPS`                   |           | `0`             | Number of trusted reverse proxies (0-10). Must match the real topology (see below).                                      |
+| `EMAIL_PROVIDER`                     |           | `console`       | `console` (development) or `memory` (tests only).                                                                        |
+| `STORAGE_PROVIDER`                   |           | `local`         | `local` (a directory; not allowed in production), `s3` (an S3-compatible bucket), or `memory` (tests only).              |
+| `STORAGE_LOCAL_DIR`                  |           | `.data/storage` | Directory of the `local` provider. Relative paths are resolved against the repository root; must be absolute in staging. |
+| `S3_BUCKET`                          | with `s3` |                 | Bucket name. Private: no public access.                                                                                  |
+| `S3_REGION`                          | with `s3` |                 | Region (an EU region; decision D-10).                                                                                    |
+| `S3_ACCESS_KEY_ID`                   | with `s3` |                 | Access key of a user that may only get, put and delete objects in this bucket.                                           |
+| `S3_SECRET_ACCESS_KEY`               | with `s3` |                 | Its secret. Never logged.                                                                                                |
+| `S3_ENDPOINT`                        |           | unset           | For S3-compatible services; leave unset for AWS. Must be `https://` in staging and production.                           |
+| `S3_FORCE_PATH_STYLE`                |           | `false`         | `true` for services that need `host/bucket/key` addressing.                                                              |
+| `GUEST_SESSIONS_PER_CODE_MAX`        |           | `60`            | Live guest sessions one QR code may hold (1-1000). Beyond it the stalest idle session makes room.                        |
+| `GUEST_SESSIONS_PER_CODE_AND_IP_MAX` |           | `12`            | The same for one client address at one code. Must not exceed the per-code value.                                         |
+| `RATE_LIMIT_OVERRIDES`               |           | unset           | JSON object replacing individual rate limits (see below).                                                                |
+| `COOKIE_DOMAIN`                      |           | unset           | Leave empty for host-only cookies (recommended; also lets the guest cookie use the `__Host-` prefix).                    |
 
 Empty values (`COOKIE_DOMAIN=`) are treated as unset.
 
@@ -49,6 +55,7 @@ Empty values (`COOKIE_DOMAIN=`) are treated as unset.
 | `EMAIL_PROVIDER=memory`                                                    |     test only      |          **no**          |   **no**   |
 | `STORAGE_PROVIDER=local`                                                   |        yes         | yes (absolute directory) |   **no**   |
 | `STORAGE_PROVIDER=memory`                                                  |     test only      |          **no**          |   **no**   |
+| `STORAGE_PROVIDER=s3` with an `http://` `S3_ENDPOINT`                      |        yes         |          **no**          |   **no**   |
 | Session cookies carry `Secure`                                             |         no         |           yes            |    yes     |
 
 Always enforced:
@@ -116,15 +123,35 @@ RATE_LIMIT_OVERRIDES={"guestSessionCreatePerIp":{"limit":120,"windowSeconds":300
 
 ## Object storage
 
-QR images (and later menu images) are kept through the `StorageProvider` port.
-Nothing in storage is reachable by URL: the API reads an object and streams it
+QR images and menu images are kept through the `StorageProvider` port. Nothing
+in storage is reachable by a public URL: the API reads an object and streams it
 to a caller it has authorised.
 
-- `local`: files under `STORAGE_LOCAL_DIR`, private to the process user. Back
-  the directory up together with the database: a lost QR image cannot be
-  rendered again (the token is not stored), the code has to be rotated and the
-  table re-printed.
-- An S3-compatible adapter is added before production (DECISIONS.md A-51).
+- `local`: files under `STORAGE_LOCAL_DIR`, private to the process user. For
+  development. Images are uploaded through the API. Back the directory up
+  together with the database: a lost QR image cannot be rendered again (the
+  token is not stored), the code has to be rotated and the table re-printed.
+- `s3`: an S3 or S3-compatible bucket. The only choice for production.
+  Browsers upload images **straight to the bucket** with a short-lived
+  pre-signed URL; the API reads the upload back, re-encodes it and stores the
+  result.
+
+What the bucket needs (set up by infrastructure, not by the application):
+
+| Requirement                                                                    | Why                                                                                          |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| No public access                                                               | Every read goes through the API's authorisation.                                             |
+| CORS: `PUT` from `WEB_ORIGIN`, request header `Content-Type`                   | The admin UI uploads from the browser.                                                       |
+| Lifecycle rule: expire objects under `uploads/` after 1 day                    | Uploads that were never completed, or sent again after completion, are not tracked by a row. |
+| Credentials limited to `GetObject`, `PutObject`, `DeleteObject` on this bucket | Least privilege.                                                                             |
+| EU region, encryption at rest                                                  | Decision D-10.                                                                               |
+
+Keys in the bucket: `uploads/venues/<venue>/<id>` (uninspected uploads, never
+served), `venues/<venue>/media/<id>.webp` (menu images),
+`venues/<venue>/qr/<id>.png` (QR images, which contain the table token).
+
+The S3 adapter has only been run against an in-process fake. **Before staging,
+run one real upload against the chosen service** (DECISIONS.md, section 4).
 
 ## Rotating `MFA_ENCRYPTION_KEY`
 

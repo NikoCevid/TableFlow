@@ -221,11 +221,10 @@ or ambiguous. Any of them can be changed; none is hidden.
 
 ### Tables, QR codes and guests (phase 3)
 
-- **A-51 Object storage is a port with two adapters for now**: `local` (a
-  directory, development and single-node staging) and `memory` (tests). `local`
-  is refused in production (a container's disk is neither durable nor shared),
-  so, as with e-mail (A-16), production cannot start until an S3-compatible
-  adapter exists. It arrives with image uploads (phase 4) or deployment.
+- **A-51 Object storage is a port with three adapters**: `local` (a directory,
+  development and single-node staging), `memory` (tests) and, since phase 4,
+  `s3` (A-92). `local` is refused in production (a container's disk is neither
+  durable nor shared).
 - **A-52 The QR image is a PNG** (about 1024 px, error correction level Q, black
   on white), rendered with the `qrcode` package, which is not in the specified
   stack list. SVG was avoided on purpose (the specification bans SVG for
@@ -286,6 +285,128 @@ or ambiguous. Any of them can be changed; none is hidden.
 - **A-69 The seed creates QR codes without images** (it has no storage).
   Rotate a seeded table's code to get a printable image.
 
+### Menu and images (phase 4)
+
+- **A-70 An upload is untrusted until it has been re-encoded.** Three calls:
+  announce (a PENDING row), send the bytes, complete. The bytes land under the
+  `uploads/` prefix, which nothing ever serves. `complete` reads them back with
+  a size bound, runs the image pipeline and stores only its RESULT. Nothing a
+  client uploaded is served as it arrived, and the original is deleted.
+- **A-71 Where the bytes go depends on the storage adapter.** With S3 the
+  announcement returns a pre-signed PUT for exactly one key, type and size, and
+  the bytes never pass through the API (`via: "storage"`). The local and
+  in-memory adapters cannot pre-sign, so the API takes the upload itself
+  (`via: "api"`, raw body, read only after every guard has passed and after the
+  announcement was checked against the request headers). The client follows the
+  instructions it is given; it is one flow either way.
+- **A-72 The image pipeline** (`sharp` / libvips, approved): size limit
+  10 MiB; signature gate for JPEG, PNG and WebP BEFORE any decoder; every other
+  loader of the library is switched off process-wide; pixel limit 40 million
+  (decompression bombs); first frame only; turned upright by EXIF orientation;
+  scaled down to fit 1600 px; re-encoded as WebP (quality 82). The output is
+  made from pixels only: EXIF (camera, GPS), ICC, XMP and anything appended to
+  the file are gone. Rejections use a fixed vocabulary (`empty`, `too_large`,
+  `unsupported_type`, `too_many_pixels`, `corrupt`); a decoder message never
+  leaves the module. SVG is never accepted.
+- **A-73 Image work is bounded per process**: two images are inspected at once,
+  eight wait, the next is refused at once (429 `image_queue_full`). Reading the
+  upload from storage is part of the bounded work. One completion per image at
+  a time per process (a second one gets 409 `processing_in_progress`).
+- **A-74 A storage key is derived, never read.** The API builds every key from
+  the venue of the authenticated principal and the id; the database enforces
+  the same derivation with a CHECK (`uploads/venues/<venue>/<id>` until READY,
+  `venues/<venue>/media/<id>.webp` when READY). No row can point the API at
+  another venue's object. (Object storage is the one place Row Level Security
+  does not reach.)
+- **A-75 An image has a one-way life**: created PENDING (the database refuses
+  any other INSERT), then READY or REJECTED, both final. A READY image is
+  immutable and always `image/webp`. Its file is written only while its row is
+  locked and verified to be PENDING, in the transaction that makes it READY, so
+  it is never written twice and always matches its row and its audit entry.
+  That transaction talks to the object storage while holding the row lock; it
+  has a 20 s limit.
+- **A-76 Abandoned uploads**: the upload window is 5 minutes; an upload that
+  was not completed within 60 minutes can no longer be completed and is closed
+  by the next announcement in that venue (audited as `media.upload_expired`,
+  actor SYSTEM). A pre-signed URL can be used until it expires, also after the
+  upload was completed or cancelled, so objects can appear under `uploads/`
+  that no row refers to: **the bucket needs a lifecycle rule that expires
+  `uploads/` after one day** (deployment, Q-11).
+- **A-77 Deleting an image** is a soft delete of the row; the file is removed
+  from storage best effort, after the commit. It is refused (409
+  `image_in_use`) while a live product shows the image; the database decides,
+  so an attachment racing with the deletion cannot slip through. A file whose
+  deletion failed stays in the bucket, unreachable through the API, until a
+  sweep removes it (Q-12).
+- **A-78 Images are served by the API, after authorisation**: staff with
+  `menu.read`; guests only images that a visible product of their own venue
+  shows (an image that was merely uploaded is not public). Always
+  `image/webp`, `nosniff`, `Content-Security-Policy: default-src 'none';
+sandbox`, `Cache-Control: private, max-age=604800, immutable`,
+  `Vary: Cookie`. The specification asks for a separate domain or CDN; that is
+  decided at deployment (Q-13). `Vary: Cookie` means a guest's browser fetches
+  the images again on the next visit (a new session cookie).
+- **A-79 Paths, not URLs.** Image locations in responses are paths relative to
+  the API origin (`/api/v1/guest/media/<id>`): the API never builds an absolute
+  URL from a request's Host header.
+- **A-80 Every change of the menu runs under the exclusive venue lock.** Menu
+  edits are rare and short; serialising them per venue removes a class of races
+  (a product created in a category that is being deleted, two editors passing
+  the same limit). Reads never take the lock. Lock order everywhere: the venue
+  row first.
+- **A-81 `If-Match` on every change** of a category, product, modifier group or
+  modifier (PATCH and DELETE), with the version ETag of GET or of the previous
+  change. A change that changes nothing keeps the version and writes no audit
+  entry. Changing a modifier does not change its group's version.
+- **A-82 A version ETag is not a cache validator.** The API answers a
+  conditional GET (`If-None-Match` -> 304) only on `GET /guest/menu`; elsewhere
+  the header is ignored, and nothing is given an automatic ETag.
+- **A-83 Prices** are integers in minor units on input and output, never a
+  decimal and never text; there is no currency on a product (the venue's
+  currency is at the top of the menu). A price change of a product or a
+  modifier is its own audit entry (`product.price_changed`,
+  `modifier.price_changed`, with the old and the new price), separate from
+  other changes in the same request. Orders will carry their own snapshot.
+- **A-84 Deleting**: everything is soft-deleted. A category that still has
+  products and a modifier group that a product still offers cannot be deleted
+  (409): products must not change without anyone having edited them. Deleting a
+  group deletes its modifiers.
+- **A-85 Limits per venue** (constants): 100 categories, 1000 products, 200
+  modifier groups, 50 modifiers per group, 10 groups per product, 2000 images.
+  The whole menu fits in one answer; lists of menu items are not paginated
+  (images are, by cursor).
+- **A-86 Display order** is `sortOrder`, then creation. There is no bulk
+  reorder endpoint: the admin UI changes `sortOrder` item by item.
+- **A-87 Names and descriptions are plain text.** They are stored exactly as
+  written (also `<script>`), returned only inside JSON, and **must be encoded
+  when displayed** (no `dangerouslySetInnerHTML`; phase 7 and 8).
+- **A-88 What a guest is offered** is decided by one set of rules in
+  `packages/shared` (`isProductOrderable` and friends), which order pricing
+  will use too: hidden things are absent, not flagged; a sold-out product or
+  modifier stays visible and is marked; an inactive group is switched off
+  (neither shown nor required); a required group with too few selectable
+  modifiers makes the product visible but not orderable. A group may be
+  created empty; nothing refuses a required group that cannot be satisfied.
+- **A-89 The guest menu is cached briefly**: a strong ETag (hash of the answer),
+  `Cache-Control: private, max-age=30`, `Vary: Cookie`. A changed price or a
+  "sold out" reaches every phone within 30 seconds; an order is priced and
+  checked by the server whatever the phone shows. The menu is built from the
+  database on every request (no server-side cache yet; the load test in
+  phase 10 decides).
+- **A-90 Whole-menu reads use one database snapshot** (REPEATABLE READ), for
+  staff and guests: an answer never mixes two states of a menu being edited.
+- **A-91 Rate limits**: `menuWritePerUser` 600 / 10 min and `mediaWritePerUser`
+  300 / 10 min fail open (staff); `guestMediaPerSession` 600 / min and
+  `guestMediaPerIp` 6000 / min fail closed, like every guest limit.
+- **A-92 The S3 adapter** takes static credentials, path-style addressing on
+  request, and must use https outside development. Checksums are sent only
+  where an operation requires them (the SDK default would put the checksum of
+  an empty body into every pre-signed upload URL). The SDK version is pinned
+  exactly. The adapter has run only against an in-process fake (see section 4).
+- **A-93 Fourth migration, new SQLSTATEs**: `TF009` (a product image must be a
+  READY image), `TF010` (an image a live product shows cannot be deleted),
+  `TF011` (an image is created PENDING).
+
 ### Configuration
 
 - **A-16 Production has no valid `EMAIL_PROVIDER` yet.** `console` is forbidden
@@ -299,18 +420,21 @@ or ambiguous. Any of them can be changed; none is hidden.
 
 These do not block the current phase. Each needs a decision before the phase named.
 
-| ID   | Question                                                                                                                                                                                                                                                                                                                                    | Needed by |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| Q-01 | **Audit log retention.** `audit_logs` is append-only even for the owner role, but GDPR retention ("audit according to the rule") implies deleting old rows eventually. Needs a retention mechanism (e.g. time partitions dropped by a privileged job) and the retention period itself. **EXTERNAL VALIDATION REQUIRED** for the period.     | Phase 9   |
-| Q-02 | **Guest session retention (30 days).** A session that placed an order is referenced by it (`RESTRICT`) and cannot be deleted. Proposal: purge unreferenced sessions, anonymise referenced ones (`ip_hash = NULL`).                                                                                                                          | Phase 6   |
-| Q-03 | **Outbox relay access.** The worker must read unpublished events of all venues, which RLS forbids for the runtime role. Proposal: a `SECURITY DEFINER` claim function, not a second role with BYPASSRLS.                                                                                                                                    | Phase 6   |
-| Q-04 | **Invitation route naming.** The specification lists `POST /auth/invitations/accept` and `POST /invitations/accept-existing`. **Implemented as `POST /auth/invitations/accept-existing`** so both live under `/auth`; awaiting confirmation (renaming is a one-line change plus the route snapshot).                                        | Phase 3   |
-| Q-06 | **`EMAIL_PROVIDER=console` in staging.** The specification forbids it only in production. In staging it writes live reset and invitation tokens to the process log. Proposal: forbid it in staging too once a real provider adapter exists.                                                                                                 | Phase 12  |
-| Q-07 | **Lost second factor.** A user who loses both the authenticator and the recovery codes cannot sign in, and there is deliberately no self-service reset. Needs an audited procedure (who may reset whose factor: an owner for their staff? the platform for an owner?).                                                                      | Phase 8   |
-| Q-08 | **Failed logins for unknown e-mails are written to the append-only audit log.** This keeps the response time identical for existing and non-existing accounts and follows the specified event list, but lets unauthenticated traffic grow a table that cannot be purged (bounded only by the per-IP rate limit). Decide together with Q-01. | Phase 9   |
-| Q-09 | **`__Host-` prefix for the staff cookie.** The guest cookie uses it where possible; the staff cookie is named `tf_session` by the specification. Renaming it to `__Host-tf_session` over HTTPS would stop a sibling subdomain from planting a session cookie.                                                                               | Phase 10  |
-| Q-10 | **CAPTCHA / Turnstile for guests.** Optional in the specification; not built. Decide whether and which provider (a third party that sees guest traffic: **EXTERNAL VALIDATION REQUIRED** for GDPR).                                                                                                                                         | Phase 10  |
-| Q-05 | **RPO/RTO.** Proposed RPO <= 5 min, RTO <= 1 h; to be confirmed.                                                                                                                                                                                                                                                                            | Phase 12  |
+| ID   | Question                                                                                                                                                                                                                                                                                                                                                                   | Needed by |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Q-01 | **Audit log retention.** `audit_logs` is append-only even for the owner role, but GDPR retention ("audit according to the rule") implies deleting old rows eventually. Needs a retention mechanism (e.g. time partitions dropped by a privileged job) and the retention period itself. **EXTERNAL VALIDATION REQUIRED** for the period.                                    | Phase 9   |
+| Q-02 | **Guest session retention (30 days).** A session that placed an order is referenced by it (`RESTRICT`) and cannot be deleted. Proposal: purge unreferenced sessions, anonymise referenced ones (`ip_hash = NULL`).                                                                                                                                                         | Phase 6   |
+| Q-03 | **Outbox relay access.** The worker must read unpublished events of all venues, which RLS forbids for the runtime role. Proposal: a `SECURITY DEFINER` claim function, not a second role with BYPASSRLS.                                                                                                                                                                   | Phase 6   |
+| Q-04 | **Invitation route naming.** The specification lists `POST /auth/invitations/accept` and `POST /invitations/accept-existing`. **Implemented as `POST /auth/invitations/accept-existing`** so both live under `/auth`; awaiting confirmation (renaming is a one-line change plus the route snapshot).                                                                       | Phase 3   |
+| Q-06 | **`EMAIL_PROVIDER=console` in staging.** The specification forbids it only in production. In staging it writes live reset and invitation tokens to the process log. Proposal: forbid it in staging too once a real provider adapter exists.                                                                                                                                | Phase 12  |
+| Q-07 | **Lost second factor.** A user who loses both the authenticator and the recovery codes cannot sign in, and there is deliberately no self-service reset. Needs an audited procedure (who may reset whose factor: an owner for their staff? the platform for an owner?).                                                                                                     | Phase 8   |
+| Q-08 | **Failed logins for unknown e-mails are written to the append-only audit log.** This keeps the response time identical for existing and non-existing accounts and follows the specified event list, but lets unauthenticated traffic grow a table that cannot be purged (bounded only by the per-IP rate limit). Decide together with Q-01.                                | Phase 9   |
+| Q-09 | **`__Host-` prefix for the staff cookie.** The guest cookie uses it where possible; the staff cookie is named `tf_session` by the specification. Renaming it to `__Host-tf_session` over HTTPS would stop a sibling subdomain from planting a session cookie.                                                                                                              | Phase 10  |
+| Q-10 | **CAPTCHA / Turnstile for guests.** Optional in the specification; not built. Decide whether and which provider (a third party that sees guest traffic: **EXTERNAL VALIDATION REQUIRED** for GDPR).                                                                                                                                                                        | Phase 10  |
+| Q-11 | **Object storage.** Which EU provider and bucket; the bucket must be private, allow `PUT` from `WEB_ORIGIN` with `Content-Type` (CORS, for uploads from the browser), and expire `uploads/` after one day (lifecycle). Static keys or role credentials. One real upload must be run against the chosen service (section 4).                                                | Phase 12  |
+| Q-12 | **Files of deleted images.** The row is soft-deleted and the file removed at once, best effort. A failed removal leaves a file no one can reach until something sweeps it. Proposal: a worker job that removes files of deleted and rejected images and reports what it found. A product photo can show a person: **EXTERNAL VALIDATION REQUIRED** for the retention rule. | Phase 6   |
+| Q-13 | **Where images are served from.** The specification asks for a separate domain or a CDN. Images are private (cookie-authorised), so a CDN needs signed URLs or a public bucket for menu images. Today the API serves them itself with sandboxing headers.                                                                                                                  | Phase 12  |
+| Q-05 | **RPO/RTO.** Proposed RPO <= 5 min, RTO <= 1 h; to be confirmed.                                                                                                                                                                                                                                                                                                           | Phase 12  |
 
 ## 4. EXTERNAL VALIDATION REQUIRED
 
@@ -328,3 +452,8 @@ either absent (Lite) or explicitly marked as unvalidated.
 - **Whether a QR ordering system that issues no receipt needs any registration**
   with the tax authority when the venue's own register fiscalises every sale.
 - **Payment provider** availability, merchant model, fees and licensing (post-Lite).
+- **The S3 adapter against a real service.** It is tested against an in-process
+  fake that speaks the protocol and checks what a client must get right, but
+  verifies no signatures. Before staging: one announced upload from a browser
+  to the chosen bucket (pre-signed PUT, CORS), one read back, one delete.
+- **Retention of images** that may show people (see Q-12).

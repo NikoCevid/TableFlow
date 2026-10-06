@@ -124,25 +124,30 @@ a wider, shared one. Someone who has used up their own budget cannot keep
 spending the budget of a table, of a café's shared network address or of
 somebody else's e-mail address.
 
-| Route                                    | Limits (default)                                                                          |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------- |
-| login                                    | 30 / 15 min per IP, 15 / 15 min per e-mail                                                |
-| MFA verify                               | 5 / 5 min per session, 10 / 15 min per user                                               |
-| forgot password                          | 10 / 15 min per IP, 3 / h per e-mail                                                      |
-| reset password                           | 10 / 15 min per IP                                                                        |
-| accept invitation                        | 20 / 15 min per IP                                                                        |
-| change password                          | 10 / 15 min per user                                                                      |
-| create invitation                        | 30 / h per user                                                                           |
-| create table, rotate QR                  | 120 / h per user (rendering an image costs CPU)                                           |
-| **guest:** scan (`POST /guest/sessions`) | 10 / 5 min per address at one code, then 60 / 5 min per address, then 60 / 5 min per code |
-| **guest:** read (`GET /guest/session`)   | 120 / min per guest session, then 1200 / min per address                                  |
+| Route                                                     | Limits (default)                                                                          |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| login                                                     | 30 / 15 min per IP, 15 / 15 min per e-mail                                                |
+| MFA verify                                                | 5 / 5 min per session, 10 / 15 min per user                                               |
+| forgot password                                           | 10 / 15 min per IP, 3 / h per e-mail                                                      |
+| reset password                                            | 10 / 15 min per IP                                                                        |
+| accept invitation                                         | 20 / 15 min per IP                                                                        |
+| change password                                           | 10 / 15 min per user                                                                      |
+| create invitation                                         | 30 / h per user                                                                           |
+| create table, rotate QR                                   | 120 / h per user (rendering an image costs CPU)                                           |
+| **guest:** scan (`POST /guest/sessions`)                  | 10 / 5 min per address at one code, then 60 / 5 min per address, then 60 / 5 min per code |
+| change the menu (every write)                             | 600 / 10 min per user                                                                     |
+| upload an image (announce, send, complete, delete)        | 300 / 10 min per user                                                                     |
+| **guest:** read (`GET /guest/session`, `GET /guest/menu`) | 120 / min per guest session, then 1200 / min per address                                  |
+| **guest:** images (`GET /guest/media/:id`)                | 600 / min per guest session, then 6000 / min per address                                  |
 
 Rule names (for `RATE_LIMIT_OVERRIDES`, see [ENVIRONMENT.md](./ENVIRONMENT.md)):
 `loginPerIp`, `loginPerEmail`, `mfaVerifyPerSession`, `mfaVerifyPerUser`,
 `forgotPasswordPerIp`, `forgotPasswordPerEmail`, `resetPasswordPerIp`,
 `acceptInvitationPerIp`, `changePasswordPerUser`, `invitePerUser`,
-`qrGeneratePerUser`, `guestSessionCreatePerCodeAndIp`, `guestSessionCreatePerIp`,
-`guestSessionCreatePerCode`, `guestReadPerSession`, `guestReadPerIp`.
+`qrGeneratePerUser`, `menuWritePerUser`, `mediaWritePerUser`,
+`guestSessionCreatePerCodeAndIp`, `guestSessionCreatePerIp`,
+`guestSessionCreatePerCode`, `guestReadPerSession`, `guestReadPerIp`,
+`guestMediaPerSession`, `guestMediaPerIp`.
 
 When Redis is unavailable (or does not answer within a second):
 
@@ -244,6 +249,50 @@ Why sessions are replaced instead of refused: a cap that refuses would let one
 phone with a photo of the code lock a table for the whole session lifetime, and
 a busy table would lock itself.
 
+## Menu
+
+- Reading needs `menu.read`, changing needs `menu.write`; both are re-checked
+  inside the transaction that makes the change (a member demoted a moment ago
+  does not get one last change through).
+- Every change runs under the exclusive lock of the venue row, needs `If-Match`
+  and writes its audit entry in the same transaction. A price change of a
+  product or a modifier is its own audit entry with the old and the new price.
+- Prices are integers in minor units from the request body to the database
+  column; a decimal or a text price is refused at validation.
+- A body can only refer to things of its own venue: ids are looked up with the
+  venue of the principal, and the database's composite foreign keys refuse a
+  cross-venue reference even if the application did not.
+- **Names and descriptions are text written by the venue and shown to guests.**
+  The API stores them as written and returns them only inside JSON
+  (`nosniff`, no HTML is ever served). The web app must encode them when it
+  displays them; `dangerouslySetInnerHTML` is forbidden for them.
+- The guest menu contains only what is on offer and no internal field
+  (no version, position, flag, timestamp or tenant id). Hidden things are
+  absent rather than flagged.
+
+## Images
+
+An uploaded file is hostile until proven otherwise.
+
+| Threat                                                           | Defence                                                                                                                                                                                             |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A script or document disguised as an image (SVG, HTML, polyglot) | Nothing uploaded is ever served. Only the re-encoded WebP is, as `image/webp` with `nosniff` and a `sandbox` CSP. Bytes appended to an image do not survive re-encoding.                            |
+| A file that attacks the decoder                                  | Signature gate (JPEG, PNG, WebP by their first bytes) before any decoder; every other loader of the library is switched off; damaged files are refused, not repaired; dependency audit in CI.       |
+| Decompression bomb                                               | 10 MiB upload limit; 40 million pixel limit enforced by the decoder before it allocates; first frame only.                                                                                          |
+| Memory exhaustion by many uploads                                | Two images inspected at once per process, eight waiting, the rest refused (429); reading the upload is inside that bound; one completion per image at a time; rate limit per user.                  |
+| Private data inside a photo (GPS position, camera, owner)        | The stored image is made from pixels only: EXIF, ICC, XMP and comments are gone.                                                                                                                    |
+| Reading another venue's image or QR code through a forged row    | Storage keys are derived from the principal's venue and the id, never read from a row; the database enforces the same derivation.                                                                   |
+| Swapping a picture after it was approved                         | A READY image is immutable in the database and its file is written exactly once, under the row lock.                                                                                                |
+| A guest collecting images that are not on the menu               | A guest gets only images that a visible product of their own venue shows.                                                                                                                           |
+| A shared cache serving one venue's picture to another            | `Cache-Control: private` and `Vary: Cookie`.                                                                                                                                                        |
+| The API buffering uploads it will refuse                         | With object storage the bytes never reach the API. Otherwise the body is read only after authentication, origin check, rate limit, permission, and a check of the headers against the announcement. |
+| Storage keys or decoder messages leaking                         | Views never contain a storage key; rejections use five fixed words.                                                                                                                                 |
+
+With S3 the browser uploads with a pre-signed URL that is good for one key, one
+type, one size and five minutes. It can be used more than once in that time,
+so the bucket must expire `uploads/` by a lifecycle rule
+([ENVIRONMENT.md](./ENVIRONMENT.md)).
+
 ## Memberships
 
 - Nobody changes their own role or status, or removes themselves.
@@ -284,7 +333,12 @@ a busy table would lock itself.
 `helmet` with a restrictive Content-Security-Policy (`default-src 'none'`, the
 API serves no HTML), `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: no-referrer`, and HSTS in staging and production (where HTTPS
-is guaranteed); every response is `Cache-Control: no-store`.
+is guaranteed); every response is `Cache-Control: no-store`, except images
+(`private, immutable`) and the guest menu (`private, max-age=30`), both with
+`Vary: Cookie`. No response gets an automatic ETag, and `If-None-Match` is
+honoured only by the guest menu: elsewhere an ETag is a version for `If-Match`.
+Image responses replace the CSP with `default-src 'none'; frame-ancestors
+'none'; sandbox`.
 The interactive API documentation relaxes the CSP for its own path only and is
 not mounted in production.
 
@@ -299,18 +353,21 @@ not mounted in production.
 
 ## Known gaps (tracked, not hidden)
 
-| Gap                                                                                                                                                                           | Where         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| No production e-mail provider; `console` prints tokens to the log and is still allowed in staging                                                                             | A-16, Q-06    |
-| No procedure for a lost second factor                                                                                                                                         | Q-07          |
-| Failed logins of unknown e-mails grow the append-only audit table                                                                                                             | Q-08, Q-01    |
-| Mail is sent from an in-process queue until the worker and outbox exist                                                                                                       | A-48          |
-| `cleanup_expired_auth()` is not scheduled yet                                                                                                                                 | A-38          |
-| No break-glass access for platform administrators (by design, later as an audited feature)                                                                                    | spec 8.2      |
-| No account-level notification e-mail on password change, new sign-in or MFA lock                                                                                              | not specified |
-| Dependency and secret scanning, container scan, pen-test checklist, load and chaos tests                                                                                      | phase 10      |
-| No production object storage adapter (S3); `local` storage is refused in production                                                                                           | A-51          |
-| Someone inside a venue (on its Wi-Fi) can use up that address's scan budget and delay new scans from the same network for a few minutes; guests on mobile data are unaffected | A-57          |
-| A `/t/<token>` link sent to a seated guest moves them to another table when opened; the web app must ask before switching                                                     | phase 7       |
-| The staff cookie `tf_session` has no `__Host-` prefix (the name is fixed by the specification)                                                                                | Q-09          |
-| Expired guest sessions are not purged yet (worker, phase 6)                                                                                                                   | Q-02          |
+| Gap                                                                                                                                                                           | Where          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| No production e-mail provider; `console` prints tokens to the log and is still allowed in staging                                                                             | A-16, Q-06     |
+| No procedure for a lost second factor                                                                                                                                         | Q-07           |
+| Failed logins of unknown e-mails grow the append-only audit table                                                                                                             | Q-08, Q-01     |
+| Mail is sent from an in-process queue until the worker and outbox exist                                                                                                       | A-48           |
+| `cleanup_expired_auth()` is not scheduled yet                                                                                                                                 | A-38           |
+| No break-glass access for platform administrators (by design, later as an audited feature)                                                                                    | spec 8.2       |
+| No account-level notification e-mail on password change, new sign-in or MFA lock                                                                                              | not specified  |
+| Dependency and secret scanning, container scan, pen-test checklist, load and chaos tests                                                                                      | phase 10       |
+| The S3 adapter has only run against an in-process fake; one real upload against the chosen service is needed before staging                                                   | A-92, Q-11     |
+| A file whose deletion from storage failed stays in the bucket (unreachable through the API) until a sweep exists; objects can appear under `uploads/` that no row refers to   | Q-12, A-76     |
+| Images are served from the API origin, not from a separate domain or CDN                                                                                                      | Q-13           |
+| The guest menu is built from the database on every request (rate-limited, no server cache)                                                                                    | A-89, phase 10 |
+| Someone inside a venue (on its Wi-Fi) can use up that address's scan budget and delay new scans from the same network for a few minutes; guests on mobile data are unaffected | A-57           |
+| A `/t/<token>` link sent to a seated guest moves them to another table when opened; the web app must ask before switching                                                     | phase 7        |
+| The staff cookie `tf_session` has no `__Host-` prefix (the name is fixed by the specification)                                                                                | Q-09           |
+| Expired guest sessions are not purged yet (worker, phase 6)                                                                                                                   | Q-02           |
