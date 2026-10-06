@@ -7,3 +7,4 @@ export const CLOCK = Symbol('CLOCK');
 export const RATE_LIMITER = Symbol('RATE_LIMITER');
 export const RATE_LIMITS = Symbol('RATE_LIMITS');
 export const EMAIL_PROVIDER = Symbol('EMAIL_PROVIDER');
+export const STORAGE_PROVIDER = Symbol('STORAGE_PROVIDER');

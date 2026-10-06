@@ -10,7 +10,7 @@ import {
   type RateLimitSpec,
   type RateLimitSubject,
 } from '../security/rate-limit.decorator.ts';
-import { sha256Hex } from '../security/tokens.ts';
+import { isOpaqueToken, sha256Hex } from '../security/tokens.ts';
 import { LOGGER, RATE_LIMITER, RATE_LIMITS } from '../tokens.ts';
 
 /**
@@ -75,6 +75,14 @@ export class RateLimitGuard implements CanActivate {
         return state.session?.sessionId;
       case 'user':
         return state.session?.userId;
+      case 'guest':
+        return state.guest?.guestSessionId;
+      case 'qrToken': {
+        // Only a well-formed token gets a counter of its own; anything else is
+        // rejected by validation and is covered by the per-IP rule.
+        const body = req.body as { token?: unknown } | undefined;
+        return isOpaqueToken(body?.token) ? body.token : undefined;
+      }
       case 'email': {
         // Normalised exactly like the validation schema does (trim, lower case)
         // BEFORE anything else, so padding or letter case cannot produce a

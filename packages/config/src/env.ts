@@ -19,6 +19,16 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 export const EMAIL_PROVIDERS = ['console', 'memory'] as const;
 export type EmailProviderName = (typeof EMAIL_PROVIDERS)[number];
 
+/**
+ * `local` keeps objects (QR images, later menu images) in a directory of the
+ * machine the API runs on; `memory` keeps them in process (tests). A container's
+ * disk is not durable and is not shared between instances, so `local` is not
+ * allowed in production. An S3-compatible adapter is added behind the
+ * StorageProvider port together with image uploads / deployment.
+ */
+export const STORAGE_PROVIDERS = ['local', 'memory'] as const;
+export type StorageProviderName = (typeof STORAGE_PROVIDERS)[number];
+
 /** True for environments that hold real data and must use hardened settings. */
 export function isProductionLike(appEnv: AppEnv): boolean {
   return appEnv === 'staging' || appEnv === 'production';
@@ -38,6 +48,9 @@ export const DEV_ONLY = {
     'postgres:postgres',
   ] as readonly string[],
 } as const;
+
+/** Git-ignored. Relative to the repository root. */
+export const DEFAULT_STORAGE_LOCAL_DIR = '.data/storage';
 
 const REQUIRED = 'is required';
 
@@ -156,6 +169,14 @@ const schema = z
     SESSION_ABSOLUTE_HOURS: integer(1, 720, 168),
     TRUST_PROXY_HOPS: integer(0, 10, 0),
     EMAIL_PROVIDER: oneOf(EMAIL_PROVIDERS, 'console'),
+    STORAGE_PROVIDER: oneOf(STORAGE_PROVIDERS, 'local'),
+    STORAGE_LOCAL_DIR: z
+      .string()
+      .optional()
+      .refine(
+        (value) => value === undefined || (value.length <= 1024 && !value.includes('\0')),
+        'must be a directory path',
+      ),
     COOKIE_DOMAIN: z
       .string()
       .optional()
@@ -183,6 +204,9 @@ const schema = z
     }
     if (env.EMAIL_PROVIDER === 'memory' && env.APP_ENV !== 'test') {
       issue('EMAIL_PROVIDER', 'the "memory" provider is only allowed when APP_ENV=test');
+    }
+    if (env.STORAGE_PROVIDER === 'memory' && env.APP_ENV !== 'test') {
+      issue('STORAGE_PROVIDER', 'the "memory" provider is only allowed when APP_ENV=test');
     }
 
     if (!isProductionLike(env.APP_ENV)) return;
@@ -218,6 +242,13 @@ const schema = z
     if (env.APP_ENV === 'production' && env.EMAIL_PROVIDER === 'console') {
       issue('EMAIL_PROVIDER', 'the "console" provider is not allowed when APP_ENV=production');
     }
+    if (env.APP_ENV === 'production' && env.STORAGE_PROVIDER === 'local') {
+      issue('STORAGE_PROVIDER', 'the "local" provider is not allowed when APP_ENV=production');
+    }
+    if (env.STORAGE_PROVIDER === 'local' && env.STORAGE_LOCAL_DIR?.startsWith('/') !== true) {
+      // A relative path depends on the working directory of the process.
+      issue('STORAGE_LOCAL_DIR', `must be an absolute path when APP_ENV=${env.APP_ENV}`);
+    }
   });
 
 export interface Env {
@@ -238,6 +269,9 @@ export interface Env {
   readonly sessionAbsoluteHours: number;
   readonly trustProxyHops: number;
   readonly emailProvider: EmailProviderName;
+  readonly storageProvider: StorageProviderName;
+  /** Directory of the `local` storage provider. Relative paths are resolved by the API against the repository root. */
+  readonly storageLocalDir: string;
   readonly cookieDomain: string | undefined;
   /** Cookies carry the Secure flag in staging and production. */
   readonly secureCookies: boolean;
@@ -310,6 +344,8 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>> = p
     sessionAbsoluteHours: env.SESSION_ABSOLUTE_HOURS,
     trustProxyHops: env.TRUST_PROXY_HOPS,
     emailProvider: env.EMAIL_PROVIDER,
+    storageProvider: env.STORAGE_PROVIDER,
+    storageLocalDir: env.STORAGE_LOCAL_DIR ?? DEFAULT_STORAGE_LOCAL_DIR,
     cookieDomain: env.COOKIE_DOMAIN,
     secureCookies: isProductionLike(env.APP_ENV),
   });

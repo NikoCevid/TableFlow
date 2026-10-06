@@ -27,6 +27,21 @@ export interface StaffPrincipal {
   readonly role: Role;
 }
 
+/**
+ * An anonymous guest at one table, from the guest session cookie. Everything a
+ * guest request needs to know about "where" comes from here; a guest never
+ * sends a venue, table or session id as an authority.
+ */
+export interface GuestPrincipal {
+  readonly guestSessionId: string;
+  readonly venueId: string;
+  readonly tableId: string;
+  readonly qrCodeId: string;
+  readonly expiresAt: Date;
+  /** Ordering on this table can be paused by a manager without ending the session. */
+  readonly orderingEnabled: boolean;
+}
+
 /** Facts about the request used for audit rows and session records. Never the raw IP. */
 export interface RequestMeta {
   readonly requestId: string;
@@ -43,6 +58,8 @@ export interface RequestState {
   session?: SessionContext;
   sessionProblem?: SessionProblem;
   principal?: StaffPrincipal;
+  guest?: GuestPrincipal;
+  guestProblem?: SessionProblem;
 }
 
 const STATE = Symbol('tableflow.requestState');

@@ -39,6 +39,16 @@ export interface RateLimits {
   readonly acceptInvitationPerIp: RateLimitRule;
   readonly changePasswordPerUser: RateLimitRule;
   readonly invitePerUser: RateLimitRule;
+  /** Rendering a QR image costs CPU: creating a table and rotating a code. */
+  readonly qrGeneratePerUser: RateLimitRule;
+  // Guest endpoints. These FAIL CLOSED when the limiter is unavailable. Per-IP
+  // limits are generous on purpose: every guest of a venue on its Wi-Fi shares
+  // one public address.
+  readonly guestSessionCreatePerIp: RateLimitRule;
+  /** Per scanned code, i.e. per table. */
+  readonly guestSessionCreatePerCode: RateLimitRule;
+  readonly guestReadPerSession: RateLimitRule;
+  readonly guestReadPerIp: RateLimitRule;
 }
 
 const MINUTE = 60;
@@ -54,4 +64,9 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   acceptInvitationPerIp: { limit: 20, windowSeconds: 15 * MINUTE },
   changePasswordPerUser: { limit: 10, windowSeconds: 15 * MINUTE },
   invitePerUser: { limit: 30, windowSeconds: 60 * MINUTE },
+  qrGeneratePerUser: { limit: 120, windowSeconds: 60 * MINUTE },
+  guestSessionCreatePerIp: { limit: 60, windowSeconds: 5 * MINUTE },
+  guestSessionCreatePerCode: { limit: 30, windowSeconds: 5 * MINUTE },
+  guestReadPerSession: { limit: 120, windowSeconds: MINUTE },
+  guestReadPerIp: { limit: 1200, windowSeconds: MINUTE },
 };

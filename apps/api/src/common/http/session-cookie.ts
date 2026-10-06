@@ -1,5 +1,5 @@
 import type { Env } from '@tableflow/config';
-import { SESSION_COOKIE_NAME } from '@tableflow/shared';
+import { GUEST_COOKIE_NAME, SESSION_COOKIE_NAME } from '@tableflow/shared';
 import type { CookieOptions, Response } from 'express';
 
 function baseOptions(env: Env): CookieOptions {
@@ -24,4 +24,16 @@ export function setSessionCookie(
 
 export function clearSessionCookie(res: Response, env: Env): void {
   res.clearCookie(SESSION_COOKIE_NAME, baseOptions(env));
+}
+
+/**
+ * Sets the guest session cookie. It expires with the session; the session
+ * cannot be extended, so neither can the cookie.
+ */
+export function setGuestCookie(res: Response, env: Env, token: string, expiresAt: Date): void {
+  res.cookie(GUEST_COOKIE_NAME, token, { ...baseOptions(env), expires: expiresAt });
+}
+
+export function clearGuestCookie(res: Response, env: Env): void {
+  res.clearCookie(GUEST_COOKIE_NAME, baseOptions(env));
 }

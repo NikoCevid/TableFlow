@@ -23,6 +23,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
+# Local object storage (STORAGE_PROVIDER=local)
+.data/
+
 # Test artefacts
 playwright-report/
 test-results/

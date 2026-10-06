@@ -95,7 +95,8 @@ describe('policy coverage (deny by default)', () => {
       const extras = [
         route.allowPendingMfa ? 'pending-mfa-ok' : '',
         route.rateLimits.length > 0
-          ? `limits[${route.rateLimits.map((limit) => `${limit.rule}/${limit.by}`).join(',')}]`
+          ? // "!" marks a limit that FAILS CLOSED when the limiter is unavailable.
+            `limits[${route.rateLimits.map((limit) => `${limit.rule}/${limit.by}${limit.onLimiterFailure === 'closed' ? '!' : ''}`).join(',')}]`
           : '',
       ].filter((part) => part !== '');
       return [base, ...extras].join(' ');
@@ -105,7 +106,10 @@ describe('policy coverage (deny by default)', () => {
       {
         "DELETE /venues/:venueId/invitations/:invitationId": "permission(member.invite)",
         "DELETE /venues/:venueId/members/:memberId": "permission(member.disable)",
+        "DELETE /venues/:venueId/tables/:tableId": "permission(table.write)",
+        "DELETE /venues/:venueId/tables/:tableId/qr": "permission(qr.manage)",
         "GET /auth/me": "authenticated pending-mfa-ok",
+        "GET /guest/session": "guest limits[guestReadPerIp/ip!,guestReadPerSession/guest!]",
         "GET /health": "public",
         "GET /platform/venues": "platform_admin",
         "GET /ready": "public",
@@ -113,8 +117,13 @@ describe('policy coverage (deny by default)', () => {
         "GET /venues/:venueId": "permission(venue.read)",
         "GET /venues/:venueId/invitations": "permission(member.invite)",
         "GET /venues/:venueId/members": "permission(member.read)",
+        "GET /venues/:venueId/tables": "permission(table.read)",
+        "GET /venues/:venueId/tables/:tableId": "permission(table.read)",
+        "GET /venues/:venueId/tables/:tableId/qr": "permission(qr.manage)",
+        "GET /venues/:venueId/tables/:tableId/qr/image": "permission(qr.manage)",
         "PATCH /venues/:venueId": "permission(venue.update)",
         "PATCH /venues/:venueId/members/:memberId": "permission(member.disable)",
+        "PATCH /venues/:venueId/tables/:tableId": "permission(table.write)",
         "POST /auth/invitations/accept": "public limits[acceptInvitationPerIp/ip]",
         "POST /auth/invitations/accept-existing": "authenticated limits[acceptInvitationPerIp/ip]",
         "POST /auth/login": "public limits[loginPerIp/ip,loginPerEmail/email]",
@@ -125,8 +134,11 @@ describe('policy coverage (deny by default)', () => {
         "POST /auth/password/change": "authenticated limits[changePasswordPerUser/user]",
         "POST /auth/password/forgot": "public limits[forgotPasswordPerIp/ip,forgotPasswordPerEmail/email]",
         "POST /auth/password/reset": "public limits[resetPasswordPerIp/ip]",
+        "POST /guest/sessions": "public limits[guestSessionCreatePerIp/ip!,guestSessionCreatePerCode/qrToken!]",
         "POST /platform/venues": "platform_admin",
         "POST /venues/:venueId/invitations": "permission(member.invite) limits[invitePerUser/user]",
+        "POST /venues/:venueId/tables": "permission(table.write) limits[qrGeneratePerUser/user]",
+        "POST /venues/:venueId/tables/:tableId/qr/rotate": "permission(qr.manage) limits[qrGeneratePerUser/user]",
       }
     `);
   });
@@ -164,6 +176,29 @@ describe('policy coverage (deny by default)', () => {
     ).toEqual([]);
   });
 
+  it('every guest route is anonymous-facing: no venue in the path, limited per IP, failing closed', () => {
+    const guestRoutes = routes.filter((route) => route.path.startsWith('/guest'));
+    expect(guestRoutes.length).toBeGreaterThanOrEqual(2);
+    for (const route of guestRoutes) {
+      expect(['guest', 'public'], label(route)).toContain(route.policy?.kind);
+      expect(route.path, label(route)).not.toMatch(/:venueId|:tableId|:sessionId/);
+      expect(
+        route.rateLimits.some((limit) => limit.by === 'ip'),
+        label(route),
+      ).toBe(true);
+      expect(
+        route.rateLimits.filter((limit) => limit.onLimiterFailure !== 'closed'),
+        label(route),
+      ).toEqual([]);
+    }
+    // ...and nothing outside /guest uses the guest policy.
+    expect(
+      routes
+        .filter((route) => route.policy?.kind === 'guest' && !route.path.startsWith('/guest'))
+        .map(label),
+    ).toEqual([]);
+  });
+
   it('only the MFA endpoints, me and logout are reachable with a pending second factor', () => {
     expect(
       routes
@@ -188,6 +223,47 @@ describe('every non-public route requires a session', () => {
       const response = await send(t.request(), route, a.venueId);
       expect(response.status, label(route)).toBe(401);
       expect(response.body.error.code, label(route)).toBe('UNAUTHENTICATED');
+    }
+  });
+});
+
+describe('staff and guests are separate worlds', () => {
+  /** A guest cookie for table 1 of venue A, minted the way a scan does. */
+  async function guestAgent(): Promise<supertest.Agent> {
+    const created = await agents.OWNER.post(`${API}/venues/${a.venueId}/tables`)
+      .set(browser)
+      .send({ number: `G${String(Date.now() % 100_000)}` });
+    expect(created.status).toBe(201);
+    const token = (created.body.qrCode.url as string).split('/t/')[1];
+    const agent = t.request();
+    const scanned = await agent.post(`${API}/guest/sessions`).set(browser).send({ token });
+    expect(scanned.status).toBe(201);
+    return agent;
+  }
+
+  it('a guest session opens no staff route: 401 everywhere', async () => {
+    const guest = await guestAgent();
+    expect((await guest.get(`${API}/guest/session`)).status).toBe(200);
+    const staffRoutes = routes.filter(
+      (route) => route.policy?.kind !== 'public' && route.policy?.kind !== 'guest',
+    );
+    expect(staffRoutes.length).toBeGreaterThan(20);
+    for (const route of staffRoutes) {
+      const response = await send(guest, route, a.venueId);
+      expect(response.status, label(route)).toBe(401);
+      expect(response.body.error.code, label(route)).toBe('UNAUTHENTICATED');
+    }
+  });
+
+  it('a staff session opens no guest route, whatever the role', async () => {
+    const guestRoutes = routes.filter((route) => route.policy?.kind === 'guest');
+    expect(guestRoutes.length).toBeGreaterThanOrEqual(1);
+    for (const agent of [agents.OWNER, agents.WAITER, platformAdmin]) {
+      for (const route of guestRoutes) {
+        const response = await send(agent, route, a.venueId);
+        expect(response.status, label(route)).toBe(401);
+        expect(response.body.error.code, label(route)).toBe('UNAUTHENTICATED');
+      }
     }
   });
 });

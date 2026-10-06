@@ -53,6 +53,37 @@ export interface InvitationRow {
   readonly revoked_at: Date | null;
 }
 
+/** Row returned by resolve_qr_token(). */
+export interface QrTokenRow {
+  readonly qr_code_id: string;
+  readonly venue_id: string;
+  readonly table_id: string;
+  readonly qr_status: 'ACTIVE' | 'ROTATED' | 'REVOKED';
+  readonly grace_until: Date | null;
+  readonly table_active: boolean;
+  readonly table_ordering_enabled: boolean;
+  readonly table_deleted: boolean;
+  readonly venue_status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+  readonly guest_session_ttl_minutes: number;
+}
+
+/** Row returned by resolve_guest_session(). */
+export interface GuestSessionRow {
+  readonly guest_session_id: string;
+  readonly venue_id: string;
+  readonly table_id: string;
+  readonly qr_code_id: string;
+  readonly session_status: 'ACTIVE' | 'EXPIRED' | 'REVOKED';
+  readonly expires_at: Date;
+  readonly last_seen_at: Date;
+  readonly qr_status: 'ACTIVE' | 'ROTATED' | 'REVOKED';
+  readonly qr_grace_until: Date | null;
+  readonly table_active: boolean;
+  readonly table_ordering_enabled: boolean;
+  readonly table_deleted: boolean;
+  readonly venue_status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+}
+
 export interface PlatformVenueRow {
   readonly id: string;
   readonly name: string;
@@ -134,6 +165,22 @@ export class Db {
     const rows = await this.prisma.$queryRaw<
       InvitationRow[]
     >`SELECT * FROM resolve_invitation(${tokenHash})`;
+    return rows[0];
+  }
+
+  /** By the SHA-256 of a scanned QR token. */
+  async resolveQrToken(tokenHash: string): Promise<QrTokenRow | undefined> {
+    const rows = await this.prisma.$queryRaw<
+      QrTokenRow[]
+    >`SELECT * FROM resolve_qr_token(${tokenHash})`;
+    return rows[0];
+  }
+
+  /** By the SHA-256 of a guest session cookie. */
+  async resolveGuestSession(tokenHash: string): Promise<GuestSessionRow | undefined> {
+    const rows = await this.prisma.$queryRaw<
+      GuestSessionRow[]
+    >`SELECT * FROM resolve_guest_session(${tokenHash})`;
     return rows[0];
   }
 

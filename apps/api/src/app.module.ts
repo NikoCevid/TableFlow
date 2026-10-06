@@ -5,6 +5,8 @@ import {
   Module,
   type OnApplicationShutdown,
 } from '@nestjs/common';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { APP_FILTER, APP_GUARD, DiscoveryModule } from '@nestjs/core';
 import type { Env } from '@tableflow/config';
 import { type PrismaClient, createPrismaClient } from '@tableflow/database';
@@ -24,6 +26,7 @@ import {
   RATE_LIMITER,
   RATE_LIMITS,
   REDIS,
+  STORAGE_PROVIDER,
 } from './common/tokens.ts';
 import { AuditService } from './infra/audit/audit.service.ts';
 import { BackgroundTasks } from './infra/background-tasks.service.ts';
@@ -39,14 +42,21 @@ import {
   type RateLimits,
 } from './infra/rate-limit/rate-limiter.ts';
 import { RedisRateLimiter } from './infra/rate-limit/redis-rate-limiter.ts';
+import { InMemoryStorageProvider } from './infra/storage/in-memory-storage-provider.ts';
+import { LocalStorageProvider } from './infra/storage/local-storage-provider.ts';
+import type { StorageProvider } from './infra/storage/storage-provider.ts';
 import { AuthController } from './modules/auth/auth.controller.ts';
 import { AuthService } from './modules/auth/auth.service.ts';
 import { MfaService } from './modules/auth/mfa.service.ts';
 import { PasswordService } from './modules/auth/password.service.ts';
 import { SessionService } from './modules/auth/session.service.ts';
+import { GuestSessionService } from './modules/guest/guest-session.service.ts';
+import { GuestController } from './modules/guest/guest.controller.ts';
 import { HealthController } from './modules/health/health.controller.ts';
 import { MembersController } from './modules/members/members.controller.ts';
 import { MembersService } from './modules/members/members.service.ts';
+import { TablesController } from './modules/tables/tables.controller.ts';
+import { TablesService } from './modules/tables/tables.service.ts';
 import { PlatformVenuesController, VenuesController } from './modules/venues/venues.controller.ts';
 import { VenuesService } from './modules/venues/venues.service.ts';
 
@@ -65,6 +75,7 @@ export interface AppDependencies {
   readonly rateLimiter?: RateLimiter;
   readonly rateLimits?: RateLimits;
   readonly emailProvider?: EmailProvider;
+  readonly storageProvider?: StorageProvider;
 }
 
 interface Owned {
@@ -80,6 +91,18 @@ function emailProviderFor(env: Env, logger: AppLogger): EmailProvider {
       return new ConsoleEmailProvider(logger);
     case 'memory':
       return new InMemoryEmailProvider();
+  }
+}
+
+/** Repository root: relative storage directories do not depend on the working directory. */
+const REPOSITORY_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+
+function storageProviderFor(env: Env): StorageProvider {
+  switch (env.storageProvider) {
+    case 'local':
+      return new LocalStorageProvider(resolve(REPOSITORY_ROOT, env.storageLocalDir));
+    case 'memory':
+      return new InMemoryStorageProvider();
   }
 }
 
@@ -149,6 +172,10 @@ class InfraModule {
           provide: EMAIL_PROVIDER,
           useValue: deps.emailProvider ?? emailProviderFor(deps.env, logger),
         },
+        {
+          provide: STORAGE_PROVIDER,
+          useValue: deps.storageProvider ?? storageProviderFor(deps.env),
+        },
         { provide: OWNED, useValue: owned },
         Db,
         AuditService,
@@ -165,6 +192,7 @@ class InfraModule {
         RATE_LIMITER,
         RATE_LIMITS,
         EMAIL_PROVIDER,
+        STORAGE_PROVIDER,
         Db,
         AuditService,
         Mailer,
@@ -186,6 +214,8 @@ export class AppModule {
         VenuesController,
         PlatformVenuesController,
         MembersController,
+        TablesController,
+        GuestController,
       ],
       providers: [
         PasswordService,
@@ -194,6 +224,8 @@ export class AppModule {
         AuthService,
         VenuesService,
         MembersService,
+        TablesService,
+        GuestSessionService,
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
         // ORDER MATTERS: guards run in the order they are registered.
         { provide: APP_GUARD, useClass: OriginGuard },

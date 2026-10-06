@@ -9,7 +9,13 @@ import {
   createTestDatabase,
   createVenueFixture,
 } from '@tableflow/database/testing';
-import { ARGON2ID_PARAMS, SESSION_COOKIE_NAME, TOTP, uuidv7 } from '@tableflow/shared';
+import {
+  ARGON2ID_PARAMS,
+  GUEST_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+  TOTP,
+  uuidv7,
+} from '@tableflow/shared';
 import type { Role } from '@tableflow/types';
 import * as OTPAuth from 'otpauth';
 import supertest from 'supertest';
@@ -17,8 +23,9 @@ import { createApp } from '../../src/app.factory.ts';
 import type { Clock } from '../../src/common/clock.ts';
 import { BackgroundTasks } from '../../src/infra/background-tasks.service.ts';
 import { InMemoryEmailProvider } from '../../src/infra/email/in-memory-email-provider.ts';
-import { createLogger } from '../../src/infra/logging/logger.ts';
+import { type AppLogger, createLogger } from '../../src/infra/logging/logger.ts';
 import { MemoryRateLimiter } from '../../src/infra/rate-limit/memory-rate-limiter.ts';
+import { InMemoryStorageProvider } from '../../src/infra/storage/in-memory-storage-provider.ts';
 import {
   DEFAULT_RATE_LIMITS,
   type RateLimiter,
@@ -60,6 +67,8 @@ export interface TestAppOptions {
   /** Replaces the in-memory limiter (e.g. one that always fails). */
   readonly rateLimiter?: RateLimiter;
   readonly env?: Record<string, string>;
+  /** Replaces the silent logger (e.g. one that writes to a buffer the test inspects). */
+  readonly logger?: AppLogger;
 }
 
 /** Limits high enough that a suite never trips one by accident; rate-limit tests lower them. */
@@ -73,6 +82,7 @@ export interface TestApp {
   readonly env: Env;
   readonly prisma: PrismaClient;
   readonly emails: InMemoryEmailProvider;
+  readonly storage: InMemoryStorageProvider;
   readonly limiter: MemoryRateLimiter;
   readonly clock: TestClock;
   readonly baseUrl: string;
@@ -100,11 +110,13 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
     MFA_ENCRYPTION_KEY: MFA_KEY,
     MFA_ENFORCEMENT: String(options.mfaEnforcement ?? false),
     EMAIL_PROVIDER: 'memory',
+    STORAGE_PROVIDER: 'memory',
     ...options.env,
   });
 
   const clock = new TestClock();
   const emails = new InMemoryEmailProvider();
+  const storage = new InMemoryStorageProvider();
   const limiter = new MemoryRateLimiter(clock);
   const prisma = createPrismaClient({ connectionString: db.appUrl, maxConnections: 10 });
 
@@ -114,9 +126,10 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
     redis: null,
     clock,
     emailProvider: emails,
+    storageProvider: storage,
     rateLimiter: options.rateLimiter ?? limiter,
     rateLimits: { ...RELAXED_LIMITS, ...options.rateLimits },
-    logger: createLogger('silent'),
+    logger: options.logger ?? createLogger('silent'),
   });
 
   // Listen once on an ephemeral loopback port; every agent talks to that URL.
@@ -129,6 +142,7 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
     env,
     prisma,
     emails,
+    storage,
     limiter,
     clock,
     baseUrl,
@@ -259,6 +273,67 @@ export function setCookieHeader(response: supertest.Response): string {
   return (Array.isArray(header) ? header : [header ?? '']).join('\n');
 }
 
+/** The raw guest cookie value of a response that set one. */
+export function guestCookieOf(response: supertest.Response): string | undefined {
+  const header = response.headers['set-cookie'] as string[] | string | undefined;
+  const cookies = Array.isArray(header) ? header : header === undefined ? [] : [header];
+  const cookie = cookies.find((value) => value.startsWith(`${GUEST_COOKIE_NAME}=`));
+  return cookie?.split(';')[0]?.slice(GUEST_COOKIE_NAME.length + 1);
+}
+
+export interface CreatedTable {
+  readonly id: string;
+  readonly number: string;
+  readonly version: number;
+  readonly qrCodeId: string;
+  /** The URL the QR code encodes. Returned once by the API. */
+  readonly url: string;
+  /** The token inside that URL: what a guest's phone sends after scanning. */
+  readonly token: string;
+}
+
+let tableCounter = 0;
+
+/** The token a QR URL carries (`<origin>/t/<token>`). */
+export function tokenOfQrUrl(url: string): string {
+  const token = url.split('/t/')[1];
+  if (token === undefined) throw new Error('Not a QR URL');
+  return token;
+}
+
+/** Creates a table through the API (as `agent`) and returns it with its QR token. */
+export async function createTable(
+  agent: supertest.Agent,
+  venueId: string,
+  body: Record<string, unknown> = {},
+): Promise<CreatedTable> {
+  tableCounter += 1;
+  const response = await agent
+    .post(`${API}/venues/${venueId}/tables`)
+    .set(browser)
+    .send({ number: `T${String(tableCounter)}`, ...body });
+  if (response.status !== 201) {
+    throw new Error(`createTable failed: ${response.status} ${JSON.stringify(response.body)}`);
+  }
+  const { table, qrCode } = response.body as {
+    table: { id: string; number: string; version: number };
+    qrCode: { id: string; url: string };
+  };
+  return {
+    id: table.id,
+    number: table.number,
+    version: table.version,
+    qrCodeId: qrCode.id,
+    url: qrCode.url,
+    token: tokenOfQrUrl(qrCode.url),
+  };
+}
+
+/** What a guest's browser does after scanning: posts the token. `agent` keeps the guest cookie. */
+export function scan(t: TestApp, token: string, agent: supertest.Agent = t.request()) {
+  return agent.post(`${API}/guest/sessions`).set(browser).send({ token });
+}
+
 /** A valid TOTP code for a base32 secret at the test clock's current time (optionally shifted by steps). */
 export function totpCode(t: TestApp, secretBase32: string, stepOffset = 0): string {
   return new OTPAuth.TOTP({
@@ -290,11 +365,15 @@ export async function auditActions(
 }
 
 /**
- * Resolves once some statement in the test database is waiting for a lock.
+ * Resolves once `atLeast` statements in the test database are waiting for a lock.
  * Lets a test hold a row lock, start a request, and act at the exact moment the
  * request is parked between its read and its write.
  */
-export async function waitForBlockedStatement(t: TestApp, timeoutMs = 5000): Promise<void> {
+export async function waitForBlockedStatement(
+  t: TestApp,
+  atLeast = 1,
+  timeoutMs = 5000,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const result = await t.db.owner.query<{ n: string }>(
@@ -303,7 +382,7 @@ export async function waitForBlockedStatement(t: TestApp, timeoutMs = 5000): Pro
       `SELECT count(*) AS n FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
         WHERE NOT l.granted AND a.datname = current_database()`,
     );
-    if (result.rows[0]?.n !== '0') return;
+    if (Number(result.rows[0]?.n) >= atLeast) return;
     if (Date.now() > deadline) throw new Error('No statement started waiting for a lock');
     await new Promise((resolve) => setTimeout(resolve, 10));
   }

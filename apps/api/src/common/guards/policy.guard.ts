@@ -7,7 +7,7 @@ import { Db } from '../../infra/db/db.service.ts';
 import type { AppLogger } from '../../infra/logging/logger.ts';
 import { AppError } from '../errors/app-error.ts';
 import { type SessionContext, requestState } from '../http/request-context.ts';
-import { clearSessionCookie } from '../http/session-cookie.ts';
+import { clearGuestCookie, clearSessionCookie } from '../http/session-cookie.ts';
 import { ALLOW_PENDING_MFA_KEY, POLICY_KEY, type Policy } from '../security/policies.ts';
 import { ENV, LOGGER } from '../tokens.ts';
 
@@ -18,11 +18,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  *
  *  1. A route without a policy is refused (403) and reported as an error.
  *  2. @Public passes.
- *  3. Everything else needs a valid session (401 otherwise).
- *  4. While the second factor is pending, only @AllowPendingMfa routes pass
+ *  3. @GuestOnly needs a valid GUEST session (401 otherwise) and nothing else:
+ *     a staff session neither helps nor is looked at.
+ *  4. Everything else needs a valid staff session (401 otherwise). A guest
+ *     session never opens a staff route.
+ *  5. While the second factor is pending, only @AllowPendingMfa routes pass
  *     (403 MFA_REQUIRED otherwise).
- *  5. @PlatformAdminOnly needs the platform flag.
- *  6. @RequirePermission needs an ACTIVE membership in :venueId, looked up by
+ *  6. @PlatformAdminOnly needs the platform flag.
+ *  7. @RequirePermission needs an ACTIVE membership in :venueId, looked up by
  *     the session's user id:
  *       - not a member (or malformed id)  -> 404, so venue ids cannot be probed;
  *       - member, venue not ACTIVE        -> 403;
@@ -56,6 +59,13 @@ export class PolicyGuard implements CanActivate {
       throw new AppError('FORBIDDEN');
     }
     if (policy.kind === 'public') return true;
+
+    if (policy.kind === 'guest') {
+      if (state.guest !== undefined) return true;
+      if (state.guestProblem !== undefined)
+        clearGuestCookie(http.getResponse<Response>(), this.env);
+      throw new AppError(state.guestProblem === 'expired' ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED');
+    }
 
     const session = state.session;
     if (session === undefined) {

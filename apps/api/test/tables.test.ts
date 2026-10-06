@@ -1,0 +1,555 @@
+import { insertOrder, transitionOrder } from '@tableflow/database/testing';
+import type supertest from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sha256Hex } from '../src/common/security/tokens.ts';
+import { qrImageKey } from '../src/infra/storage/storage-provider.ts';
+import {
+  API,
+  type TestApp,
+  type VenueWithUsers,
+  browser,
+  createTable,
+  createTestApp,
+  createVenue,
+  scan,
+  signIn,
+  tokenOfQrUrl,
+} from './support/harness.ts';
+
+let t: TestApp;
+let a: VenueWithUsers;
+let b: VenueWithUsers;
+let owner: supertest.Agent;
+let manager: supertest.Agent;
+let waiter: supertest.Agent;
+let kitchen: supertest.Agent;
+let otherOwner: supertest.Agent;
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+beforeAll(async () => {
+  t = await createTestApp({ database: 'tables' });
+  a = await createVenue(t, 'A');
+  b = await createVenue(t, 'B');
+  owner = await signIn(t, a.owner.email);
+  manager = await signIn(t, a.manager.email);
+  waiter = await signIn(t, a.waiter.email);
+  kitchen = await signIn(t, a.kitchen.email);
+  otherOwner = await signIn(t, b.owner.email);
+});
+
+afterAll(async () => {
+  await t.close();
+});
+
+const tablesUrl = (venueId = a.venueId) => `${API}/venues/${venueId}/tables`;
+const post = (agent: supertest.Agent, body: Record<string, unknown>, venueId = a.venueId) =>
+  agent.post(tablesUrl(venueId)).set(browser).send(body);
+const getTable = (agent: supertest.Agent, tableId: string, venueId = a.venueId) =>
+  agent.get(`${tablesUrl(venueId)}/${tableId}`);
+const etagOf = async (agent: supertest.Agent, tableId: string) =>
+  (await getTable(agent, tableId)).headers.etag;
+
+/** PATCH as an editor who has just read the table (fresh ETag), unless `ifMatch` is given. */
+const patch = async (
+  agent: supertest.Agent,
+  tableId: string,
+  body: Record<string, unknown>,
+  ifMatch?: string,
+  venueId = a.venueId,
+) =>
+  agent
+    .patch(`${tablesUrl(venueId)}/${tableId}`)
+    .set(browser)
+    .set('If-Match', ifMatch ?? (await etagOf(agent, tableId)) ?? '"0"')
+    .send(body);
+const remove = (agent: supertest.Agent, tableId: string, venueId = a.venueId) =>
+  agent.delete(`${tablesUrl(venueId)}/${tableId}`).set(browser);
+
+const auditOf = async (entityId: string) =>
+  (
+    await t.db.owner.query<{
+      action: string;
+      before: unknown;
+      after: unknown;
+      actor_user_id: string;
+      venue_id: string;
+    }>(
+      `SELECT action, before, after, actor_user_id, venue_id FROM audit_logs
+        WHERE entity_id = $1 ORDER BY created_at, id`,
+      [entityId],
+    )
+  ).rows;
+
+describe('POST /venues/:venueId/tables', () => {
+  it('creates a table with defaults and its QR code; the QR URL is returned once', async () => {
+    const response = await post(manager, { number: '  7 ' });
+    expect(response.status).toBe(201);
+    const { table, qrCode } = response.body as {
+      table: Record<string, unknown> & { id: string };
+      qrCode: Record<string, unknown> & { id: string; url: string; tokenPrefix: string };
+    };
+    expect(table).toMatchObject({
+      number: '7',
+      name: null,
+      capacity: null,
+      area: null,
+      active: true,
+      orderingEnabled: true,
+      version: 0,
+      hasActiveQrCode: true,
+    });
+    expect(Object.keys(table).sort()).toEqual([
+      'active',
+      'area',
+      'capacity',
+      'createdAt',
+      'hasActiveQrCode',
+      'id',
+      'name',
+      'number',
+      'orderingEnabled',
+      'updatedAt',
+      'version',
+    ]);
+    expect(qrCode.url).toMatch(/^http:\/\/localhost:3000\/t\/[A-Za-z0-9_-]{43}$/);
+    expect(qrCode).toMatchObject({
+      status: 'ACTIVE',
+      rotatedAt: null,
+      graceUntil: null,
+      hasImage: true,
+    });
+    const token = tokenOfQrUrl(qrCode.url);
+    expect(qrCode.tokenPrefix).toBe(token.slice(0, 8));
+
+    // The token is nowhere afterwards: not in the table view, not in the code view.
+    const again = await getTable(manager, table.id);
+    expect(JSON.stringify(again.body)).not.toContain(token);
+    const codes = await manager.get(`${tablesUrl()}/${table.id}/qr`);
+    expect(codes.status).toBe(200);
+    expect(JSON.stringify(codes.body)).not.toContain(token);
+    expect(JSON.stringify(codes.body)).not.toContain(sha256Hex(token));
+    expect(codes.body.active).not.toHaveProperty('url');
+  });
+
+  it('stores only the SHA-256 of the token and a short prefix', async () => {
+    const table = await createTable(owner, a.venueId);
+    const rows = await t.db.owner.query(
+      `SELECT token_hash, token_prefix, status, image_storage_key, venue_id FROM qr_codes WHERE table_id = $1`,
+      [table.id],
+    );
+    expect(rows.rows).toEqual([
+      {
+        token_hash: sha256Hex(table.token),
+        token_prefix: table.token.slice(0, 8),
+        status: 'ACTIVE',
+        image_storage_key: qrImageKey(a.venueId, table.qrCodeId),
+        venue_id: a.venueId,
+      },
+    ]);
+    // Nothing in the database contains the token itself.
+    const dump = await t.db.owner.query<{ dump: string }>(
+      `SELECT (SELECT coalesce(json_agg(q), '[]')::text FROM qr_codes q)
+           || (SELECT coalesce(json_agg(l), '[]')::text FROM audit_logs l)
+           || (SELECT coalesce(json_agg(tb), '[]')::text FROM tables tb) AS dump`,
+    );
+    expect(dump.rows[0]?.dump).not.toContain(table.token);
+  });
+
+  it('keeps the QR image in private storage, as a PNG, under the venue', async () => {
+    const table = await createTable(owner, a.venueId);
+    const stored = t.storage.objects.get(qrImageKey(a.venueId, table.qrCodeId));
+    expect(stored?.contentType).toBe('image/png');
+    expect(stored?.body.subarray(0, 8).equals(PNG_SIGNATURE)).toBe(true);
+  });
+
+  it('writes audit rows for the table and for the code, without the token', async () => {
+    const response = await post(manager, { number: 'Audit 1', name: 'Kod prozora', capacity: 4 });
+    const { table, qrCode } = response.body as {
+      table: { id: string };
+      qrCode: { id: string; url: string; tokenPrefix: string };
+    };
+    expect(await auditOf(table.id)).toEqual([
+      {
+        action: 'table.created',
+        before: null,
+        after: {
+          number: 'Audit 1',
+          name: 'Kod prozora',
+          capacity: 4,
+          area: null,
+          active: true,
+          orderingEnabled: true,
+        },
+        actor_user_id: a.manager.id,
+        venue_id: a.venueId,
+      },
+    ]);
+    const codeAudit = await auditOf(qrCode.id);
+    expect(codeAudit).toEqual([
+      {
+        action: 'qr.created',
+        before: null,
+        after: { table_id: table.id, token_prefix: qrCode.tokenPrefix },
+        actor_user_id: a.manager.id,
+        venue_id: a.venueId,
+      },
+    ]);
+    expect(JSON.stringify(codeAudit)).not.toContain(tokenOfQrUrl(qrCode.url));
+  });
+
+  it('accepts every optional field', async () => {
+    const response = await post(owner, {
+      number: 'Šank 1',
+      name: 'Šank',
+      capacity: 6,
+      area: 'Terasa',
+      active: false,
+      orderingEnabled: false,
+    });
+    expect(response.status).toBe(201);
+    expect(response.body.table).toMatchObject({
+      number: 'Šank 1',
+      name: 'Šank',
+      capacity: 6,
+      area: 'Terasa',
+      active: false,
+      orderingEnabled: false,
+    });
+  });
+
+  it('a number can be used by one live table of the venue only', async () => {
+    const images = t.storage.objects.size;
+    expect((await post(owner, { number: 'Dup' })).status).toBe(201);
+    const duplicate = await post(owner, { number: 'Dup' });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error).toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'table_number_taken' },
+    });
+    // The image prepared for the refused table was discarded.
+    expect(t.storage.objects.size).toBe(images + 1);
+    // Another venue may use the same number.
+    expect((await post(otherOwner, { number: 'Dup' }, b.venueId)).status).toBe(201);
+  });
+
+  it('two simultaneous creations of the same number: exactly one table', async () => {
+    const images = t.storage.objects.size;
+    const responses = await Promise.all([
+      post(owner, { number: 'Race' }),
+      post(manager, { number: 'Race' }),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    const rows = await t.db.owner.query(
+      `SELECT 1 FROM tables WHERE venue_id = $1 AND number = 'Race' AND deleted_at IS NULL`,
+      [a.venueId],
+    );
+    expect(rows.rowCount).toBe(1);
+    expect(t.storage.objects.size).toBe(images + 1);
+  });
+
+  it('if the image cannot be stored, nothing is created', async () => {
+    const before = await t.db.owner.query(`SELECT 1 FROM tables WHERE venue_id = $1`, [a.venueId]);
+    t.storage.failNextPut = true;
+    const response = await post(owner, { number: 'NoImage' });
+    expect(response.status).toBe(500);
+    expect(response.body.error).toMatchObject({ code: 'INTERNAL_ERROR', details: {} });
+    const after = await t.db.owner.query(`SELECT 1 FROM tables WHERE venue_id = $1`, [a.venueId]);
+    expect(after.rowCount).toBe(before.rowCount);
+    expect((await post(owner, { number: 'NoImage' })).status).toBe(201);
+  });
+
+  it.each([
+    {},
+    { number: '' },
+    { number: 'x'.repeat(17) },
+    { number: '1', capacity: 0 },
+    { number: '1', capacity: '4' },
+    { number: '1', active: 'yes' },
+    { number: '1', venueId: 'x' },
+    { number: '1', version: 5 },
+    { number: '1', token: 'x'.repeat(43) },
+  ])('rejects %j', async (body) => {
+    expect((await post(owner, body)).status).toBe(422);
+  });
+
+  it('waiters and kitchen staff cannot create tables', async () => {
+    for (const agent of [waiter, kitchen]) {
+      const response = await post(agent, { number: 'Nope' });
+      expect(response.status).toBe(403);
+    }
+    const rows = await t.db.owner.query(`SELECT 1 FROM tables WHERE number = 'Nope'`);
+    expect(rows.rowCount).toBe(0);
+  });
+});
+
+describe('GET tables', () => {
+  it('every role lists the tables of its venue; no code details are included', async () => {
+    const table = await createTable(owner, a.venueId, { name: 'Listed' });
+    for (const agent of [owner, manager, waiter, kitchen]) {
+      const response = await agent.get(tablesUrl());
+      expect(response.status).toBe(200);
+      const listed = (response.body as { id: string; hasActiveQrCode: boolean }[]).find(
+        (row) => row.id === table.id,
+      );
+      expect(listed).toMatchObject({ name: 'Listed', hasActiveQrCode: true });
+      const text = JSON.stringify(response.body);
+      expect(text).not.toContain(table.token);
+      expect(text).not.toContain(table.token.slice(0, 8));
+      expect(text).not.toMatch(/tokenPrefix|tokenHash|imageStorageKey|qrCodes/);
+    }
+  });
+
+  it('lists only the tables of the venue in the path', async () => {
+    const mine = await createTable(owner, a.venueId);
+    const theirs = await createTable(otherOwner, b.venueId);
+    const ids = ((await owner.get(tablesUrl())).body as { id: string }[]).map((row) => row.id);
+    expect(ids).toContain(mine.id);
+    expect(ids).not.toContain(theirs.id);
+  });
+
+  it('GET one returns the version as an ETag', async () => {
+    const table = await createTable(owner, a.venueId);
+    const response = await getTable(waiter, table.id);
+    expect(response.status).toBe(200);
+    expect(response.headers.etag).toBe('"0"');
+    expect(response.body).toMatchObject({ id: table.id, version: 0 });
+  });
+
+  it('a table of another venue does not exist here, whichever venue is named in the path', async () => {
+    const theirs = await createTable(otherOwner, b.venueId);
+    // Own venue in the path, foreign table id: must not be found.
+    expect((await getTable(owner, theirs.id)).status).toBe(404);
+    expect((await patch(owner, theirs.id, { name: 'Taken over' }, '"0"')).status).toBe(404);
+    expect((await remove(owner, theirs.id)).status).toBe(404);
+    // Foreign venue in the path: not a member.
+    expect((await getTable(owner, theirs.id, b.venueId)).status).toBe(404);
+    const row = await t.db.owner.query<{ name: string | null; deleted_at: Date | null }>(
+      `SELECT name, deleted_at FROM tables WHERE id = $1`,
+      [theirs.id],
+    );
+    expect(row.rows[0]).toEqual({ name: null, deleted_at: null });
+  });
+
+  it('unknown and malformed table ids are "not found"', async () => {
+    for (const id of ['0199c2f4-7a10-7c3e-9b1d-2f6a4c8e1b07', 'nope', "1' OR '1'='1"]) {
+      expect((await getTable(owner, encodeURIComponent(id))).status, id).toBe(404);
+    }
+  });
+});
+
+describe('PATCH /venues/:venueId/tables/:tableId', () => {
+  it('updates fields, bumps the version, and audits exactly what changed', async () => {
+    const table = await createTable(owner, a.venueId, { name: 'Before', capacity: 2 });
+    const response = await patch(manager, table.id, {
+      name: 'After',
+      area: 'Terasa',
+      capacity: 2, // unchanged
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      name: 'After',
+      area: 'Terasa',
+      capacity: 2,
+      version: 1,
+      hasActiveQrCode: true,
+    });
+    expect(response.headers.etag).toBe('"1"');
+    expect((await auditOf(table.id)).slice(1)).toEqual([
+      {
+        action: 'table.updated',
+        before: { name: 'Before', area: null },
+        after: { name: 'After', area: 'Terasa' },
+        actor_user_id: a.manager.id,
+        venue_id: a.venueId,
+      },
+    ]);
+  });
+
+  it('a change that changes nothing keeps the version and writes no audit row', async () => {
+    const table = await createTable(owner, a.venueId, { name: 'Same' });
+    const response = await patch(owner, table.id, { name: 'Same', active: true });
+    expect(response.status).toBe(200);
+    expect(response.body.version).toBe(0);
+    expect(await auditOf(table.id)).toHaveLength(1);
+  });
+
+  it('If-Match is required; a stale one changes nothing', async () => {
+    const table = await createTable(owner, a.venueId);
+    const missing = await owner
+      .patch(`${tablesUrl()}/${table.id}`)
+      .set(browser)
+      .send({ name: 'No precondition' });
+    expect(missing.status).toBe(422);
+    expect(missing.body.error.details.issues).toEqual([
+      { path: 'headers.if-match', message: 'required' },
+    ]);
+
+    expect((await patch(owner, table.id, { name: 'First' }, '"0"')).status).toBe(200);
+    const stale = await patch(manager, table.id, { name: 'Second' }, '"0"');
+    expect(stale.status).toBe(409);
+    expect(stale.body.error).toMatchObject({
+      code: 'VERSION_CONFLICT',
+      details: { current_version: 1 },
+    });
+    expect((await getTable(owner, table.id)).body.name).toBe('First');
+  });
+
+  it('two simultaneous edits based on the same read: exactly one applies', async () => {
+    const table = await createTable(owner, a.venueId);
+    const responses = await Promise.all([
+      patch(owner, table.id, { name: 'One' }, '"0"'),
+      patch(manager, table.id, { name: 'Two' }, '"0"'),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    expect((await getTable(owner, table.id)).body.version).toBe(1);
+  });
+
+  it('renaming to a number that is taken is refused', async () => {
+    const first = await createTable(owner, a.venueId);
+    const second = await createTable(owner, a.venueId);
+    const response = await patch(owner, second.id, { number: first.number });
+    expect(response.status).toBe(409);
+    expect(response.body.error.details).toEqual({ reason: 'table_number_taken' });
+    expect((await getTable(owner, second.id)).body).toMatchObject({
+      number: second.number,
+      version: 0,
+    });
+  });
+
+  it('waiters and kitchen staff cannot update, also not to pause ordering', async () => {
+    const table = await createTable(owner, a.venueId);
+    for (const agent of [waiter, kitchen]) {
+      expect((await patch(agent, table.id, { orderingEnabled: false })).status).toBe(403);
+    }
+    expect((await getTable(owner, table.id)).body.orderingEnabled).toBe(true);
+  });
+
+  it.each([
+    {},
+    { number: null },
+    { capacity: 1001 },
+    { version: 9 },
+    { deletedAt: null },
+    { venueId: 'x' },
+  ])('rejects %j', async (body) => {
+    const table = await createTable(owner, a.venueId);
+    expect((await patch(owner, table.id, body)).status).toBe(422);
+  });
+});
+
+describe('DELETE /venues/:venueId/tables/:tableId', () => {
+  it('soft-deletes: the table disappears, its code and image die, the number is free again', async () => {
+    const table = await createTable(owner, a.venueId, { number: 'Reuse' });
+    expect((await scan(t, table.token)).status).toBe(201);
+    const imageKey = qrImageKey(a.venueId, table.qrCodeId);
+    expect(t.storage.objects.has(imageKey)).toBe(true);
+
+    expect((await remove(manager, table.id)).status).toBe(204);
+
+    expect((await getTable(owner, table.id)).status).toBe(404);
+    const ids = ((await owner.get(tablesUrl())).body as { id: string }[]).map((row) => row.id);
+    expect(ids).not.toContain(table.id);
+    expect((await scan(t, table.token)).status).toBe(404);
+    expect(t.storage.objects.has(imageKey)).toBe(false);
+
+    const row = await t.db.owner.query<{ deleted: boolean; version: number }>(
+      `SELECT deleted_at IS NOT NULL AS deleted, version FROM tables WHERE id = $1`,
+      [table.id],
+    );
+    expect(row.rows[0]).toEqual({ deleted: true, version: 1 }); // the row stays
+    const code = await t.db.owner.query(
+      `SELECT status, image_storage_key FROM qr_codes WHERE id = $1`,
+      [table.qrCodeId],
+    );
+    expect(code.rows[0]).toEqual({ status: 'REVOKED', image_storage_key: null });
+
+    expect((await auditOf(table.id)).map((entry) => entry.action)).toEqual([
+      'table.created',
+      'table.deleted',
+    ]);
+    expect((await auditOf(table.qrCodeId)).at(-1)).toMatchObject({
+      action: 'qr.revoked',
+      after: { reason: 'table_deleted' },
+    });
+
+    // The number can be used again, by a new table with a new code.
+    const reused = await createTable(owner, a.venueId, { number: 'Reuse' });
+    expect(reused.id).not.toBe(table.id);
+    expect(reused.token).not.toBe(table.token);
+    // Deleting twice: it no longer exists.
+    expect((await remove(manager, table.id)).status).toBe(404);
+  });
+
+  it('a guest who was sitting at the table loses the session', async () => {
+    const table = await createTable(owner, a.venueId);
+    const guest = t.request();
+    expect((await scan(t, table.token, guest)).status).toBe(201);
+    expect((await guest.get(`${API}/guest/session`)).status).toBe(200);
+    expect((await remove(owner, table.id)).status).toBe(204);
+    const after = await guest.get(`${API}/guest/session`);
+    expect(after.status).toBe(401);
+    expect(after.body.error.code).toBe('SESSION_EXPIRED');
+  });
+
+  it('is refused while the table has an order that is not finished', async () => {
+    // The fixture's own table and guest session (created directly in the database).
+    const order = await insertOrder(t.db.owner, a);
+    const refused = await remove(owner, a.tableId);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.details).toEqual({ reason: 'table_has_open_orders' });
+    expect((await getTable(owner, a.tableId)).status).toBe(200);
+
+    expect(await transitionOrder(t.db.owner, order.orderId, 'PENDING', 'CANCELLED', 0, null)).toBe(
+      1,
+    );
+    expect((await remove(owner, a.tableId)).status).toBe(204);
+  });
+
+  it('a failing image clean-up does not fail the request', async () => {
+    const table = await createTable(owner, a.venueId);
+    t.storage.failNextDelete = true;
+    expect((await remove(owner, table.id)).status).toBe(204);
+    expect((await scan(t, table.token)).status).toBe(404);
+  });
+
+  it('waiters and kitchen staff cannot delete tables', async () => {
+    const table = await createTable(owner, a.venueId);
+    for (const agent of [waiter, kitchen]) expect((await remove(agent, table.id)).status).toBe(403);
+    expect((await getTable(owner, table.id)).status).toBe(200);
+  });
+});
+
+describe('a venue has at most 500 live tables', () => {
+  it('the 501st is refused; deleted tables do not count', async () => {
+    const c = await createVenue(t, 'Cap');
+    const capOwner = await signIn(t, c.owner.email);
+    const existing = await t.db.owner.query<{ n: string }>(
+      `SELECT count(*) AS n FROM tables WHERE venue_id = $1 AND deleted_at IS NULL`,
+      [c.venueId],
+    );
+    const missing = 499 - Number(existing.rows[0]?.n);
+    await t.db.owner.query(
+      `INSERT INTO tables (id, venue_id, number)
+       SELECT gen_random_uuid(), $1, 'bulk-' || g FROM generate_series(1, $2::int) AS g`,
+      [c.venueId, missing],
+    );
+    // ...plus deleted ones, which must not count.
+    await t.db.owner.query(
+      `INSERT INTO tables (id, venue_id, number, deleted_at)
+       SELECT gen_random_uuid(), $1, 'gone-' || g, now() FROM generate_series(1, 20) AS g`,
+      [c.venueId],
+    );
+
+    const last = await createTable(capOwner, c.venueId); // the 500th
+    const images = t.storage.objects.size;
+    const refused = await post(capOwner, { number: 'one-too-many' }, c.venueId);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.details).toEqual({ reason: 'too_many_tables', limit: 500 });
+    expect(t.storage.objects.size).toBe(images);
+
+    expect((await remove(capOwner, last.id, c.venueId)).status).toBe(204);
+    expect((await post(capOwner, { number: 'fits-again' }, c.venueId)).status).toBe(201);
+    expect(((await capOwner.get(tablesUrl(c.venueId))).body as unknown[]).length).toBe(500);
+  });
+});

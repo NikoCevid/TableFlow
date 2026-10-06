@@ -6,10 +6,13 @@ import type { RateLimits } from '../../infra/rate-limit/rate-limiter.ts';
  *  - ip:      the client address (as an HMAC, never raw);
  *  - session: the authenticated session;
  *  - user:    the authenticated user;
- *  - email:   the `email` field of the JSON body (login, forgot password).
+ *  - email:   the `email` field of the JSON body (login, forgot password);
+ *  - guest:   the guest session;
+ *  - qrToken: the `token` field of the JSON body when it has the shape of a QR
+ *             token (creating a guest session), i.e. per scanned code.
  * A rule whose subject is absent from the request is skipped.
  */
-export type RateLimitSubject = 'ip' | 'session' | 'user' | 'email';
+export type RateLimitSubject = 'ip' | 'session' | 'user' | 'email' | 'guest' | 'qrToken';
 
 export interface RateLimitSpec {
   /** Which entry of the injected RateLimits table applies. */

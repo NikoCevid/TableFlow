@@ -3,6 +3,7 @@ import { type Permission, SESSION_COOKIE_NAME } from '@tableflow/shared';
 import type { Request } from 'express';
 import { AppError } from '../errors/app-error.ts';
 import {
+  type GuestPrincipal,
   type RequestMeta,
   type SessionContext,
   type StaffPrincipal,
@@ -16,6 +17,7 @@ import {
  *   @Authenticated()           any signed-in staff user
  *   @PlatformAdminOnly()       signed-in platform administrator
  *   @RequirePermission(p)      active member of :venueId holding permission p
+ *   @GuestOnly()               anonymous guest with a valid guest session cookie
  *
  * A route without a policy answers 403 and logs an error, and the test suite
  * fails for it (test/rbac.test.ts).
@@ -24,11 +26,13 @@ export type Policy =
   | { readonly kind: 'public' }
   | { readonly kind: 'authenticated' }
   | { readonly kind: 'platform_admin' }
-  | { readonly kind: 'permission'; readonly permission: Permission };
+  | { readonly kind: 'permission'; readonly permission: Permission }
+  | { readonly kind: 'guest' };
 
 export const POLICY_KEY = 'tableflow:policy';
 export const ALLOW_PENDING_MFA_KEY = 'tableflow:allowPendingMfa';
 export const SKIP_ORIGIN_CHECK_KEY = 'tableflow:skipOriginCheck';
+export const OPTIONAL_GUEST_KEY = 'tableflow:optionalGuest';
 
 export const Public = () => SetMetadata(POLICY_KEY, { kind: 'public' } satisfies Policy);
 export const Authenticated = () =>
@@ -37,6 +41,19 @@ export const PlatformAdminOnly = () =>
   SetMetadata(POLICY_KEY, { kind: 'platform_admin' } satisfies Policy);
 export const RequirePermission = (permission: Permission) =>
   SetMetadata(POLICY_KEY, { kind: 'permission', permission } satisfies Policy);
+
+/**
+ * Guest routes (`/guest/...`). The principal is the guest SESSION, never a
+ * staff session: a signed-in waiter has no more rights here than anyone else,
+ * and a guest cookie opens no staff route.
+ */
+export const GuestOnly = () => SetMetadata(POLICY_KEY, { kind: 'guest' } satisfies Policy);
+
+/**
+ * For a @Public route that wants to know about an existing guest session
+ * without requiring one (scanning a code again reuses the session).
+ */
+export const OptionalGuest = () => SetMetadata(OPTIONAL_GUEST_KEY, true);
 
 /**
  * Lets a signed-in user whose second factor is still pending (enrolment or
@@ -76,6 +93,21 @@ export const CurrentPrincipal = createParamDecorator(
     if (principal === undefined) throw new AppError('FORBIDDEN');
     return principal;
   },
+);
+
+/** The guest principal. Only on @GuestOnly routes. */
+export const CurrentGuest = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): GuestPrincipal => {
+    const guest = requestState(request(context)).guest;
+    if (guest === undefined) throw new AppError('UNAUTHENTICATED');
+    return guest;
+  },
+);
+
+/** The guest principal if the request carries a valid guest session, else undefined. */
+export const MaybeGuest = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): GuestPrincipal | undefined =>
+    requestState(request(context)).guest,
 );
 
 export const Meta = createParamDecorator(

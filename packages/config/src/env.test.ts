@@ -28,6 +28,9 @@ const PROD: Source = {
   // There is no production-grade email adapter yet, so production cannot be
   // configured validly. Tests that need a passing hardened env use staging.
   EMAIL_PROVIDER: 'console',
+  // Likewise there is no production-grade object storage adapter yet.
+  STORAGE_PROVIDER: 'local',
+  STORAGE_LOCAL_DIR: '/var/lib/tableflow/storage',
 };
 const STAGING: Source = { ...PROD, APP_ENV: 'staging' };
 
@@ -55,6 +58,8 @@ describe('loadEnv() in development', () => {
       sessionAbsoluteHours: 168,
       trustProxyHops: 0,
       emailProvider: 'console',
+      storageProvider: 'local',
+      storageLocalDir: '.data/storage',
       cookieDomain: undefined,
       secureCookies: false,
     });
@@ -103,8 +108,28 @@ describe('loadEnv() in development', () => {
       'EMAIL_PROVIDER',
       'IP_HASH_SECRET',
       'MFA_ENCRYPTION_KEY',
+      'STORAGE_LOCAL_DIR',
+      'STORAGE_PROVIDER',
       'WEB_ORIGIN',
     ]);
+  });
+
+  it('the memory storage provider is allowed only in test', () => {
+    expect(loadEnv({ ...DEV, APP_ENV: 'test', STORAGE_PROVIDER: 'memory' }).storageProvider).toBe(
+      'memory',
+    );
+    expect(issuesOf({ ...DEV, STORAGE_PROVIDER: 'memory' })).toEqual({
+      STORAGE_PROVIDER: 'the "memory" provider is only allowed when APP_ENV=test',
+    });
+    expect(issuesOf({ ...DEV, STORAGE_PROVIDER: 's3' })).toEqual({
+      STORAGE_PROVIDER: 'must be one of: local, memory',
+    });
+  });
+
+  it('development may use a relative storage directory', () => {
+    expect(loadEnv({ ...DEV, STORAGE_LOCAL_DIR: 'tmp/objects' }).storageLocalDir).toBe(
+      'tmp/objects',
+    );
   });
 });
 
@@ -264,8 +289,27 @@ describe('loadEnv() in staging and production', () => {
   it('production forbids the console email provider; staging allows it', () => {
     expect(issuesOf(PROD)).toEqual({
       EMAIL_PROVIDER: 'the "console" provider is not allowed when APP_ENV=production',
+      STORAGE_PROVIDER: 'the "local" provider is not allowed when APP_ENV=production',
     });
     expect(loadEnv(STAGING).emailProvider).toBe('console');
+  });
+
+  it('production has no valid storage provider until a real adapter exists', () => {
+    for (const provider of ['local', 'memory', undefined]) {
+      expect(issuesOf({ ...PROD, STORAGE_PROVIDER: provider })).toHaveProperty('STORAGE_PROVIDER');
+    }
+  });
+
+  it('staging may use local storage, but only with an absolute directory', () => {
+    expect(loadEnv(STAGING)).toMatchObject({
+      storageProvider: 'local',
+      storageLocalDir: '/var/lib/tableflow/storage',
+    });
+    for (const directory of [undefined, 'data/storage', './storage', '../storage']) {
+      expect(issuesOf({ ...STAGING, STORAGE_LOCAL_DIR: directory })).toEqual({
+        STORAGE_LOCAL_DIR: 'must be an absolute path when APP_ENV=staging',
+      });
+    }
   });
 
   it('production has no valid email provider until a real adapter exists', () => {

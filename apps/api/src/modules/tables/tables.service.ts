@@ -1,0 +1,701 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { Env } from '@tableflow/config';
+import { DB_ERROR_CODES, type TransactionClient, sqlStateOf } from '@tableflow/database';
+import { MAX_TABLES_PER_VENUE, QR_TOKEN_PREFIX_LENGTH, qrUrl, uuidv7 } from '@tableflow/shared';
+import type { QrStatus } from '@tableflow/types';
+import type { CreateTableInput, UpdateTableInput } from '@tableflow/validation';
+import type { Clock } from '../../common/clock.ts';
+import { AppError } from '../../common/errors/app-error.ts';
+import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
+import { CLOCK, ENV, LOGGER, STORAGE_PROVIDER } from '../../common/tokens.ts';
+import { AuditService } from '../../infra/audit/audit.service.ts';
+import { Db } from '../../infra/db/db.service.ts';
+import type { AppLogger } from '../../infra/logging/logger.ts';
+import {
+  type StorageProvider,
+  type StoredObject,
+  qrImageKey,
+} from '../../infra/storage/storage-provider.ts';
+import { QR_IMAGE_CONTENT_TYPE, renderQrPng } from './qr-image.ts';
+
+const TABLE_SELECT = {
+  id: true,
+  number: true,
+  name: true,
+  capacity: true,
+  area: true,
+  active: true,
+  orderingEnabled: true,
+  version: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+export interface TableView {
+  readonly id: string;
+  readonly number: string;
+  readonly name: string | null;
+  readonly capacity: number | null;
+  readonly area: string | null;
+  readonly active: boolean;
+  readonly orderingEnabled: boolean;
+  readonly version: number;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  /** Whether guests can currently scan a code for this table. No code details: those need `qr.manage`. */
+  readonly hasActiveQrCode: boolean;
+}
+
+/** A QR code as staff see it. Never the token and never its hash. */
+export interface QrCodeView {
+  readonly id: string;
+  /** First characters of the token: enough to tell two printed codes apart, useless for scanning. */
+  readonly tokenPrefix: string;
+  readonly status: QrStatus;
+  readonly createdAt: Date;
+  readonly rotatedAt: Date | null;
+  /** A rotated code keeps working until this moment (null: it stopped at rotation). */
+  readonly graceUntil: Date | null;
+  readonly hasImage: boolean;
+}
+
+/** A code that was just created. The URL is shown ONCE; afterwards only the image contains it. */
+export interface NewQrCodeView extends QrCodeView {
+  readonly url: string;
+}
+
+export interface TableQrView {
+  /** The code printed on the table, if it has one. */
+  readonly active: QrCodeView | null;
+  /** Older codes that still work because their grace period has not ended. */
+  readonly inGrace: readonly QrCodeView[];
+}
+
+interface PreparedCode {
+  readonly id: string;
+  readonly tokenHash: string;
+  readonly tokenPrefix: string;
+  readonly url: string;
+  readonly imageKey: string;
+}
+
+const QR_SELECT = {
+  id: true,
+  tokenPrefix: true,
+  status: true,
+  createdAt: true,
+  rotatedAt: true,
+  graceUntil: true,
+  imageStorageKey: true,
+} as const;
+
+interface QrRow {
+  readonly id: string;
+  readonly tokenPrefix: string;
+  readonly status: QrStatus;
+  readonly createdAt: Date;
+  readonly rotatedAt: Date | null;
+  readonly graceUntil: Date | null;
+  readonly imageStorageKey: string | null;
+}
+
+function toQrView(row: QrRow): QrCodeView {
+  return {
+    id: row.id,
+    tokenPrefix: row.tokenPrefix,
+    status: row.status,
+    createdAt: row.createdAt,
+    rotatedAt: row.rotatedAt,
+    graceUntil: row.graceUntil,
+    hasImage: row.imageStorageKey !== null,
+  };
+}
+
+/**
+ * Tables of a venue and their QR codes.
+ *
+ * A QR code encodes `<web origin>/t/<token>`. The token is generated here,
+ * shown once in the response that created it, rendered into an image kept in
+ * private storage, and otherwise exists only as a SHA-256 in the database.
+ */
+@Injectable()
+export class TablesService {
+  constructor(
+    @Inject(Db) private readonly db: Db,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
+    @Inject(ENV) private readonly env: Env,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(LOGGER) private readonly logger: AppLogger,
+  ) {}
+
+  private context(principal: StaffPrincipal) {
+    return { venueId: principal.venueId, userId: principal.userId };
+  }
+
+  // ---------------------------------------------------------------------------
+  // QR code plumbing
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Generates a token and stores its image BEFORE the database transaction.
+   * If the transaction then fails, what is left is an image of a token that
+   * was never registered: it opens nothing. The opposite order could leave a
+   * working code whose image can never be produced again (the token is not
+   * stored anywhere).
+   */
+  private async prepareCode(venueId: string): Promise<PreparedCode> {
+    const token = generateOpaqueToken();
+    const id = uuidv7();
+    const url = qrUrl(this.env.webOrigin, token);
+    const imageKey = qrImageKey(venueId, id);
+    await this.storage.put(imageKey, await renderQrPng(url), {
+      contentType: QR_IMAGE_CONTENT_TYPE,
+    });
+    return {
+      id,
+      tokenHash: sha256Hex(token),
+      tokenPrefix: token.slice(0, QR_TOKEN_PREFIX_LENGTH),
+      url,
+      imageKey,
+    };
+  }
+
+  /** Best effort: a leftover image of a dead token is harmless, a failed request is not. */
+  private async discardImages(keys: readonly (string | null)[], requestId: string): Promise<void> {
+    for (const key of keys) {
+      if (key === null) continue;
+      try {
+        await this.storage.delete(key);
+      } catch (error) {
+        this.logger.warn({ err: error, request_id: requestId }, 'could not delete a QR image');
+      }
+    }
+  }
+
+  private insertCode(
+    tx: TransactionClient,
+    venueId: string,
+    tableId: string,
+    code: PreparedCode,
+    now: Date,
+  ) {
+    return tx.qrCode.createMany({
+      data: [
+        {
+          id: code.id,
+          venueId,
+          tableId,
+          tokenHash: code.tokenHash,
+          tokenPrefix: code.tokenPrefix,
+          imageStorageKey: code.imageKey,
+          createdAt: now,
+        },
+      ],
+    });
+  }
+
+  private newCodeView(code: PreparedCode, now: Date): NewQrCodeView {
+    return {
+      id: code.id,
+      tokenPrefix: code.tokenPrefix,
+      status: 'ACTIVE',
+      createdAt: now,
+      rotatedAt: null,
+      graceUntil: null,
+      hasImage: true,
+      url: code.url,
+    };
+  }
+
+  /**
+   * Locks the table row for the rest of the transaction and returns it, or
+   * answers NOT_FOUND for an unknown, deleted or foreign table. NO KEY UPDATE:
+   * rows that merely reference the table (orders, sessions) are not blocked.
+   */
+  private async lockTable(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    tableId: string,
+  ): Promise<void> {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM tables
+       WHERE id = ${tableId}::uuid AND venue_id = ${principal.venueId}::uuid AND deleted_at IS NULL
+         FOR NO KEY UPDATE`;
+    if (rows.length !== 1) throw new AppError('NOT_FOUND');
+  }
+
+  /**
+   * Ends codes of a table (inside the caller's transaction) and returns the
+   * image keys to discard after commit.
+   *  - the ACTIVE code becomes ROTATED (with an optional grace period) or REVOKED;
+   *  - with `endGrace`, older codes that are still inside a grace period are revoked too.
+   */
+  private async retireCodes(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    tableId: string,
+    options: {
+      readonly as: 'ROTATED' | 'REVOKED';
+      readonly graceUntil: Date | null;
+      readonly endGrace: boolean;
+    },
+    now: Date,
+  ): Promise<{ active: QrRow | undefined; ended: QrRow[]; imageKeys: (string | null)[] }> {
+    const codes = await tx.qrCode.findMany({
+      where: {
+        venueId: principal.venueId,
+        tableId,
+        OR: [{ status: 'ACTIVE' }, { status: 'ROTATED', graceUntil: { gt: now } }],
+      },
+      select: QR_SELECT,
+      orderBy: { id: 'asc' },
+    });
+    const active = codes.find((code) => code.status === 'ACTIVE');
+    const inGrace = codes.filter((code) => code.status === 'ROTATED');
+    const imageKeys: (string | null)[] = [];
+    const ended: QrRow[] = [];
+
+    if (active !== undefined) {
+      await tx.qrCode.updateMany({
+        where: { id: active.id, venueId: principal.venueId, status: 'ACTIVE' },
+        data:
+          options.as === 'ROTATED'
+            ? {
+                status: 'ROTATED',
+                rotatedAt: now,
+                graceUntil: options.graceUntil,
+                imageStorageKey: null,
+              }
+            : { status: 'REVOKED', imageStorageKey: null },
+      });
+      imageKeys.push(active.imageStorageKey);
+      ended.push(active);
+    }
+    if (options.endGrace) {
+      for (const code of inGrace) {
+        await tx.qrCode.updateMany({
+          where: { id: code.id, venueId: principal.venueId, status: 'ROTATED' },
+          data: { status: 'REVOKED', graceUntil: null, imageStorageKey: null },
+        });
+        imageKeys.push(code.imageStorageKey);
+        ended.push(code);
+      }
+    }
+    return { active, ended, imageKeys };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tables
+  // ---------------------------------------------------------------------------
+
+  async list(principal: StaffPrincipal): Promise<TableView[]> {
+    const rows = await this.db.run(this.context(principal), (tx) =>
+      tx.table.findMany({
+        where: { venueId: principal.venueId, deletedAt: null },
+        select: { ...TABLE_SELECT, qrCodes: { where: { status: 'ACTIVE' }, select: { id: true } } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: MAX_TABLES_PER_VENUE,
+      }),
+    );
+    return rows.map(({ qrCodes, ...table }) => ({ ...table, hasActiveQrCode: qrCodes.length > 0 }));
+  }
+
+  async get(principal: StaffPrincipal, tableId: string): Promise<TableView> {
+    const row = await this.db.run(this.context(principal), (tx) =>
+      tx.table.findFirst({
+        where: { id: tableId, venueId: principal.venueId, deletedAt: null },
+        select: { ...TABLE_SELECT, qrCodes: { where: { status: 'ACTIVE' }, select: { id: true } } },
+      }),
+    );
+    if (row === null) throw new AppError('NOT_FOUND');
+    const { qrCodes, ...table } = row;
+    return { ...table, hasActiveQrCode: qrCodes.length > 0 };
+  }
+
+  /** Creates a table together with its first QR code. */
+  async create(
+    principal: StaffPrincipal,
+    input: CreateTableInput,
+    meta: RequestMeta,
+  ): Promise<{ table: TableView; qrCode: NewQrCodeView }> {
+    const code = await this.prepareCode(principal.venueId);
+    const tableId = uuidv7();
+    const now = this.clock.now();
+
+    try {
+      const table = await this.db.run(this.context(principal), async (tx) => {
+        // Serialises table creation of the venue, so the limit below is exact.
+        await tx.$queryRaw`SELECT 1 FROM venues WHERE id = ${principal.venueId}::uuid FOR NO KEY UPDATE`;
+        const count = await tx.table.count({
+          where: { venueId: principal.venueId, deletedAt: null },
+        });
+        if (count >= MAX_TABLES_PER_VENUE) {
+          throw new AppError('CONFLICT', {
+            details: { reason: 'too_many_tables', limit: MAX_TABLES_PER_VENUE },
+          });
+        }
+
+        await tx.table.createMany({
+          data: [
+            {
+              id: tableId,
+              venueId: principal.venueId,
+              number: input.number,
+              name: input.name ?? null,
+              capacity: input.capacity ?? null,
+              area: input.area ?? null,
+              active: input.active ?? true,
+              orderingEnabled: input.orderingEnabled ?? true,
+              createdAt: now,
+            },
+          ],
+        });
+        await this.insertCode(tx, principal.venueId, tableId, code, now);
+
+        const created = await tx.table.findFirst({
+          where: { id: tableId, venueId: principal.venueId },
+          select: TABLE_SELECT,
+        });
+        if (created === null) throw new Error('The table that was just created is not visible');
+
+        await this.audit.record(tx, {
+          venueId: principal.venueId,
+          actorType: 'STAFF',
+          actorUserId: principal.userId,
+          action: 'table.created',
+          entityType: 'table',
+          entityId: tableId,
+          after: {
+            number: created.number,
+            name: created.name,
+            capacity: created.capacity,
+            area: created.area,
+            active: created.active,
+            orderingEnabled: created.orderingEnabled,
+          },
+          meta,
+        });
+        await this.audit.record(tx, {
+          venueId: principal.venueId,
+          actorType: 'STAFF',
+          actorUserId: principal.userId,
+          action: 'qr.created',
+          entityType: 'qr_code',
+          entityId: code.id,
+          after: { table_id: tableId, token_prefix: code.tokenPrefix },
+          meta,
+        });
+        return created;
+      });
+      return {
+        table: { ...table, hasActiveQrCode: true },
+        qrCode: this.newCodeView(code, now),
+      };
+    } catch (error) {
+      await this.discardImages([code.imageKey], meta.requestId);
+      if (sqlStateOf(error) === DB_ERROR_CODES.UNIQUE_VIOLATION) {
+        throw new AppError('CONFLICT', { details: { reason: 'table_number_taken' }, cause: error });
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Updates a table. `expectedVersion` is the version the editor read
+   * (If-Match); a stale one changes nothing.
+   */
+  async update(
+    principal: StaffPrincipal,
+    tableId: string,
+    input: UpdateTableInput,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<TableView> {
+    try {
+      return await this.db.run(this.context(principal), async (tx) => {
+        await this.lockTable(tx, principal, tableId);
+        const before = await tx.table.findFirst({
+          where: { id: tableId, venueId: principal.venueId, deletedAt: null },
+          select: {
+            ...TABLE_SELECT,
+            qrCodes: { where: { status: 'ACTIVE' }, select: { id: true } },
+          },
+        });
+        if (before === null) throw new AppError('NOT_FOUND');
+        const { qrCodes, ...current } = before;
+        const hasActiveQrCode = qrCodes.length > 0;
+        if (current.version !== expectedVersion) {
+          throw new AppError('VERSION_CONFLICT', { details: { current_version: current.version } });
+        }
+
+        // A key that is present but undefined (not reachable from JSON) is not a change.
+        const changed = Object.entries(input).filter(
+          ([field, value]) =>
+            (value as unknown) !== undefined && current[field as keyof typeof current] !== value,
+        );
+        if (changed.length === 0) return { ...current, hasActiveQrCode };
+
+        const data = Object.fromEntries(changed) as UpdateTableInput;
+        await tx.table.updateMany({
+          where: { id: tableId, venueId: principal.venueId, deletedAt: null },
+          data: { ...data, version: { increment: 1 } },
+        });
+        const after = await tx.table.findFirst({
+          where: { id: tableId, venueId: principal.venueId },
+          select: TABLE_SELECT,
+        });
+        if (after === null) throw new AppError('NOT_FOUND');
+
+        await this.audit.record(tx, {
+          venueId: principal.venueId,
+          actorType: 'STAFF',
+          actorUserId: principal.userId,
+          action: 'table.updated',
+          entityType: 'table',
+          entityId: tableId,
+          before: Object.fromEntries(
+            changed.map(([field]) => [field, current[field as keyof typeof current]]),
+          ),
+          after: Object.fromEntries(changed),
+          meta,
+        });
+        return { ...after, hasActiveQrCode };
+      });
+    } catch (error) {
+      if (sqlStateOf(error) === DB_ERROR_CODES.UNIQUE_VIOLATION) {
+        throw new AppError('CONFLICT', { details: { reason: 'table_number_taken' }, cause: error });
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Soft delete. The row stays (orders refer to it); its number becomes free;
+   * every code of the table stops working, and with them the guest sessions.
+   * Refused while the table still has an order that is not finished.
+   */
+  async remove(principal: StaffPrincipal, tableId: string, meta: RequestMeta): Promise<void> {
+    const now = this.clock.now();
+    const imageKeys = await this.db.run(this.context(principal), async (tx) => {
+      await this.lockTable(tx, principal, tableId);
+      const open = await tx.order.count({
+        where: {
+          venueId: principal.venueId,
+          tableId,
+          status: { notIn: ['DELIVERED', 'CANCELLED'] },
+        },
+      });
+      if (open > 0) {
+        throw new AppError('CONFLICT', { details: { reason: 'table_has_open_orders' } });
+      }
+
+      const before = await tx.table.findFirst({
+        where: { id: tableId, venueId: principal.venueId },
+        select: { number: true, name: true },
+      });
+      const retired = await this.retireCodes(
+        tx,
+        principal,
+        tableId,
+        { as: 'REVOKED', graceUntil: null, endGrace: true },
+        now,
+      );
+      await tx.table.updateMany({
+        where: { id: tableId, venueId: principal.venueId, deletedAt: null },
+        data: { deletedAt: now, version: { increment: 1 } },
+      });
+
+      await this.audit.record(tx, {
+        venueId: principal.venueId,
+        actorType: 'STAFF',
+        actorUserId: principal.userId,
+        action: 'table.deleted',
+        entityType: 'table',
+        entityId: tableId,
+        before: { number: before?.number ?? null, name: before?.name ?? null },
+        meta,
+      });
+      for (const code of retired.ended) {
+        await this.audit.record(tx, {
+          venueId: principal.venueId,
+          actorType: 'STAFF',
+          actorUserId: principal.userId,
+          action: 'qr.revoked',
+          entityType: 'qr_code',
+          entityId: code.id,
+          before: { table_id: tableId, token_prefix: code.tokenPrefix, status: code.status },
+          after: { reason: 'table_deleted' },
+          meta,
+        });
+      }
+      return retired.imageKeys;
+    });
+    await this.discardImages(imageKeys, meta.requestId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // QR codes
+  // ---------------------------------------------------------------------------
+
+  async qrCodes(principal: StaffPrincipal, tableId: string): Promise<TableQrView> {
+    const now = this.clock.now();
+    const codes = await this.db.run(this.context(principal), async (tx) => {
+      const table = await tx.table.findFirst({
+        where: { id: tableId, venueId: principal.venueId, deletedAt: null },
+        select: { id: true },
+      });
+      if (table === null) throw new AppError('NOT_FOUND');
+      return tx.qrCode.findMany({
+        where: {
+          venueId: principal.venueId,
+          tableId,
+          OR: [{ status: 'ACTIVE' }, { status: 'ROTATED', graceUntil: { gt: now } }],
+        },
+        select: QR_SELECT,
+        orderBy: { id: 'desc' },
+      });
+    });
+    const active = codes.find((code) => code.status === 'ACTIVE');
+    return {
+      active: active === undefined ? null : toQrView(active),
+      inGrace: codes.filter((code) => code.status === 'ROTATED').map(toQrView),
+    };
+  }
+
+  /**
+   * Replaces the table's code with a new one. The old code stops working at
+   * once, or after `graceMinutes` (at most 24 h) if a grace period is asked
+   * for. With no grace period, older codes that were still inside an earlier
+   * grace period are ended too: "rotate now" leaves exactly one working code.
+   *
+   * Also the way to give a code to a table that has none (after a revocation).
+   */
+  async rotate(
+    principal: StaffPrincipal,
+    tableId: string,
+    graceMinutes: number,
+    meta: RequestMeta,
+  ): Promise<NewQrCodeView> {
+    const code = await this.prepareCode(principal.venueId);
+    const now = this.clock.now();
+    const graceUntil = graceMinutes > 0 ? new Date(now.getTime() + graceMinutes * 60_000) : null;
+
+    let imageKeys: (string | null)[];
+    try {
+      imageKeys = await this.db.run(this.context(principal), async (tx) => {
+        // Serialises rotations of one table: two at once produce two codes in
+        // sequence, never two ACTIVE codes.
+        await this.lockTable(tx, principal, tableId);
+        const retired = await this.retireCodes(
+          tx,
+          principal,
+          tableId,
+          { as: 'ROTATED', graceUntil, endGrace: graceMinutes === 0 },
+          now,
+        );
+        await this.insertCode(tx, principal.venueId, tableId, code, now);
+
+        await this.audit.record(tx, {
+          venueId: principal.venueId,
+          actorType: 'STAFF',
+          actorUserId: principal.userId,
+          action: 'qr.rotated',
+          entityType: 'qr_code',
+          entityId: code.id,
+          before:
+            retired.active === undefined
+              ? { table_id: tableId }
+              : {
+                  table_id: tableId,
+                  qr_code_id: retired.active.id,
+                  token_prefix: retired.active.tokenPrefix,
+                },
+          after: {
+            token_prefix: code.tokenPrefix,
+            grace_minutes: graceMinutes,
+            older_codes_ended: retired.ended.filter((ended) => ended.status === 'ROTATED').length,
+          },
+          meta,
+        });
+        return retired.imageKeys;
+      });
+    } catch (error) {
+      await this.discardImages([code.imageKey], meta.requestId);
+      throw error;
+    }
+    await this.discardImages(imageKeys, meta.requestId);
+    return this.newCodeView(code, now);
+  }
+
+  /**
+   * Revokes every working code of the table without issuing a new one. Guests
+   * cannot scan in and existing guest sessions end. `rotate` issues a new code.
+   */
+  async revoke(principal: StaffPrincipal, tableId: string, meta: RequestMeta): Promise<void> {
+    const now = this.clock.now();
+    const imageKeys = await this.db.run(this.context(principal), async (tx) => {
+      await this.lockTable(tx, principal, tableId);
+      const retired = await this.retireCodes(
+        tx,
+        principal,
+        tableId,
+        { as: 'REVOKED', graceUntil: null, endGrace: true },
+        now,
+      );
+      if (retired.ended.length === 0) {
+        throw new AppError('CONFLICT', { details: { reason: 'no_working_qr_code' } });
+      }
+      for (const code of retired.ended) {
+        await this.audit.record(tx, {
+          venueId: principal.venueId,
+          actorType: 'STAFF',
+          actorUserId: principal.userId,
+          action: 'qr.revoked',
+          entityType: 'qr_code',
+          entityId: code.id,
+          before: { table_id: tableId, token_prefix: code.tokenPrefix, status: code.status },
+          meta,
+        });
+      }
+      return retired.imageKeys;
+    });
+    await this.discardImages(imageKeys, meta.requestId);
+  }
+
+  /** The image of the table's ACTIVE code, with a file name for printing. */
+  async qrImage(
+    principal: StaffPrincipal,
+    tableId: string,
+  ): Promise<StoredObject & { readonly filename: string }> {
+    const found = await this.db.run(this.context(principal), (tx) =>
+      tx.qrCode.findFirst({
+        where: {
+          venueId: principal.venueId,
+          tableId,
+          status: 'ACTIVE',
+          table: { deletedAt: null },
+        },
+        select: { imageStorageKey: true, table: { select: { number: true } } },
+      }),
+    );
+    const imageKey = found?.imageStorageKey ?? null;
+    if (found === null || imageKey === null) throw new AppError('NOT_FOUND');
+    const object = await this.storage.get(imageKey);
+    if (object === undefined) {
+      // The row says there is an image and storage does not have it.
+      throw new AppError('NOT_FOUND', { details: { reason: 'qr_image_missing' } });
+    }
+    // ASCII only (the name goes into a response header), keeping Croatian
+    // letters readable: "Šank 1" becomes "Sank-1".
+    const label = found.table.number
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .replace(/[^A-Za-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    return { ...object, filename: `qr-${label === '' ? 'table' : label}.png` };
+  }
+}

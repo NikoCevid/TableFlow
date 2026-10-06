@@ -1,0 +1,79 @@
+import { Body, Controller, Get, Inject, Post, Res } from '@nestjs/common';
+import type { Env } from '@tableflow/config';
+import { type CreateGuestSessionInput, createGuestSessionSchema } from '@tableflow/validation';
+import type { Response } from 'express';
+import type { GuestPrincipal, RequestMeta } from '../../common/http/request-context.ts';
+import { setGuestCookie } from '../../common/http/session-cookie.ts';
+import { ZodPipe } from '../../common/http/zod.pipe.ts';
+import {
+  CurrentGuest,
+  GuestOnly,
+  MaybeGuest,
+  Meta,
+  OptionalGuest,
+  Public,
+} from '../../common/security/policies.ts';
+import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
+import { ENV } from '../../common/tokens.ts';
+import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
+import { GuestSessionService, type GuestSessionView } from './guest-session.service.ts';
+
+/**
+ * Guest endpoints. No venue id, table id or session id is ever taken from the
+ * request: everything is derived from the scanned token or the session cookie.
+ * Every limit here FAILS CLOSED: an anonymous endpoint without a working rate
+ * limiter is not served.
+ */
+@Controller('guest')
+export class GuestController {
+  constructor(
+    @Inject(GuestSessionService) private readonly sessions: GuestSessionService,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
+
+  @Post('sessions')
+  @Public()
+  @OptionalGuest()
+  @RateLimit(
+    { rule: 'guestSessionCreatePerIp', by: 'ip', onLimiterFailure: 'closed' },
+    { rule: 'guestSessionCreatePerCode', by: 'qrToken', onLimiterFailure: 'closed' },
+  )
+  @ApiDoc({
+    tag: 'guest',
+    summary: 'Start a guest session from a scanned QR token (sets the guest cookie)',
+    body: createGuestSessionSchema,
+    status: 201,
+    errors: ['QR_INVALID', 'ORDERING_PAUSED', 'RATE_LIMITED'],
+  })
+  async start(
+    @Body(new ZodPipe(createGuestSessionSchema)) body: CreateGuestSessionInput,
+    @MaybeGuest() current: GuestPrincipal | undefined,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<GuestSessionView> {
+    const started = await this.sessions.start(body.token, current, meta);
+    if (started.token === undefined) {
+      // The same code was scanned again: the existing session answers.
+      res.status(200);
+    } else {
+      setGuestCookie(res, this.env, started.token, started.guest.expiresAt);
+      res.status(201);
+    }
+    return this.sessions.view(started.guest);
+  }
+
+  @Get('session')
+  @GuestOnly()
+  @RateLimit(
+    { rule: 'guestReadPerIp', by: 'ip', onLimiterFailure: 'closed' },
+    { rule: 'guestReadPerSession', by: 'guest', onLimiterFailure: 'closed' },
+  )
+  @ApiDoc({
+    tag: 'guest',
+    summary: 'The table and venue of the current guest session',
+    errors: ['UNAUTHENTICATED', 'SESSION_EXPIRED', 'RATE_LIMITED'],
+  })
+  current(@CurrentGuest() guest: GuestPrincipal): Promise<GuestSessionView> {
+    return this.sessions.view(guest);
+  }
+}
