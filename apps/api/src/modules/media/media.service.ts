@@ -364,6 +364,17 @@ export class MediaService {
   }
 
   /**
+   * With object storage the bytes never pass through this process. Checked
+   * before a request body is read, so nobody can make the API buffer uploads
+   * it would refuse anyway.
+   */
+  assertUploadsThroughApi(): void {
+    if (this.storage.directUploads) {
+      throw new AppError('CONFLICT', { details: { reason: 'direct_upload_required' } });
+    }
+  }
+
+  /**
    * Receives the bytes of an announced upload through the API. Only when the
    * storage adapter cannot take uploads directly (local development, tests):
    * with object storage the bytes never pass through this process.
@@ -376,9 +387,7 @@ export class MediaService {
     contentType: string | undefined,
     body: Buffer,
   ): Promise<void> {
-    if (this.storage.directUploads) {
-      throw new AppError('CONFLICT', { details: { reason: 'direct_upload_required' } });
-    }
+    this.assertUploadsThroughApi();
     const uploadKey = pendingUploadKey(principal.venueId, mediaId);
     const now = this.clock.now();
     await this.db.run(this.context(principal), async (tx) => {

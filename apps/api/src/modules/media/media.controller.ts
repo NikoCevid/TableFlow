@@ -126,6 +126,7 @@ export class MediaController {
     @Param('mediaId', new UuidParamPipe()) mediaId: string,
     @Req() req: Request,
   ): Promise<void> {
+    this.media.assertUploadsThroughApi();
     // Read here, not in a middleware: every guard has already passed.
     const body = await readRawBody(req, IMAGE_UPLOAD.maxBytes);
     await this.media.receive(principal, mediaId, req.headers['content-type'], body);
