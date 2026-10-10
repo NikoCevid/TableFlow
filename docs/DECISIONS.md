@@ -407,6 +407,61 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   READY image), `TF010` (an image a live product shows cannot be deleted),
   `TF011` (an image is created PENDING).
 
+### Orders (phase 5)
+
+- **A-94 No new migration.** The order tables, triggers, counters and RLS of
+  phase 1 carry phase 5 unchanged.
+- **A-95 Acknowledge means "seen", only for accepted orders.** In MANUAL mode
+  accepting (or rejecting) a PENDING order is the acknowledgement: the first
+  staff transition sets `acknowledged_at/by`. A separate "seen" on a PENDING
+  order is refused (409 `accept_or_reject_instead`), because it would silence
+  the alarm for an order still waiting. In AUTO mode, acknowledge marks the
+  automatically confirmed order as seen. Acknowledging bumps the version (CAS
+  like every change), so a client holding the old version gets
+  `VERSION_CONFLICT` and refetches; the event tells it to.
+- **A-96 Guests cannot cancel.** The specification lists no guest
+  cancellation; a guest who changes their mind tells the waiter. A guest
+  never sees the cancellation reason (staff-internal text).
+- **A-97 The consent check is on the total** (`expectedTotal`), as specified.
+  A change that leaves the total equal (one price up, another down by the same
+  amount) passes; the order still carries the server's prices per line.
+- **A-98 Open-order caps.** An order is "open" for spam purposes while it is
+  PENDING, or not yet seen by staff (AUTO). Defaults: 3 per guest session, 10
+  per table, configurable. Counted under the table row lock, so concurrent
+  guests cannot exceed them.
+- **A-99 Idempotency.** Scope `guest_order:<guestSessionId>`, key = the
+  client's UUID, request hash over the normalised body (modifier ids sorted,
+  canonical JSON). Claimed inside the order transaction, so a failed attempt
+  leaves nothing behind; concurrent identical requests serialise on the table
+  lock and get the same answer. A replay returns the stored 201 body (the order
+  as placed). Kept 24 h; an expired key is replaced when reused. Replays count
+  towards the guest rate limit. Expired rows are deleted only when the same
+  key comes back; a sweeping job comes with the worker (phase 6).
+- **A-100 Lock order and timeouts.** Venue row first (menu writes hold it
+  exclusively, order creation shares it, so an order is priced either before
+  or after a menu change, never during), then the table row. Order
+  transactions have a 15 s (create) / 10 s (transition) timeout and a 5 s
+  `lock_timeout`. Deadlocks, lock and statement timeouts and serialisation
+  failures become 409 `CONFLICT {reason: "busy_try_again"}` with
+  `Retry-After: 1`, never a 500; nothing is committed.
+- **A-101 Outbox events are written last** in each transaction: the per-venue
+  event counter is the hottest row in the system, so it is held for the
+  shortest time.
+- **A-102 Business day across DST.** The business day of an instant is the
+  local date, minus one day if the local time is before the cutoff. When the
+  clocks go back and the cutoff falls inside the repeated hour, the day
+  starts at the FIRST pass of the cutoff and never goes backwards (a day that
+  started does not end again an hour later).
+- **A-103 Order limits.** At most 50 lines, 99 per line, 50 modifiers per
+  line, total at most 20 000 000.00 (the database CHECK). A product that needs
+  more than 50 modifiers on one line cannot be ordered (not a real case).
+- **A-104 Snapshots are Croatian** (`name.hr`): the order records what the
+  venue calls the item, not the guest's language. Translation of order lines
+  is a phase-7 question for the web app.
+- **A-105 A time zone the database accepts but the runtime (Intl) does not**
+  would make order creation fail with a 500. Venue time zones are validated
+  as IANA names on input; `Europe/Zagreb` is the only one in use.
+
 ### Configuration
 
 - **A-16 Production has no valid `EMAIL_PROVIDER` yet.** `console` is forbidden

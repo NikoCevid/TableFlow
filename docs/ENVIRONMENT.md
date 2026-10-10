@@ -36,6 +36,8 @@ Copy `.env.example` to `.env` for local development. `.env` is git-ignored.
 | `S3_FORCE_PATH_STYLE`                |           | `false`         | `true` for services that need `host/bucket/key` addressing.                                                              |
 | `GUEST_SESSIONS_PER_CODE_MAX`        |           | `60`            | Live guest sessions one QR code may hold (1-1000). Beyond it the stalest idle session makes room.                        |
 | `GUEST_SESSIONS_PER_CODE_AND_IP_MAX` |           | `12`            | The same for one client address at one code. Must not exceed the per-code value.                                         |
+| `GUEST_OPEN_ORDERS_PER_SESSION_MAX`  |           | `3`             | Orders one guest session may have not yet accepted / not yet seen (1-50).                                                |
+| `GUEST_OPEN_ORDERS_PER_TABLE_MAX`    |           | `10`            | The same for all guests of one table (1-500). Must not be below the per-session value.                                   |
 | `RATE_LIMIT_OVERRIDES`               |           | unset           | JSON object replacing individual rate limits (see below).                                                                |
 | `COOKIE_DOMAIN`                      |           | unset           | Leave empty for host-only cookies (recommended; also lets the guest cookie use the `__Host-` prefix).                    |
 

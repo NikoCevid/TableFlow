@@ -185,6 +185,16 @@ Zero rows means a conflict (or an idempotent no-op if the order is already in
 the target state). Every transition writes `order_status_history` and an outbox
 event in the same transaction.
 
+Order creation (`GuestOrdersService.place`) is one transaction: venue row
+`FOR SHARE` (waits for a menu change in progress), table row
+`FOR NO KEY UPDATE` (serialises everything that happens at one table: caps,
+idempotency, session re-check), idempotency claim, session and QR re-check,
+open-order caps, catalogue load, `priceOrder()` from `packages/shared`,
+business day (`businessDate()`), `next_order_number`, order + lines +
+modifiers + history + audit, AUTO confirmation, the stored answer, and the
+outbox events last. Pricing, the business day and the selection rules are pure
+functions in `packages/shared`, tested with properties.
+
 ## Transactional outbox
 
 Critical side effects (realtime events, jobs) are never fired "after commit".

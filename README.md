@@ -20,8 +20,9 @@ only fiscal system and the guest pays the waiter.
 | 2     | Auth, users, venues, memberships, RBAC (API)    | done    |
 | 3     | Tables, QR codes, guest sessions                | done    |
 | 4     | Categories, products, modifiers, image upload   | done    |
-| 5     | Orders, state machine, pricing, idempotency     | next    |
-| 6-13  | Realtime, UIs, hardening, deploy                | planned |
+| 5     | Orders, state machine, pricing, idempotency     | done    |
+| 6     | Waiter dashboard, realtime, worker              | next    |
+| 7-13  | UIs, hardening, deploy                          | planned |
 
 ## Requirements
 

@@ -242,12 +242,34 @@ venue's Wi-Fi share one address.
 | Rate limits per address-at-a-code, per address, per code, per session; **fail closed**                                                                                                                                                                                                      | `RateLimitGuard`                          | refuses everything  |
 | At most 12 live sessions per address at one code and 60 per code (`GUEST_SESSIONS_PER_CODE_*_MAX`). A new guest is not turned away: the **stalest idle** session makes room. A session with an unfinished order is never ended this way; only if nothing can make room is the scan refused. | database, under the table lock            |         yes         |
 | A manager can pause ordering on one table (`orderingEnabled`), deactivate it, or rotate / revoke its code                                                                                                                                                                                   | staff API                                 |         yes         |
-| Limits on open orders per session and per table                                                                                                                                                                                                                                             | phase 5                                   |                     |
+| Limits on open orders per session and per table                                                                                                                                                                                                                                             | database, under the table lock            |         yes         |
 | CAPTCHA on suspicious behaviour                                                                                                                                                                                                                                                             | not built (optional in the specification) |                     |
 
 Why sessions are replaced instead of refused: a cap that refuses would let one
 phone with a photo of the code lock a table for the whole session lifetime, and
 a busy table would lock itself.
+
+## Orders
+
+- **The server prices every order** from the live menu inside the order
+  transaction; the client sends ids, quantities and modifier ids only. A price
+  in the body is refused (strict schema). `expectedTotal` is only the guest's
+  consent: a different server total is a 409 with the new amounts.
+- A guest acts only on its own session's orders; every id comes from the
+  session. Any other order id is 404, the same as one that does not exist.
+- The guest view carries no table, session or staff ids and no cancellation
+  reason.
+- Staff transitions re-check the role inside the transaction (a demotion a
+  moment ago counts), go through the state machine and the role rules of
+  `packages/shared`, and are a compare-and-swap on `version` (the database
+  trigger enforces the same machine and the version step). Cancelling a
+  started order needs OWNER/MANAGER and a reason; it is audited.
+- `Idempotency-Key` is required: a double click or a retry cannot create two
+  orders. Keys are scoped to the guest session.
+- Spam: open-order caps per session and per table under the table lock
+  (A-98), fail-closed rate limits on placing orders, ordering pause per table.
+- Busy database (deadlock, lock timeout): 409 `busy_try_again`, never a 500
+  and never a partial order.
 
 ## Menu
 

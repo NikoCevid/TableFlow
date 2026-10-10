@@ -404,12 +404,104 @@ product (`imageId`).
   groups has too few modifiers that can be chosen right now. Show it, do not
   let it be ordered. `available: false` on a modifier: show it, do not let it
   be chosen.
-- Prices are informative. The server prices the order itself (phase 5); what a
+- Prices are informative. The server prices the order itself; what a
   guest pays is settled with the waiter, and none of this is a receipt.
 - `ETag` plus `Cache-Control: private, max-age=30`: re-request with
   `If-None-Match` and expect 304 while nothing changed.
 - Images: `GET <imagePath>` with the guest cookie (an `<img>` on the web app
   does this by itself when the API and the web app are on the same site).
+
+## Guest orders (`/guest/orders`)
+
+| Method and path              | Access        | Body / headers                                   | Success                                                               |
+| ---------------------------- | ------------- | ------------------------------------------------ | --------------------------------------------------------------------- |
+| `POST /guest/orders`         | guest session | `Idempotency-Key: <uuid>` (required); body below | 201 the order (guest view); a replay adds `Idempotent-Replayed: true` |
+| `GET /guest/orders`          | guest session |                                                  | 200 this session's orders, newest first (at most 50)                  |
+| `GET /guest/orders/:orderId` | guest session |                                                  | 200 one of this session's orders; 404 for any other id                |
+
+```json
+{
+  "items": [
+    { "productId": "…", "quantity": 2, "modifierIds": ["…"] },
+    { "productId": "…", "quantity": 1 }
+  ],
+  "guestNote": "Bez šećera",
+  "expectedTotal": 880
+}
+```
+
+- **The client sends what it wants, never a price.** The server reads the
+  current menu, checks that everything is orderable, prices it, snapshots
+  names and prices and numbers the order (per venue and business day).
+- `expectedTotal` is the total the guest was shown, in cents. It is a
+  **consent check, not a price**: if the server's total differs, 409
+  `PRICE_CHANGED` with `{ expectedTotal, totalGross, currency, items: [...] }`
+  (the new amounts per line); show them and let the guest confirm again. A
+  lowered price is a change too.
+- 409 `PRODUCT_UNAVAILABLE` with `{ unavailable: [{ line, productId, modifierId? }] }`
+  for a product or modifier that is sold out, switched off, deleted, in a
+  hidden category, in a switched-off group, not offered with that product, or
+  of another venue (indistinguishable on purpose).
+- 422 `VALIDATION_FAILED` with `{ reason: "invalid_selection", issues: [{ path: "items.N.modifierIds", message: "too_few" | "too_many" | "duplicate_modifier", groupId }] }`
+  when a group rule is broken; `{ reason: "order_too_large" }` when the total
+  would exceed what an order may be.
+- 409 `ORDERING_PAUSED` (paused on the table); 401 `SESSION_EXPIRED` (the
+  session, its code, the table or the venue is no longer usable).
+- 409 `CONFLICT` `{ reason: "too_many_open_orders", scope: "session" | "table", limit }`:
+  too many orders not yet accepted (or, in AUTO mode, not yet seen by staff).
+  Limits: `GUEST_OPEN_ORDERS_PER_SESSION_MAX`, `GUEST_OPEN_ORDERS_PER_TABLE_MAX`.
+- 409 `CONFLICT` `{ reason: "busy_try_again" }` with `Retry-After: 1` when the
+  database could not take the order in time. Nothing was created; **retry
+  with the same `Idempotency-Key`**.
+- **`Idempotency-Key`**: one UUID per checkout, generated when the guest enters
+  it and kept for retries. The same key with the same request (order of
+  modifiers and of JSON keys does not matter) returns the stored 201 answer —
+  the order **as it was when placed**; GET it for its current status. The
+  same key with a different request: 422 `IDEMPOTENCY_CONFLICT`. Keys belong
+  to one guest session and are kept 24 h. A failed attempt (409, 422) stores
+  nothing, so the key can be reused after fixing the basket.
+- In AUTO mode the answer is already `CONFIRMED` (version 1).
+- The guest view has no table, session or staff ids and **no cancellation
+  reason**. Amounts are informative: this is **not a receipt**; the guest pays
+  the waiter at the venue's own register.
+- Rate limits (fail closed): `guestOrderCreatePerSession` 10 / 10 min,
+  `guestOrderCreatePerIp` 200 / 10 min; reads use the guest read limits.
+
+## Orders (`/venues/:venueId/orders`)
+
+| Method and path                        | Permission         | Body / headers                             | Success                                             |
+| -------------------------------------- | ------------------ | ------------------------------------------ | --------------------------------------------------- |
+| `GET .../orders`                       | `order.read`       | query below                                | 200 `{ items, nextCursor }`, newest first           |
+| `GET .../orders/:orderId`              | `order.read`       |                                            | 200 the order with `history`; `ETag: "<version>"`   |
+| `POST .../orders/:orderId/transitions` | `order.transition` | `If-Match: "<version>"`; `{ to, reason? }` | 200 `{ changed, order }`; `ETag` of the new version |
+| `POST .../orders/:orderId/acknowledge` | `order.transition` | `If-Match: "<version>"`                    | 200 `{ changed, order }`                            |
+
+Query: `limit`, `cursor`, `status=PENDING,CONFIRMED`, `active=true|false`
+(not DELIVERED/CANCELLED), `businessDate=YYYY-MM-DD`, `tableId`.
+
+- Every order carries `allowedTransitions`: what **the current user** may do
+  now. Show only those buttons; the server checks again.
+- State machine: `PENDING → CONFIRMED | CANCELLED`, `CONFIRMED → IN_PREPARATION | CANCELLED`,
+  `IN_PREPARATION → READY | CANCELLED`, `READY → DELIVERED | CANCELLED`.
+  Cancelling from IN_PREPARATION or READY: OWNER/MANAGER only, `reason`
+  required. KITCHEN: only CONFIRMED → IN_PREPARATION → READY. `reason` is
+  accepted only with `to: "CANCELLED"`.
+- Errors: 428/422 without `If-Match`; 409 `VERSION_CONFLICT` for a stale
+  version (refetch and decide again); 409 `INVALID_TRANSITION` `{ from, to, allowed }`;
+  403 `FORBIDDEN` when the role may not do it. Asking for the state the order
+  is already in is a no-op: 200 `changed: false`.
+- The first staff transition also records who saw the order first
+  (`acknowledgedAt/By`).
+- **acknowledge** = "I have seen it" for an order the venue accepted by itself
+  (AUTO mode); it silences the unacknowledged-order alarm (phase 6) and bumps
+  the version. A PENDING order cannot be acknowledged: 409 `INVALID_TRANSITION`
+  `{ reason: "accept_or_reject_instead" }` — accept or reject it. Already
+  acknowledged or finished: 200 `changed: false`.
+- Each change writes the status history, an outbox event (`order.confirmed`,
+  `order.preparing`, `order.ready`, `order.delivered`, `order.cancelled`,
+  `order.acknowledged`; payload `{ version, status }`) and, for a
+  cancellation, an audit entry, all in one transaction.
+- Rate limit `orderWritePerUser` 1200 / 10 min (fails open).
 
 ## Health
 
@@ -430,5 +522,5 @@ The source of truth is `packages/shared/src/permissions.ts`.
 
 ## Not in this phase
 
-Orders, the event catch-up endpoint and the WebSocket gateway arrive with
-phases 5-6. Header `Idempotency-Key` is reserved for them.
+The event catch-up endpoint and the WebSocket gateway arrive with phase 6.
+Outbox events are written now; nothing publishes them yet.

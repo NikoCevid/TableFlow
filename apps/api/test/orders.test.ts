@@ -432,6 +432,35 @@ describe('moving an order along', () => {
     }
   });
 
+  it('a change committed between reading the order and writing it, same status: VERSION_CONFLICT', async () => {
+    const s = await scene();
+    const id = await s.order();
+    expect((await s.move(s.waiter, id, { to: 'CONFIRMED' }, '"0"')).status).toBe(200);
+    const blocker = await t.db.owner.connect();
+    try {
+      await blocker.query('BEGIN');
+      // Another change of the same order (as an acknowledgement would be), not yet committed.
+      await blocker.query(
+        'UPDATE orders SET version = version + 1, guest_note = guest_note WHERE id = $1',
+        [id],
+      );
+      const pending = s.move(s.kitchen, id, { to: 'IN_PREPARATION' }, '"1"').then((r) => r);
+      await waitForBlockedStatement(t);
+      await blocker.query('COMMIT');
+      const response = await pending;
+      expect(response.status).toBe(409);
+      expect(response.body.error.code).toBe('VERSION_CONFLICT');
+    } finally {
+      blocker.release();
+    }
+    const [row] = await sql<{ status: string; version: number }>(
+      'SELECT status, version FROM orders WHERE id = $1',
+      [id],
+    );
+    expect(row).toEqual({ status: 'CONFIRMED', version: 2 });
+    expect((await eventsOf(id)).map((e) => e.type)).toEqual(['order.created', 'order.confirmed']);
+  });
+
   it('a manager demoted in the middle of a cancellation does not get it through', async () => {
     const s = await scene();
     const id = await s.order();
