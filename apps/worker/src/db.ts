@@ -1,0 +1,163 @@
+import pg from 'pg';
+
+/** An outbox row as worker_outbox_claim() returns it. */
+export interface ClaimedEvent {
+  readonly id: string;
+  readonly venueId: string;
+  readonly seq: number;
+  readonly type: string;
+  readonly aggregateId: string;
+  readonly payload: unknown;
+}
+
+export interface Escalation {
+  readonly orderId: string;
+  readonly venueId: string;
+  readonly seq: number;
+}
+
+export interface Backlog {
+  readonly unpublished: number;
+  readonly oldestAgeSeconds: number;
+}
+
+/**
+ * The worker's whole database surface: the worker_* SECURITY DEFINER functions
+ * of the realtime_worker migration, called as the worker role
+ * (tableflow_worker), which can read or write no table directly.
+ *
+ * There is no tenant context here on purpose: these functions are the reviewed
+ * cross-venue operations (docs/DECISIONS.md, Q-03).
+ */
+export class WorkerDb {
+  readonly pool: pg.Pool;
+
+  constructor(connectionString: string, maxConnections = 5) {
+    this.pool = new pg.Pool({ connectionString, max: maxConnections });
+    // An idle client that errors (database restart) must not crash the process.
+    this.pool.on('error', () => undefined);
+  }
+
+  /**
+   * Claims a batch of pending events and runs `publish` while they are locked.
+   * Marked published only when `publish` resolves; if it throws, the
+   * transaction rolls back and the events stay pending (at-least-once).
+   */
+  async withClaimedBatch(
+    limit: number,
+    perVenue: number,
+    now: () => Date,
+    publish: (events: readonly ClaimedEvent[]) => Promise<void>,
+  ): Promise<number> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query<{
+        id: string;
+        venue_id: string;
+        seq: string;
+        type: string;
+        aggregate_id: string;
+        payload: unknown;
+      }>('SELECT id, venue_id, seq, type, aggregate_id, payload FROM worker_outbox_claim($1, $2)', [
+        limit,
+        perVenue,
+      ]);
+      const events = result.rows.map((row) => ({
+        id: row.id,
+        venueId: row.venue_id,
+        seq: Number(row.seq),
+        type: row.type,
+        aggregateId: row.aggregate_id,
+        payload: row.payload,
+      }));
+      if (events.length > 0) {
+        await publish(events);
+        await client.query('SELECT worker_outbox_mark_published($1::uuid[], $2)', [
+          events.map((event) => event.id),
+          now(),
+        ]);
+      }
+      await client.query('COMMIT');
+      return events.length;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async escalate(now: Date, limit: number): Promise<Escalation[]> {
+    const result = await this.pool.query<{ order_id: string; venue_id: string; seq: string }>(
+      'SELECT order_id, venue_id, seq FROM worker_escalate_unacknowledged_orders($1, $2)',
+      [now, limit],
+    );
+    return result.rows.map((row) => ({
+      orderId: row.order_id,
+      venueId: row.venue_id,
+      seq: Number(row.seq),
+    }));
+  }
+
+  async cleanupGuestSessions(
+    now: Date,
+    retentionDays: number,
+    batch: number,
+  ): Promise<{ deleted: number; anonymised: number }> {
+    const result = await this.pool.query<{ deleted: string; anonymised: string }>(
+      'SELECT deleted, anonymised FROM worker_cleanup_guest_sessions($1, $2, $3)',
+      [now, retentionDays, batch],
+    );
+    const row = result.rows[0];
+    return { deleted: Number(row?.deleted ?? 0), anonymised: Number(row?.anonymised ?? 0) };
+  }
+
+  async cleanupIdempotencyKeys(now: Date, batch: number): Promise<number> {
+    const result = await this.pool.query<{ n: string }>(
+      'SELECT worker_cleanup_idempotency_keys($1, $2) AS n',
+      [now, batch],
+    );
+    return Number(result.rows[0]?.n ?? 0);
+  }
+
+  async cleanupOutbox(now: Date, keepHours: number, batch: number): Promise<number> {
+    const result = await this.pool.query<{ n: string }>(
+      'SELECT worker_cleanup_outbox($1, $2, $3) AS n',
+      [now, keepHours, batch],
+    );
+    return Number(result.rows[0]?.n ?? 0);
+  }
+
+  async cleanupAuth(): Promise<{ sessions: number; resetTokens: number }> {
+    const result = await this.pool.query<{
+      sessions_deleted: string;
+      reset_tokens_deleted: string;
+    }>('SELECT sessions_deleted, reset_tokens_deleted FROM cleanup_expired_auth()');
+    const row = result.rows[0];
+    return {
+      sessions: Number(row?.sessions_deleted ?? 0),
+      resetTokens: Number(row?.reset_tokens_deleted ?? 0),
+    };
+  }
+
+  async backlog(now: Date): Promise<Backlog> {
+    const result = await this.pool.query<{ unpublished: string; oldest_age_seconds: number }>(
+      'SELECT unpublished, oldest_age_seconds FROM worker_outbox_backlog($1)',
+      [now],
+    );
+    const row = result.rows[0];
+    return {
+      unpublished: Number(row?.unpublished ?? 0),
+      oldestAgeSeconds: row?.oldest_age_seconds ?? 0,
+    };
+  }
+
+  async ping(): Promise<void> {
+    await this.pool.query('SELECT 1');
+  }
+
+  async close(): Promise<void> {
+    await this.pool.end();
+  }
+}

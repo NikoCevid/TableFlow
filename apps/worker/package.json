@@ -1,0 +1,29 @@
+{
+  "name": "@tableflow/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/main.ts",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@socket.io/redis-emitter": "5.1.0",
+    "@tableflow/config": "workspace:*",
+    "@tableflow/shared": "workspace:*",
+    "@tableflow/types": "workspace:*",
+    "bullmq": "6.3.9",
+    "ioredis": "5.11.1",
+    "pg": "8.23.1",
+    "pino": "10.4.0"
+  },
+  "devDependencies": {
+    "@socket.io/redis-adapter": "8.3.0",
+    "@tableflow/database": "workspace:*",
+    "@types/pg": "8.23.1",
+    "socket.io": "4.8.4",
+    "socket.io-client": "4.8.4"
+  }
+}

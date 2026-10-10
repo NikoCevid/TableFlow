@@ -1,0 +1,110 @@
+import type { WorkerEnv } from '@tableflow/config';
+import { type Job, Queue, Worker } from 'bullmq';
+import type { Redis } from 'ioredis';
+import { JOB_NAMES, type JobName, type JobResult, type MaintenanceJobs } from './jobs.ts';
+import type { WorkerLogger } from './logger.ts';
+
+export const MAINTENANCE_QUEUE = 'tableflow-maintenance';
+
+/** Retries of a failed run; after the last one the job stays in the failed set (dead letters). */
+const ATTEMPTS = 3;
+
+export function scheduleOf(
+  env: Pick<WorkerEnv, 'escalationIntervalSeconds' | 'cleanupIntervalMinutes'>,
+): Readonly<Record<JobName, number>> {
+  return {
+    escalate: env.escalationIntervalSeconds * 1000,
+    cleanup: env.cleanupIntervalMinutes * 60_000,
+    reconcile: 60_000,
+  };
+}
+
+function isJobName(name: string): name is JobName {
+  return (JOB_NAMES as readonly string[]).includes(name);
+}
+
+/**
+ * BullMQ scheduling of the maintenance jobs.
+ *
+ * - One job scheduler per job, upserted on start with a fixed id: every worker
+ *   instance declares the same schedules, and BullMQ runs each tick once
+ *   across all of them (deterministic job ids per tick).
+ * - Retries with exponential backoff; a run that exhausted its retries stays
+ *   in the failed set (the dead-letter set) and raises an alarm in the log.
+ * - Redis is not a source of truth: losing it loses only schedules, which are
+ *   upserted again on the next start. The jobs read everything from the
+ *   database.
+ */
+export class MaintenanceScheduler {
+  private readonly queue: Queue;
+  private worker: Worker | undefined;
+
+  constructor(
+    private readonly connection: Redis,
+    private readonly jobs: MaintenanceJobs,
+    private readonly logger: WorkerLogger,
+    private readonly intervals: Readonly<Record<JobName, number>>,
+    private readonly queueName = MAINTENANCE_QUEUE,
+  ) {
+    this.queue = new Queue(queueName, { connection });
+    this.queue.on('error', (error: Error) => {
+      this.logger.warn({ err: error }, 'maintenance queue connection error');
+    });
+  }
+
+  async start(): Promise<void> {
+    for (const name of JOB_NAMES) {
+      await this.queue.upsertJobScheduler(
+        name,
+        { every: this.intervals[name] },
+        {
+          name,
+          opts: {
+            attempts: ATTEMPTS,
+            backoff: { type: 'exponential', delay: 1000 },
+            removeOnComplete: { count: 100 },
+            removeOnFail: { count: 1000 },
+          },
+        },
+      );
+    }
+    const worker = new Worker(
+      this.queueName,
+      async (job: Job): Promise<JobResult> => {
+        if (!isJobName(job.name)) throw new Error(`unknown maintenance job: ${job.name}`);
+        return this.jobs.run(job.name);
+      },
+      // One job at a time per instance: the jobs are short and must not pile up.
+      { connection: this.connection, concurrency: 1 },
+    );
+    worker.on('failed', (job, error) => {
+      const exhausted = job !== undefined && job.attemptsMade >= (job.opts.attempts ?? 1);
+      this.logger.error(
+        {
+          err: error,
+          job: job?.name,
+          attempt: job?.attemptsMade,
+          ...(exhausted ? { alert: 'maintenance_job_dead_letter' } : {}),
+        },
+        exhausted
+          ? 'maintenance job failed for good (kept in the failed set)'
+          : 'maintenance job failed; retrying',
+      );
+    });
+    worker.on('error', (error: Error) => {
+      this.logger.warn({ err: error }, 'maintenance worker connection error');
+    });
+    this.worker = worker;
+  }
+
+  /** Waits for the job in progress, then stops. */
+  async stop(): Promise<void> {
+    await this.worker?.close();
+    await this.queue.close();
+  }
+
+  /** For health checks and tests. */
+  get maintenanceQueue(): Queue {
+    return this.queue;
+  }
+}

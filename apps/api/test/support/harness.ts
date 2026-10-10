@@ -70,6 +70,11 @@ export interface TestAppOptions {
   readonly env?: Record<string, string>;
   /** Replaces the silent logger (e.g. one that writes to a buffer the test inspects). */
   readonly logger?: AppLogger;
+  /**
+   * Use the real Redis at REDIS_URL (Socket.IO Redis adapter, as in
+   * production). Default: no Redis (in-memory adapter).
+   */
+  readonly realRedis?: boolean;
 }
 
 /** Limits high enough that a suite never trips one by accident; rate-limit tests lower them. */
@@ -124,7 +129,7 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
   const app = await createApp({
     env,
     prisma,
-    redis: null,
+    redis: options.realRedis === true ? undefined : null,
     clock,
     emailProvider: emails,
     storageProvider: storage,

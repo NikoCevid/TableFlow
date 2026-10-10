@@ -26,7 +26,9 @@
     "roles:create": "bash infrastructure/postgres/init/01-roles.sh",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
     "test:api": "vitest run --project api",
-    "dev:api": "pnpm --filter @tableflow/api run dev"
+    "dev:api": "pnpm --filter @tableflow/api run dev",
+    "dev:worker": "pnpm --filter @tableflow/worker run dev",
+    "test:worker": "vitest run --project worker"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
