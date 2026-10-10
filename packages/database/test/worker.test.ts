@@ -69,6 +69,28 @@ const drain = async (): Promise<void> => {
 };
 
 describe('the worker role itself', () => {
+  it('holds no privilege on any table, view or sequence, and may create nothing', async () => {
+    const tables = await db.owner.query<{ name: string; privilege: string }>(
+      `SELECT c.relname AS name, p.privilege
+         FROM pg_class AS c
+         JOIN pg_namespace AS n ON n.oid = c.relnamespace AND n.nspname = 'public'
+         CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p(privilege)
+        WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+          AND has_table_privilege('tableflow_worker', c.oid, p.privilege)`,
+    );
+    expect(tables.rows).toEqual([]);
+    const sequences = await db.owner.query<{ name: string }>(
+      `SELECT c.relname AS name FROM pg_class AS c
+         JOIN pg_namespace AS n ON n.oid = c.relnamespace AND n.nspname = 'public'
+        WHERE CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('tableflow_worker', c.oid, 'USAGE') ELSE false END`,
+    );
+    expect(sequences.rows).toEqual([]);
+    const schema = await db.owner.query<{ create: boolean }>(
+      `SELECT has_schema_privilege('tableflow_worker', 'public', 'CREATE') AS create`,
+    );
+    expect(schema.rows[0]?.create).toBe(false);
+  });
+
   it('is not a superuser, cannot bypass RLS, owns nothing, inherits nothing', async () => {
     const result = await db.owner.query(
       `SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolinherit, rolcanlogin
