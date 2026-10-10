@@ -6,6 +6,8 @@ import { parseApiOrigin } from './src/lib/env.ts';
 const apiOrigin = parseApiOrigin(process.env.NEXT_PUBLIC_API_ORIGIN);
 const apiSocketOrigin = apiOrigin.replace(/^http/, 'ws');
 const development = process.env.NODE_ENV === 'development';
+// HTTPS deployments (staging, production) also tell browsers to stay on HTTPS.
+const https = apiOrigin.startsWith('https://');
 
 /**
  * A baseline Content Security Policy. Next.js still needs inline scripts for
@@ -29,6 +31,9 @@ const contentSecurityPolicy = [
 const securityHeaders = [
   { key: 'Content-Security-Policy', value: contentSecurityPolicy },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
+  ...(https && !development
+    ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
+    : []),
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Referrer-Policy', value: 'no-referrer' },
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },

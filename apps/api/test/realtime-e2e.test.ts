@@ -74,9 +74,6 @@ beforeAll(async () => {
     createWorkerLogger('silent'),
     {
       queueName: `tableflow-e2e-${randomUUID()}`,
-      // The worker's clock runs 30 s ahead, so that a venue alert of 10 s is
-      // already due without the test waiting (the default 60 s is not).
-      now: () => new Date(Date.now() + 30_000),
     },
   );
   await worker.start();
@@ -158,11 +155,11 @@ describe('order -> outbox -> worker -> Redis -> API -> socket', () => {
       expectedTotal: 320,
     });
     expect(placed.status).toBe(201);
-    // Nobody acknowledges it; the worker's clock is past the 10 s alert.
+    // Nobody acknowledges it; 10 s later (the database's clock) the worker escalates it.
     await eventually(
       () => staff.events.some((event) => (event as { type: string }).type === 'order.escalated'),
-      10_000,
+      20_000,
       'escalation heard',
     );
-  }, 20_000);
+  }, 30_000);
 });

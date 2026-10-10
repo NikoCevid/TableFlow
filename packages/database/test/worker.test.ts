@@ -57,7 +57,7 @@ const drain = async (): Promise<void> => {
       const claimed = await client.query<{ id: string }>(
         'SELECT id FROM worker_outbox_claim(1000, 1000)',
       );
-      await client.query('SELECT worker_outbox_mark_published($1::uuid[], now())', [
+      await client.query('SELECT worker_outbox_mark_published($1::uuid[])', [
         claimed.rows.map((row) => row.id),
       ]);
       await client.query('COMMIT');
@@ -130,12 +130,12 @@ describe('the worker role itself', () => {
   it('the API role cannot call the worker functions', async () => {
     for (const statement of [
       'SELECT * FROM worker_outbox_claim(10, 10)',
-      "SELECT worker_outbox_mark_published('{}'::uuid[], now())",
-      'SELECT * FROM worker_escalate_unacknowledged_orders(now(), 10)',
-      'SELECT * FROM worker_cleanup_guest_sessions(now(), 30, 10)',
-      'SELECT worker_cleanup_idempotency_keys(now(), 10)',
-      'SELECT worker_cleanup_outbox(now(), 24, 10)',
-      'SELECT * FROM worker_outbox_backlog(now())',
+      "SELECT worker_outbox_mark_published('{}'::uuid[])",
+      'SELECT * FROM worker_escalate_unacknowledged_orders(10)',
+      'SELECT * FROM worker_cleanup_guest_sessions(30, 10)',
+      'SELECT worker_cleanup_idempotency_keys(10)',
+      'SELECT worker_cleanup_outbox(24, 10)',
+      'SELECT * FROM worker_outbox_backlog()',
       'SELECT * FROM cleanup_expired_auth()',
     ]) {
       expect(await sqlStateOfRejection(db.app.query(statement)), statement).toBe(PERMISSION_DENIED);
@@ -146,15 +146,32 @@ describe('the worker role itself', () => {
     'SELECT * FROM worker_outbox_claim(0, 10)',
     'SELECT * FROM worker_outbox_claim(10, 1001)',
     'SELECT * FROM worker_outbox_claim(NULL, 10)',
-    'SELECT worker_outbox_mark_published(NULL, now())',
-    'SELECT * FROM worker_escalate_unacknowledged_orders(NULL, 10)',
-    'SELECT * FROM worker_escalate_unacknowledged_orders(now(), 0)',
-    'SELECT * FROM worker_cleanup_guest_sessions(now(), 0, 10)',
-    'SELECT * FROM worker_cleanup_guest_sessions(now(), 30, 0)',
-    'SELECT worker_cleanup_idempotency_keys(now(), 0)',
-    'SELECT worker_cleanup_outbox(now(), 0, 10)',
+    'SELECT worker_outbox_mark_published(NULL)',
+    'SELECT * FROM worker_escalate_unacknowledged_orders(NULL)',
+    'SELECT * FROM worker_escalate_unacknowledged_orders(0)',
+    'SELECT * FROM worker_cleanup_guest_sessions(0, 10)',
+    'SELECT * FROM worker_cleanup_guest_sessions(30, 0)',
+    'SELECT worker_cleanup_idempotency_keys(0)',
+    'SELECT worker_cleanup_outbox(0, 10)',
   ])('arguments out of range are refused: %s', async (statement) => {
     expect(await sqlStateOfRejection(db.worker.query(statement))).toBe(INVALID_PARAMETER);
+  });
+
+  it('no worker function takes a time from the caller: the database clock decides', async () => {
+    const result = await db.owner.query<{ name: string; args: string }>(
+      `SELECT p.proname AS name, pg_get_function_identity_arguments(p.oid) AS args
+         FROM pg_proc AS p JOIN pg_namespace AS n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public' AND p.proname LIKE 'worker\\_%'`,
+    );
+    expect(result.rows.length).toBeGreaterThanOrEqual(7);
+    for (const row of result.rows)
+      expect(row.args, row.name).not.toMatch(/timestamp|date|interval/);
+    // A caller-supplied "now far in the future" has nowhere to go.
+    expect(
+      await sqlStateOfRejection(
+        db.worker.query("SELECT worker_cleanup_outbox(now() + interval '1000 years', 1, 10)"),
+      ),
+    ).toBe('42883');
   });
 });
 
@@ -196,13 +213,13 @@ describe('outbox relay', () => {
       expect(byVenue(a.venueId)).toEqual([1, 2, 3]);
       expect(byVenue(b.venueId)).toEqual([1, 2]);
       const marked = await client.query<{ n: number }>(
-        'SELECT worker_outbox_mark_published($1::uuid[], now()) AS n',
+        'SELECT worker_outbox_mark_published($1::uuid[]) AS n',
         [claimed.rows.map((row) => row.id)],
       );
       expect(marked.rows[0]?.n).toBe(5);
       // Marking again marks nothing.
       const again = await client.query<{ n: number }>(
-        'SELECT worker_outbox_mark_published($1::uuid[], now()) AS n',
+        'SELECT worker_outbox_mark_published($1::uuid[]) AS n',
         [claimed.rows.map((row) => row.id)],
       );
       expect(again.rows[0]?.n).toBe(0);
@@ -218,6 +235,27 @@ describe('outbox relay', () => {
       [a.venueId, 4],
       [a.venueId, 5],
     ]);
+  });
+
+  it('is fair: in a backlog every venue gets its turn, whatever its id', async () => {
+    await drain();
+    const venues = [];
+    for (let n = 0; n < 6; n += 1) venues.push(await venue());
+    for (const f of venues) for (let n = 0; n < 60; n += 1) await appendEvent(f.venueId);
+    const claimed = await db.worker.query<{ venue_id: string; seq: string }>(
+      'SELECT venue_id, seq FROM worker_outbox_claim(200, 50)',
+    );
+    expect(claimed.rows).toHaveLength(200);
+    for (const f of venues) {
+      const seqs = claimed.rows
+        .filter((row) => row.venue_id === f.venueId)
+        .map((row) => Number(row.seq))
+        .sort((x, y) => x - y);
+      // 200 / 6 venues: 33 or 34 each, always the venue's oldest events.
+      expect(seqs.length).toBeGreaterThanOrEqual(33);
+      expect(seqs).toEqual(Array.from({ length: seqs.length }, (_, i) => i + 1));
+    }
+    await drain();
   });
 
   it('respects the overall limit', async () => {
@@ -255,15 +293,19 @@ describe('outbox relay', () => {
 
   it('reports its backlog: count and age of the oldest pending event', async () => {
     await drain();
-    expect((await db.worker.query('SELECT * FROM worker_outbox_backlog(now())')).rows[0]).toEqual({
+    expect((await db.worker.query('SELECT * FROM worker_outbox_backlog()')).rows[0]).toEqual({
       unpublished: '0',
       oldest_age_seconds: 0,
     });
     const a = await venue();
     await appendEvent(a.venueId);
     await appendEvent(a.venueId);
+    await db.owner.query(
+      "UPDATE outbox_events SET created_at = created_at - interval '90 seconds' WHERE venue_id = $1",
+      [a.venueId],
+    );
     const backlog = await db.worker.query<{ unpublished: string; oldest_age_seconds: number }>(
-      "SELECT * FROM worker_outbox_backlog(now() + interval '90 seconds')",
+      'SELECT * FROM worker_outbox_backlog()',
     );
     expect(backlog.rows[0]?.unpublished).toBe('2');
     expect(backlog.rows[0]?.oldest_age_seconds).toBeGreaterThanOrEqual(89);
@@ -272,33 +314,33 @@ describe('outbox relay', () => {
 });
 
 describe('escalation of unacknowledged orders', () => {
-  const escalate = (seconds: number, limit = 100) =>
+  const escalate = (limit = 100) =>
     db.worker
       .query<{ order_id: string; venue_id: string; seq: string }>(
-        `SELECT * FROM worker_escalate_unacknowledged_orders(now() + make_interval(secs => $1), $2)`,
-        [seconds, limit],
+        'SELECT * FROM worker_escalate_unacknowledged_orders($1)',
+        [limit],
       )
       .then((result) => result.rows);
 
   it('escalates exactly the open, unacknowledged orders older than the venue alert, once, with an event', async () => {
     await drain();
-    await escalate(100_000); // clear anything older suites left
     const a = await venue();
     await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 60 WHERE id = $1', [
       a.venueId,
     ]);
-    const pending = await insertOrder(db.owner, a);
-    const autoConfirmed = await insertOrder(db.owner, a);
+    const pending = await insertOrder(db.owner, a, { ageSeconds: 61 });
+    const autoConfirmed = await insertOrder(db.owner, a, { ageSeconds: 61 });
     await db.owner.query(`UPDATE orders SET status = 'CONFIRMED', version = 1 WHERE id = $1`, [
       autoConfirmed.orderId,
     ]);
-    const acknowledged = await insertOrder(db.owner, a);
+    const acknowledged = await insertOrder(db.owner, a, { ageSeconds: 61 });
     await db.owner.query(
       `UPDATE orders SET status = 'CONFIRMED', version = 1, acknowledged_at = now(),
               acknowledged_by_user_id = $2 WHERE id = $1`,
       [acknowledged.orderId, a.waiterUserId],
     );
-    const cancelled = await insertOrder(db.owner, a);
+    const cancelled = await insertOrder(db.owner, a, { ageSeconds: 61 });
+    const recent = await insertOrder(db.owner, a, { ageSeconds: 30 });
     await db.owner.query(`UPDATE orders SET status = 'CANCELLED', version = 1 WHERE id = $1`, [
       cancelled.orderId,
     ]);
@@ -311,17 +353,16 @@ describe('escalation of unacknowledged orders', () => {
       ).rows[0]?.last_seq ?? 0,
     );
 
-    // Not yet due.
-    expect((await escalate(30)).filter((row) => row.venue_id === a.venueId)).toEqual([]);
-
-    const due = (await escalate(61)).filter((row) => row.venue_id === a.venueId);
+    // Due: the two open, unacknowledged orders older than 60 s (not the 30 s one).
+    const due = (await escalate()).filter((row) => row.venue_id === a.venueId);
     expect(due.map((row) => row.order_id).sort()).toEqual(
       [pending.orderId, autoConfirmed.orderId].sort(),
     );
+    expect(due.map((row) => row.order_id)).not.toContain(recent.orderId);
     expect(due.map((row) => Number(row.seq)).sort()).toEqual([seqBefore + 1, seqBefore + 2]);
 
     // Once.
-    expect((await escalate(3600)).filter((row) => row.venue_id === a.venueId)).toEqual([]);
+    expect((await escalate()).filter((row) => row.venue_id === a.venueId)).toEqual([]);
 
     const events = await db.owner.query<{
       type: string;
@@ -352,7 +393,6 @@ describe('escalation of unacknowledged orders', () => {
   });
 
   it('uses each venue its own alert time, and skips venues that are not active', async () => {
-    await escalate(100_000);
     const quick = await venue();
     const slow = await venue();
     const suspended = await venue();
@@ -366,21 +406,20 @@ describe('escalation of unacknowledged orders', () => {
       `UPDATE venues SET unacknowledged_alert_seconds = 10, status = 'SUSPENDED' WHERE id = $1`,
       [suspended.venueId],
     );
-    for (const f of [quick, slow, suspended]) await insertOrder(db.owner, f);
-    const venues = new Set((await escalate(30)).map((row) => row.venue_id));
+    for (const f of [quick, slow, suspended]) await insertOrder(db.owner, f, { ageSeconds: 30 });
+    const venues = new Set((await escalate()).map((row) => row.venue_id));
     expect(venues.has(quick.venueId)).toBe(true);
     expect(venues.has(slow.venueId)).toBe(false);
     expect(venues.has(suspended.venueId)).toBe(false);
   });
 
   it('two workers at once escalate every order exactly once', async () => {
-    await escalate(100_000);
     const a = await venue();
     await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = $1', [
       a.venueId,
     ]);
-    for (let n = 0; n < 20; n += 1) await insertOrder(db.owner, a);
-    const runs = await Promise.all([escalate(60), escalate(60), escalate(60), escalate(60)]);
+    for (let n = 0; n < 20; n += 1) await insertOrder(db.owner, a, { ageSeconds: 60 });
+    const runs = await Promise.all([escalate(), escalate(), escalate(), escalate()]);
     const mine = runs.flat().filter((row) => row.venue_id === a.venueId);
     expect(mine).toHaveLength(20);
     expect(new Set(mine.map((row) => row.order_id)).size).toBe(20);
@@ -394,9 +433,9 @@ describe('escalation of unacknowledged orders', () => {
       'UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = ANY($1::uuid[])',
       [[a.venueId, b.venueId]],
     );
-    const orderA = await insertOrder(db.owner, a);
-    const orderB = await insertOrder(db.owner, b);
-    await escalate(60);
+    const orderA = await insertOrder(db.owner, a, { ageSeconds: 60 });
+    const orderB = await insertOrder(db.owner, b, { ageSeconds: 60 });
+    await escalate();
     const seen = await inContext(db.app, { venueId: a.venueId }, (client) =>
       client.query<{ order_id: string }>('SELECT order_id FROM order_escalations'),
     );
@@ -460,7 +499,7 @@ describe('retention', () => {
     const recent = await insertSession(f, 5);
 
     const result = await db.worker.query<{ deleted: string; anonymised: string }>(
-      'SELECT * FROM worker_cleanup_guest_sessions(now(), 30, 1000)',
+      'SELECT * FROM worker_cleanup_guest_sessions(30, 1000)',
     );
     expect(Number(result.rows[0]?.deleted)).toBeGreaterThanOrEqual(1);
     expect(Number(result.rows[0]?.anonymised)).toBeGreaterThanOrEqual(1);
@@ -475,7 +514,7 @@ describe('retention', () => {
     expect(byId.get(recent)).not.toBeNull();
 
     // Running again changes nothing more for these rows.
-    await db.worker.query('SELECT * FROM worker_cleanup_guest_sessions(now(), 30, 1000)');
+    await db.worker.query('SELECT * FROM worker_cleanup_guest_sessions(30, 1000)');
     const again = await db.owner.query(
       'SELECT id FROM guest_sessions WHERE id = ANY($1::uuid[]) ORDER BY id',
       [[oldWithOrder, recent]],
@@ -487,7 +526,7 @@ describe('retention', () => {
     const f = await venue();
     for (let n = 0; n < 5; n += 1) await insertSession(f, 400);
     const first = await db.worker.query<{ deleted: string }>(
-      'SELECT * FROM worker_cleanup_guest_sessions(now(), 365, 2)',
+      'SELECT * FROM worker_cleanup_guest_sessions(365, 2)',
     );
     expect(first.rows[0]?.deleted).toBe('2');
   });
@@ -505,12 +544,37 @@ describe('retention', () => {
     };
     const expired = await key(-1);
     const live = await key(1);
-    await db.worker.query('SELECT worker_cleanup_idempotency_keys(now(), 100000)');
+    await db.worker.query('SELECT worker_cleanup_idempotency_keys(100000)');
     const left = await db.owner.query<{ id: string }>(
       'SELECT id FROM idempotency_keys WHERE id = ANY($1::uuid[])',
       [[expired, live]],
     );
     expect(left.rows.map((row) => row.id)).toEqual([live]);
+  });
+
+  it("outbox: a purge in small batches never leaves a hole in a venue's history", async () => {
+    await drain();
+    const venues = [await venue(), await venue(), await venue()];
+    for (const f of venues) for (let n = 0; n < 5; n += 1) await appendEvent(f.venueId);
+    await drain();
+    const ids = venues.map((f) => f.venueId);
+    await db.owner.query(
+      `UPDATE outbox_events SET published_at = published_at - interval '2 hours'
+        WHERE venue_id = ANY($1::uuid[])`,
+      [ids],
+    );
+    await db.worker.query('SELECT worker_cleanup_outbox(1, 7)');
+    const left = await db.owner.query<{ venue_id: string; seq: string }>(
+      'SELECT venue_id, seq FROM outbox_events WHERE venue_id = ANY($1::uuid[]) ORDER BY venue_id, seq',
+      [ids],
+    );
+    expect(left.rows).toHaveLength(15 - 7);
+    for (const id of ids) {
+      const seqs = left.rows.filter((row) => row.venue_id === id).map((row) => Number(row.seq));
+      // What is left of each venue is a contiguous run ending at its latest event.
+      if (seqs.length > 0)
+        expect(seqs).toEqual(Array.from({ length: seqs.length }, (_, i) => 6 - seqs.length + i));
+    }
   });
 
   it('outbox: only published events older than the window are deleted; pending ones never', async () => {
@@ -520,13 +584,19 @@ describe('retention', () => {
     await drain();
     await appendEvent(f.venueId); // stays pending
     // Nothing is old enough yet.
-    await db.worker.query('SELECT worker_cleanup_outbox(now(), 24, 100000)');
+    await db.worker.query('SELECT worker_cleanup_outbox(24, 100000)');
     expect(
       (await db.owner.query('SELECT 1 FROM outbox_events WHERE venue_id = $1', [f.venueId]))
         .rowCount,
     ).toBe(2);
-    // A day and a bit later.
-    await db.worker.query("SELECT worker_cleanup_outbox(now() + interval '25 hours', 24, 100000)");
+    // Published a day and a bit ago.
+    await db.owner.query(
+      `UPDATE outbox_events SET published_at = published_at - interval '25 hours',
+                                created_at = created_at - interval '25 hours'
+        WHERE venue_id = $1 AND published_at IS NOT NULL`,
+      [f.venueId],
+    );
+    await db.worker.query('SELECT worker_cleanup_outbox(24, 100000)');
     const left = await db.owner.query<{ seq: string; published_at: Date | null }>(
       'SELECT seq, published_at FROM outbox_events WHERE venue_id = $1',
       [f.venueId],

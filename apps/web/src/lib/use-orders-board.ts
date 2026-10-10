@@ -1,7 +1,7 @@
 'use client';
 
 import { ApiError } from '@tableflow/api-client';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   type RealtimeEvent,
   type StaffOrder,
@@ -110,7 +110,9 @@ export function useOrdersBoard(
   // One store per mounted board; the page remounts the board when the venue changes.
   const [store] = useState(() => new BoardStore());
   const board = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  const sync = useMemo(() => new OrdersSync(venueSource(venueId), store), [venueId, store]);
+  // Created by the effect below, so that a remount (React StrictMode in
+  // development, or a fast navigation) always gets a live one.
+  const syncRef = useRef<OrdersSync | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [lastSync, setLastSync] = useState<number | null>(null);
   const online = useOnline();
@@ -140,19 +142,31 @@ export function useOrdersBoard(
     [onEnded],
   );
 
+  /** Runs a step on the current sync (none between unmount and remount: skipped). */
+  const withSync = useCallback(
+    (step: (sync: OrdersSync) => Promise<void>) => {
+      const sync = syncRef.current;
+      if (sync !== null) run(() => step(sync));
+    },
+    [run],
+  );
+
   useEffect(() => {
+    const sync = new OrdersSync(venueSource(venueId), store);
+    syncRef.current = sync;
     run(() => sync.reload());
     return () => {
       sync.stop();
+      if (syncRef.current === sync) syncRef.current = null;
     };
-  }, [sync, run]);
+  }, [venueId, store, run]);
 
   const connection = useStaffSocket(venueId, {
     onEvent: (event: RealtimeEvent) => {
-      run(() => sync.onEvent(event));
+      withSync((sync) => sync.onEvent(event));
     },
     onConnected: () => {
-      run(() => sync.catchUp());
+      withSync((sync) => sync.catchUp());
     },
     onEnded,
   });
@@ -160,13 +174,13 @@ export function useOrdersBoard(
   // Polling fallback, and catching up when the tablet wakes or the network returns.
   useEffect(() => {
     const timer = setInterval(() => {
-      run(() => sync.catchUp());
+      withSync((sync) => sync.catchUp());
     }, POLL_INTERVAL_MS);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') run(() => sync.catchUp());
+      if (document.visibilityState === 'visible') withSync((sync) => sync.catchUp());
     };
     const onOnline = () => {
-      run(() => sync.catchUp());
+      withSync((sync) => sync.catchUp());
     };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', onOnline);
@@ -175,7 +189,7 @@ export function useOrdersBoard(
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
     };
-  }, [sync, run]);
+  }, [withSync]);
 
   const afterChange = useCallback(
     async (request: Promise<TransitionResult>, order: StaffOrder) => {
@@ -185,11 +199,11 @@ export function useOrdersBoard(
         return result;
       } catch (error) {
         // Whatever happened, show the order as the server has it now.
-        void sync.refetch(order.id).catch(() => undefined);
+        void syncRef.current?.refetch(order.id).catch(() => undefined);
         throw error;
       }
     },
-    [sync, store],
+    [store],
   );
 
   const transition = useCallback<OrdersBoard['transition']>(
@@ -232,7 +246,7 @@ export function useOrdersBoard(
     connection: online ? connection : 'offline',
     lastSync,
     refresh: () => {
-      run(() => sync.reload());
+      withSync((sync) => sync.reload());
     },
     transition,
     acknowledge,

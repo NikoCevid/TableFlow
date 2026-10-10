@@ -8,6 +8,9 @@ import { API, PORTS, REPOSITORY_ROOT, WEB_ORIGIN, e2eEnv } from './e2e/env.ts';
  */
 const env = e2eEnv();
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
+// E2E_NEXT_DEV=1 runs against `next dev` (React StrictMode double effects,
+// development checks) instead of the production build.
+const nextDev = process.env.E2E_NEXT_DEV === '1';
 
 export default defineConfig({
   testDir: './e2e',
@@ -58,7 +61,9 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
-      command: `pnpm build && pnpm exec next start --port ${String(PORTS.web)}`,
+      command: nextDev
+        ? `pnpm exec next dev --port ${String(PORTS.web)}`
+        : `pnpm build && pnpm exec next start --port ${String(PORTS.web)}`,
       env,
       url: `${WEB_ORIGIN}/login`,
       reuseExistingServer: false,

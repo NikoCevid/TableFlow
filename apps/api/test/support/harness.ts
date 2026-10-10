@@ -565,3 +565,20 @@ export async function waitForBlockedStatement(
 export function expectedIpHash(ip: string): string {
   return createHmac('sha256', IP_HASH_SECRET).update(ip).digest('hex');
 }
+
+/**
+ * Runs the worker's escalation until `orderId` is escalated. The database's
+ * clock decides when an order is due (the venue's alert, at least 10 s), so
+ * this waits in real time; keep the alert at its minimum in tests.
+ */
+export async function escalateWhenDue(t: TestApp, orderId: string, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const rows = await t.db.worker.query<{ order_id: string }>(
+      'SELECT order_id FROM worker_escalate_unacknowledged_orders(1000)',
+    );
+    if (rows.rows.some((row) => row.order_id === orderId)) return;
+    if (Date.now() > deadline) throw new Error('the order was not escalated in time');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}

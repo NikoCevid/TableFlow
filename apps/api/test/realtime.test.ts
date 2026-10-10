@@ -81,7 +81,7 @@ async function relay(): Promise<void> {
         server.of(delivery.namespace).to(delivery.room).emit('event', delivery.event);
       }
     }
-    await client.query('SELECT worker_outbox_mark_published($1::uuid[], now())', [
+    await client.query('SELECT worker_outbox_mark_published($1::uuid[])', [
       rows.rows.map((row) => row.id),
     ]);
     await client.query('COMMIT');
@@ -449,6 +449,24 @@ describe('connections end when the right to them ends', () => {
     expect(guestSocket.ended).toEqual([{ code: 'SESSION_EXPIRED' }]);
     await settle();
     expect(owner.disconnects).toEqual([]);
+  });
+
+  it('the re-check is not activity: it never extends an idle staff session', async () => {
+    const s = await scene();
+    const owner = await staffSocket(s, s.owner);
+    const before = await t.db.owner.query<{ last_seen_at: Date; expires_at: Date }>(
+      'SELECT last_seen_at, expires_at FROM user_sessions WHERE user_id = $1 AND revoked_at IS NULL',
+      [s.venue.owner.id],
+    );
+    t.clock.advanceMinutes(10);
+    await realtimeOf(t).revalidateAll();
+    await settle();
+    expect(owner.disconnects).toEqual([]);
+    const after = await t.db.owner.query<{ last_seen_at: Date; expires_at: Date }>(
+      'SELECT last_seen_at, expires_at FROM user_sessions WHERE user_id = $1 AND revoked_at IS NULL',
+      [s.venue.owner.id],
+    );
+    expect(after.rows).toEqual(before.rows);
   });
 
   it('the re-check ends a session that timed out and a venue that was suspended', async () => {

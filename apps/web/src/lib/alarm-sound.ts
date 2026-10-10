@@ -8,13 +8,22 @@
 export class AlarmSound {
   private context: AudioContext | null = null;
 
+  /** `onStateChange(running)`: the browser suspended or resumed the sound. */
+  constructor(private readonly onStateChange: (running: boolean) => void = () => undefined) {}
+
   get enabled(): boolean {
     return this.context !== null && this.context.state === 'running';
   }
 
   async unlock(): Promise<boolean> {
     if (typeof window === 'undefined' || !('AudioContext' in window)) return false;
-    this.context ??= new AudioContext();
+    if (this.context === null) {
+      const context = new AudioContext();
+      context.addEventListener('statechange', () => {
+        if (this.context === context) this.onStateChange(context.state === 'running');
+      });
+      this.context = context;
+    }
     try {
       await this.context.resume();
     } catch {

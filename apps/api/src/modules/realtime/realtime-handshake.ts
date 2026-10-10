@@ -97,7 +97,11 @@ export async function checkStaff(
   deps: StaffDeps,
   expected?: { readonly sessionId: string; readonly memberId: string },
 ): Promise<HandshakeResult<StaffConnection>> {
-  const resolution = await deps.sessions.resolveTokenHash(tokenHash);
+  // Opening a connection is the user's doing; the periodic re-check of an open
+  // one is not, and must not keep an idle session alive.
+  const resolution = await deps.sessions.resolveTokenHash(tokenHash, {
+    touch: expected === undefined,
+  });
   if (!resolution.ok) {
     return {
       ok: false,

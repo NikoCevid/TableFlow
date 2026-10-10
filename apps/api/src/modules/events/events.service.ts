@@ -54,11 +54,12 @@ export class EventsService {
           take: query.limit + 1,
           select: { seq: true, type: true, aggregateId: true, payload: true },
         });
-        // The next event must be exactly after+1: otherwise it was purged.
-        if (Number(rows[0]?.seq ?? 0n) !== after + 1) {
+        const page = rows.slice(0, query.limit);
+        // The page must be exactly after+1, after+2, ...: a missing seq was
+        // purged, and the client must reload instead of missing it.
+        if (page.some((row, index) => Number(row.seq) !== after + 1 + index)) {
           return { events: [], lastSeq, hasMore: false, reset: true };
         }
-        const page = rows.slice(0, query.limit);
         const events: RealtimeEvent[] = [];
         for (const row of page) {
           const version = (row.payload as { version?: unknown } | null)?.version;

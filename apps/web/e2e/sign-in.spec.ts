@@ -24,6 +24,21 @@ test('a staff page without a session sends to sign-in and back', async ({ page }
   await expect(page.getByRole('link', { name: 'Otvori narudžbe' })).toBeVisible();
 });
 
+test('signing out without a network does not pretend: the session stays and says so', async ({
+  page,
+  context,
+}) => {
+  await signIn(page, seed.waiter);
+  await expect(page).toHaveURL(/\/venues$/);
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Odjava' }).click();
+  await expect(alert(page).filter({ hasText: 'Odjava nije uspjela' })).toBeVisible();
+  await expect(page).toHaveURL(/\/venues$/);
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Odjava' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
 test('an owner must set up the second factor first; the codes are shown once', async ({ page }) => {
   await signIn(page, seed.owner);
   await expect(page).toHaveURL(/\/mfa\/setup/);

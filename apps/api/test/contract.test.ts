@@ -23,6 +23,7 @@ import {
   seatGuest,
   signIn,
   totpCode,
+  escalateWhenDue,
 } from './support/harness.ts';
 
 /**
@@ -92,9 +93,7 @@ describe('responses match their documented schemas', () => {
     await t.db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = $1', [
       venue.venueId,
     ]);
-    await t.db.worker.query(
-      "SELECT * FROM worker_escalate_unacknowledged_orders(now() + interval '1 minute', 1000)",
-    );
+    await escalateWhenDue(t, id);
 
     const change = await owner
       .post(`${path}/transitions`)
@@ -116,5 +115,5 @@ describe('responses match their documented schemas', () => {
       eventPageSchema,
       (await owner.get(`${API}/venues/${venue.venueId}/events?after=0`)).body,
     );
-  });
+  }, 30_000);
 });

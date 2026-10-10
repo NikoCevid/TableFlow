@@ -58,12 +58,20 @@ export function useStaffSession(): StaffSession {
   return state;
 }
 
-/** Signs out and goes to the sign-in page, whatever the server answers. */
+/**
+ * Signs out. Leaves the page only when the server confirms (or says the
+ * session is already gone): on a shared tablet, "signed out" must mean that
+ * the session is dead, not that the page changed. Otherwise throws, and the
+ * page says that signing out did not happen.
+ */
 export async function signOut(navigate: (path: string) => void): Promise<void> {
   try {
     await call(api().POST('/api/v1/auth/logout'));
-  } catch {
-    // Already signed out, or offline: the cookie is the server's to forget.
+  } catch (error) {
+    const gone =
+      error instanceof ApiError &&
+      (error.code === 'UNAUTHENTICATED' || error.code === 'SESSION_EXPIRED');
+    if (!gone) throw error;
   }
   navigate(ROUTES.login);
 }

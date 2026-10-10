@@ -45,6 +45,7 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
       if (code === 'UNAUTHENTICATED' || code === 'SESSION_EXPIRED') {
         router.replace(withNext(ROUTES.login, here));
       } else if (code === 'MFA_REQUIRED') {
+        // The verify page sends on to enrolment when that is what is missing.
         router.replace(withNext(ROUTES.mfaVerify, here));
       } else if (code === 'FORBIDDEN' || code === 'NOT_FOUND') {
         router.replace(ROUTES.venues);
@@ -103,7 +104,10 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
       setSoundOn(false);
       return;
     }
-    sound.current ??= new AlarmSound();
+    sound.current ??= new AlarmSound((running) => {
+      // iOS suspends audio (calls, other apps, the lock screen): say so.
+      setSoundOn(running);
+    });
     setSoundOn(await sound.current.unlock());
   };
 

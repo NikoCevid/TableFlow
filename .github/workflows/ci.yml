@@ -175,6 +175,14 @@ jobs:
           APP_ENV: development
         run: pnpm --filter @tableflow/web e2e
 
+      # The same against `next dev`: React StrictMode mounts every effect twice,
+      # which once left the board without a live sync.
+      - name: End-to-end tests (next dev, StrictMode)
+        env:
+          APP_ENV: development
+          E2E_NEXT_DEV: '1'
+        run: pnpm --filter @tableflow/web e2e
+
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

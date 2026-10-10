@@ -22,6 +22,9 @@ export interface Backlog {
 }
 
 /**
+ * Every time involved (cut-offs, "published at", escalation thresholds) is the
+ * DATABASE's clock: the worker passes none.
+ *
  * The worker's whole database surface: the worker_* SECURITY DEFINER functions
  * of the realtime_worker migration, called as the worker role
  * (tableflow_worker), which can read or write no table directly.
@@ -46,7 +49,6 @@ export class WorkerDb {
   async withClaimedBatch(
     limit: number,
     perVenue: number,
-    now: () => Date,
     publish: (events: readonly ClaimedEvent[]) => Promise<void>,
   ): Promise<number> {
     const client = await this.pool.connect();
@@ -73,9 +75,8 @@ export class WorkerDb {
       }));
       if (events.length > 0) {
         await publish(events);
-        await client.query('SELECT worker_outbox_mark_published($1::uuid[], $2)', [
+        await client.query('SELECT worker_outbox_mark_published($1::uuid[])', [
           events.map((event) => event.id),
-          now(),
         ]);
       }
       await client.query('COMMIT');
@@ -88,10 +89,10 @@ export class WorkerDb {
     }
   }
 
-  async escalate(now: Date, limit: number): Promise<Escalation[]> {
+  async escalate(limit: number): Promise<Escalation[]> {
     const result = await this.pool.query<{ order_id: string; venue_id: string; seq: string }>(
-      'SELECT order_id, venue_id, seq FROM worker_escalate_unacknowledged_orders($1, $2)',
-      [now, limit],
+      'SELECT order_id, venue_id, seq FROM worker_escalate_unacknowledged_orders($1)',
+      [limit],
     );
     return result.rows.map((row) => ({
       orderId: row.order_id,
@@ -101,30 +102,29 @@ export class WorkerDb {
   }
 
   async cleanupGuestSessions(
-    now: Date,
     retentionDays: number,
     batch: number,
   ): Promise<{ deleted: number; anonymised: number }> {
     const result = await this.pool.query<{ deleted: string; anonymised: string }>(
-      'SELECT deleted, anonymised FROM worker_cleanup_guest_sessions($1, $2, $3)',
-      [now, retentionDays, batch],
+      'SELECT deleted, anonymised FROM worker_cleanup_guest_sessions($1, $2)',
+      [retentionDays, batch],
     );
     const row = result.rows[0];
     return { deleted: Number(row?.deleted ?? 0), anonymised: Number(row?.anonymised ?? 0) };
   }
 
-  async cleanupIdempotencyKeys(now: Date, batch: number): Promise<number> {
+  async cleanupIdempotencyKeys(batch: number): Promise<number> {
     const result = await this.pool.query<{ n: string }>(
-      'SELECT worker_cleanup_idempotency_keys($1, $2) AS n',
-      [now, batch],
+      'SELECT worker_cleanup_idempotency_keys($1) AS n',
+      [batch],
     );
     return Number(result.rows[0]?.n ?? 0);
   }
 
-  async cleanupOutbox(now: Date, keepHours: number, batch: number): Promise<number> {
+  async cleanupOutbox(keepHours: number, batch: number): Promise<number> {
     const result = await this.pool.query<{ n: string }>(
-      'SELECT worker_cleanup_outbox($1, $2, $3) AS n',
-      [now, keepHours, batch],
+      'SELECT worker_cleanup_outbox($1, $2) AS n',
+      [keepHours, batch],
     );
     return Number(result.rows[0]?.n ?? 0);
   }
@@ -141,10 +141,9 @@ export class WorkerDb {
     };
   }
 
-  async backlog(now: Date): Promise<Backlog> {
+  async backlog(): Promise<Backlog> {
     const result = await this.pool.query<{ unpublished: string; oldest_age_seconds: number }>(
-      'SELECT unpublished, oldest_age_seconds FROM worker_outbox_backlog($1)',
-      [now],
+      'SELECT unpublished, oldest_age_seconds FROM worker_outbox_backlog()',
     );
     const row = result.rows[0];
     return {

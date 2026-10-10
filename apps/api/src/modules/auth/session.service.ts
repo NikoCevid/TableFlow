@@ -79,7 +79,10 @@ export class SessionService {
    * The same check by the token's SHA-256 (what the database stores). Used to
    * re-check a long-lived realtime connection without keeping the raw cookie.
    */
-  async resolveTokenHash(tokenHash: string): Promise<SessionResolution> {
+  async resolveTokenHash(
+    tokenHash: string,
+    options: { readonly touch?: boolean } = {},
+  ): Promise<SessionResolution> {
     const row = await this.db.resolveSession(tokenHash);
     if (row === undefined) return { ok: false, problem: 'invalid' };
     if (row.revoked_at !== null || row.user_deleted || row.user_status !== 'ACTIVE') {
@@ -91,7 +94,11 @@ export class SessionService {
       return { ok: false, problem: 'expired' };
 
     let expiresAt = row.expires_at;
-    if (now.getTime() - row.last_seen_at.getTime() >= SESSION_TOUCH_INTERVAL_SECONDS * 1000) {
+    // `touch: false` (re-checking an open socket): a check is not activity.
+    if (
+      options.touch !== false &&
+      now.getTime() - row.last_seen_at.getTime() >= SESSION_TOUCH_INTERVAL_SECONDS * 1000
+    ) {
       expiresAt = this.slidingExpiry(now, row.absolute_expires_at);
       await this.db.run({ userId: row.user_id }, (tx) =>
         tx.userSession.updateMany({

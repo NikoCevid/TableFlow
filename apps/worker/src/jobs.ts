@@ -27,7 +27,6 @@ export class MaintenanceJobs {
       WorkerEnv,
       'guestSessionRetentionDays' | 'outboxRetentionHours' | 'outboxAlertSeconds'
     >,
-    private readonly now: () => Date = () => new Date(),
   ) {}
 
   run(name: JobName): Promise<JobResult> {
@@ -45,7 +44,7 @@ export class MaintenanceJobs {
   async escalate(): Promise<JobResult> {
     let escalated = 0;
     for (;;) {
-      const batch = await this.db.escalate(this.now(), ESCALATION_BATCH);
+      const batch = await this.db.escalate(ESCALATION_BATCH);
       escalated += batch.length;
       for (const escalation of batch) {
         // A metric as a structured log line (no business data: ids only).
@@ -65,19 +64,17 @@ export class MaintenanceJobs {
 
   /** Retention: guest sessions, idempotency keys, published outbox events, expired auth data. */
   async cleanup(): Promise<JobResult> {
-    const now = this.now();
     let deletedSessions = 0;
     let anonymisedSessions = 0;
     let idempotencyKeys = 0;
     let outboxEvents = 0;
     for (let round = 0; round < MAX_CLEANUP_ROUNDS; round += 1) {
       const sessions = await this.db.cleanupGuestSessions(
-        now,
         this.env.guestSessionRetentionDays,
         CLEANUP_BATCH,
       );
-      const keys = await this.db.cleanupIdempotencyKeys(now, CLEANUP_BATCH);
-      const events = await this.db.cleanupOutbox(now, this.env.outboxRetentionHours, CLEANUP_BATCH);
+      const keys = await this.db.cleanupIdempotencyKeys(CLEANUP_BATCH);
+      const events = await this.db.cleanupOutbox(this.env.outboxRetentionHours, CLEANUP_BATCH);
       deletedSessions += sessions.deleted;
       anonymisedSessions += sessions.anonymised;
       idempotencyKeys += keys;
@@ -106,7 +103,7 @@ export class MaintenanceJobs {
    * change through catch-up and polling; this raises the alarm.
    */
   async reconcile(): Promise<JobResult> {
-    const backlog = await this.db.backlog(this.now());
+    const backlog = await this.db.backlog();
     const stalled = backlog.oldestAgeSeconds > this.env.outboxAlertSeconds;
     const line = {
       metric: 'outbox_backlog',

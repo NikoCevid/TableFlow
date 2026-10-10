@@ -11,6 +11,7 @@ import {
   placeOrder,
   seatGuest,
   signIn,
+  escalateWhenDue,
 } from './support/harness.ts';
 
 let t: TestApp;
@@ -151,9 +152,7 @@ describe('GET /venues/:venueId/events (catch-up)', () => {
     expect(
       (await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders/${id}`)).body,
     ).toMatchObject({ escalatedAt: null });
-    await t.db.worker.query(
-      "SELECT * FROM worker_escalate_unacknowledged_orders(now() + interval '1 minute', 100)",
-    );
+    await escalateWhenDue(t, id);
     expect((await s.events('?after=1')).body.events).toEqual([
       { type: 'order.escalated', id, version: 0, seq: 2 },
     ]);
@@ -161,6 +160,16 @@ describe('GET /venues/:venueId/events (catch-up)', () => {
     expect(order.body.escalatedAt).toEqual(expect.any(String));
     // The order itself did not change.
     expect(order.body.version).toBe(0);
+  }, 30_000);
+
+  it('a hole in the middle of the history is a `reset` too, never a silent skip', async () => {
+    const s = await scene();
+    for (let n = 0; n < 5; n += 1) await s.order();
+    await t.db.owner.query('DELETE FROM outbox_events WHERE venue_id = $1 AND seq = 3', [
+      s.venue.venueId,
+    ]);
+    expect((await s.events('?after=1')).body).toMatchObject({ events: [], reset: true });
+    expect((await s.events('?after=3')).body.events).toHaveLength(2);
   });
 
   it('validates the query', async () => {

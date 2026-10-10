@@ -37,19 +37,13 @@ export class OutboxRelay {
     private readonly publisher: RealtimePublisher,
     private readonly logger: WorkerLogger,
     private readonly options: RelayOptions,
-    private readonly now: () => Date = () => new Date(),
   ) {}
 
   /** Publishes one batch. Returns how many events it published. */
   async runOnce(): Promise<number> {
-    return this.db.withClaimedBatch(
-      this.options.batch,
-      this.options.perVenue,
-      this.now,
-      async (events) => {
-        await this.publisher.publish(events.flatMap((event) => this.route(event)));
-      },
-    );
+    return this.db.withClaimedBatch(this.options.batch, this.options.perVenue, async (events) => {
+      await this.publisher.publish(events.flatMap((event) => this.route(event)));
+    });
   }
 
   private route(event: ClaimedEvent) {

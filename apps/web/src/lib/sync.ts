@@ -136,8 +136,19 @@ export class OrdersSync {
         const newest = seen === undefined || event.version > seen.version ? event : seen;
         latest.set(event.id, escalated ? { ...newest, type: 'order.escalated' } : newest);
       }
-      cursor = Math.max(cursor, result.lastSeq);
-      if (!result.hasMore) break;
+      if (!result.hasMore) {
+        // The last page: the venue's latest seq is where we now stand.
+        cursor = Math.max(cursor, result.lastSeq);
+        break;
+      }
+      // More pages: `lastSeq` is the venue's LATEST seq, not this page's end.
+      // Continue after the last event of this page.
+      const last = result.events.at(-1)?.seq;
+      if (last === undefined || last <= cursor) {
+        await this.doReload(); // a page that cannot move us forward
+        return;
+      }
+      cursor = last;
     }
     const wanted = [...latest.values()].filter((event) => !this.sink.isCurrent(event));
     if (wanted.length > MAX_SINGLE_FETCHES) {

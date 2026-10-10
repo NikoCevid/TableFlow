@@ -26,6 +26,8 @@ export function StaffShell({
   const t = useTranslations();
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
+  const [logoutError, setLogoutError] = useState<unknown>(null);
+  const errorText = useErrorText();
 
   return (
     <>
@@ -42,8 +44,12 @@ export function StaffShell({
           busy={leaving}
           onClick={() => {
             setLeaving(true);
-            void signOut((path) => {
+            setLogoutError(null);
+            signOut((path) => {
               router.replace(path);
+            }).catch((error: unknown) => {
+              setLogoutError(error);
+              setLeaving(false);
             });
           }}
         >
@@ -51,6 +57,11 @@ export function StaffShell({
         </Button>
       </header>
       <main id="content" className="shell-main">
+        {logoutError === null ? null : (
+          <Alert tone="danger" live="alert" className="board-notice">
+            {t('nav.logoutFailed')} {errorText(logoutError)}
+          </Alert>
+        )}
         <SessionBody session={session}>{children}</SessionBody>
       </main>
     </>

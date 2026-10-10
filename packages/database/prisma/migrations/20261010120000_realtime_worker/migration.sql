@@ -12,6 +12,9 @@
 --      data), which Row Level Security rightly forbids to any role. Instead of
 --      a role that bypasses RLS, each cross-venue operation is one narrow,
 --      reviewed function; the worker role has no table privileges at all.
+--      Time is the database's: no function takes a "now" from the caller, so
+--      a leaked worker credential cannot move a cut-off (purge everything,
+--      escalate everything) and a skewed worker clock changes nothing.
 --
 -- The role tableflow_worker is infrastructure (infrastructure/postgres/init),
 -- like tableflow_app; this migration fails if it does not exist.
@@ -140,14 +143,16 @@ BEGIN
     JOIN ranked AS r ON r.event_id = e.id
    WHERE r.position <= p_per_venue
      AND e.published_at IS NULL
-   ORDER BY e.venue_id, e.seq
+   -- Round-robin: every venue's first event, then every venue's second, ...
+   -- (each venue still gets a prefix of its events, in seq order).
+   ORDER BY r.position, e.venue_id, e.seq
    LIMIT p_limit
      FOR UPDATE OF e;
 END
 $$;
 
 -- 4.2 Marks claimed events as published. Returns how many were marked.
-CREATE FUNCTION worker_outbox_mark_published(p_ids uuid[], p_now timestamptz)
+CREATE FUNCTION worker_outbox_mark_published(p_ids uuid[])
 RETURNS integer
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -155,12 +160,12 @@ AS $$
 DECLARE
   v_count integer;
 BEGIN
-  IF p_ids IS NULL OR cardinality(p_ids) > 1000 OR p_now IS NULL THEN
-    RAISE EXCEPTION 'worker_outbox_mark_published: at most 1000 ids and a time'
+  IF p_ids IS NULL OR cardinality(p_ids) > 1000 THEN
+    RAISE EXCEPTION 'worker_outbox_mark_published: at most 1000 ids'
       USING ERRCODE = '22023';
   END IF;
   UPDATE outbox_events AS e
-     SET published_at = p_now
+     SET published_at = now()
    WHERE e.id = ANY (p_ids)
      AND e.published_at IS NULL;
   GET DIAGNOSTICS v_count = ROW_COUNT;
@@ -172,7 +177,7 @@ $$;
 --     unacknowledged_alert_seconds. Once per order (order_escalations' primary
 --     key); each escalation writes an `order.escalated` outbox event for the
 --     venue's staff. The order itself is not changed. Returns what it did.
-CREATE FUNCTION worker_escalate_unacknowledged_orders(p_now timestamptz, p_limit integer)
+CREATE FUNCTION worker_escalate_unacknowledged_orders(p_limit integer)
 RETURNS TABLE (order_id uuid, venue_id uuid, seq bigint)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -181,8 +186,8 @@ DECLARE
   r record;
   v_seq bigint;
 BEGIN
-  IF p_now IS NULL OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 1000 THEN
-    RAISE EXCEPTION 'worker_escalate_unacknowledged_orders: a time and a limit of 1..1000'
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 1000 THEN
+    RAISE EXCEPTION 'worker_escalate_unacknowledged_orders: a limit of 1..1000'
       USING ERRCODE = '22023';
   END IF;
 
@@ -194,19 +199,22 @@ BEGIN
      WHERE o.acknowledged_at IS NULL
        AND o.status NOT IN ('DELIVERED', 'CANCELLED')
        AND v.status = 'ACTIVE'
-       AND o.created_at <= p_now - make_interval(secs => v.unacknowledged_alert_seconds)
+       AND o.created_at <= now() - make_interval(secs => v.unacknowledged_alert_seconds)
        AND NOT EXISTS (SELECT 1 FROM order_escalations AS x WHERE x.order_id = o.id)
      ORDER BY o.venue_id, o.created_at, o.id
      LIMIT p_limit
+     -- An order being acknowledged right now is skipped; one acknowledged
+     -- while we waited is re-checked against its new row (acknowledged_at).
+       FOR NO KEY UPDATE OF o SKIP LOCKED
   LOOP
     INSERT INTO order_escalations (order_id, venue_id, escalated_at)
-    VALUES (r.id, r.venue_id, p_now)
+    VALUES (r.id, r.venue_id, now())
     ON CONFLICT DO NOTHING;
     IF FOUND THEN
       v_seq := next_venue_event_seq(r.venue_id);
       INSERT INTO outbox_events (id, venue_id, seq, type, aggregate_type, aggregate_id, payload, created_at)
       VALUES (tf_uuidv7(), r.venue_id, v_seq, 'order.escalated', 'order', r.id,
-              jsonb_build_object('version', r.version, 'status', r.status::text), p_now);
+              jsonb_build_object('version', r.version, 'status', r.status::text), now());
       order_id := r.id;
       venue_id := r.venue_id;
       seq := v_seq;
@@ -223,8 +231,7 @@ $$;
 --       - otherwise (it placed orders) loses its IP hash; the row stays,
 --         because orders and their history reference it (ON DELETE RESTRICT).
 --     At most p_batch rows of each kind per call.
-CREATE FUNCTION worker_cleanup_guest_sessions(
-  p_now timestamptz, p_retention_days integer, p_batch integer)
+CREATE FUNCTION worker_cleanup_guest_sessions(p_retention_days integer, p_batch integer)
 RETURNS TABLE (deleted bigint, anonymised bigint)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -234,11 +241,11 @@ DECLARE
   v_deleted bigint;
   v_anonymised bigint;
 BEGIN
-  IF p_now IS NULL OR p_retention_days IS NULL OR p_retention_days NOT BETWEEN 1 AND 3650
+  IF p_retention_days IS NULL OR p_retention_days NOT BETWEEN 1 AND 3650
      OR p_batch IS NULL OR p_batch NOT BETWEEN 1 AND 100000 THEN
     RAISE EXCEPTION 'worker_cleanup_guest_sessions: invalid arguments' USING ERRCODE = '22023';
   END IF;
-  v_cutoff := p_now - make_interval(days => p_retention_days);
+  v_cutoff := now() - make_interval(days => p_retention_days);
 
   DELETE FROM guest_sessions AS s
    WHERE s.id IN (
@@ -264,7 +271,7 @@ END
 $$;
 
 -- 4.5 Expired idempotency keys (their stored answers are no longer replayed).
-CREATE FUNCTION worker_cleanup_idempotency_keys(p_now timestamptz, p_batch integer)
+CREATE FUNCTION worker_cleanup_idempotency_keys(p_batch integer)
 RETURNS bigint
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -272,11 +279,11 @@ AS $$
 DECLARE
   v_count bigint;
 BEGIN
-  IF p_now IS NULL OR p_batch IS NULL OR p_batch NOT BETWEEN 1 AND 100000 THEN
+  IF p_batch IS NULL OR p_batch NOT BETWEEN 1 AND 100000 THEN
     RAISE EXCEPTION 'worker_cleanup_idempotency_keys: invalid arguments' USING ERRCODE = '22023';
   END IF;
   DELETE FROM idempotency_keys AS k
-   WHERE k.id IN (SELECT i.id FROM idempotency_keys AS i WHERE i.expires_at < p_now LIMIT p_batch);
+   WHERE k.id IN (SELECT i.id FROM idempotency_keys AS i WHERE i.expires_at < now() LIMIT p_batch);
   GET DIAGNOSTICS v_count = ROW_COUNT;
   RETURN v_count;
 END
@@ -284,7 +291,7 @@ $$;
 
 -- 4.6 Published outbox events older than the catch-up window. Unpublished
 --     events are never deleted, whatever their age.
-CREATE FUNCTION worker_cleanup_outbox(p_now timestamptz, p_keep_hours integer, p_batch integer)
+CREATE FUNCTION worker_cleanup_outbox(p_keep_hours integer, p_batch integer)
 RETURNS bigint
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -292,7 +299,7 @@ AS $$
 DECLARE
   v_count bigint;
 BEGIN
-  IF p_now IS NULL OR p_keep_hours IS NULL OR p_keep_hours NOT BETWEEN 1 AND 8760
+  IF p_keep_hours IS NULL OR p_keep_hours NOT BETWEEN 1 AND 8760
      OR p_batch IS NULL OR p_batch NOT BETWEEN 1 AND 100000 THEN
     RAISE EXCEPTION 'worker_cleanup_outbox: invalid arguments' USING ERRCODE = '22023';
   END IF;
@@ -300,7 +307,10 @@ BEGIN
    WHERE e.id IN (
      SELECT o.id FROM outbox_events AS o
       WHERE o.published_at IS NOT NULL
-        AND o.published_at < p_now - make_interval(hours => p_keep_hours)
+        AND o.published_at < now() - make_interval(hours => p_keep_hours)
+      -- Oldest first within each venue, so what remains of a venue's history
+      -- never has holes (catch-up relies on that).
+      ORDER BY o.venue_id, o.seq
       LIMIT p_batch);
   GET DIAGNOSTICS v_count = ROW_COUNT;
   RETURN v_count;
@@ -308,13 +318,13 @@ END
 $$;
 
 -- 4.7 Health of the relay, for the reconciler: how far behind it is.
-CREATE FUNCTION worker_outbox_backlog(p_now timestamptz)
+CREATE FUNCTION worker_outbox_backlog()
 RETURNS TABLE (unpublished bigint, oldest_age_seconds double precision)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
   SELECT count(*)::bigint,
-         COALESCE(EXTRACT(EPOCH FROM (p_now - min(e.created_at)))::double precision, 0)
+         COALESCE(EXTRACT(EPOCH FROM (now() - min(e.created_at)))::double precision, 0)
     FROM outbox_events AS e
    WHERE e.published_at IS NULL
 $$;
@@ -324,20 +334,20 @@ $$;
 -- -----------------------------------------------------------------------------
 
 REVOKE ALL ON FUNCTION worker_outbox_claim(integer, integer) FROM PUBLIC;
-REVOKE ALL ON FUNCTION worker_outbox_mark_published(uuid[], timestamptz) FROM PUBLIC;
-REVOKE ALL ON FUNCTION worker_escalate_unacknowledged_orders(timestamptz, integer) FROM PUBLIC;
-REVOKE ALL ON FUNCTION worker_cleanup_guest_sessions(timestamptz, integer, integer) FROM PUBLIC;
-REVOKE ALL ON FUNCTION worker_cleanup_idempotency_keys(timestamptz, integer) FROM PUBLIC;
-REVOKE ALL ON FUNCTION worker_cleanup_outbox(timestamptz, integer, integer) FROM PUBLIC;
-REVOKE ALL ON FUNCTION worker_outbox_backlog(timestamptz) FROM PUBLIC;
+REVOKE ALL ON FUNCTION worker_outbox_mark_published(uuid[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION worker_escalate_unacknowledged_orders(integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION worker_cleanup_guest_sessions(integer, integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION worker_cleanup_idempotency_keys(integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION worker_cleanup_outbox(integer, integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION worker_outbox_backlog() FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION worker_outbox_claim(integer, integer) TO tableflow_worker;
-GRANT EXECUTE ON FUNCTION worker_outbox_mark_published(uuid[], timestamptz) TO tableflow_worker;
-GRANT EXECUTE ON FUNCTION worker_escalate_unacknowledged_orders(timestamptz, integer) TO tableflow_worker;
-GRANT EXECUTE ON FUNCTION worker_cleanup_guest_sessions(timestamptz, integer, integer) TO tableflow_worker;
-GRANT EXECUTE ON FUNCTION worker_cleanup_idempotency_keys(timestamptz, integer) TO tableflow_worker;
-GRANT EXECUTE ON FUNCTION worker_cleanup_outbox(timestamptz, integer, integer) TO tableflow_worker;
-GRANT EXECUTE ON FUNCTION worker_outbox_backlog(timestamptz) TO tableflow_worker;
+GRANT EXECUTE ON FUNCTION worker_outbox_mark_published(uuid[]) TO tableflow_worker;
+GRANT EXECUTE ON FUNCTION worker_escalate_unacknowledged_orders(integer) TO tableflow_worker;
+GRANT EXECUTE ON FUNCTION worker_cleanup_guest_sessions(integer, integer) TO tableflow_worker;
+GRANT EXECUTE ON FUNCTION worker_cleanup_idempotency_keys(integer) TO tableflow_worker;
+GRANT EXECUTE ON FUNCTION worker_cleanup_outbox(integer, integer) TO tableflow_worker;
+GRANT EXECUTE ON FUNCTION worker_outbox_backlog() TO tableflow_worker;
 
 -- The auth cleanup moves from the API's role to the worker: nothing in the API
 -- calls it, and the role that serves requests should not purge data.

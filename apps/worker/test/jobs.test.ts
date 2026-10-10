@@ -46,10 +46,9 @@ describe('maintenance jobs', () => {
     await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = $1', [
       a.venueId,
     ]);
-    const order = await insertOrder(db.owner, a);
+    const order = await insertOrder(db.owner, a, { ageSeconds: 60 });
     const log = capturedLogger();
-    const later = () => new Date(Date.now() + 60_000);
-    const jobs = new MaintenanceJobs(workerDb, log.logger, ENV, later);
+    const jobs = new MaintenanceJobs(workerDb, log.logger, ENV);
 
     const first = await jobs.run('escalate');
     expect(first.escalated).toBeGreaterThanOrEqual(1);

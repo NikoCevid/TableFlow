@@ -217,6 +217,8 @@ export interface OrderOverrides {
   readonly totalGross?: number;
   readonly productId?: string;
   readonly guestNote?: string | null;
+  /** How long ago the order was placed (default: now). */
+  readonly ageSeconds?: number;
 }
 
 export interface InsertedOrder {
@@ -249,10 +251,10 @@ export async function insertOrder(
   const result = await db.query<{ number: number }>(
     `WITH new_order AS (
        INSERT INTO orders (id, venue_id, table_id, guest_session_id, business_date, number,
-                           status, version, currency, total_gross, guest_note)
+                           status, version, currency, total_gross, guest_note, created_at)
        VALUES ($1, $2, $3, $4, $5::date,
                COALESCE($6::integer, next_order_number($2, $5::date)),
-               $7::order_status, $8, $9, $10, $11)
+               $7::order_status, $8, $9, $10, $11, now() - make_interval(secs => $17))
        RETURNING id, number
      ), new_item AS (
        INSERT INTO order_items (id, venue_id, order_id, product_id, product_name_snapshot,
@@ -278,6 +280,7 @@ export async function insertOrder(
       unitPrice,
       quantity,
       lineTotal,
+      overrides.ageSeconds ?? 0,
     ],
   );
   const number = result.rows[0]?.number;

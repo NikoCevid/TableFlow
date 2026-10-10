@@ -37,9 +37,10 @@ class FakeServer implements SyncSource {
       return Promise.resolve({ events: [], lastSeq: this.lastSeq, hasMore: false, reset: true });
     const events = this.log.filter((e) => e.seq > after).slice(0, this.pageSize);
     const last = events.at(-1)?.seq ?? after;
+    // As the real API: lastSeq is the venue's latest seq, whatever the page.
     return Promise.resolve({
       events,
-      lastSeq: last,
+      lastSeq: this.lastSeq,
       hasMore: last < this.lastSeq,
       reset: false,
     });
@@ -147,6 +148,27 @@ describe('OrdersSync', () => {
     expect(versions()).toEqual({ [a.id]: 3, [b.id]: 0 });
     expect(server.calls.order - before).toBe(2);
     expect(sync.seq).toBe(5);
+  });
+
+  it('catch-up over several pages, with few orders changed, reaches the end without a reload', async () => {
+    const { server, sync, versions } = setup();
+    await sync.reload();
+    server.pageSize = 3;
+    const a = order();
+    const b = order();
+    // 11 events, only 3 orders: no reload threshold is reached.
+    for (let version = 0; version < 5; version += 1) {
+      server.put({ ...a, version });
+      server.put({ ...b, version });
+    }
+    // A new order announced only on the last page.
+    const late = order();
+    server.put(late);
+    const reloads = server.calls.orders;
+    await sync.catchUp();
+    expect(versions()).toEqual({ [a.id]: 4, [b.id]: 4, [late.id]: 0 });
+    expect(server.calls.orders).toBe(reloads);
+    expect(sync.seq).toBe(11);
   });
 
   it('a cleaned-up history (reset) means a full reload', async () => {

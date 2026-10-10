@@ -1,13 +1,20 @@
 'use client';
 
+import { ApiError } from '@tableflow/api-client';
 import { Alert, Button, TextField } from '@tableflow/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { type SubmitEvent, Suspense, useState } from 'react';
+import { type SubmitEvent, Suspense, useEffect, useState } from 'react';
 import { useErrorText } from '../../../../components/error-text.tsx';
 import { api, call } from '../../../../lib/api.ts';
 import { formText } from '../../../../lib/form.ts';
-import { ROUTES, safeNextPath } from '../../../../lib/navigation.ts';
+import {
+  ROUTES,
+  routeForStep,
+  safeNextPath,
+  stepFor,
+  withNext,
+} from '../../../../lib/navigation.ts';
 
 export default function MfaVerifyPage() {
   return (
@@ -23,6 +30,28 @@ function MfaVerifyForm() {
   const router = useRouter();
   const next = useSearchParams().get('next');
   const [recovery, setRecovery] = useState(false);
+
+  // Only for a session that has a factor to verify: no session goes to sign
+  // in, a missing factor to enrolment, a verified one straight on.
+  useEffect(() => {
+    let cancelled = false;
+    call(api().GET('/api/v1/auth/me')).then(
+      (me) => {
+        if (cancelled) return;
+        const step = stepFor(me);
+        if (step !== 'mfa-verify') router.replace(routeForStep(step, next));
+      },
+      (failure: unknown) => {
+        if (cancelled) return;
+        if (failure instanceof ApiError && failure.code === 'UNAUTHENTICATED') {
+          router.replace(withNext(ROUTES.login, next));
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [router, next]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 

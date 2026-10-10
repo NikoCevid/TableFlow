@@ -75,7 +75,8 @@
   },
   "nav": {
     "venues": "Lokali",
-    "logout": "Odjava"
+    "logout": "Odjava",
+    "logoutFailed": "Odjava nije uspjela; još ste prijavljeni."
   },
   "board": {
     "title": "Narudžbe",

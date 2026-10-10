@@ -19,8 +19,6 @@ export interface WorkerProcess {
 }
 
 export interface WorkerOptions {
-  /** Clock (tests). */
-  readonly now?: () => Date;
   /** BullMQ queue name (tests use their own). */
   readonly queueName?: string;
 }
@@ -31,7 +29,6 @@ export function createWorkerProcess(
   logger: WorkerLogger,
   options: WorkerOptions = {},
 ): WorkerProcess {
-  const now = options.now ?? (() => new Date());
   const db = new WorkerDb(env.databaseUrl);
 
   // Publishing: fail fast instead of queueing while Redis is away, so the
@@ -50,14 +47,12 @@ export function createWorkerProcess(
     });
   }
 
-  const relay = new OutboxRelay(
-    db,
-    new RealtimePublisher(publishing),
-    logger,
-    { batch: env.relayBatch, perVenue: env.relayPerVenue, idleMs: env.relayIntervalMs },
-    now,
-  );
-  const jobs = new MaintenanceJobs(db, logger, env, now);
+  const relay = new OutboxRelay(db, new RealtimePublisher(publishing), logger, {
+    batch: env.relayBatch,
+    perVenue: env.relayPerVenue,
+    idleMs: env.relayIntervalMs,
+  });
+  const jobs = new MaintenanceJobs(db, logger, env);
   const scheduler = new MaintenanceScheduler(
     scheduling,
     jobs,
