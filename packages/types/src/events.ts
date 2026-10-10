@@ -10,6 +10,11 @@ export const DOMAIN_EVENT_TYPES = [
   'order.cancelled',
   /** A staff member has seen the order (the "new order" alarm stops). No status change. */
   'order.acknowledged',
+  /**
+   * Nobody acknowledged the order within the venue's alert time (worker). Staff
+   * only; the order itself does not change (version stays).
+   */
+  'order.escalated',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
@@ -37,6 +42,24 @@ export interface RealtimeEvent {
   /** Per-venue, gap-free, monotonically increasing sequence number. */
   readonly seq: number;
 }
+
+/**
+ * What a guest's socket receives: no venue sequence number (it would reveal
+ * how busy the venue is). A guest catches up by refetching its own orders.
+ */
+export type GuestRealtimeEvent = Omit<RealtimeEvent, 'seq'>;
+
+/** Socket.IO contract shared by the API, the worker and the web app. */
+export const REALTIME = {
+  /** Socket.IO endpoint path on the API origin. */
+  path: '/api/v1/realtime',
+  staffNamespace: '/staff',
+  guestNamespace: '/guest',
+  /** Server -> client: one domain event. */
+  eventName: 'event',
+  /** Server -> client, right before the server disconnects the socket: `{ code }`. */
+  endedEventName: 'ended',
+} as const;
 
 export const OUTBOX_AGGREGATES = ['order'] as const;
 export type OutboxAggregate = (typeof OUTBOX_AGGREGATES)[number];

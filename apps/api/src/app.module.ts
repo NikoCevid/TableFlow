@@ -70,8 +70,11 @@ import { ModifiersService } from './modules/menu/modifiers.service.ts';
 import { ProductsService } from './modules/menu/products.service.ts';
 import { GuestOrdersController } from './modules/orders/guest-orders.controller.ts';
 import { GuestOrdersService } from './modules/orders/guest-orders.service.ts';
+import { EventsController } from './modules/events/events.controller.ts';
+import { EventsService } from './modules/events/events.service.ts';
 import { OrdersController } from './modules/orders/orders.controller.ts';
 import { OrdersService } from './modules/orders/orders.service.ts';
+import { RealtimeService } from './modules/realtime/realtime.service.ts';
 import { TablesController } from './modules/tables/tables.controller.ts';
 import { TablesService } from './modules/tables/tables.service.ts';
 import { PlatformVenuesController, VenuesController } from './modules/venues/venues.controller.ts';
@@ -263,6 +266,7 @@ export class AppModule {
         ProductsController,
         ModifierGroupsController,
         OrdersController,
+        EventsController,
         GuestController,
         GuestOrdersController,
       ],
@@ -281,6 +285,8 @@ export class AppModule {
         ModifiersService,
         GuestOrdersService,
         OrdersService,
+        EventsService,
+        RealtimeService,
         GuestSessionService,
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
         // ORDER MATTERS: guards run in the order they are registered.

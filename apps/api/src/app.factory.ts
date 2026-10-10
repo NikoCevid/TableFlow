@@ -15,6 +15,7 @@ import { listRoutes } from './common/security/route-catalog.ts';
 import { LOGGER } from './common/tokens.ts';
 import type { AppLogger } from './infra/logging/logger.ts';
 import { requestLoggerMiddleware } from './infra/logging/request-logger.middleware.ts';
+import { RealtimeService } from './modules/realtime/realtime.service.ts';
 import { OPENAPI_UI_PATH, mountOpenApi } from './openapi/document.ts';
 
 export { API_PREFIX };
@@ -96,6 +97,9 @@ export async function createApp(deps: AppDependencies): Promise<INestApplication
   if (env.appEnv !== 'production') mountOpenApi(app);
 
   await app.init();
+
+  // Realtime (Socket.IO) shares the HTTP server, under REALTIME.path.
+  app.get(RealtimeService).attach(app.getHttpServer());
 
   // Deny by default is enforced per request; this makes a missing policy loud at start-up too.
   for (const route of listRoutes(app)) {

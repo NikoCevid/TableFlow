@@ -18,6 +18,7 @@ import { AuditService } from '../../infra/audit/audit.service.ts';
 import { BackgroundTasks } from '../../infra/background-tasks.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import { Mailer } from '../../infra/email/mailer.service.ts';
+import { RealtimeService } from '../realtime/realtime.service.ts';
 
 export interface MemberView {
   readonly id: string;
@@ -66,6 +67,7 @@ export class MembersService {
     @Inject(Mailer) private readonly mailer: Mailer,
     @Inject(BackgroundTasks) private readonly background: BackgroundTasks,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(RealtimeService) private readonly realtime: RealtimeService,
   ) {}
 
   private context(principal: StaffPrincipal) {
@@ -371,7 +373,7 @@ export class MembersService {
     input: UpdateMemberInput,
     meta: RequestMeta,
   ): Promise<{ id: string; role: Role; status: MemberStatus }> {
-    return this.db.run(this.context(principal), async (tx) => {
+    const result = await this.db.run(this.context(principal), async (tx) => {
       await this.lockVenue(tx, principal.venueId);
       const actorRole = await this.currentRole(tx, principal);
       const target = await this.target(tx, principal, memberId);
@@ -399,7 +401,7 @@ export class MembersService {
           throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
         }
       }
-      if (!roleChanges && !statusChanges) return { id: target.id, role, status };
+      if (!roleChanges && !statusChanges) return { id: target.id, role, status, changed: false };
 
       await tx.venueMember.updateMany({
         where: { id: target.id, deletedAt: null },
@@ -439,8 +441,11 @@ export class MembersService {
           meta,
         });
       }
-      return { id: target.id, role, status };
+      return { id: target.id, role, status, changed: true };
     });
+    // After the commit: the member's realtime connections start over with the new rights.
+    if (result.changed) this.realtime.endMember(result.id);
+    return { id: result.id, role: result.role, status: result.status };
   }
 
   /** Soft delete: the membership row stays for history, the person loses access immediately. */
@@ -467,5 +472,6 @@ export class MembersService {
         meta,
       });
     });
+    this.realtime.endMember(memberId);
   }
 }

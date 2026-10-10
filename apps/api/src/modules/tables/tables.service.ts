@@ -18,6 +18,7 @@ import {
   type StoredObject,
   qrImageKey,
 } from '../../infra/storage/storage-provider.ts';
+import { RealtimeService } from '../realtime/realtime.service.ts';
 import { QR_IMAGE_CONTENT_TYPE, renderQrPng } from './qr-image.ts';
 
 const TABLE_SELECT = {
@@ -129,6 +130,7 @@ export class TablesService {
     @Inject(ENV) private readonly env: Env,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(LOGGER) private readonly logger: AppLogger,
+    @Inject(RealtimeService) private readonly realtime: RealtimeService,
   ) {}
 
   private context(principal: StaffPrincipal) {
@@ -465,7 +467,7 @@ export class TablesService {
     meta: RequestMeta,
   ): Promise<TableView> {
     try {
-      return await this.db.run(this.context(principal), async (tx) => {
+      const view = await this.db.run(this.context(principal), async (tx) => {
         await assertStillPermitted(tx, principal, 'table.write');
         await this.lockTable(tx, principal, tableId);
         const before = await tx.table.findFirst({
@@ -515,6 +517,9 @@ export class TablesService {
         });
         return { ...after, hasActiveQrCode };
       });
+      // A switched-off table ends its guests' sessions; their sockets end now.
+      if (!view.active) this.realtime.endTableGuests(tableId);
+      return view;
     } catch (error) {
       if (sqlStateOf(error) === DB_ERROR_CODES.UNIQUE_VIOLATION) {
         throw new AppError('CONFLICT', { details: { reason: 'table_number_taken' }, cause: error });
@@ -595,6 +600,7 @@ export class TablesService {
       }
       return retired.imageKeys;
     });
+    this.realtime.endTableGuests(tableId);
     await this.discardImages(imageKeys, meta.requestId);
   }
 
@@ -691,6 +697,8 @@ export class TablesService {
       await this.discardUnlessRegistered(principal, code, meta.requestId);
       throw error;
     }
+    // Guests reconnect: those still allowed (a grace period) get back in.
+    this.realtime.endTableGuests(tableId);
     await this.discardImages(imageKeys, meta.requestId);
     return this.newCodeView(code, now);
   }
@@ -734,6 +742,7 @@ export class TablesService {
       }
       return retired.imageKeys;
     });
+    this.realtime.endTableGuests(tableId);
     await this.discardImages(imageKeys, meta.requestId);
   }
 

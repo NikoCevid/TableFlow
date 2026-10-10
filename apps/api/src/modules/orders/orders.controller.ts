@@ -12,8 +12,11 @@ import {
 } from '@nestjs/common';
 import {
   type ListOrdersQuery,
-  type TransitionOrderInput,
   listOrdersQuerySchema,
+  orderChangeSchema,
+  orderPageSchema,
+  staffOrderViewSchema,
+  type TransitionOrderInput,
   transitionOrderSchema,
 } from '@tableflow/validation';
 import type { Response } from 'express';
@@ -45,6 +48,7 @@ export class OrdersController {
     summary:
       'Orders of the venue, newest first. Filters: status (comma-separated), active, businessDate, tableId.',
     query: listOrdersQuerySchema,
+    response: orderPageSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED'],
   })
   list(
@@ -59,6 +63,7 @@ export class OrdersController {
   @ApiDoc({
     tag: 'orders',
     summary: 'One order with its status history and the transitions the current user may make',
+    response: staffOrderViewSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
   async get(
@@ -80,6 +85,7 @@ export class OrdersController {
     summary:
       'Move an order to another status (one of allowedTransitions). Requires If-Match. Already there: changed=false.',
     body: transitionOrderSchema,
+    response: orderChangeSchema,
     errors: [
       'NOT_FOUND',
       'FORBIDDEN',
@@ -114,8 +120,17 @@ export class OrdersController {
   @RateLimit(WRITE_LIMIT)
   @ApiDoc({
     tag: 'orders',
-    summary: 'Mark the order as seen by staff (stops the new-order alarm). Requires If-Match.',
-    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT', 'RATE_LIMITED'],
+    summary:
+      'Mark an order the venue accepted by itself (AUTO) as seen by staff. Requires If-Match.',
+    response: orderChangeSchema,
+    errors: [
+      'NOT_FOUND',
+      'FORBIDDEN',
+      'VALIDATION_FAILED',
+      'VERSION_CONFLICT',
+      'INVALID_TRANSITION',
+      'RATE_LIMITED',
+    ],
   })
   async acknowledge(
     @CurrentPrincipal() principal: StaffPrincipal,

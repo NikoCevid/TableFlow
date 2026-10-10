@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { DEV_ONLY, EnvValidationError, loadEnv, loadToolingEnv } from './env.ts';
+import { DEV_ONLY, EnvValidationError, loadEnv, loadToolingEnv, loadWorkerEnv } from './env.ts';
 
 type Source = Record<string, string | undefined>;
 
@@ -505,5 +505,69 @@ describe('loadToolingEnv()', () => {
       return;
     }
     throw new Error('Expected loadToolingEnv to throw');
+  });
+});
+
+describe('loadWorkerEnv()', () => {
+  const WORKER: Source = {
+    WORKER_DATABASE_URL: 'postgresql://tableflow_worker:tableflow_worker@localhost:5432/tableflow',
+    REDIS_URL: 'redis://localhost:6379',
+  };
+
+  it('needs only the worker connection and Redis; everything else has a default', () => {
+    expect(loadWorkerEnv(WORKER)).toEqual({
+      appEnv: 'development',
+      databaseUrl: WORKER.WORKER_DATABASE_URL,
+      redisUrl: WORKER.REDIS_URL,
+      logLevel: 'info',
+      healthPort: 3002,
+      relayIntervalMs: 250,
+      relayBatch: 200,
+      relayPerVenue: 50,
+      escalationIntervalSeconds: 5,
+      cleanupIntervalMinutes: 60,
+      outboxAlertSeconds: 30,
+      guestSessionRetentionDays: 30,
+      outboxRetentionHours: 72,
+    });
+  });
+
+  it('does not need any secret of the API', () => {
+    expect(() => loadWorkerEnv(WORKER)).not.toThrow();
+  });
+
+  it('refuses development credentials in staging and production, without printing them', () => {
+    for (const appEnv of ['staging', 'production']) {
+      try {
+        loadWorkerEnv({ ...WORKER, APP_ENV: appEnv });
+      } catch (error) {
+        expect((error as EnvValidationError).issues).toEqual([
+          {
+            variable: 'WORKER_DATABASE_URL',
+            message: `must not use empty or development credentials when APP_ENV=${appEnv}`,
+          },
+        ]);
+        expect((error as Error).message).not.toContain('tableflow_worker:tableflow_worker');
+        continue;
+      }
+      throw new Error('Expected loadWorkerEnv to throw');
+    }
+    expect(
+      loadWorkerEnv({
+        ...WORKER,
+        APP_ENV: 'production',
+        WORKER_DATABASE_URL: `postgresql://tf_worker:${SENSITIVE_MARKER}@db.internal/tableflow`,
+      }).appEnv,
+    ).toBe('production');
+  });
+
+  it.each([
+    ['WORKER_RELAY_INTERVAL_MS', '10'],
+    ['WORKER_RELAY_BATCH', '0'],
+    ['WORKER_ESCALATION_INTERVAL_SECONDS', '61'],
+    ['GUEST_SESSION_RETENTION_DAYS', '0'],
+    ['OUTBOX_RETENTION_HOURS', 'abc'],
+  ])('%s=%s is out of range', (variable, value) => {
+    expect(() => loadWorkerEnv({ ...WORKER, [variable]: value })).toThrow(EnvValidationError);
   });
 });

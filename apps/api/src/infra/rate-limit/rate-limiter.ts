@@ -63,6 +63,11 @@ export interface RateLimits {
   /** Placing orders (the open-order caps are the other half of the spam protection). */
   readonly guestOrderCreatePerSession: RateLimitRule;
   readonly guestOrderCreatePerIp: RateLimitRule;
+  /**
+   * Opening a realtime connection, per client address (staff and guests share
+   * a venue's Wi-Fi). Fails OPEN for staff sockets, CLOSED for guest sockets.
+   */
+  readonly realtimeConnectPerIp: RateLimitRule;
 }
 
 const MINUTE = 60;
@@ -91,4 +96,5 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   guestMediaPerIp: { limit: 6000, windowSeconds: MINUTE },
   guestOrderCreatePerSession: { limit: 10, windowSeconds: 10 * MINUTE },
   guestOrderCreatePerIp: { limit: 200, windowSeconds: 10 * MINUTE },
+  realtimeConnectPerIp: { limit: 600, windowSeconds: MINUTE },
 };

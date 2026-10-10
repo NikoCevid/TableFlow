@@ -1,0 +1,511 @@
+import { realtimeRooms, routeOutboxEvent } from '@tableflow/shared';
+import { REALTIME } from '@tableflow/types';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { RateLimiter } from '../src/infra/rate-limit/rate-limiter.ts';
+import {
+  API,
+  type TestApp,
+  type VenueWithUsers,
+  browser,
+  createTable,
+  createTestApp,
+  createVenue,
+  placeOrder,
+} from './support/harness.ts';
+import {
+  type StaffLogin,
+  closeAllSockets,
+  connect,
+  connected,
+  eventually,
+  guestLogin,
+  realtimeOf,
+  recorder,
+  settle,
+  staffLogin,
+} from './support/realtime.ts';
+
+let t: TestApp;
+
+beforeAll(async () => {
+  t = await createTestApp({ database: 'realtime' });
+});
+
+afterEach(() => {
+  closeAllSockets();
+});
+
+afterAll(async () => {
+  await t.close();
+});
+
+let counter = 0;
+interface Scene {
+  readonly venue: VenueWithUsers;
+  readonly owner: StaffLogin;
+  readonly waiter: StaffLogin;
+  readonly table: Awaited<ReturnType<typeof createTable>>;
+}
+async function scene(): Promise<Scene> {
+  counter += 1;
+  const venue = await createVenue(t, `Realtime${String(counter)}`);
+  const owner = await staffLogin(t, venue.owner.email);
+  const waiter = await staffLogin(t, venue.waiter.email);
+  const table = await createTable(owner.agent, venue.venueId);
+  return { venue, owner, waiter, table };
+}
+
+/** What the worker's relay does, in process: publish every pending outbox event. */
+async function relay(): Promise<void> {
+  const server = realtimeOf(t).server;
+  if (server === undefined) throw new Error('realtime not attached');
+  const client = await t.db.worker.connect();
+  try {
+    await client.query('BEGIN');
+    const rows = await client.query<{
+      id: string;
+      venue_id: string;
+      seq: string;
+      type: string;
+      aggregate_id: string;
+      payload: unknown;
+    }>('SELECT * FROM worker_outbox_claim(1000, 1000)');
+    for (const row of rows.rows) {
+      for (const delivery of routeOutboxEvent({
+        venueId: row.venue_id,
+        seq: Number(row.seq),
+        type: row.type,
+        aggregateId: row.aggregate_id,
+        payload: row.payload,
+      })) {
+        server.of(delivery.namespace).to(delivery.room).emit('event', delivery.event);
+      }
+    }
+    await client.query('SELECT worker_outbox_mark_published($1::uuid[], now())', [
+      rows.rows.map((row) => row.id),
+    ]);
+    await client.query('COMMIT');
+  } finally {
+    client.release();
+  }
+}
+
+const basket = (s: Scene) => ({
+  items: [{ productId: s.venue.secondProductId, quantity: 1 }],
+  expectedTotal: 320,
+});
+
+describe('staff handshake', () => {
+  it('a member connects to their venue with the session cookie', async () => {
+    const s = await scene();
+    const result = await connect(t, REALTIME.staffNamespace, {
+      cookie: s.waiter.cookie,
+      venueId: s.venue.venueId,
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it('is refused without a session, with a bad cookie, with a malformed or foreign venue', async () => {
+    const s = await scene();
+    const other = await scene();
+    const cases: [Parameters<typeof connect>[2], string][] = [
+      [{ venueId: s.venue.venueId }, 'UNAUTHENTICATED'],
+      [{ cookie: 'tf_session=nonsense', venueId: s.venue.venueId }, 'UNAUTHENTICATED'],
+      [{ cookie: `tf_session=${'A'.repeat(43)}`, venueId: s.venue.venueId }, 'UNAUTHENTICATED'],
+      [{ cookie: s.waiter.cookie }, 'NOT_FOUND'],
+      [{ cookie: s.waiter.cookie, venueId: 'not-a-uuid' }, 'NOT_FOUND'],
+      [{ cookie: s.waiter.cookie, venueId: { $ne: null } }, 'NOT_FOUND'],
+      // Another venue is indistinguishable from one that does not exist.
+      [{ cookie: s.waiter.cookie, venueId: other.venue.venueId }, 'NOT_FOUND'],
+    ];
+    for (const [options, code] of cases) {
+      const result = await connect(t, REALTIME.staffNamespace, options);
+      expect(result, JSON.stringify(options)).toMatchObject({ ok: false, code });
+    }
+  });
+
+  it('a guest cookie is not a staff session', async () => {
+    const s = await scene();
+    const guest = await guestLogin(t, s.table.token);
+    const result = await connect(t, REALTIME.staffNamespace, {
+      cookie: guest.cookie,
+      venueId: s.venue.venueId,
+    });
+    expect(result).toMatchObject({ ok: false, code: 'UNAUTHENTICATED' });
+  });
+
+  it('a disabled member, a removed member and a suspended venue are refused', async () => {
+    const s = await scene();
+    await t.db.owner.query(`UPDATE venue_members SET status = 'DISABLED' WHERE id = $1`, [
+      s.venue.waiterMemberId,
+    ]);
+    expect(
+      await connect(t, REALTIME.staffNamespace, {
+        cookie: s.waiter.cookie,
+        venueId: s.venue.venueId,
+      }),
+    ).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    await t.db.owner.query(`UPDATE venues SET status = 'SUSPENDED' WHERE id = $1`, [
+      s.venue.venueId,
+    ]);
+    expect(
+      await connect(t, REALTIME.staffNamespace, {
+        cookie: s.owner.cookie,
+        venueId: s.venue.venueId,
+      }),
+    ).toMatchObject({ ok: false, code: 'FORBIDDEN' });
+  });
+
+  it('nothing connects to the main namespace', async () => {
+    const s = await scene();
+    expect(await connect(t, '/', { cookie: s.owner.cookie })).toMatchObject({
+      ok: false,
+      code: 'NOT_FOUND',
+    });
+  });
+});
+
+describe('origin check (cross-site WebSocket hijacking)', () => {
+  it('a foreign Origin is refused before anything else; a missing Origin only when cross-site', async () => {
+    const s = await scene();
+    const options = { cookie: s.owner.cookie, venueId: s.venue.venueId };
+    const foreign = await connect(t, REALTIME.staffNamespace, {
+      ...options,
+      origin: 'https://evil.example',
+    });
+    expect(foreign.ok).toBe(false);
+    const crossSite = await connect(t, REALTIME.staffNamespace, {
+      ...options,
+      origin: null,
+      headers: { 'sec-fetch-site': 'cross-site' },
+    });
+    expect(crossSite.ok).toBe(false);
+    // A non-browser client (no Origin, no Fetch metadata) is judged by its cookie alone.
+    expect((await connect(t, REALTIME.staffNamespace, { ...options, origin: null })).ok).toBe(true);
+  });
+});
+
+describe('guest handshake', () => {
+  it('a guest connects with the guest cookie; nothing else works', async () => {
+    const s = await scene();
+    const guest = await guestLogin(t, s.table.token);
+    expect((await connect(t, REALTIME.guestNamespace, { cookie: guest.cookie })).ok).toBe(true);
+    expect(await connect(t, REALTIME.guestNamespace, {})).toMatchObject({
+      ok: false,
+      code: 'UNAUTHENTICATED',
+    });
+    // A staff session is not a guest.
+    expect(await connect(t, REALTIME.guestNamespace, { cookie: s.owner.cookie })).toMatchObject({
+      ok: false,
+      code: 'UNAUTHENTICATED',
+    });
+  });
+
+  it('an ended session is SESSION_EXPIRED', async () => {
+    const s = await scene();
+    const guest = await guestLogin(t, s.table.token);
+    await t.db.owner.query(`UPDATE guest_sessions SET status = 'REVOKED' WHERE venue_id = $1`, [
+      s.venue.venueId,
+    ]);
+    expect(await connect(t, REALTIME.guestNamespace, { cookie: guest.cookie })).toMatchObject({
+      ok: false,
+      code: 'SESSION_EXPIRED',
+    });
+  });
+});
+
+describe('delivery: the server decides who hears what', () => {
+  it('staff of the venue get {type,id,version,seq}; the guest who ordered gets {type,id,version}; nobody else gets anything', async () => {
+    const a = await scene();
+    const b = await scene();
+    const staffA = recorder(
+      await connected(t, REALTIME.staffNamespace, {
+        cookie: a.waiter.cookie,
+        venueId: a.venue.venueId,
+      }),
+    );
+    const staffB = recorder(
+      await connected(t, REALTIME.staffNamespace, {
+        cookie: b.waiter.cookie,
+        venueId: b.venue.venueId,
+      }),
+    );
+    const guest = await guestLogin(t, a.table.token);
+    const neighbour = await guestLogin(t, a.table.token);
+    const guestSocket = recorder(
+      await connected(t, REALTIME.guestNamespace, { cookie: guest.cookie }),
+    );
+    const neighbourSocket = recorder(
+      await connected(t, REALTIME.guestNamespace, { cookie: neighbour.cookie }),
+    );
+
+    const placed = await placeOrder(guest.agent, basket(a));
+    expect(placed.status).toBe(201);
+    const id = placed.body.id as string;
+    await relay();
+    await eventually(() => staffA.events.length === 1 && guestSocket.events.length === 1);
+    expect(staffA.events).toEqual([{ type: 'order.created', id, version: 0, seq: 1 }]);
+    expect(guestSocket.events).toEqual([{ type: 'order.created', id, version: 0 }]);
+
+    const confirm = await a.waiter.agent
+      .post(`${API}/venues/${a.venue.venueId}/orders/${id}/transitions`)
+      .set(browser)
+      .set('If-Match', '"0"')
+      .send({ to: 'CONFIRMED' });
+    expect(confirm.status).toBe(200);
+    await relay();
+    await eventually(() => staffA.events.length === 2 && guestSocket.events.length === 2);
+    expect(staffA.events[1]).toEqual({ type: 'order.confirmed', id, version: 1, seq: 2 });
+
+    await settle();
+    expect(staffB.events).toEqual([]);
+    expect(neighbourSocket.events).toEqual([]);
+  });
+
+  it('a client cannot join rooms: whatever it sends is ignored', async () => {
+    const a = await scene();
+    const b = await scene();
+    const socket = await connected(t, REALTIME.staffNamespace, {
+      cookie: a.waiter.cookie,
+      venueId: a.venue.venueId,
+    });
+    const record = recorder(socket);
+    for (const name of ['join', 'subscribe', 'joinRoom']) {
+      socket.emit(name, realtimeRooms.venueStaff(b.venue.venueId));
+      socket.emit(name, { room: realtimeRooms.venueStaff(b.venue.venueId) });
+    }
+    await settle();
+    const guest = await guestLogin(t, b.table.token);
+    expect((await placeOrder(guest.agent, basket(b))).status).toBe(201);
+    await relay();
+    await settle();
+    expect(record.events).toEqual([]);
+    expect(socket.connected).toBe(true);
+  });
+
+  it('a message larger than any client needs closes the connection', async () => {
+    const s = await scene();
+    const socket = await connected(t, REALTIME.staffNamespace, {
+      cookie: s.waiter.cookie,
+      venueId: s.venue.venueId,
+    });
+    const record = recorder(socket);
+    socket.emit('x', 'y'.repeat(10_000));
+    await eventually(() => record.disconnects.length === 1, 3000, 'disconnect');
+  });
+});
+
+describe('connections end when the right to them ends', () => {
+  const staffSocket = async (s: Scene, login: StaffLogin) =>
+    recorder(
+      await connected(t, REALTIME.staffNamespace, {
+        cookie: login.cookie,
+        venueId: s.venue.venueId,
+      }),
+    );
+
+  it('logout ends that session’s sockets at once, and only those', async () => {
+    const s = await scene();
+    const second = await staffLogin(t, s.venue.waiter.email);
+    const mine = await staffSocket(s, s.waiter);
+    const other = await staffSocket(s, second);
+    expect((await s.waiter.agent.post(`${API}/auth/logout`).set(browser)).status).toBe(204);
+    await eventually(() => mine.disconnects.length === 1, 3000, 'logout disconnect');
+    expect(mine.ended).toEqual([{ code: 'UNAUTHENTICATED' }]);
+    await settle();
+    expect(other.disconnects).toEqual([]);
+  });
+
+  it('a password change ends the other sessions’ sockets and keeps the current one', async () => {
+    const s = await scene();
+    const second = await staffLogin(t, s.venue.waiter.email);
+    const current = await staffSocket(s, s.waiter);
+    const other = await staffSocket(s, second);
+    const changed = await s.waiter.agent.post(`${API}/auth/password/change`).set(browser).send({
+      currentPassword: 'correct-horse-battery-staple',
+      newPassword: 'another-long-passphrase-9',
+    });
+    expect(changed.status).toBe(204);
+    await eventually(() => other.disconnects.length === 1, 3000, 'other session disconnect');
+    await settle();
+    expect(current.disconnects).toEqual([]);
+  });
+
+  it('disabling, changing the role of, or removing a member ends their sockets', async () => {
+    const s = await scene();
+    const waiter = await staffSocket(s, s.waiter);
+    const path = `${API}/venues/${s.venue.venueId}/members/${s.venue.waiterMemberId}`;
+    expect((await s.owner.agent.patch(path).set(browser).send({ status: 'DISABLED' })).status).toBe(
+      200,
+    );
+    await eventually(() => waiter.disconnects.length === 1, 3000, 'member disconnect');
+    expect(waiter.ended).toEqual([{ code: 'FORBIDDEN' }]);
+    // Disabled: cannot come back.
+    expect(
+      await connect(t, REALTIME.staffNamespace, {
+        cookie: s.waiter.cookie,
+        venueId: s.venue.venueId,
+      }),
+    ).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+
+    const manager = await staffLogin(t, s.venue.manager.email);
+    const managerSocket = await staffSocket(s, manager);
+    expect(
+      (
+        await s.owner.agent
+          .patch(`${API}/venues/${s.venue.venueId}/members/${s.venue.managerMemberId}`)
+          .set(browser)
+          .send({ role: 'WAITER' })
+      ).status,
+    ).toBe(200);
+    await eventually(() => managerSocket.disconnects.length === 1, 3000, 'role change disconnect');
+    // A new role is a new connection: it may reconnect.
+    expect(
+      (
+        await connect(t, REALTIME.staffNamespace, {
+          cookie: manager.cookie,
+          venueId: s.venue.venueId,
+        })
+      ).ok,
+    ).toBe(true);
+  });
+
+  it('rotating or revoking a table’s code, or switching the table off, ends its guests’ sockets', async () => {
+    const s = await scene();
+    const otherTable = await createTable(s.owner.agent, s.venue.venueId);
+    const guest = await guestLogin(t, s.table.token);
+    const elsewhere = await guestLogin(t, otherTable.token);
+    const socket = recorder(await connected(t, REALTIME.guestNamespace, { cookie: guest.cookie }));
+    const otherSocket = recorder(
+      await connected(t, REALTIME.guestNamespace, { cookie: elsewhere.cookie }),
+    );
+    const qr = `${API}/venues/${s.venue.venueId}/tables/${s.table.id}/qr`;
+    const etag = (await s.owner.agent.get(qr)).headers.etag!;
+    const rotated = await s.owner.agent
+      .post(`${qr}/rotate`)
+      .set(browser)
+      .set('If-Match', etag)
+      .send({});
+    expect(rotated.status).toBe(201);
+    await eventually(() => socket.disconnects.length === 1, 3000, 'guest disconnect');
+    expect(socket.ended).toEqual([{ code: 'SESSION_EXPIRED' }]);
+    // The rotated-out session cannot come back.
+    expect(await connect(t, REALTIME.guestNamespace, { cookie: guest.cookie })).toMatchObject({
+      ok: false,
+      code: 'SESSION_EXPIRED',
+    });
+    await settle();
+    expect(otherSocket.disconnects).toEqual([]);
+
+    const tablePath = `${API}/venues/${s.venue.venueId}/tables/${otherTable.id}`;
+    const tableEtag = (await s.owner.agent.get(tablePath)).headers.etag!;
+    expect(
+      (
+        await s.owner.agent
+          .patch(tablePath)
+          .set(browser)
+          .set('If-Match', tableEtag)
+          .send({ active: false })
+      ).status,
+    ).toBe(200);
+    await eventually(() => otherSocket.disconnects.length === 1, 3000, 'table off disconnect');
+  });
+
+  it('the periodic re-check ends what changed without the API (expiry, database changes)', async () => {
+    const s = await scene();
+    const kitchen = await staffLogin(t, s.venue.kitchen.email);
+    const waiter = await staffSocket(s, s.waiter);
+    const kitchenSocket = await staffSocket(s, kitchen);
+    const owner = await staffSocket(s, s.owner);
+    const guest = await guestLogin(t, s.table.token);
+    const guestSocket = recorder(
+      await connected(t, REALTIME.guestNamespace, { cookie: guest.cookie }),
+    );
+
+    // Changed directly in the database: no API call ends anything.
+    await t.db.owner.query(`UPDATE venue_members SET status = 'DISABLED' WHERE id = $1`, [
+      s.venue.waiterMemberId,
+    ]);
+    await t.db.owner.query(`UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1`, [
+      s.venue.kitchen.id,
+    ]);
+    await t.db.owner.query(`UPDATE guest_sessions SET status = 'REVOKED' WHERE venue_id = $1`, [
+      s.venue.venueId,
+    ]);
+    await settle();
+    expect(waiter.disconnects).toEqual([]);
+
+    await realtimeOf(t).revalidateAll();
+    await eventually(
+      () =>
+        waiter.disconnects.length === 1 &&
+        kitchenSocket.disconnects.length === 1 &&
+        guestSocket.disconnects.length === 1,
+      3000,
+      're-check disconnects',
+    );
+    expect(waiter.ended).toEqual([{ code: 'NOT_FOUND' }]);
+    expect(kitchenSocket.ended).toEqual([{ code: 'UNAUTHENTICATED' }]);
+    expect(guestSocket.ended).toEqual([{ code: 'SESSION_EXPIRED' }]);
+    await settle();
+    expect(owner.disconnects).toEqual([]);
+  });
+
+  it('the re-check ends a session that timed out and a venue that was suspended', async () => {
+    const s = await scene();
+    const owner = await staffSocket(s, s.owner);
+    await t.db.owner.query(`UPDATE venues SET status = 'SUSPENDED' WHERE id = $1`, [
+      s.venue.venueId,
+    ]);
+    await realtimeOf(t).revalidateAll();
+    await eventually(() => owner.disconnects.length === 1, 3000, 'suspended disconnect');
+    expect(owner.ended).toEqual([{ code: 'FORBIDDEN' }]);
+  });
+});
+
+describe('connection rate limit', () => {
+  it('is per client address; staff sockets fail open and guest sockets fail closed when the limiter is down', async () => {
+    const limited = await createTestApp({
+      database: 'realtime_rate',
+      rateLimits: { realtimeConnectPerIp: { limit: 2, windowSeconds: 60 } },
+    });
+    try {
+      const venue = await createVenue(limited, 'Rate');
+      const owner = await staffLogin(limited, venue.owner.email);
+      const options = { cookie: owner.cookie, venueId: venue.venueId };
+      expect((await connect(limited, REALTIME.staffNamespace, options)).ok).toBe(true);
+      expect((await connect(limited, REALTIME.staffNamespace, options)).ok).toBe(true);
+      expect(await connect(limited, REALTIME.staffNamespace, options)).toMatchObject({
+        ok: false,
+        code: 'RATE_LIMITED',
+      });
+    } finally {
+      closeAllSockets();
+      await limited.close();
+    }
+
+    const failing: RateLimiter = {
+      hit: () => Promise.reject(new Error('redis down')),
+    };
+    const down = await createTestApp({ database: 'realtime_down', rateLimiter: failing });
+    try {
+      const venue = await createVenue(down, 'Down');
+      const owner = await staffLogin(down, venue.owner.email);
+      expect(
+        (
+          await connect(down, REALTIME.staffNamespace, {
+            cookie: owner.cookie,
+            venueId: venue.venueId,
+          })
+        ).ok,
+      ).toBe(true);
+      // Guest sockets: refused before the cookie is even looked at.
+      expect(
+        await connect(down, REALTIME.guestNamespace, { cookie: `tf_guest=${'B'.repeat(43)}` }),
+      ).toMatchObject({ ok: false, code: 'RATE_LIMITED' });
+    } finally {
+      closeAllSockets();
+      await down.close();
+    }
+  });
+});

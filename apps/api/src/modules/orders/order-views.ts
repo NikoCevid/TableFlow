@@ -76,6 +76,11 @@ export interface StaffOrderView {
   /** When a staff member first saw it; null while it is still "new". */
   readonly acknowledgedAt: Date | null;
   readonly acknowledgedBy: { readonly id: string; readonly name: string } | null;
+  /**
+   * When nobody had acknowledged it within the venue's alert time (the worker
+   * escalated it); null otherwise. Stays set after it is acknowledged.
+   */
+  readonly escalatedAt: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly items: readonly StaffOrderLineView[];
@@ -122,6 +127,7 @@ export const ORDER_SELECT = {
   updatedAt: true,
   table: { select: { id: true, number: true, name: true } },
   acknowledgedBy: { select: { id: true, name: true } },
+  escalation: { select: { escalatedAt: true } },
   items: ITEMS,
 } satisfies Prisma.OrderSelect;
 
@@ -217,6 +223,7 @@ export function toStaffOrderView(
     cancelReason: row.cancelReason,
     acknowledgedAt: row.acknowledgedAt,
     acknowledgedBy: row.acknowledgedBy,
+    escalatedAt: row.escalation?.escalatedAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     items: lines(row),

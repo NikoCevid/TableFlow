@@ -2,20 +2,23 @@ import { Body, Controller, Get, HttpCode, Inject, Post, Res } from '@nestjs/comm
 import type { Env } from '@tableflow/config';
 import {
   type AcceptInvitationExistingInput,
-  type AcceptInvitationInput,
-  type ChangePasswordInput,
-  type ForgotPasswordInput,
-  type LoginInput,
-  type MfaEnrollConfirmInput,
-  type MfaVerifyInput,
-  type ResetPasswordInput,
   acceptInvitationExistingSchema,
+  type AcceptInvitationInput,
   acceptInvitationSchema,
+  type ChangePasswordInput,
   changePasswordSchema,
+  type ForgotPasswordInput,
   forgotPasswordSchema,
+  type LoginInput,
   loginSchema,
+  meViewSchema,
+  type MfaEnrollConfirmInput,
   mfaEnrollConfirmSchema,
+  mfaEnrollmentSchema,
+  type MfaVerifyInput,
   mfaVerifySchema,
+  recoveryCodesSchema,
+  type ResetPasswordInput,
   resetPasswordSchema,
 } from '@tableflow/validation';
 import type { Response } from 'express';
@@ -55,6 +58,7 @@ export class AuthController {
     tag: 'auth',
     summary: 'Sign in with e-mail and password',
     body: loginSchema,
+    response: meViewSchema,
     errors: ['INVALID_CREDENTIALS', 'RATE_LIMITED'],
   })
   async login(
@@ -84,7 +88,11 @@ export class AuthController {
   @Get('me')
   @Authenticated()
   @AllowPendingMfa()
-  @ApiDoc({ tag: 'auth', summary: 'Current user, MFA state and memberships' })
+  @ApiDoc({
+    tag: 'auth',
+    summary: 'Current user, MFA state and memberships',
+    response: meViewSchema,
+  })
   me(@CurrentSession() session: SessionContext): Promise<MeView> {
     return this.auth.me(session);
   }
@@ -154,6 +162,7 @@ export class AuthController {
   @ApiDoc({
     tag: 'auth',
     summary: 'Start TOTP enrolment. The secret is shown once.',
+    response: mfaEnrollmentSchema,
     errors: ['CONFLICT'],
   })
   startMfaEnrollment(@CurrentSession() session: SessionContext): Promise<MfaEnrollment> {
@@ -171,6 +180,7 @@ export class AuthController {
   @ApiDoc({
     tag: 'auth',
     summary: 'Confirm TOTP enrolment. Returns the recovery codes once.',
+    response: recoveryCodesSchema,
     body: mfaEnrollConfirmSchema,
     errors: ['MFA_INVALID_CODE', 'CONFLICT'],
   })
@@ -212,6 +222,7 @@ export class AuthController {
   @ApiDoc({
     tag: 'auth',
     summary: 'Accept an invitation as a new user (creates the account and signs in)',
+    response: meViewSchema,
     body: acceptInvitationSchema,
     errors: ['INVITATION_INVALID', 'USER_EXISTS', 'WEAK_PASSWORD'],
   })

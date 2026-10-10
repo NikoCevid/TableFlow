@@ -25,6 +25,7 @@ import { BackgroundTasks } from '../../infra/background-tasks.service.ts';
 import { Db, type InvitationRow } from '../../infra/db/db.service.ts';
 import { Mailer } from '../../infra/email/mailer.service.ts';
 import { PasswordService } from './password.service.ts';
+import { RealtimeService } from '../realtime/realtime.service.ts';
 import { type CreatedSession, SessionService } from './session.service.ts';
 
 export interface MembershipView {
@@ -79,6 +80,7 @@ export class AuthService {
     @Inject(Mailer) private readonly mailer: Mailer,
     @Inject(BackgroundTasks) private readonly background: BackgroundTasks,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(RealtimeService) private readonly realtime: RealtimeService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -226,6 +228,8 @@ export class AuthService {
         meta,
       });
     });
+    // After the commit: the session's open realtime connections end now.
+    this.realtime.endStaffSession(session.sessionId);
   }
 
   async me(session: SessionContext): Promise<MeView> {
@@ -353,6 +357,7 @@ export class AuthService {
     });
     // Changed by a concurrent request in the meantime: the verified password is no longer current.
     if (!changed) throw new AppError('INVALID_CREDENTIALS');
+    this.realtime.endUserSessions(session.userId, session.sessionId);
   }
 
   /**
@@ -405,7 +410,7 @@ export class AuthService {
     this.passwords.assertPolicy(input.newPassword);
     const passwordHash = await this.passwords.hash(input.newPassword);
 
-    await this.db.runLate(async (tx, setContext) => {
+    const resetUserId = await this.db.runLate(async (tx, setContext) => {
       const userId = await this.db.consumeResetToken(tx, sha256Hex(input.token));
       if (userId === undefined) throw new AppError('TOKEN_INVALID');
       await setContext({ userId });
@@ -437,7 +442,9 @@ export class AuthService {
         after: { sessions_revoked: revoked },
         meta,
       });
+      return userId;
     });
+    this.realtime.endUserSessions(resetUserId);
   }
 
   // ---------------------------------------------------------------------------

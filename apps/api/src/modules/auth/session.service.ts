@@ -72,7 +72,15 @@ export class SessionService {
    */
   async resolve(cookieValue: unknown): Promise<SessionResolution> {
     if (!isOpaqueToken(cookieValue)) return { ok: false, problem: 'invalid' };
-    const row = await this.db.resolveSession(sha256Hex(cookieValue));
+    return this.resolveTokenHash(sha256Hex(cookieValue));
+  }
+
+  /**
+   * The same check by the token's SHA-256 (what the database stores). Used to
+   * re-check a long-lived realtime connection without keeping the raw cookie.
+   */
+  async resolveTokenHash(tokenHash: string): Promise<SessionResolution> {
+    const row = await this.db.resolveSession(tokenHash);
     if (row === undefined) return { ok: false, problem: 'invalid' };
     if (row.revoked_at !== null || row.user_deleted || row.user_status !== 'ACTIVE') {
       return { ok: false, problem: 'invalid' };

@@ -58,7 +58,12 @@ export class GuestSessionService {
    */
   async resolve(cookieValue: unknown): Promise<GuestResolution> {
     if (!isOpaqueToken(cookieValue)) return { ok: false, problem: 'invalid' };
-    const row = await this.db.resolveGuestSession(sha256Hex(cookieValue));
+    return this.resolveTokenHash(sha256Hex(cookieValue));
+  }
+
+  /** The same check by the token's SHA-256 (re-checks of realtime connections). */
+  async resolveTokenHash(tokenHash: string): Promise<GuestResolution> {
+    const row = await this.db.resolveGuestSession(tokenHash);
     if (row === undefined) return { ok: false, problem: 'invalid' };
 
     const now = this.clock.now();

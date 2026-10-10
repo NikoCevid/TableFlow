@@ -12,13 +12,16 @@ import {
 } from '@nestjs/common';
 import {
   type CreateVenueInput,
-  type PlatformVenuesQuery,
-  type UpdateVenueInput,
   createVenueSchema,
+  membershipViewSchema,
+  type PlatformVenuesQuery,
   platformVenuesQuerySchema,
+  type UpdateVenueInput,
   updateVenueSchema,
+  venueViewSchema,
 } from '@tableflow/validation';
 import type { Response } from 'express';
+import { z } from 'zod';
 import { requireIfMatchVersion, versionEtag } from '../../common/http/etag.ts';
 import type {
   RequestMeta,
@@ -47,7 +50,11 @@ export class VenuesController {
 
   @Get()
   @Authenticated()
-  @ApiDoc({ tag: 'venues', summary: 'Venues the signed-in user is an active member of' })
+  @ApiDoc({
+    tag: 'venues',
+    summary: 'Venues the signed-in user is an active member of',
+    response: z.array(membershipViewSchema),
+  })
   mine(@CurrentSession() session: SessionContext): Promise<MembershipView[]> {
     return this.auth.memberships(session.userId);
   }
@@ -57,6 +64,7 @@ export class VenuesController {
   @ApiDoc({
     tag: 'venues',
     summary: 'Venue details and settings',
+    response: venueViewSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
   async get(

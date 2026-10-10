@@ -23,6 +23,12 @@ export interface ApiDocOptions {
   readonly status?: number;
   /** Error codes this route can answer with, besides the universal ones. */
   readonly errors?: readonly ErrorCode[];
+  /**
+   * Success body schema (from @tableflow/validation's responses). Checked
+   * against real responses by the contract test; the web app's client types
+   * are generated from it.
+   */
+  readonly response?: ZodTypeAny;
 }
 
 export const ERROR_ENVELOPE_SCHEMA: ApiResponseSchemaHost['schema'] = {
@@ -55,12 +61,18 @@ export function ApiDoc(options: ApiDocOptions): MethodDecorator {
     ApiTags(options.tag),
     ApiOperation({ summary: options.summary }),
     ApiCookieAuth(),
-    ApiResponse({ status: options.status ?? 200, description: 'Success' }),
   ];
 
   // zodV3ToOpenAPI is the converter for Zod 3, which the stack pins; its
   // replacement only exists for Zod 4.
   /* eslint-disable @typescript-eslint/no-deprecated */
+  decorators.push(
+    ApiResponse({
+      status: options.status ?? 200,
+      description: 'Success',
+      ...(options.response === undefined ? {} : { schema: zodV3ToOpenAPI(options.response) }),
+    }),
+  );
   if (options.body !== undefined) {
     decorators.push(ApiBody({ schema: zodV3ToOpenAPI(options.body) as Record<string, unknown> }));
   }

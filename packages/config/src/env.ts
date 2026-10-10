@@ -46,6 +46,7 @@ export const DEV_ONLY = {
   databaseCredentials: [
     'tableflow:tableflow',
     'tableflow_app:tableflow_app',
+    'tableflow_worker:tableflow_worker',
     'postgres:postgres',
   ] as readonly string[],
 } as const;
@@ -271,6 +272,7 @@ const schema = z
     GUEST_SESSIONS_PER_CODE_AND_IP_MAX: integer(1, 1000, 12),
     GUEST_OPEN_ORDERS_PER_SESSION_MAX: integer(1, 50, 3),
     GUEST_OPEN_ORDERS_PER_TABLE_MAX: integer(1, 500, 10),
+    REALTIME_REVALIDATE_SECONDS: integer(5, 300, 30),
     COOKIE_DOMAIN: z
       .string()
       .optional()
@@ -410,6 +412,13 @@ export interface Env {
   readonly guestOpenOrdersPerSessionMax: number;
   /** The same, for all guests at one table together. */
   readonly guestOpenOrdersPerTableMax: number;
+  /**
+   * How often every open realtime connection is checked again against live
+   * data (session revoked or expired, membership changed, venue suspended).
+   * Revocations through the API also end connections at once; this bounds the
+   * delay for everything else.
+   */
+  readonly realtimeRevalidateSeconds: number;
   readonly cookieDomain: string | undefined;
   /** Cookies carry the Secure flag in staging and production. */
   readonly secureCookies: boolean;
@@ -501,6 +510,7 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>> = p
     guestSessionsPerCodeAndIpMax: env.GUEST_SESSIONS_PER_CODE_AND_IP_MAX,
     guestOpenOrdersPerSessionMax: env.GUEST_OPEN_ORDERS_PER_SESSION_MAX,
     guestOpenOrdersPerTableMax: env.GUEST_OPEN_ORDERS_PER_TABLE_MAX,
+    realtimeRevalidateSeconds: env.REALTIME_REVALIDATE_SECONDS,
     cookieDomain: env.COOKIE_DOMAIN,
     secureCookies: isProductionLike(env.APP_ENV),
   });
@@ -539,5 +549,92 @@ export function loadToolingEnv(
     appEnv: parsed.data.APP_ENV,
     databaseMigrationUrl: parsed.data.DATABASE_MIGRATION_URL,
     webOrigin: parsed.data.WEB_ORIGIN,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Worker
+// ---------------------------------------------------------------------------
+
+const workerSchema = z
+  .object({
+    APP_ENV: oneOf(APP_ENVS, 'development'),
+    /** The worker role (tableflow_worker): worker_* functions only. */
+    WORKER_DATABASE_URL: postgresUrl,
+    REDIS_URL: redisUrl,
+    LOG_LEVEL: oneOf(LOG_LEVELS, 'info'),
+    WORKER_HEALTH_PORT: integer(0, 65_535, 3002),
+    WORKER_RELAY_INTERVAL_MS: integer(50, 10_000, 250),
+    WORKER_RELAY_BATCH: integer(1, 1000, 200),
+    WORKER_RELAY_PER_VENUE: integer(1, 1000, 50),
+    WORKER_ESCALATION_INTERVAL_SECONDS: integer(1, 60, 5),
+    WORKER_CLEANUP_INTERVAL_MINUTES: integer(1, 1440, 60),
+    WORKER_OUTBOX_ALERT_SECONDS: integer(5, 3600, 30),
+    GUEST_SESSION_RETENTION_DAYS: integer(1, 3650, 30),
+    OUTBOX_RETENTION_HOURS: integer(1, 8760, 72),
+  })
+  .superRefine((env, ctx) => {
+    if (!isProductionLike(env.APP_ENV)) return;
+    const url = parseUrl(env.WORKER_DATABASE_URL);
+    if (url === undefined) return;
+    const credentials = `${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`;
+    if (url.password === '' || DEV_ONLY.databaseCredentials.includes(credentials)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['WORKER_DATABASE_URL'],
+        message: `must not use empty or development credentials when APP_ENV=${env.APP_ENV}`,
+      });
+    }
+  });
+
+export interface WorkerEnv {
+  readonly appEnv: AppEnv;
+  readonly databaseUrl: string;
+  readonly redisUrl: string;
+  readonly logLevel: LogLevel;
+  /** Port of the liveness/readiness endpoint; 0 disables it. */
+  readonly healthPort: number;
+  /** Pause of the outbox relay when there was nothing to publish. */
+  readonly relayIntervalMs: number;
+  readonly relayBatch: number;
+  readonly relayPerVenue: number;
+  readonly escalationIntervalSeconds: number;
+  readonly cleanupIntervalMinutes: number;
+  /** The reconciler alerts when the oldest unpublished event is older than this. */
+  readonly outboxAlertSeconds: number;
+  /** EXTERNAL VALIDATION REQUIRED: the legal retention period of guest session data. */
+  readonly guestSessionRetentionDays: number;
+  /** How long published events stay available for catch-up. */
+  readonly outboxRetentionHours: number;
+}
+
+/** Environment of the worker process. Fails fast, never prints a value. */
+export function loadWorkerEnv(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+): WorkerEnv {
+  const parsed = workerSchema.safeParse(withoutEmpty(source));
+  if (!parsed.success) {
+    throw new EnvValidationError(
+      parsed.error.issues.map((issue) => ({
+        variable: String(issue.path[0] ?? 'environment'),
+        message: describe(issue),
+      })),
+    );
+  }
+  const env = parsed.data;
+  return Object.freeze({
+    appEnv: env.APP_ENV,
+    databaseUrl: env.WORKER_DATABASE_URL,
+    redisUrl: env.REDIS_URL,
+    logLevel: env.LOG_LEVEL,
+    healthPort: env.WORKER_HEALTH_PORT,
+    relayIntervalMs: env.WORKER_RELAY_INTERVAL_MS,
+    relayBatch: env.WORKER_RELAY_BATCH,
+    relayPerVenue: env.WORKER_RELAY_PER_VENUE,
+    escalationIntervalSeconds: env.WORKER_ESCALATION_INTERVAL_SECONDS,
+    cleanupIntervalMinutes: env.WORKER_CLEANUP_INTERVAL_MINUTES,
+    outboxAlertSeconds: env.WORKER_OUTBOX_ALERT_SECONDS,
+    guestSessionRetentionDays: env.GUEST_SESSION_RETENTION_DAYS,
+    outboxRetentionHours: env.OUTBOX_RETENTION_HOURS,
   });
 }
