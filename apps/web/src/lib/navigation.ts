@@ -1,0 +1,64 @@
+import type { Me } from './api.ts';
+
+/** Where a signed-in (or half signed-in) staff user belongs right now. */
+export type StaffStep = 'mfa-verify' | 'mfa-setup' | 'ready';
+
+export function stepFor(me: Pick<Me, 'mfa'>): StaffStep {
+  switch (me.mfa.state) {
+    case 'VERIFICATION_REQUIRED':
+      return 'mfa-verify';
+    case 'ENROLLMENT_REQUIRED':
+      return 'mfa-setup';
+    case 'NOT_REQUIRED':
+    case 'VERIFIED':
+      return 'ready';
+  }
+}
+
+export const ROUTES = {
+  login: '/login',
+  mfaVerify: '/login/mfa',
+  mfaSetup: '/mfa/setup',
+  venues: '/venues',
+  orders: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/orders`,
+} as const;
+
+export function routeForStep(step: StaffStep, next: string | null): string {
+  switch (step) {
+    case 'mfa-verify':
+      return withNext(ROUTES.mfaVerify, next);
+    case 'mfa-setup':
+      return withNext(ROUTES.mfaSetup, next);
+    case 'ready':
+      return safeNextPath(next) ?? ROUTES.venues;
+  }
+}
+
+export function withNext(path: string, next: string | null): string {
+  const safe = safeNextPath(next);
+  return safe === null ? path : `${path}?next=${encodeURIComponent(safe)}`;
+}
+
+/**
+ * A `?next=` value is only ever a path of THIS site: never another origin,
+ * a protocol-relative URL (`//evil`), a backslash trick or a script URL.
+ */
+export function safeNextPath(next: string | null | undefined): string | null {
+  if (next === null || next === undefined) return null;
+  if (!next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return null;
+  // Control characters (tabs and newlines are dropped by URL parsers).
+  for (const char of next) {
+    const code = char.charCodeAt(0);
+    if (code < 0x20 || code === 0x7f) return null;
+  }
+  try {
+    const url = new URL(next, 'https://tableflow.invalid');
+    if (url.origin !== 'https://tableflow.invalid') return null;
+    // The sign-in pages themselves are not a destination.
+    if (url.pathname === ROUTES.login || url.pathname.startsWith(`${ROUTES.login}/`)) return null;
+    if (url.pathname === ROUTES.mfaSetup) return null;
+    return `${url.pathname}${url.search}`;
+  } catch {
+    return null;
+  }
+}

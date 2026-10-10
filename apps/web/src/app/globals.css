@@ -1,0 +1,204 @@
+/* App layout only. Colours, type and components come from @tableflow/ui. */
+
+.skip-link {
+  position: absolute;
+  left: var(--tf-space-2);
+  top: -3rem;
+  z-index: 10;
+  padding: var(--tf-space-2) var(--tf-space-3);
+  background: var(--tf-surface);
+  border-radius: var(--tf-radius);
+}
+.skip-link:focus {
+  top: var(--tf-space-2);
+}
+
+.auth-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--tf-space-4);
+}
+.auth-card {
+  width: min(26rem, 100%);
+}
+.auth-card h1 {
+  margin: 0;
+  font-size: var(--tf-text-xl);
+}
+
+.shell-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-3);
+  padding: var(--tf-space-3) var(--tf-space-4);
+  background: var(--tf-surface);
+  border-bottom: 1px solid var(--tf-border);
+}
+.shell-header h1 {
+  margin: 0;
+  font-size: var(--tf-text-lg);
+  margin-right: auto;
+}
+.shell-main {
+  padding: var(--tf-space-4);
+}
+
+.venue-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--tf-space-3);
+  max-width: 40rem;
+}
+.venue-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tf-space-3);
+}
+
+.qr-box {
+  display: flex;
+  justify-content: center;
+  padding: var(--tf-space-3);
+  background: #fff;
+  border-radius: var(--tf-radius);
+}
+.secret {
+  font-family: var(--tf-font-mono);
+  word-break: break-all;
+  user-select: all;
+}
+.recovery-codes {
+  font-family: var(--tf-font-mono);
+  columns: 2;
+  padding-left: var(--tf-space-5);
+}
+
+/* ---- Waiter board (tablet first) ------------------------------------------- */
+
+.board-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+}
+.connection {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tf-space-1);
+  font-size: var(--tf-text-sm);
+  font-weight: 600;
+}
+.connection::before {
+  content: '';
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--tf-text-muted);
+}
+.connection--connected::before {
+  background: var(--tf-accent);
+}
+.connection--disconnected::before,
+.connection--offline::before {
+  background: var(--tf-danger);
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(15rem, 1fr));
+  gap: var(--tf-space-3);
+  overflow-x: auto;
+  align-items: start;
+}
+@media (max-width: 60rem) {
+  .board {
+    grid-template-columns: repeat(2, minmax(14rem, 1fr));
+  }
+}
+@media (max-width: 36rem) {
+  .board {
+    grid-template-columns: 1fr;
+  }
+}
+.board-column {
+  background: var(--tf-surface-muted);
+  border-radius: var(--tf-radius-lg);
+  padding: var(--tf-space-3);
+  min-height: 8rem;
+}
+.board-column h2 {
+  margin: 0 0 var(--tf-space-3);
+  font-size: var(--tf-text-md);
+  display: flex;
+  justify-content: space-between;
+}
+.board-column ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--tf-space-3);
+}
+
+.order-card {
+  display: grid;
+  gap: var(--tf-space-2);
+}
+.order-card--alarm {
+  border: 3px solid var(--tf-danger);
+  animation: tf-pulse 1.2s ease-in-out infinite;
+}
+@keyframes tf-pulse {
+  50% {
+    box-shadow: 0 0 0 6px var(--tf-danger-soft);
+  }
+}
+.order-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--tf-space-2);
+}
+.order-card h3 {
+  margin: 0;
+  font-size: var(--tf-text-lg);
+}
+.order-card .meta {
+  color: var(--tf-text-muted);
+  font-size: var(--tf-text-sm);
+}
+.order-lines {
+  margin: 0;
+  padding-left: var(--tf-space-4);
+}
+.order-lines .mods {
+  color: var(--tf-text-muted);
+  font-size: var(--tf-text-sm);
+}
+.order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-2);
+}
+.order-actions .tf-button--primary {
+  flex: 1 1 8rem;
+}
+
+.finished {
+  margin-top: var(--tf-space-5);
+}
+.finished ol {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--tf-space-3);
+}
+.board-notice {
+  margin-bottom: var(--tf-space-3);
+}

@@ -1,0 +1,100 @@
+'use client';
+
+import { Alert, Button, TextField } from '@tableflow/ui';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { type SubmitEvent, Suspense, useState } from 'react';
+import { useErrorText } from '../../../../components/error-text.tsx';
+import { api, call } from '../../../../lib/api.ts';
+import { formText } from '../../../../lib/form.ts';
+import { ROUTES, safeNextPath } from '../../../../lib/navigation.ts';
+
+export default function MfaVerifyPage() {
+  return (
+    <Suspense>
+      <MfaVerifyForm />
+    </Suspense>
+  );
+}
+
+function MfaVerifyForm() {
+  const t = useTranslations();
+  const errorText = useErrorText();
+  const router = useRouter();
+  const next = useSearchParams().get('next');
+  const [recovery, setRecovery] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = formText(new FormData(event.currentTarget), 'code').trim();
+    setBusy(true);
+    setError(null);
+    try {
+      await call(
+        api().POST('/api/v1/auth/mfa/verify', {
+          body: recovery ? { recoveryCode: value.toUpperCase() } : { code: value },
+        }),
+      );
+      router.replace(safeNextPath(next) ?? ROUTES.venues);
+    } catch (failure) {
+      setError(failure);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main id="content" className="auth-page">
+      <form
+        className="tf-card auth-card tf-stack"
+        onSubmit={(e) => void submit(e)}
+        noValidate
+        key={recovery ? 'recovery' : 'totp'}
+      >
+        <h1>{t('mfa.verifyTitle')}</h1>
+        <p>{t('mfa.verifyIntro')}</p>
+        {error === null ? null : (
+          <Alert tone="danger" live="alert">
+            {errorText(error)}
+          </Alert>
+        )}
+        {recovery ? (
+          <TextField
+            label={t('mfa.recoveryCode')}
+            hint={t('mfa.recoveryHint')}
+            name="code"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            required
+            autoFocus
+          />
+        ) : (
+          <TextField
+            label={t('mfa.code')}
+            name="code"
+            inputMode="numeric"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            autoComplete="one-time-code"
+            required
+            autoFocus
+          />
+        )}
+        <Button type="submit" block busy={busy}>
+          {t('mfa.verify')}
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setRecovery((value) => !value);
+            setError(null);
+          }}
+        >
+          {recovery ? t('mfa.useTotp') : t('mfa.useRecovery')}
+        </Button>
+      </form>
+    </main>
+  );
+}

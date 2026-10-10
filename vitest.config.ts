@@ -1,8 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
 /**
- * Four projects:
+ * Five projects:
  *  - unit:     pure logic, no I/O, runs anywhere;
+ *  - web:      the web app's client-side logic (board state, sync, navigation);
  *  - database: integration tests against a REAL PostgreSQL 16 (never mocks).
  *              Every test file creates its own database, so files run in parallel.
  *  - api:      the real NestJS application over HTTP (supertest) against a real
@@ -18,6 +19,13 @@ export default defineConfig({
           name: 'unit',
           environment: 'node',
           include: ['packages/{types,shared,config,validation,api-client}/src/**/*.test.ts'],
+        },
+      },
+      {
+        test: {
+          name: 'web',
+          environment: 'node',
+          include: ['apps/web/src/**/*.test.ts'],
         },
       },
       {

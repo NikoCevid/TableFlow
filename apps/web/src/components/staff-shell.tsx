@@ -1,0 +1,86 @@
+'use client';
+
+import { Alert, Button } from '@tableflow/ui';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { type ReactNode, useState } from 'react';
+import type { Me } from '../lib/api.ts';
+import { ROUTES } from '../lib/navigation.ts';
+import { type StaffSession, signOut, useStaffSession } from '../lib/use-staff-session.ts';
+import { useErrorText } from './error-text.tsx';
+
+/** Header and main region of every signed-in staff page. */
+export function StaffShell({
+  title,
+  status,
+  children,
+  showVenuesLink = true,
+}: {
+  readonly title: string;
+  readonly status?: ReactNode;
+  readonly children: (me: Me) => ReactNode;
+  readonly showVenuesLink?: boolean;
+}) {
+  const session = useStaffSession();
+  const t = useTranslations();
+  const router = useRouter();
+  const [leaving, setLeaving] = useState(false);
+
+  return (
+    <>
+      <header className="shell-header">
+        <h1>{title}</h1>
+        {status}
+        {showVenuesLink ? (
+          <Link className="tf-button tf-button--ghost" href={ROUTES.venues}>
+            {t('nav.venues')}
+          </Link>
+        ) : null}
+        <Button
+          variant="secondary"
+          busy={leaving}
+          onClick={() => {
+            setLeaving(true);
+            void signOut((path) => {
+              router.replace(path);
+            });
+          }}
+        >
+          {t('nav.logout')}
+        </Button>
+      </header>
+      <main id="content" className="shell-main">
+        <SessionBody session={session}>{children}</SessionBody>
+      </main>
+    </>
+  );
+}
+
+function SessionBody({
+  session,
+  children,
+}: {
+  session: StaffSession;
+  children: (me: Me) => ReactNode;
+}) {
+  const t = useTranslations();
+  const errorText = useErrorText();
+  switch (session.status) {
+    case 'loading':
+      return <p role="status">{t('app.loading')}</p>;
+    case 'error':
+      return (
+        <div className="tf-stack">
+          <Alert tone="danger" live="alert">
+            {errorText(session.error)}
+          </Alert>
+          <div>
+            <Button onClick={session.retry}>{t('board.refresh')}</Button>
+          </div>
+        </div>
+      );
+    case 'ready':
+      return <>{children(session.me)}</>;
+  }
+}

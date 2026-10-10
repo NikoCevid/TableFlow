@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "plugins": [{ "name": "next" }]
+  },
+  "include": ["next.config.ts", "playwright.config.ts", "src", "e2e", ".next/types/**/*.ts"],
+  "exclude": ["node_modules", ".next"]
+}

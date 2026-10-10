@@ -1,0 +1,240 @@
+'use client';
+
+import { ApiError } from '@tableflow/api-client';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  type RealtimeEvent,
+  type StaffOrder,
+  type TransitionResult,
+  type TransitionTarget,
+  api,
+  call,
+  ifMatch,
+} from './api.ts';
+import { BoardStore } from './board-store.ts';
+import { OrdersSync, type SyncSource } from './sync.ts';
+import type { RealtimeEndCode } from './use-staff-socket.ts';
+import { type ConnectionState, useStaffSocket } from './use-staff-socket.ts';
+
+/** Fallback refresh while the board is open (also when the socket looks fine). */
+export const POLL_INTERVAL_MS = 15_000;
+const ACTIVE_PAGE = 100;
+const ACTIVE_PAGES_MAX = 5;
+const FINISHED_LOADED = 20;
+
+function venueSource(venueId: string): SyncSource {
+  const params = { path: { venueId } };
+  return {
+    events: (after) =>
+      call(
+        api().GET('/api/v1/venues/{venueId}/events', {
+          params: { ...params, query: after === null ? {} : { after } },
+        }),
+      ),
+    async orders() {
+      const all: StaffOrder[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < ACTIVE_PAGES_MAX; page += 1) {
+        const result = await call(
+          api().GET('/api/v1/venues/{venueId}/orders', {
+            params: {
+              ...params,
+              query: { active: 'true', limit: ACTIVE_PAGE, ...(cursor ? { cursor } : {}) },
+            },
+          }),
+        );
+        all.push(...result.items);
+        if (result.nextCursor === null) break;
+        cursor = result.nextCursor;
+      }
+      const finished = await call(
+        api().GET('/api/v1/venues/{venueId}/orders', {
+          params: { ...params, query: { status: 'DELIVERED,CANCELLED', limit: FINISHED_LOADED } },
+        }),
+      );
+      return [...all, ...finished.items];
+    },
+    async order(orderId) {
+      try {
+        return await call(
+          api().GET('/api/v1/venues/{venueId}/orders/{orderId}', {
+            params: { path: { venueId, orderId } },
+          }),
+        );
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'NOT_FOUND') return null;
+        throw error;
+      }
+    },
+  };
+}
+
+export interface OrdersBoard {
+  readonly orders: ReadonlyMap<string, StaffOrder>;
+  readonly loaded: boolean;
+  readonly loadError: unknown;
+  readonly connection: ConnectionState | 'offline';
+  readonly lastSync: number | null;
+  readonly refresh: () => void;
+  /** Moves an order; resolves with the server's answer, never optimistically. */
+  readonly transition: (
+    order: StaffOrder,
+    to: TransitionTarget,
+    reason?: string,
+  ) => Promise<TransitionResult>;
+  readonly acknowledge: (order: StaffOrder) => Promise<TransitionResult>;
+}
+
+function subscribeOnline(listener: () => void): () => void {
+  window.addEventListener('online', listener);
+  window.addEventListener('offline', listener);
+  return () => {
+    window.removeEventListener('online', listener);
+    window.removeEventListener('offline', listener);
+  };
+}
+
+/** Whether the browser believes it has a network (a hint only: the socket is the truth). */
+function useOnline(): boolean {
+  return useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
+}
+
+export function useOrdersBoard(
+  venueId: string,
+  onEnded: (code: RealtimeEndCode) => void,
+): OrdersBoard {
+  // One store per mounted board; the page remounts the board when the venue changes.
+  const [store] = useState(() => new BoardStore());
+  const board = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const sync = useMemo(() => new OrdersSync(venueSource(venueId), store), [venueId, store]);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [lastSync, setLastSync] = useState<number | null>(null);
+  const online = useOnline();
+
+  const run = useCallback(
+    (step: () => Promise<void>) => {
+      step().then(
+        () => {
+          setLoadError(null);
+          setLastSync(Date.now());
+        },
+        (error: unknown) => {
+          setLoadError(error);
+          if (
+            error instanceof ApiError &&
+            (error.code === 'UNAUTHENTICATED' ||
+              error.code === 'SESSION_EXPIRED' ||
+              error.code === 'FORBIDDEN' ||
+              error.code === 'NOT_FOUND' ||
+              error.code === 'MFA_REQUIRED')
+          ) {
+            onEnded(error.code);
+          }
+        },
+      );
+    },
+    [onEnded],
+  );
+
+  useEffect(() => {
+    run(() => sync.reload());
+    return () => {
+      sync.stop();
+    };
+  }, [sync, run]);
+
+  const connection = useStaffSocket(venueId, {
+    onEvent: (event: RealtimeEvent) => {
+      run(() => sync.onEvent(event));
+    },
+    onConnected: () => {
+      run(() => sync.catchUp());
+    },
+    onEnded,
+  });
+
+  // Polling fallback, and catching up when the tablet wakes or the network returns.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      run(() => sync.catchUp());
+    }, POLL_INTERVAL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') run(() => sync.catchUp());
+    };
+    const onOnline = () => {
+      run(() => sync.catchUp());
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [sync, run]);
+
+  const afterChange = useCallback(
+    async (request: Promise<TransitionResult>, order: StaffOrder) => {
+      try {
+        const result = await request;
+        store.upsert(result.order);
+        return result;
+      } catch (error) {
+        // Whatever happened, show the order as the server has it now.
+        void sync.refetch(order.id).catch(() => undefined);
+        throw error;
+      }
+    },
+    [sync, store],
+  );
+
+  const transition = useCallback<OrdersBoard['transition']>(
+    (order, to, reason) =>
+      afterChange(
+        call(
+          api().POST('/api/v1/venues/{venueId}/orders/{orderId}/transitions', {
+            params: {
+              path: { venueId, orderId: order.id },
+              header: { 'If-Match': ifMatch(order.version) },
+            },
+            body: reason === undefined ? { to } : { to, reason },
+          }),
+        ),
+        order,
+      ),
+    [venueId, afterChange],
+  );
+
+  const acknowledge = useCallback<OrdersBoard['acknowledge']>(
+    (order) =>
+      afterChange(
+        call(
+          api().POST('/api/v1/venues/{venueId}/orders/{orderId}/acknowledge', {
+            params: {
+              path: { venueId, orderId: order.id },
+              header: { 'If-Match': ifMatch(order.version) },
+            },
+          }),
+        ),
+        order,
+      ),
+    [venueId, afterChange],
+  );
+
+  return {
+    orders: board.orders,
+    loaded: board.loaded,
+    loadError,
+    connection: online ? connection : 'offline',
+    lastSync,
+    refresh: () => {
+      run(() => sync.reload());
+    },
+    transition,
+    acknowledge,
+  };
+}

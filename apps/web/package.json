@@ -1,0 +1,38 @@
+{
+  "name": "@tableflow/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "e2e": "tsx e2e/prepare.ts && playwright test"
+  },
+  "dependencies": {
+    "@tableflow/api-client": "workspace:*",
+    "@tableflow/shared": "workspace:*",
+    "@tableflow/types": "workspace:*",
+    "@tableflow/ui": "workspace:*",
+    "@tableflow/validation": "workspace:*",
+    "next": "16.3.8",
+    "next-intl": "4.14.8",
+    "qrcode": "1.5.4",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "socket.io-client": "4.8.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.13.0",
+    "@playwright/test": "1.63.0",
+    "@types/pg": "8.23.1",
+    "@types/qrcode": "1.5.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "ioredis": "5.11.1",
+    "otpauth": "9.5.2",
+    "pg": "8.23.1",
+    "tsx": "^4.23.15"
+  }
+}

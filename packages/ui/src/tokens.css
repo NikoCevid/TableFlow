@@ -1,0 +1,294 @@
+/*
+ * TableFlow design tokens and base components.
+ *
+ * Everything visual is a CSS variable: a venue brand or a redesign replaces
+ * these values without touching any component or any logic. Components use
+ * only the variables below.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Neutrals */
+  --tf-bg: #f6f6f4;
+  --tf-surface: #ffffff;
+  --tf-surface-muted: #efefec;
+  --tf-border: #d4d4cf;
+  --tf-text: #1c1c1a;
+  --tf-text-muted: #55554f;
+
+  /* Accent and states (each pair meets WCAG AA for text on its background) */
+  --tf-accent: #1d5c4a;
+  --tf-accent-text: #ffffff;
+  --tf-accent-soft: #dcebe5;
+  --tf-danger: #a3221b;
+  --tf-danger-text: #ffffff;
+  --tf-danger-soft: #f8dedb;
+  --tf-warning: #7a4d00;
+  --tf-warning-soft: #fbecc9;
+  --tf-info-soft: #dde8f6;
+  --tf-info: #1f4a7a;
+  --tf-focus: #1f6feb;
+
+  /* Type */
+  --tf-font:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --tf-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --tf-text-sm: 0.875rem;
+  --tf-text-md: 1rem;
+  --tf-text-lg: 1.25rem;
+  --tf-text-xl: 1.625rem;
+
+  /* Space, shape */
+  --tf-space-1: 0.25rem;
+  --tf-space-2: 0.5rem;
+  --tf-space-3: 0.75rem;
+  --tf-space-4: 1rem;
+  --tf-space-5: 1.5rem;
+  --tf-space-6: 2rem;
+  --tf-radius: 0.5rem;
+  --tf-radius-lg: 0.875rem;
+  --tf-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 8px rgb(0 0 0 / 0.06);
+
+  /* Touch targets: at least 44 px (WCAG 2.2, 2.5.8 and platform guidance) */
+  --tf-touch: 2.75rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tf-bg: #141413;
+    --tf-surface: #1e1e1c;
+    --tf-surface-muted: #2a2a27;
+    --tf-border: #3d3d39;
+    --tf-text: #f0f0ec;
+    --tf-text-muted: #b5b5ad;
+    --tf-accent: #6cc3a5;
+    --tf-accent-text: #0d1f19;
+    --tf-accent-soft: #1d3a31;
+    --tf-danger: #ff8d84;
+    --tf-danger-text: #2a0806;
+    --tf-danger-soft: #4a1e1a;
+    --tf-warning: #f3c35b;
+    --tf-warning-soft: #3d2f10;
+    --tf-info-soft: #1c2c40;
+    --tf-info: #a9c8f0;
+    --tf-focus: #79aaff;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--tf-bg);
+  color: var(--tf-text);
+  font-family: var(--tf-font);
+  font-size: var(--tf-text-md);
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 3px solid var(--tf-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.tf-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- Button ---------------------------------------------------------------- */
+
+.tf-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tf-space-2);
+  min-height: var(--tf-touch);
+  min-width: var(--tf-touch);
+  padding: var(--tf-space-2) var(--tf-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--tf-radius);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.tf-button[disabled],
+.tf-button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.tf-button--primary {
+  background: var(--tf-accent);
+  color: var(--tf-accent-text);
+}
+.tf-button--secondary {
+  background: var(--tf-surface);
+  color: var(--tf-text);
+  border-color: var(--tf-border);
+}
+.tf-button--danger {
+  background: var(--tf-danger);
+  color: var(--tf-danger-text);
+}
+.tf-button--ghost {
+  background: transparent;
+  color: var(--tf-text);
+}
+.tf-button--block {
+  width: 100%;
+}
+
+/* ---- Fields ---------------------------------------------------------------- */
+
+.tf-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-1);
+}
+.tf-field__label {
+  font-weight: 600;
+}
+.tf-field__hint {
+  color: var(--tf-text-muted);
+  font-size: var(--tf-text-sm);
+}
+.tf-field__error {
+  color: var(--tf-danger);
+  font-size: var(--tf-text-sm);
+  font-weight: 600;
+}
+.tf-input {
+  min-height: var(--tf-touch);
+  padding: var(--tf-space-2) var(--tf-space-3);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius);
+  background: var(--tf-surface);
+  color: var(--tf-text);
+  font: inherit;
+}
+.tf-input[aria-invalid='true'] {
+  border-color: var(--tf-danger);
+}
+textarea.tf-input {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+/* ---- Alert ----------------------------------------------------------------- */
+
+.tf-alert {
+  padding: var(--tf-space-3) var(--tf-space-4);
+  border-radius: var(--tf-radius);
+  border-left: 4px solid;
+}
+.tf-alert--info {
+  background: var(--tf-info-soft);
+  border-color: var(--tf-info);
+}
+.tf-alert--warning {
+  background: var(--tf-warning-soft);
+  border-color: var(--tf-warning);
+}
+.tf-alert--danger {
+  background: var(--tf-danger-soft);
+  border-color: var(--tf-danger);
+}
+.tf-alert--success {
+  background: var(--tf-accent-soft);
+  border-color: var(--tf-accent);
+}
+
+/* ---- Badge ----------------------------------------------------------------- */
+
+.tf-badge {
+  display: inline-block;
+  padding: 0 var(--tf-space-2);
+  border-radius: 999px;
+  font-size: var(--tf-text-sm);
+  font-weight: 700;
+  background: var(--tf-surface-muted);
+  color: var(--tf-text);
+}
+.tf-badge--danger {
+  background: var(--tf-danger);
+  color: var(--tf-danger-text);
+}
+.tf-badge--warning {
+  background: var(--tf-warning-soft);
+  color: var(--tf-warning);
+}
+.tf-badge--accent {
+  background: var(--tf-accent-soft);
+  color: var(--tf-text);
+}
+
+/* ---- Card ------------------------------------------------------------------ */
+
+.tf-card {
+  background: var(--tf-surface);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+  box-shadow: var(--tf-shadow);
+  padding: var(--tf-space-4);
+}
+
+/* ---- Dialog ---------------------------------------------------------------- */
+
+.tf-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  border: none;
+  border-radius: var(--tf-radius-lg);
+  padding: var(--tf-space-5);
+  background: var(--tf-surface);
+  color: var(--tf-text);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.3);
+}
+.tf-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.tf-dialog__title {
+  margin: 0 0 var(--tf-space-3);
+  font-size: var(--tf-text-lg);
+}
+.tf-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--tf-space-2);
+  margin-top: var(--tf-space-4);
+}
+
+/* ---- Stack ----------------------------------------------------------------- */
+
+.tf-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-4);
+}
+.tf-stack--tight {
+  gap: var(--tf-space-2);
+}
