@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { INestApplication } from '@nestjs/common';
 import type { Env } from '@tableflow/config';
 import supertest from 'supertest';
@@ -7,6 +9,7 @@ import { listRoutes } from '../src/common/security/route-catalog.ts';
 import { InMemoryEmailProvider } from '../src/infra/email/in-memory-email-provider.ts';
 import { createLogger } from '../src/infra/logging/logger.ts';
 import { MemoryRateLimiter } from '../src/infra/rate-limit/memory-rate-limiter.ts';
+import { exportOpenApiJson } from '../src/openapi/export.ts';
 import {
   API,
   PASSWORD,
@@ -197,5 +200,30 @@ describe('environment-dependent behaviour', () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe('the committed OpenAPI document (source of the web client)', () => {
+  it('packages/api-client/openapi.json matches the application; run `pnpm api-client:generate` if not', async () => {
+    const committed = readFileSync(
+      fileURLToPath(new URL('../../../packages/api-client/openapi.json', import.meta.url)),
+      'utf8',
+    );
+    expect(committed).toBe(await exportOpenApiJson());
+  });
+
+  it('documents every path parameter, If-Match and Idempotency-Key where a route needs them', async () => {
+    const document = JSON.parse(await exportOpenApiJson()) as {
+      paths: Record<string, Record<string, { parameters?: { name: string; in: string }[] }>>;
+    };
+    const transition =
+      document.paths['/api/v1/venues/{venueId}/orders/{orderId}/transitions']?.post;
+    expect(transition?.parameters?.map((p) => `${p.in}:${p.name}`).sort()).toEqual([
+      'header:If-Match',
+      'path:orderId',
+      'path:venueId',
+    ]);
+    const place = document.paths['/api/v1/guest/orders']?.post;
+    expect(place?.parameters?.map((p) => `${p.in}:${p.name}`)).toEqual(['header:Idempotency-Key']);
   });
 });

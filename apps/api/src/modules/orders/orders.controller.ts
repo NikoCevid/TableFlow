@@ -81,6 +81,7 @@ export class OrdersController {
   @RequirePermission('order.transition')
   @RateLimit(WRITE_LIMIT)
   @ApiDoc({
+    ifMatch: true,
     tag: 'orders',
     summary:
       'Move an order to another status (one of allowedTransitions). Requires If-Match. Already there: changed=false.',
@@ -119,6 +120,7 @@ export class OrdersController {
   @RequirePermission('order.transition')
   @RateLimit(WRITE_LIMIT)
   @ApiDoc({
+    ifMatch: true,
     tag: 'orders',
     summary:
       'Mark an order the venue accepted by itself (AUTO) as seen by staff. Requires If-Match.',

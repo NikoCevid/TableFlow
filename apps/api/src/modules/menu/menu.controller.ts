@@ -135,6 +135,7 @@ export class CategoriesController {
   @RequirePermission('menu.write')
   @RateLimit(WRITE_LIMIT)
   @ApiDoc({
+    ifMatch: true,
     tag: 'menu',
     summary: 'Update a category (rename, reorder, show or hide). Requires If-Match.',
     body: updateCategorySchema,
@@ -165,6 +166,7 @@ export class CategoriesController {
   @RequirePermission('menu.write')
   @RateLimit(WRITE_LIMIT)
   @ApiDoc({
+    ifMatch: true,
     tag: 'menu',
     summary: 'Delete a category. Refused while it has products. Requires If-Match.',
     status: 204,
@@ -234,6 +236,7 @@ export class ProductsController {
   @RequirePermission('menu.write')
   @RateLimit(WRITE_LIMIT)
   @ApiDoc({
+    ifMatch: true,
     tag: 'menu',
     summary:
       'Update a product: price, texts, image, category, availability, modifier groups. Requires If-Match.',
@@ -259,6 +262,7 @@ export class ProductsController {
   @RequirePermission('menu.write')
   @RateLimit(WRITE_LIMIT)
   @ApiDoc({
+    ifMatch: true,
     tag: 'menu',
     summary: 'Delete a product (soft: past orders keep it). Requires If-Match.',
     status: 204,
@@ -324,6 +328,7 @@ export class ModifierGroupsController {
   @RequirePermission('menu.write')
   @RateLimit(WRITE_LIMIT)
   @ApiDoc({
+    ifMatch: true,
     tag: 'menu',
     summary: 'Update a modifier group. Requires If-Match.',
     body: updateModifierGroupSchema,
@@ -354,6 +359,7 @@ export class ModifierGroupsController {
   @RequirePermission('menu.write')
   @RateLimit(WRITE_LIMIT)
   @ApiDoc({
+    ifMatch: true,
     tag: 'menu',
     summary:
       'Delete a modifier group and its modifiers. Refused while a product offers it. Requires If-Match.',
@@ -408,6 +414,7 @@ export class ModifierGroupsController {
   @RequirePermission('menu.write')
   @RateLimit(WRITE_LIMIT)
   @ApiDoc({
+    ifMatch: true,
     tag: 'menu',
     summary: 'Update a modifier. Requires If-Match with the ETag of the modifier.',
     body: updateModifierSchema,
@@ -440,6 +447,7 @@ export class ModifierGroupsController {
   @RequirePermission('menu.write')
   @RateLimit(WRITE_LIMIT)
   @ApiDoc({
+    ifMatch: true,
     tag: 'menu',
     summary: 'Delete a modifier. Requires If-Match with the ETag of the modifier.',
     status: 204,

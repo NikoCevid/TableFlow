@@ -17,7 +17,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['packages/{types,shared,config,validation}/src/**/*.test.ts'],
+          include: ['packages/{types,shared,config,validation,api-client}/src/**/*.test.ts'],
         },
       },
       {

@@ -85,6 +85,7 @@ export class TablesController {
   @Patch(':tableId')
   @RequirePermission('table.write')
   @ApiDoc({
+    ifMatch: true,
     tag: 'tables',
     summary:
       'Update a table, deactivate it or pause ordering on it. Requires If-Match with the ETag of GET.',
@@ -114,6 +115,7 @@ export class TablesController {
   @HttpCode(204)
   @RequirePermission('table.write')
   @ApiDoc({
+    ifMatch: true,
     tag: 'tables',
     summary:
       'Delete a table (soft): its QR codes and guest sessions stop working. Requires If-Match with the ETag of GET.',
@@ -154,6 +156,7 @@ export class TablesController {
   @RequirePermission('qr.manage')
   @RateLimit({ rule: 'qrGeneratePerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
+    ifMatch: true,
     tag: 'qr',
     summary:
       'Replace the QR code of a table. The printed code stops working (at once, or after graceMinutes); the new QR URL is returned once. Requires If-Match with the ETag of GET .../qr.',
@@ -184,6 +187,7 @@ export class TablesController {
   @HttpCode(204)
   @RequirePermission('qr.manage')
   @ApiDoc({
+    ifMatch: true,
     tag: 'qr',
     summary:
       'Revoke every working QR code of a table without issuing a new one. Requires If-Match with the ETag of GET .../qr.',

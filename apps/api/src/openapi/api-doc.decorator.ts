@@ -2,6 +2,7 @@ import { applyDecorators } from '@nestjs/common';
 import {
   ApiBody,
   ApiCookieAuth,
+  ApiHeader,
   ApiOperation,
   ApiQuery,
   ApiResponse,
@@ -29,6 +30,10 @@ export interface ApiDocOptions {
    * are generated from it.
    */
   readonly response?: ZodTypeAny;
+  /** The route requires `If-Match: "<version>"` (optimistic concurrency). */
+  readonly ifMatch?: boolean;
+  /** The route requires an `Idempotency-Key` (UUID) header. */
+  readonly idempotencyKey?: boolean;
 }
 
 export const ERROR_ENVELOPE_SCHEMA: ApiResponseSchemaHost['schema'] = {
@@ -73,6 +78,24 @@ export function ApiDoc(options: ApiDocOptions): MethodDecorator {
       ...(options.response === undefined ? {} : { schema: zodV3ToOpenAPI(options.response) }),
     }),
   );
+  if (options.ifMatch === true) {
+    decorators.push(
+      ApiHeader({
+        name: 'If-Match',
+        required: true,
+        description: 'The ETag (version) of the resource as last read, e.g. "3".',
+      }),
+    );
+  }
+  if (options.idempotencyKey === true) {
+    decorators.push(
+      ApiHeader({
+        name: 'Idempotency-Key',
+        required: true,
+        description: 'A UUID per checkout, reused for retries of the same request.',
+      }),
+    );
+  }
   if (options.body !== undefined) {
     decorators.push(ApiBody({ schema: zodV3ToOpenAPI(options.body) as Record<string, unknown> }));
   }

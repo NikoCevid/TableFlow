@@ -56,6 +56,7 @@ export class GuestOrdersController {
     { rule: 'guestOrderCreatePerIp', by: 'ip', onLimiterFailure: 'closed' },
   )
   @ApiDoc({
+    idempotencyKey: true,
     tag: 'guest',
     summary:
       'Place an order (requires Idempotency-Key). The server prices it; expectedTotal is the total the guest agreed to. Not a receipt.',

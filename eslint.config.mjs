@@ -22,6 +22,8 @@ export default tseslint.config(
       '**/.next/**',
       '**/coverage/**',
       'packages/database/src/generated/**',
+      // Generated from the API's OpenAPI document (pnpm api-client:generate).
+      'packages/api-client/src/schema.ts',
     ],
   },
 

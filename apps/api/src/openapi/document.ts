@@ -21,7 +21,38 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
     .setVersion('0.1.0')
     .addCookieAuth(SESSION_COOKIE_NAME)
     .build();
-  return SwaggerModule.createDocument(app, config);
+  return withPathParameters(SwaggerModule.createDocument(app, config));
+}
+
+type Operation = { parameters?: { name: string; in: string }[] } & Record<string, unknown>;
+
+/**
+ * Declares every `{name}` of a path as a required path parameter (all of them
+ * are UUIDs in this API). Without decorator metadata Nest cannot infer them,
+ * and a generated client needs them.
+ */
+function withPathParameters(document: OpenAPIObject): OpenAPIObject {
+  for (const [path, item] of Object.entries(document.paths)) {
+    const names = [...path.matchAll(/\{([A-Za-z]+)\}/g)].map((match) => match[1] ?? '');
+    if (names.length === 0) continue;
+    for (const method of ['get', 'put', 'post', 'delete', 'patch'] as const) {
+      const operation = (item as Record<string, Operation | undefined>)[method];
+      if (operation === undefined) continue;
+      const declared = new Set(
+        (operation.parameters ?? []).filter((p) => p.in === 'path').map((p) => p.name),
+      );
+      const missing = names
+        .filter((name) => !declared.has(name))
+        .map((name) => ({
+          name,
+          in: 'path',
+          required: true,
+          schema: { type: 'string', format: 'uuid' },
+        }));
+      operation.parameters = [...missing, ...(operation.parameters ?? [])];
+    }
+  }
+  return document;
 }
 
 /** Serves the document and Swagger UI. Never called in production. */

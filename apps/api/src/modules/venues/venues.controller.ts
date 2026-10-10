@@ -79,6 +79,7 @@ export class VenuesController {
   @Patch(':venueId')
   @RequirePermission('venue.update')
   @ApiDoc({
+    ifMatch: true,
     tag: 'venues',
     summary:
       'Update venue settings (legal fields: owner only). Requires If-Match with the ETag of GET.',
