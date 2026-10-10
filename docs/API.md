@@ -503,6 +503,47 @@ Query: `limit`, `cursor`, `status=PENDING,CONFIRMED`, `active=true|false`
   cancellation, an audit entry, all in one transaction.
 - Rate limit `orderWritePerUser` 1200 / 10 min (fails open).
 
+- Staff orders also carry `escalatedAt` (null until the worker escalated the
+  order, A-111). An escalation does not change the order's version.
+
+## Realtime events
+
+| Method and path               | Permission   | Query                                       | Success                                   |
+| ----------------------------- | ------------ | ------------------------------------------- | ----------------------------------------- |
+| `GET /venues/:venueId/events` | `order.read` | `after` (seq), `limit` (1-500, default 200) | 200 `{ events, lastSeq, hasMore, reset }` |
+
+- Without `after`: only `lastSeq`, the venue's latest event number. Remember
+  it before loading the orders, then ask for what came after.
+- `lastSeq` is always the venue's latest seq, also when `hasMore` is true:
+  continue after the last event of the page.
+- `reset: true`: the history after `after` is not complete any more (purged
+  after `OUTBOX_RETENTION_HOURS`, or a number from elsewhere). Reload the
+  orders.
+- Events: `{ type, id, version, seq }` with `type` one of `order.created`,
+  `order.confirmed`, `order.preparing`, `order.ready`, `order.delivered`,
+  `order.cancelled`, `order.acknowledged`, `order.escalated`. Fetch the order
+  if `version` is newer than the one you have (an escalation keeps the
+  version: fetch when your copy has no `escalatedAt`).
+
+### Socket.IO
+
+- Path `/api/v1/realtime` on the API origin; transports WebSocket and long
+  polling; the browser sends the cookie (`withCredentials: true`). The
+  handshake is refused unless `Origin` is `WEB_ORIGIN`.
+- Namespace `/staff`, with `auth: { venueId }`: an active member with
+  `order.read` and a satisfied second factor. Namespace `/guest`: a live guest
+  session. The root namespace is refused.
+- Server to client: `event` (the shape above; guests get no `seq` and no
+  escalations, and only their own orders) and `ended` (`{ code }`, right
+  before the server disconnects). Clients send nothing; anything sent is
+  ignored.
+- A refused handshake arrives as `connect_error` with `data.code`
+  (`UNAUTHENTICATED`, `SESSION_EXPIRED`, `MFA_REQUIRED`, `NOT_FOUND`,
+  `FORBIDDEN`, `ORIGIN_REJECTED`, `RATE_LIMITED`, `VALIDATION_FAILED`).
+  `RATE_LIMITED` is worth retrying later; the others are not.
+- Rate limit `realtimeConnectPerIp` 600 / min (staff fail open, guests fail
+  closed).
+
 ## Health
 
 | Method and path | Access | Answer                                                                                            |
@@ -522,5 +563,5 @@ The source of truth is `packages/shared/src/permissions.ts`.
 
 ## Not in this phase
 
-The event catch-up endpoint and the WebSocket gateway arrive with phase 6.
-Outbox events are written now; nothing publishes them yet.
+The guest UI (phase 7) and the admin UI (phase 8) use these same endpoints.
+Audit browsing and analytics endpoints arrive with phase 9.

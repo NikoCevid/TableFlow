@@ -168,7 +168,7 @@ or ambiguous. Any of them can be changed; none is hidden.
   `Referer`.
 - **A-38 Retention of authentication rows** (`cleanup_expired_auth()`):
   sessions 30 days after they ended, reset tokens 7 days after expiry. The
-  function exists; the worker that calls it arrives in phase 6.
+  worker calls it with the retention job (phase 6, A-113).
   **EXTERNAL VALIDATION REQUIRED** for the periods (GDPR).
 - **A-39 Extra triggers on authentication tables**: a session's identity and
   hard limits are immutable and a revocation is final; a used reset token or
@@ -462,6 +462,93 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   would make order creation fail with a 500. Venue time zones are validated
   as IANA names on input; `Europe/Zagreb` is the only one in use.
 
+### Realtime, worker and web (phase 6)
+
+- **A-106 The worker has its own database role** (`tableflow_worker`, Q-03):
+  NOSUPERUSER, NOBYPASSRLS, no privilege on any table, view or sequence. It
+  may only EXECUTE the `worker_*` SECURITY DEFINER functions (claim and mark
+  outbox events, escalate, retention, backlog) and `cleanup_expired_auth()`.
+  Each cross-venue operation is one narrow function instead of a role that
+  bypasses RLS. The API role cannot call them; tests pin both grant lists.
+- **A-107 The database clock decides every worker time.** No worker function
+  takes a "now": a leaked worker credential cannot move a cut-off (purge
+  everything, escalate everything) and a skewed worker clock changes nothing.
+  Retention lengths stay arguments (bounded: 1..3650 days, 1..8760 hours).
+- **A-108 Outbox relay.** One relay at a time (transaction advisory lock);
+  per venue in seq order; round-robin across venues (at most
+  `WORKER_RELAY_PER_VENUE` each per batch). Events are marked published only
+  after Redis accepted every message, in the claim's transaction:
+  at-least-once delivery. Redis down: events stay pending, clients still see
+  everything through catch-up and polling. Malformed or unknown events are
+  logged and marked published (never retried forever).
+- **A-109 Realtime protocol.** Socket.IO at `/api/v1/realtime`, namespaces
+  `/staff` (one venue, `auth: { venueId }`) and `/guest`. The cookie is the
+  credential; the server chooses the rooms; clients send nothing. Payload
+  `{type, id, version, seq}` (guests: no `seq`, no escalations). Clients fetch
+  the order over REST. Every open socket is re-checked every
+  `REALTIME_REVALIDATE_SECONDS` (30); logout, password change and reset,
+  membership changes and table/QR changes end the affected sockets at once
+  (best effort; the re-check is the guarantee). The re-check does not extend
+  an idle session (it is not user activity).
+- **A-110 Catch-up** `GET /venues/:venueId/events?after=seq` (`order.read`):
+  `lastSeq` is the venue's latest seq; pages of up to 500; `reset: true` when
+  the requested history is no longer complete (purged, or a seq from
+  elsewhere). The client then reloads. Published events are kept
+  `OUTBOX_RETENTION_HOURS` (72); the purge deletes oldest first per venue, so
+  what remains never has holes.
+- **A-111 Escalation** (decided with the user: realtime alarm, no e-mail):
+  an order not acknowledged within the venue's `unacknowledged_alert_seconds`
+  gets ONE `order.escalated` event and an `order_escalations` row; the order
+  itself does not change (no new version). The board shows an "Eskalirano"
+  badge to every member of staff, and the alarm itself starts on the board at
+  the same threshold. Orders being acknowledged at that moment are skipped.
+  A log line with `metric: order_unacknowledged_escalated` is the metric.
+- **A-112 Retention of guest sessions** (Q-02, decided: anonymise): a session
+  that ended more than `GUEST_SESSION_RETENTION_DAYS` (30) ago is deleted when
+  nothing references it; one that placed orders keeps only what the orders
+  need and loses its IP hash. The period itself is **EXTERNAL VALIDATION
+  REQUIRED**. Idempotency keys are deleted after expiry (24 h), expired auth
+  sessions and reset tokens by `cleanup_expired_auth()`.
+- **A-113 Scheduled jobs** (BullMQ): escalation every
+  `WORKER_ESCALATION_INTERVAL_SECONDS` (5), retention every
+  `WORKER_CLEANUP_INTERVAL_MINUTES` (60), reconciler (outbox backlog alarm
+  above `WORKER_OUTBOX_ALERT_SECONDS`). Deterministic scheduler ids, 5
+  attempts with exponential backoff, a run that exhausts them stays in the
+  failed set (dead letters) and logs an alert. Every job is idempotent.
+- **A-114 The web app talks to the API directly** (`NEXT_PUBLIC_API_ORIGIN`),
+  with the API's HttpOnly cookie and CORS for `WEB_ORIGIN` only. Web and API
+  must be on the **same site** (e.g. `app.example.hr` and `api.example.hr`),
+  because the cookie is `SameSite=Lax`. The web server never sees a session
+  or a token; pages are rendered in the browser and every rule is the API's.
+- **A-115 The waiter board is never optimistic.** A change is shown only from
+  the server's answer; a refused or failed change refetches the order; an
+  older version never replaces a newer one (an escalated copy wins at the
+  same version). Sync: events trigger a REST fetch; a gap in seq triggers a
+  catch-up; reconnect, `visibilitychange`, the network returning and a 15 s
+  timer catch up too; `reset` or more than 25 changed orders reload
+  everything.
+- **A-116 Alarm on the board**: visual (banner with `role="alert"`, pulsing
+  card) as soon as an unattended order reaches the venue threshold, sound
+  only after a member of staff switches it on (browsers block sound without a
+  gesture); the button shows when the browser suspended the sound. The
+  screen is kept on with the Wake Lock API where available.
+- **A-117 Signing out leaves the page only when the server confirms** (or
+  says the session is already gone). Offline, the board says that signing out
+  did not happen (a shared tablet must not look signed out while it is not).
+- **A-118 An open board keeps the staff session alive** through its REST
+  polling (the board is in use), up to the absolute session limit (7 days).
+  Signing out, or any revocation, ends it at once.
+- **A-119 Web security headers** (`next.config.ts`): CSP (scripts and styles
+  `'self' 'unsafe-inline'`, connections only to the API), `frame-ancestors
+'none'`, `nosniff`, `no-referrer`, COOP, a restrictive Permissions-Policy,
+  and HSTS on https deployments. A nonce-based CSP without `'unsafe-inline'`
+  is phase 10.
+- **A-120 PWA**: a web manifest (installable on tablets). No service worker:
+  an offline cache of orders would show stale data as if it were current.
+- **A-121 Fifth migration, `20261010120000_realtime_worker`**,
+  adds `order_escalations`, `tf_uuidv7()`, the worker functions and grants.
+  The role itself is infrastructure (`infrastructure/postgres/init`).
+
 ### Configuration
 
 - **A-16 Production has no valid `EMAIL_PROVIDER` yet.** `console` is forbidden
@@ -473,13 +560,14 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
 
 ## 3. Open questions
 
+Resolved in phase 6: Q-02 (guest session retention: A-112) and Q-03 (worker
+access: A-106, A-107).
+
 These do not block the current phase. Each needs a decision before the phase named.
 
 | ID   | Question                                                                                                                                                                                                                                                                                                                                                                   | Needed by |
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | Q-01 | **Audit log retention.** `audit_logs` is append-only even for the owner role, but GDPR retention ("audit according to the rule") implies deleting old rows eventually. Needs a retention mechanism (e.g. time partitions dropped by a privileged job) and the retention period itself. **EXTERNAL VALIDATION REQUIRED** for the period.                                    | Phase 9   |
-| Q-02 | **Guest session retention (30 days).** A session that placed an order is referenced by it (`RESTRICT`) and cannot be deleted. Proposal: purge unreferenced sessions, anonymise referenced ones (`ip_hash = NULL`).                                                                                                                                                         | Phase 6   |
-| Q-03 | **Outbox relay access.** The worker must read unpublished events of all venues, which RLS forbids for the runtime role. Proposal: a `SECURITY DEFINER` claim function, not a second role with BYPASSRLS.                                                                                                                                                                   | Phase 6   |
 | Q-04 | **Invitation route naming.** The specification lists `POST /auth/invitations/accept` and `POST /invitations/accept-existing`. **Implemented as `POST /auth/invitations/accept-existing`** so both live under `/auth`; awaiting confirmation (renaming is a one-line change plus the route snapshot).                                                                       | Phase 3   |
 | Q-06 | **`EMAIL_PROVIDER=console` in staging.** The specification forbids it only in production. In staging it writes live reset and invitation tokens to the process log. Proposal: forbid it in staging too once a real provider adapter exists.                                                                                                                                | Phase 12  |
 | Q-07 | **Lost second factor.** A user who loses both the authenticator and the recovery codes cannot sign in, and there is deliberately no self-service reset. Needs an audited procedure (who may reset whose factor: an owner for their staff? the platform for an owner?).                                                                                                     | Phase 8   |
@@ -487,8 +575,10 @@ These do not block the current phase. Each needs a decision before the phase nam
 | Q-09 | **`__Host-` prefix for the staff cookie.** The guest cookie uses it where possible; the staff cookie is named `tf_session` by the specification. Renaming it to `__Host-tf_session` over HTTPS would stop a sibling subdomain from planting a session cookie.                                                                                                              | Phase 10  |
 | Q-10 | **CAPTCHA / Turnstile for guests.** Optional in the specification; not built. Decide whether and which provider (a third party that sees guest traffic: **EXTERNAL VALIDATION REQUIRED** for GDPR).                                                                                                                                                                        | Phase 10  |
 | Q-11 | **Object storage.** Which EU provider and bucket; the bucket must be private, allow `PUT` from `WEB_ORIGIN` with `Content-Type` (CORS, for uploads from the browser), and expire `uploads/` after one day (lifecycle). Static keys or role credentials. One real upload must be run against the chosen service (section 4).                                                | Phase 12  |
-| Q-12 | **Files of deleted images.** The row is soft-deleted and the file removed at once, best effort. A failed removal leaves a file no one can reach until something sweeps it. Proposal: a worker job that removes files of deleted and rejected images and reports what it found. A product photo can show a person: **EXTERNAL VALIDATION REQUIRED** for the retention rule. | Phase 6   |
+| Q-12 | **Files of deleted images.** The row is soft-deleted and the file removed at once, best effort. A failed removal leaves a file no one can reach until something sweeps it. Proposal: a worker job that removes files of deleted and rejected images and reports what it found. A product photo can show a person: **EXTERNAL VALIDATION REQUIRED** for the retention rule. | Phase 10  |
 | Q-13 | **Where images are served from.** The specification asks for a separate domain or a CDN. Images are private (cookie-authorised), so a CDN needs signed URLs or a public bucket for menu images. Today the API serves them itself with sandboxing headers.                                                                                                                  | Phase 12  |
+| Q-14 | **Escalation beyond the board.** Today an escalation is a badge and an event on every staff board (A-111). Push notifications or SMS to managers (post-Lite) need a provider (**EXTERNAL VALIDATION REQUIRED** for GDPR) and a decision on who is woken up at night.                                                                                                       | Post-Lite |
+| Q-15 | **Deployment topology of web and API.** They must be on the same site (A-114). Proposal: `app.<domain>` and `api.<domain>` behind one EU load balancer with TLS.                                                                                                                                                                                                           | Phase 12  |
 | Q-05 | **RPO/RTO.** Proposed RPO <= 5 min, RTO <= 1 h; to be confirmed.                                                                                                                                                                                                                                                                                                           | Phase 12  |
 
 ## 4. EXTERNAL VALIDATION REQUIRED
@@ -512,3 +602,5 @@ either absent (Lite) or explicitly marked as unvalidated.
   verifies no signatures. Before staging: one announced upload from a browser
   to the chosen bucket (pre-signed PUT, CORS), one read back, one delete.
 - **Retention of images** that may show people (see Q-12).
+- **Retention period of guest session data** (`GUEST_SESSION_RETENTION_DAYS`,
+  30 days by default, A-112) and of published realtime events.

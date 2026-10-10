@@ -39,9 +39,44 @@ Copy `.env.example` to `.env` for local development. `.env` is git-ignored.
 | `GUEST_OPEN_ORDERS_PER_SESSION_MAX`  |           | `3`             | Orders one guest session may have not yet accepted / not yet seen (1-50).                                                |
 | `GUEST_OPEN_ORDERS_PER_TABLE_MAX`    |           | `10`            | The same for all guests of one table (1-500). Must not be below the per-session value.                                   |
 | `RATE_LIMIT_OVERRIDES`               |           | unset           | JSON object replacing individual rate limits (see below).                                                                |
+| `REALTIME_REVALIDATE_SECONDS`        |           | `30`            | How often every open realtime connection is re-checked (5-300).                                                          |
 | `COOKIE_DOMAIN`                      |           | unset           | Leave empty for host-only cookies (recommended; also lets the guest cookie use the `__Host-` prefix).                    |
 
 Empty values (`COOKIE_DOMAIN=`) are treated as unset.
+
+### Worker (`apps/worker`)
+
+| Variable                             | Required | Default | Description                                                                                                                 |
+| ------------------------------------ | :------: | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `WORKER_DATABASE_URL`                |   yes    |         | PostgreSQL URL of the **worker role** (`tableflow_worker`). Staging and production refuse empty or development credentials. |
+| `REDIS_URL`, `APP_ENV`, `LOG_LEVEL`  |          |         | As for the API.                                                                                                             |
+| `WORKER_HEALTH_PORT`                 |          | `3002`  | `/health` and `/ready` (0 = off).                                                                                           |
+| `WORKER_RELAY_INTERVAL_MS`           |          | `250`   | Pause of the relay when nothing is pending (50-10000).                                                                      |
+| `WORKER_RELAY_BATCH`                 |          | `200`   | Events per relay batch (1-1000).                                                                                            |
+| `WORKER_RELAY_PER_VENUE`             |          | `50`    | Events per venue per batch (1-1000).                                                                                        |
+| `WORKER_ESCALATION_INTERVAL_SECONDS` |          | `5`     | How often unacknowledged orders are checked (1-60).                                                                         |
+| `WORKER_CLEANUP_INTERVAL_MINUTES`    |          | `60`    | Retention job interval (1-1440).                                                                                            |
+| `WORKER_OUTBOX_ALERT_SECONDS`        |          | `30`    | Alert when the oldest pending event is older (5-3600).                                                                      |
+| `GUEST_SESSION_RETENTION_DAYS`       |          | `30`    | Retention of ended guest sessions (1-3650). **EXTERNAL VALIDATION REQUIRED.**                                               |
+| `OUTBOX_RETENTION_HOURS`             |          | `72`    | How long published events stay available for catch-up (1-8760).                                                             |
+
+### Web (`apps/web`)
+
+| Variable                 | Required | Description                                                                                                                                                                                 |
+| ------------------------ | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_API_ORIGIN` |   yes    | Origin of the API as the browser reaches it (no path). `https` except on localhost. Inlined at **build** time; the build fails without it. Must be on the same site as the web app (A-114). |
+
+The API's `WEB_ORIGIN` must be the web app's origin (CORS, CSRF and the
+realtime handshake all check it).
+
+### End-to-end tests
+
+`pnpm test:e2e` uses the root `.env` (or `.env.example`) for credentials and
+replaces only the database name (`tableflow_e2e`, dropped and recreated each
+run) and the Redis database (5, flushed). Ports 3100 (web), 3101 (API) and
+3102 (worker) must be free. `PLAYWRIGHT_CHROMIUM_EXECUTABLE` points
+Playwright at an installed Chromium; `E2E_NEXT_DEV=1` runs against
+`next dev`.
 
 ## Rules by environment
 

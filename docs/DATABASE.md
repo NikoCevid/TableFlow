@@ -31,15 +31,16 @@ subject of most of this document.
 Roles are **infrastructure**, created by `infrastructure/postgres/init/01-roles.sh`
 (or by the hosting platform), never by migrations.
 
-| Role            | Purpose                        | Attributes                                                               |
-| --------------- | ------------------------------ | ------------------------------------------------------------------------ |
-| `tableflow`     | owner: migrations, seed, tests | owns every object; `NOSUPERUSER`; `CREATEDB` in development/CI only      |
-| `tableflow_app` | runtime: API and worker        | not an owner, `NOSUPERUSER`, `NOBYPASSRLS`, `NOCREATEROLE`, `NOCREATEDB` |
+| Role               | Purpose                        | Attributes                                                                                                                     |
+| ------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `tableflow`        | owner: migrations, seed, tests | owns every object; `NOSUPERUSER`; `CREATEDB` in development/CI only                                                            |
+| `tableflow_app`    | runtime: API                   | not an owner, `NOSUPERUSER`, `NOBYPASSRLS`, `NOCREATEROLE`, `NOCREATEDB`                                                       |
+| `tableflow_worker` | worker process                 | like `tableflow_app`, and **no privilege on any table**: EXECUTE on the `worker_*` functions and `cleanup_expired_auth()` only |
 
-The migration grants privileges to `tableflow_app` by name, so the role must
-exist before migrating.
+The migrations grant privileges to both roles by name, so they must exist
+before migrating.
 
-## Tables (27)
+## Tables (28)
 
 Four migrations:
 
@@ -183,6 +184,28 @@ to read the code from a `pg` or Prisma error.
 | `TF011` | a media asset must be created as a PENDING upload                    |
 | `40001` | order version compare-and-swap lost                                  |
 | `42501` | permission denied, RLS violation, or platform administrator required |
+
+### Realtime and worker (fifth migration)
+
+`20261010120000_realtime_worker`:
+
+- `order_escalations` (tenant table, RLS, append-only, composite FK to the
+  order): one row per escalated order; the API role may only read it.
+- `tf_uuidv7()`: UUIDv7 inside the database, for the escalation events the
+  worker functions insert.
+- Worker functions (SECURITY DEFINER, `search_path` pinned, arguments
+  validated with SQLSTATE 22023, EXECUTE for `tableflow_worker` only). None
+  takes a time: `now()` of the database decides.
+
+| Function                                       | Does                                                                                                                                    |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `worker_outbox_claim(limit, per_venue)`        | one relay at a time (advisory lock); round-robin across venues, per venue in seq order; rows locked until the caller's transaction ends |
+| `worker_outbox_mark_published(ids)`            | marks claimed events published                                                                                                          |
+| `worker_escalate_unacknowledged_orders(limit)` | escalates overdue unacknowledged orders once, with an `order.escalated` event; skips orders being acknowledged                          |
+| `worker_cleanup_guest_sessions(days, batch)`   | deletes unreferenced ended sessions, anonymises referenced ones                                                                         |
+| `worker_cleanup_idempotency_keys(batch)`       | deletes expired keys                                                                                                                    |
+| `worker_cleanup_outbox(hours, batch)`          | deletes published events older than the window, oldest first per venue (no holes)                                                       |
+| `worker_outbox_backlog()`                      | count and age of pending events (reconciler)                                                                                            |
 
 ## Row Level Security
 

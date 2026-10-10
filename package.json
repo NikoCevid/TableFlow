@@ -29,6 +29,8 @@
     "test:api": "vitest run --project api",
     "dev:api": "pnpm --filter @tableflow/api run dev",
     "dev:worker": "pnpm --filter @tableflow/worker run dev",
+    "dev:web": "pnpm --filter @tableflow/web run dev",
+    "test:e2e": "pnpm --filter @tableflow/web run e2e",
     "test:worker": "vitest run --project worker",
     "api-client:generate": "pnpm --filter @tableflow/api run openapi:export && pnpm --filter @tableflow/api-client run generate"
   },

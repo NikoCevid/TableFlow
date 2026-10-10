@@ -21,8 +21,9 @@ only fiscal system and the guest pays the waiter.
 | 3     | Tables, QR codes, guest sessions                | done    |
 | 4     | Categories, products, modifiers, image upload   | done    |
 | 5     | Orders, state machine, pricing, idempotency     | done    |
-| 6     | Waiter dashboard, realtime, worker              | next    |
-| 7-13  | UIs, hardening, deploy                          | planned |
+| 6     | Waiter dashboard, realtime, worker              | done    |
+| 7     | Guest UI                                        | next    |
+| 8-13  | Admin UI, analytics, hardening, deploy          | planned |
 
 ## Requirements
 
@@ -44,11 +45,15 @@ pnpm db:seed              # demo venue "Kafić Demo" (development only)
 
 pnpm check                # lint + format check + typecheck + tests
 pnpm dev:api              # API on http://localhost:3001/api/v1 (docs: /api/docs)
+pnpm dev:worker           # outbox relay and scheduled jobs (realtime needs it)
+pnpm dev:web              # web app on http://localhost:3000 (staff: /login)
 ```
 
 `pnpm db:seed` prints the demo users, their development password and the
-development QR URLs. There is no web UI yet (phases 6-8); the API can be tried
-from `/api/docs`. Uploaded images are kept in `.data/storage` in development.
+development QR URLs. The waiter (`waiter@kafic-demo.test`) signs in without a
+second factor; owner and manager set up TOTP on first sign-in. The guest UI is
+phase 7; until then a guest order can be placed through `/api/docs`. Uploaded
+images are kept in `.data/storage` in development.
 
 Without Docker, or on a network where the Prisma engine cannot be downloaded,
 see [docs/TESTING.md](docs/TESTING.md).
@@ -60,7 +65,9 @@ see [docs/TESTING.md](docs/TESTING.md).
 | `pnpm lint` / `pnpm format:check` | ESLint (no warnings allowed) / Prettier                        |
 | `pnpm typecheck`                  | `tsc --noEmit` in every package                                |
 | `pnpm test`                       | all tests (`test:unit`, `test:db`, `test:api` for one project) |
-| `pnpm dev:api`                    | run the API with reload                                        |
+| `pnpm dev:api` / `dev:worker`     | run the API / the worker with reload                           |
+| `pnpm dev:web`                    | run the web app (Next.js dev server)                           |
+| `pnpm test:e2e`                   | Playwright end-to-end tests with axe (fresh `tableflow_e2e`)   |
 | `pnpm db:validate`                | validate `schema.prisma`                                       |
 | `pnpm db:generate`                | generate the Prisma client                                     |
 | `pnpm db:migrate`                 | `prisma migrate deploy` (owner role)                           |
@@ -72,8 +79,12 @@ see [docs/TESTING.md](docs/TESTING.md).
 ## Layout
 
 ```
-apps/api              NestJS REST API: auth, venues, members, tables, QR codes, guest sessions,
-                      menu administration, images, the guest menu
+apps/api              NestJS REST API (auth, venues, members, tables, QR codes, guest sessions,
+                      menu, images, orders, events) and the Socket.IO realtime gateway
+apps/worker           outbox relay to Redis/Socket.IO, escalation, retention, reconciler
+apps/web              Next.js: staff sign-in with MFA, waiter board (guest and admin UIs next)
+packages/ui           design system (tokens and components, no business logic)
+packages/api-client   typed API client generated from the OpenAPI document
 packages/types        error codes, domain enums, realtime event shape
 packages/shared       money, order state machine, RBAC, OIB, uuidv7, menu rules and limits
 packages/validation   shared Zod schemas

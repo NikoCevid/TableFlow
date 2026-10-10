@@ -271,6 +271,46 @@ a busy table would lock itself.
 - Busy database (deadlock, lock timeout): 409 `busy_try_again`, never a 500
   and never a partial order.
 
+## Realtime
+
+- The handshake is authenticated like a request: the session cookie (staff)
+  or the guest cookie, checked against live data (session, second factor,
+  user, membership, venue, `order.read`). A non-member gets `NOT_FOUND`.
+- Cross-site WebSocket hijacking: the handshake is refused before any
+  Socket.IO work unless `Origin` is `WEB_ORIGIN` (or, without `Origin`,
+  unless the browser says it is same-site).
+- The server alone decides the rooms (`venue:<id>:staff`, the guest's own
+  session); clients cannot join rooms or send anything (ignored, 1 KB cap).
+- Events carry no data (`{type, id, version, seq}`); every read happens over
+  REST and is authorised again.
+- Open sockets are re-checked every 30 s; logout, password change and reset,
+  membership changes and table/QR changes end them at once. A socket that
+  completes its handshake at the moment of a revocation can live until the
+  next re-check (at most 30 s), and it carries no data.
+- The re-check does not extend an idle session; an open board's REST polling
+  does (A-118), up to the absolute limit.
+
+## Worker
+
+- Its own role (`tableflow_worker`) with no privilege on any table: it can
+  only call the reviewed `worker_*` functions, which take no time from the
+  caller (A-106, A-107). Tests pin its privileges.
+- Logs carry ids and counts only; connection strings are redacted.
+
+## Web app
+
+- No session or token ever reaches JavaScript: the API's cookie is
+  `HttpOnly`; the web server is not involved in authentication.
+- `?next=` after sign-in is only ever a path of this site (no other origin,
+  no `//`, no backslashes, no control characters; property-tested).
+- Tenant texts (names, notes, reasons) are rendered as text by React; there
+  is no `dangerouslySetInnerHTML` anywhere.
+- Headers: see A-119 (CSP, `frame-ancestors 'none'`, HSTS on https,
+  `no-referrer`, Permissions-Policy). Pages are `noindex`.
+- The second-factor QR code is drawn in the browser from the enrolment
+  answer; the secret is sent nowhere else.
+- Signing out only counts when the server confirms it (A-117).
+
 ## Menu
 
 - Reading needs `menu.read`, changing needs `menu.write`; both are re-checked
@@ -381,7 +421,6 @@ not mounted in production.
 | No procedure for a lost second factor                                                                                                                                         | Q-07           |
 | Failed logins of unknown e-mails grow the append-only audit table                                                                                                             | Q-08, Q-01     |
 | Mail is sent from an in-process queue until the worker and outbox exist                                                                                                       | A-48           |
-| `cleanup_expired_auth()` is not scheduled yet                                                                                                                                 | A-38           |
 | No break-glass access for platform administrators (by design, later as an audited feature)                                                                                    | spec 8.2       |
 | No account-level notification e-mail on password change, new sign-in or MFA lock                                                                                              | not specified  |
 | Dependency and secret scanning, container scan, pen-test checklist, load and chaos tests                                                                                      | phase 10       |
@@ -393,3 +432,8 @@ not mounted in production.
 | A `/t/<token>` link sent to a seated guest moves them to another table when opened; the web app must ask before switching                                                     | phase 7        |
 | The staff cookie `tf_session` has no `__Host-` prefix (the name is fixed by the specification)                                                                                | Q-09           |
 | Expired guest sessions are not purged yet (worker, phase 6)                                                                                                                   | Q-02           |
+
+| The web app's CSP still allows inline scripts and styles (Next.js hydration); a nonce-based policy is planned | A-119, phase 10 |
+| The outbox claim ranks every pending event on each call: fine for normal traffic, expensive after a very long Redis outage; to be measured in the load test | A-108, phase 10 |
+| A socket opened at the very moment its session is revoked can stay open until the next re-check (at most 30 s); it carries no data | A-109 |
+| Browsers may silence the board's alarm sound (iOS: calls, other apps, lock screen); the board then says the sound is off, and the visual alarm stays | A-116 |

@@ -11,10 +11,12 @@ This document describes the target shape and marks what exists today.
 ```
 apps/
   api/        NestJS: REST (auth, venues, members, tables,  EXISTS
-              QR codes, guests, menu, images)
-              WebSocket gateway                              (phase 6)
-  web/        Next.js: guest, waiter and admin UIs           (phase 6+)
-  worker/     BullMQ workers, outbox relay, cleanup jobs     (phase 6)
+              QR codes, guests, menu, images, orders, events)
+              Socket.IO gateway (realtime)                   EXISTS
+  web/        Next.js: staff sign-in, waiter board           EXISTS
+              guest UI (phase 7), admin UI (phase 8)
+  worker/     outbox relay, BullMQ jobs (escalation,        EXISTS
+              retention, reconciler)
 packages/
   types/      error codes, domain enums, realtime event shape      EXISTS
   shared/     money, order state machine, RBAC, OIB, uuidv7,       EXISTS
@@ -23,7 +25,8 @@ packages/
   config/     environment validation                                EXISTS
   database/   Prisma schema, migrations, seed, tenant context,      EXISTS
               test helpers
-  ui/         design system, no business logic                      (phase 7)
+  ui/         design system, no business logic                      EXISTS
+  api-client/ typed client generated from the OpenAPI document      EXISTS
 infrastructure/postgres/init/   cluster roles for local development EXISTS
 docs/
 .github/workflows/ci.yml                                            EXISTS
@@ -202,6 +205,46 @@ The service inserts an `outbox_events` row in the same transaction as the state
 change; the worker publishes it. Events carry a per-venue, gap-free `seq`, so a
 client that reconnects can ask for everything after the last `seq` it saw.
 Redis is never a source of truth.
+
+## Realtime
+
+```
+API transaction ──> outbox_events (seq per venue) ──> worker relay ──> Redis (Socket.IO adapter)
+                                                                      │
+                     browser <── socket (/staff or /guest, rooms chosen by the server) <── API
+                     browser ──> REST GET of the order (authorised again)
+```
+
+- The API writes an outbox event in the same transaction as every change.
+  The worker (`apps/worker`, role `tableflow_worker`) claims pending events,
+  publishes them through the Socket.IO Redis emitter and marks them
+  published: at-least-once, per venue in seq order (A-108).
+- Every API instance attaches the Redis adapter, so an event reaches the
+  socket wherever it is connected. Payloads are `{type, id, version, seq}`;
+  clients refetch over REST.
+- Clients that were away ask `GET /venues/:id/events?after=seq`; `reset`
+  means reload (A-110). The waiter board also polls every 15 s.
+- Redis is never the source of truth: when it is down, events wait in the
+  outbox and boards catch up over REST.
+
+## Worker
+
+`apps/worker` is a separate process with its own environment
+(`WORKER_DATABASE_URL`, worker role): the relay loop, BullMQ job schedulers
+(escalation, retention, reconciler) with retries and a dead-letter set, a
+health endpoint (`/health`, `/ready` on `WORKER_HEALTH_PORT`) and graceful
+shutdown. It can do nothing in the database except call the `worker_*`
+functions (A-106); every time is the database's (A-107).
+
+## Web app
+
+`apps/web` (Next.js App Router, `next-intl`, Croatian first). Route groups
+`(staff)` (sign-in, second factor) and `(waiter)` (venues, board); `(guest)`
+and `(admin)` follow. Pages are rendered in the browser and talk to the API
+with the typed client (`packages/api-client`) and the API's cookie; the web
+server has no session and no business rules (A-114). The board's state lives
+outside React (`BoardStore`) and is kept in step by `OrdersSync`
+(`apps/web/src/lib`), both pure and unit-tested.
 
 ## Errors
 

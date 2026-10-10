@@ -10,6 +10,9 @@ pnpm test            # everything
 pnpm test:unit       # pure logic, no I/O
 pnpm test:db         # integration tests against a real PostgreSQL
 pnpm test:api        # the real API over HTTP against a real PostgreSQL
+pnpm test:web        # the web app's client-side logic
+pnpm test:worker     # the worker against PostgreSQL and Redis
+pnpm test:e2e        # Playwright + axe: real web build, API and worker (see below)
 pnpm lint
 pnpm typecheck
 pnpm format:check
@@ -21,11 +24,13 @@ committed).
 
 ## Projects (vitest.config.ts)
 
-| Project    | Files                                                        | Needs                                                             |
-| ---------- | ------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `unit`     | `packages/{types,shared,config,validation}/src/**/*.test.ts` | nothing                                                           |
-| `database` | `packages/database/**/*.test.ts`                             | PostgreSQL 16 + roles                                             |
-| `api`      | `apps/api/**/*.test.ts`                                      | PostgreSQL 16 + roles; Redis 7 for one suite (skipped without it) |
+| Project    | Files                                                                   | Needs                                                                       |
+| ---------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `unit`     | `packages/{types,shared,config,validation,api-client}/src/**/*.test.ts` | nothing                                                                     |
+| `web`      | `apps/web/src/**/*.test.ts`                                             | nothing                                                                     |
+| `database` | `packages/database/**/*.test.ts`                                        | PostgreSQL 16 + roles                                                       |
+| `api`      | `apps/api/**/*.test.ts`                                                 | PostgreSQL 16 + roles; Redis 7 for the realtime suites (skipped without it) |
+| `worker`   | `apps/worker/**/*.test.ts`                                              | PostgreSQL 16 + roles; Redis 7 (skipped without it)                         |
 
 ## Database tests
 
@@ -179,7 +184,59 @@ added. One is equivalent: the open-order cap's "PENDING" clause is implied by
 kept as a defence. `packages/shared` pricing and business-day rules are
 property-tested (the DST property fails when the fix is removed).
 
+## Phase 6: realtime, worker, web
+
+- `packages/database/test/worker.test.ts`: the worker role holds no privilege
+  on any relation and can call nothing but its functions; claim order,
+  fairness across venues, one relay at a time, marking; escalation (per venue
+  threshold, inactive venues, once, concurrent workers, visibility); retention
+  (sessions deleted or anonymised, idempotency keys, outbox purge without
+  holes); no worker function takes a time.
+- `apps/api/test/realtime.test.ts`, `events.test.ts`, `realtime-e2e.test.ts`:
+  handshake (cookie, MFA, membership, venue, origin), rooms decided by the
+  server, nothing leaks to other venues or guests, revocations end sockets,
+  the re-check does not extend a session, catch-up paging and `reset` (also
+  for a hole in the middle), and order -> outbox -> worker -> Redis -> socket
+  end to end.
+- `apps/worker/test`: relay order and at-least-once (Redis down: nothing is
+  marked), two relays at once, jobs and their metrics.
+- `apps/web/src/lib/*.test.ts`: board state (versions, escalations, alarm),
+  sync (gaps, multi-page catch-up with the real `lastSeq` contract, reset,
+  reload threshold, serialisation, stop), `?next=` safety (property test),
+  every error code translated, no text calls an order a receipt.
+
+### End-to-end (Playwright, axe)
+
+`pnpm test:e2e` (in `apps/web`: `pnpm e2e`) prepares a fresh `tableflow_e2e`
+database (migrated and seeded) and flushes Redis database 5, then starts the
+real API, the real worker and a production build of the web app, and drives
+Chromium as a tablet (1180x820, touch). Specs:
+
+- sign-in: accessible page, wrong password, `?next=` round trip, signing out
+  offline does not pretend, owner enrolment of the second factor (QR, codes
+  shown once, recovery code works once);
+- board: a guest order appears live and is moved to DELIVERED while the
+  guest sees each status; rejection with confirmation; a waiter cannot cancel
+  a started order; the alarm after the venue threshold and the escalation
+  badge; offline and catch-up; two tablets, a stale action refused with an
+  explanation and the card corrected.
+
+Every page state of interest is checked with axe (WCAG 2.2 A/AA tags).
+`E2E_NEXT_DEV=1` runs the same against `next dev` (React StrictMode); CI runs
+both.
+
+Phase 6 was spot-checked with 13 mutants over the worker functions, the
+handshake, catch-up, the re-check and the board logic. Two survived: an extra
+table grant to the worker role (equivalent: the migration revokes all table
+privileges from that role at the end; a new test now catches such a grant
+in any later migration), and dropping the early `//` and backslash check of
+`?next=` (equivalent: the URL check right after it rejects the same inputs).
+The end-to-end suite itself found two real defects during development: an
+escalation (same version) was ignored by the board, and the board never
+loaded under React StrictMode (found by the reviewer, confirmed by running
+the old code against `next dev`).
+
 ## Later phases
 
-- Playwright end-to-end tests with axe accessibility checks: phase 11.
 - k6 load test and chaos tests: phase 10.
+- End-to-end tests for the guest UI and the admin UI: phases 7, 8 and 11.
