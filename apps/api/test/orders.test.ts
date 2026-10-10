@@ -1,0 +1,575 @@
+import type supertest from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  API,
+  type SeatedGuest,
+  type TestApp,
+  type VenueWithUsers,
+  browser,
+  createTestApp,
+  createVenue,
+  placeOrder,
+  seatGuest,
+  signIn,
+  waitForBlockedStatement,
+} from './support/harness.ts';
+
+let t: TestApp;
+
+beforeAll(async () => {
+  t = await createTestApp({
+    database: 'orders',
+    env: { GUEST_OPEN_ORDERS_PER_SESSION_MAX: '50', GUEST_OPEN_ORDERS_PER_TABLE_MAX: '500' },
+  });
+});
+
+afterAll(async () => {
+  await t.close();
+});
+
+interface Scene {
+  readonly venue: VenueWithUsers;
+  readonly owner: supertest.Agent;
+  readonly manager: supertest.Agent;
+  readonly waiter: supertest.Agent;
+  readonly kitchen: supertest.Agent;
+  readonly guest: SeatedGuest;
+  /** Places an order (a cappuccino, 320) and returns its id. */
+  order(quantity?: number, guest?: SeatedGuest): Promise<string>;
+  path(orderId: string): string;
+  move(
+    agent: supertest.Agent,
+    orderId: string,
+    body: Record<string, unknown>,
+    ifMatch?: string,
+  ): Promise<supertest.Response>;
+}
+
+let counter = 0;
+async function scene(): Promise<Scene> {
+  counter += 1;
+  const venue = await createVenue(t, `Orders${String(counter)}`);
+  const owner = await signIn(t, venue.owner.email);
+  const s: Scene = {
+    venue,
+    owner,
+    manager: await signIn(t, venue.manager.email),
+    waiter: await signIn(t, venue.waiter.email),
+    kitchen: await signIn(t, venue.kitchen.email),
+    guest: await seatGuest(t, owner, venue.venueId),
+    async order(quantity = 1, guest = s.guest) {
+      const response = await placeOrder(guest.agent, {
+        items: [{ productId: venue.secondProductId, quantity }],
+        expectedTotal: 320 * quantity,
+      });
+      expect(response.status).toBe(201);
+      return response.body.id as string;
+    },
+    path: (orderId) => `${API}/venues/${venue.venueId}/orders/${orderId}`,
+    async move(agent, orderId, body, ifMatch) {
+      const etag = ifMatch ?? (await agent.get(s.path(orderId))).headers.etag ?? '"0"';
+      return agent
+        .post(`${s.path(orderId)}/transitions`)
+        .set(browser)
+        .set('If-Match', etag)
+        .send(body);
+    },
+  };
+  return s;
+}
+
+const sql = <R extends object>(text: string, params: unknown[] = []) =>
+  t.db.owner.query<R>(text, params).then((result) => result.rows);
+
+const historyOf = (orderId: string) =>
+  sql<{
+    from_status: string | null;
+    to_status: string;
+    actor_type: string;
+    actor_user_id: string | null;
+    reason: string | null;
+  }>(
+    `SELECT from_status, to_status, actor_type, actor_user_id, reason FROM order_status_history
+      WHERE order_id = $1 ORDER BY created_at, id`,
+    [orderId],
+  );
+
+const eventsOf = (orderId: string) =>
+  sql<{ type: string; seq: string; payload: { version: number; status: string } }>(
+    'SELECT type, seq, payload FROM outbox_events WHERE aggregate_id = $1 ORDER BY seq',
+    [orderId],
+  );
+
+describe('reading orders', () => {
+  it("every role sees the venue's orders with their lines, newest first, and what it may do next", async () => {
+    const s = await scene();
+    const first = await s.order();
+    const second = await s.order(2);
+    const expected: Record<string, string[]> = {
+      owner: ['CONFIRMED', 'CANCELLED'],
+      manager: ['CONFIRMED', 'CANCELLED'],
+      waiter: ['CONFIRMED', 'CANCELLED'],
+      kitchen: [],
+    };
+    for (const [role, agent] of Object.entries({
+      owner: s.owner,
+      manager: s.manager,
+      waiter: s.waiter,
+      kitchen: s.kitchen,
+    })) {
+      const list = await agent.get(`${API}/venues/${s.venue.venueId}/orders`);
+      expect(list.status).toBe(200);
+      const items = list.body.items as { id: string; allowedTransitions: string[] }[];
+      expect(items.map((o) => o.id)).toEqual([second, first]);
+      expect(items[0]?.allowedTransitions, role).toEqual(expected[role]);
+    }
+    const one = (await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders`)).body.items[0];
+    expect(one).toMatchObject({
+      number: 2,
+      status: 'PENDING',
+      version: 0,
+      table: { id: s.guest.table.id, number: s.guest.table.number },
+      totalGross: 640,
+      currency: 'EUR',
+      acknowledgedAt: null,
+      acknowledgedBy: null,
+      cancelReason: null,
+      items: [
+        {
+          productId: s.venue.secondProductId,
+          productName: 'Cappuccino',
+          quantity: 2,
+          lineTotalGross: 640,
+          modifiers: [],
+        },
+      ],
+    });
+    expect(one.history).toBeUndefined();
+  });
+
+  it('one order with its history and its version as ETag', async () => {
+    const s = await scene();
+    const id = await s.order();
+    const response = await s.kitchen.get(s.path(id));
+    expect(response.status).toBe(200);
+    expect(response.headers.etag).toBe('"0"');
+    expect(response.body.history).toEqual([
+      {
+        fromStatus: null,
+        toStatus: 'PENDING',
+        actorType: 'GUEST',
+        actor: null,
+        reason: null,
+        createdAt: expect.any(String) as unknown,
+      },
+    ]);
+  });
+
+  it('filters by status, by "active", by business day and by table, and pages by cursor', async () => {
+    const s = await scene();
+    const other = await seatGuest(t, s.owner, s.venue.venueId);
+    const a = await s.order();
+    const b = await s.order();
+    const c = await s.order(1, other);
+    expect((await s.move(s.waiter, a, { to: 'CONFIRMED' })).status).toBe(200);
+    expect((await s.move(s.waiter, b, { to: 'CANCELLED' })).status).toBe(200);
+    const list = async (query: string) =>
+      (
+        (await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders?${query}`)).body as {
+          items: { id: string }[];
+        }
+      ).items.map((o) => o.id);
+    expect(await list('status=PENDING')).toEqual([c]);
+    expect(await list('status=PENDING,CONFIRMED')).toEqual([c, a]);
+    expect(await list('active=true')).toEqual([c, a]);
+    expect(await list('active=false')).toEqual([b]);
+    expect(await list(`tableId=${other.table.id}`)).toEqual([c]);
+    const [day] = await sql<{ d: string }>(
+      'SELECT business_date::text AS d FROM orders WHERE id = $1',
+      [a],
+    );
+    expect(await list(`businessDate=${day?.d ?? ''}`)).toEqual([c, b, a]);
+    expect(await list('businessDate=2001-01-01')).toEqual([]);
+
+    const page1 = await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders?limit=2`);
+    expect((page1.body.items as { id: string }[]).map((o) => o.id)).toEqual([c, b]);
+    const page2 = await s.waiter.get(
+      `${API}/venues/${s.venue.venueId}/orders?limit=2&cursor=${page1.body.nextCursor as string}`,
+    );
+    expect((page2.body.items as { id: string }[]).map((o) => o.id)).toEqual([a]);
+    expect(page2.body.nextCursor).toBeNull();
+    for (const bad of [
+      'status=PAID',
+      'active=1',
+      'businessDate=2026-13-01',
+      'limit=500',
+      'tableId=x',
+      'venueId=x',
+    ]) {
+      expect((await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders?${bad}`)).status).toBe(
+        422,
+      );
+    }
+  });
+
+  it("another venue's orders do not exist here", async () => {
+    const s = await scene();
+    const other = await scene();
+    const theirs = await other.order();
+    expect((await s.owner.get(`${API}/venues/${s.venue.venueId}/orders/${theirs}`)).status).toBe(
+      404,
+    );
+    expect(
+      (
+        await s.owner
+          .post(`${API}/venues/${s.venue.venueId}/orders/${theirs}/transitions`)
+          .set(browser)
+          .set('If-Match', '"0"')
+          .send({ to: 'CONFIRMED' })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await s.owner
+          .post(`${API}/venues/${s.venue.venueId}/orders/${theirs}/acknowledge`)
+          .set(browser)
+          .set('If-Match', '"0"')
+      ).status,
+    ).toBe(404);
+    expect((await s.owner.get(`${API}/venues/${s.venue.venueId}/orders`)).body.items).toEqual([]);
+    const [row] = await sql<{ status: string; version: number }>(
+      'SELECT status, version FROM orders WHERE id = $1',
+      [theirs],
+    );
+    expect(row).toEqual({ status: 'PENDING', version: 0 });
+  });
+});
+
+describe('moving an order along', () => {
+  it('PENDING -> CONFIRMED -> IN_PREPARATION -> READY -> DELIVERED: history, events and versions follow', async () => {
+    const s = await scene();
+    const id = await s.order();
+    const steps: [supertest.Agent, string][] = [
+      [s.waiter, 'CONFIRMED'],
+      [s.kitchen, 'IN_PREPARATION'],
+      [s.kitchen, 'READY'],
+      [s.waiter, 'DELIVERED'],
+    ];
+    for (const [index, [agent, to]] of steps.entries()) {
+      const response = await s.move(agent, id, { to }, `"${String(index)}"`);
+      expect(response.status, to).toBe(200);
+      expect(response.headers.etag).toBe(`"${String(index + 1)}"`);
+      expect(response.body).toMatchObject({
+        changed: true,
+        order: { status: to, version: index + 1 },
+      });
+    }
+    const final = await s.waiter.get(s.path(id));
+    expect(final.body).toMatchObject({ status: 'DELIVERED', allowedTransitions: [] });
+    // The first staff action also recorded that the order was seen.
+    expect(final.body.acknowledgedBy).toEqual({
+      id: s.venue.waiter.id,
+      name: expect.any(String) as unknown,
+    });
+    expect(final.body.acknowledgedAt).not.toBeNull();
+
+    expect(
+      (await historyOf(id)).map((h) => [h.from_status, h.to_status, h.actor_type, h.actor_user_id]),
+    ).toEqual([
+      [null, 'PENDING', 'GUEST', null],
+      ['PENDING', 'CONFIRMED', 'STAFF', s.venue.waiter.id],
+      ['CONFIRMED', 'IN_PREPARATION', 'STAFF', s.venue.kitchen.id],
+      ['IN_PREPARATION', 'READY', 'STAFF', s.venue.kitchen.id],
+      ['READY', 'DELIVERED', 'STAFF', s.venue.waiter.id],
+    ]);
+    const events = await eventsOf(id);
+    expect(events.map((e) => [e.type, e.payload.version, e.payload.status])).toEqual([
+      ['order.created', 0, 'PENDING'],
+      ['order.confirmed', 1, 'CONFIRMED'],
+      ['order.preparing', 2, 'IN_PREPARATION'],
+      ['order.ready', 3, 'READY'],
+      ['order.delivered', 4, 'DELIVERED'],
+    ]);
+    const seqs = events.map((e) => Number(e.seq));
+    expect(seqs).toEqual([...seqs].sort((x, y) => x - y));
+  });
+
+  it('needs If-Match; a stale version is refused; the target state already reached is a no-op', async () => {
+    const s = await scene();
+    const id = await s.order();
+    const without = await s.waiter
+      .post(`${s.path(id)}/transitions`)
+      .set(browser)
+      .send({ to: 'CONFIRMED' });
+    expect(without.status).toBe(422);
+    expect((await s.move(s.waiter, id, { to: 'CONFIRMED' }, '"0"')).body.changed).toBe(true);
+
+    // A second click with the old version: already there, nothing happens.
+    const again = await s.move(s.waiter, id, { to: 'CONFIRMED' }, '"0"');
+    expect(again.status).toBe(200);
+    expect(again.body).toMatchObject({
+      changed: false,
+      order: { status: 'CONFIRMED', version: 1 },
+    });
+    // Another change with the old version: refused.
+    const stale = await s.move(s.waiter, id, { to: 'CANCELLED', reason: 'Gost otišao' }, '"0"');
+    expect(stale.status).toBe(409);
+    expect(stale.body.error).toMatchObject({
+      code: 'VERSION_CONFLICT',
+      details: { current_version: 1 },
+    });
+    expect(await historyOf(id)).toHaveLength(2);
+  });
+
+  it('a transition the state machine does not have: 409 INVALID_TRANSITION with what is allowed', async () => {
+    const s = await scene();
+    const id = await s.order();
+    const skip = await s.move(s.owner, id, { to: 'READY' });
+    expect(skip.status).toBe(409);
+    expect(skip.body.error).toMatchObject({
+      code: 'INVALID_TRANSITION',
+      details: { from: 'PENDING', to: 'READY', allowed: ['CONFIRMED', 'CANCELLED'] },
+    });
+    await s.move(s.owner, id, { to: 'CANCELLED' });
+    const afterEnd = await s.move(s.owner, id, { to: 'CONFIRMED' });
+    expect(afterEnd.status).toBe(409);
+    expect(afterEnd.body.error.code).toBe('INVALID_TRANSITION');
+    for (const to of ['PENDING', 'PAID', 'confirmed']) {
+      expect((await s.move(s.owner, id, { to })).status).toBe(422);
+    }
+  });
+
+  it('what each role may do', async () => {
+    const s = await scene();
+    const id = await s.order();
+    // The kitchen does not accept orders.
+    const kitchenConfirm = await s.move(s.kitchen, id, { to: 'CONFIRMED' });
+    expect(kitchenConfirm.status).toBe(403);
+    expect(kitchenConfirm.body.error.details).toEqual({
+      reason: 'transition_not_allowed_for_role',
+    });
+    expect((await s.move(s.kitchen, id, { to: 'CANCELLED' })).status).toBe(403);
+    await s.move(s.waiter, id, { to: 'CONFIRMED' });
+    await s.move(s.kitchen, id, { to: 'IN_PREPARATION' });
+    // Cancelling an order whose preparation has started: managers only, with a reason.
+    const waiterCancel = await s.move(s.waiter, id, { to: 'CANCELLED', reason: 'Gost otišao' });
+    expect(waiterCancel.status).toBe(403);
+    const noReason = await s.move(s.manager, id, { to: 'CANCELLED' });
+    expect(noReason.status).toBe(422);
+    expect(noReason.body.error.details).toEqual({
+      issues: [{ path: 'reason', message: 'required' }],
+    });
+    const cancelled = await s.move(s.manager, id, {
+      to: 'CANCELLED',
+      reason: '  Nestalo mlijeka ',
+    });
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.order).toMatchObject({
+      status: 'CANCELLED',
+      cancelReason: 'Nestalo mlijeka',
+    });
+    const audit = await sql<{
+      action: string;
+      actor_user_id: string;
+      before: unknown;
+      after: unknown;
+    }>(
+      `SELECT action, actor_user_id, before, after FROM audit_logs WHERE entity_id = $1 AND action <> 'order.created'`,
+      [id],
+    );
+    expect(audit).toEqual([
+      {
+        action: 'order.cancelled',
+        actor_user_id: s.venue.manager.id,
+        before: { status: 'IN_PREPARATION' },
+        after: { status: 'CANCELLED', reason: 'Nestalo mlijeka' },
+      },
+    ]);
+  });
+
+  it('rejecting an order nobody accepted yet needs no reason; a reason only goes with a cancellation', async () => {
+    const s = await scene();
+    const id = await s.order();
+    const withReason = await s.move(s.waiter, id, { to: 'CONFIRMED', reason: 'Zašto ne' });
+    expect(withReason.status).toBe(422);
+    expect(withReason.body.error.details).toEqual({
+      issues: [{ path: 'reason', message: 'only_when_cancelling' }],
+    });
+    const rejected = await s.move(s.waiter, id, { to: 'CANCELLED' });
+    expect(rejected.status).toBe(200);
+    expect(rejected.body.order).toMatchObject({ status: 'CANCELLED', cancelReason: null });
+  });
+
+  it('four people confirming at once: exactly one change, one history entry, one event', async () => {
+    const s = await scene();
+    const id = await s.order();
+    const responses = await Promise.all(
+      [s.owner, s.manager, s.waiter, s.owner].map((agent) =>
+        s.move(agent, id, { to: 'CONFIRMED' }, '"0"'),
+      ),
+    );
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    expect(responses.filter((r) => r.body.changed === true)).toHaveLength(1);
+    expect((await historyOf(id)).filter((h) => h.to_status === 'CONFIRMED')).toHaveLength(1);
+    expect((await eventsOf(id)).filter((e) => e.type === 'order.confirmed')).toHaveLength(1);
+    const [row] = await sql<{ version: number }>('SELECT version FROM orders WHERE id = $1', [id]);
+    expect(row?.version).toBe(1);
+  });
+
+  it('confirming and cancelling at once: one wins, the other is told the order changed', async () => {
+    const s = await scene();
+    for (let round = 0; round < 5; round += 1) {
+      const id = await s.order();
+      const [confirm, cancel] = await Promise.all([
+        s.move(s.waiter, id, { to: 'CONFIRMED' }, '"0"'),
+        s.move(s.manager, id, { to: 'CANCELLED' }, '"0"'),
+      ]);
+      const outcomes = [confirm.status, cancel.status].sort();
+      expect(outcomes).toEqual([200, 409]);
+      const loser = confirm.status === 409 ? confirm : cancel;
+      expect(loser.body.error.code).toBe('VERSION_CONFLICT');
+      expect(await historyOf(id)).toHaveLength(2);
+    }
+  });
+
+  it('a manager demoted in the middle of a cancellation does not get it through', async () => {
+    const s = await scene();
+    const id = await s.order();
+    await s.move(s.waiter, id, { to: 'CONFIRMED' });
+    await s.move(s.kitchen, id, { to: 'IN_PREPARATION' });
+    const blocker = await t.db.owner.connect();
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM venues WHERE id = $1 FOR UPDATE', [s.venue.venueId]);
+      const pending = s
+        .move(s.manager, id, { to: 'CANCELLED', reason: 'Gost otišao' }, '"2"')
+        .then((r) => r);
+      await waitForBlockedStatement(t);
+      await blocker.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [
+        s.venue.managerMemberId,
+      ]);
+      await blocker.query('COMMIT');
+      const response = await pending;
+      expect(response.status).toBe(403);
+      expect(response.body.error.details).toEqual({ reason: 'transition_not_allowed_for_role' });
+    } finally {
+      blocker.release();
+    }
+    const [row] = await sql<{ status: string }>('SELECT status FROM orders WHERE id = $1', [id]);
+    expect(row?.status).toBe('IN_PREPARATION');
+  });
+
+  it('a member removed in the middle of a change does not get it through', async () => {
+    const s = await scene();
+    const id = await s.order();
+    const blocker = await t.db.owner.connect();
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM venues WHERE id = $1 FOR UPDATE', [s.venue.venueId]);
+      const pending = s.move(s.waiter, id, { to: 'CONFIRMED' }, '"0"').then((r) => r);
+      await waitForBlockedStatement(t);
+      await blocker.query(`UPDATE venue_members SET status = 'DISABLED' WHERE id = $1`, [
+        s.venue.waiterMemberId,
+      ]);
+      await blocker.query('COMMIT');
+      const response = await pending;
+      expect(response.status).toBe(403);
+      expect(response.body.error.details).toEqual({ reason: 'membership_changed' });
+    } finally {
+      blocker.release();
+    }
+  });
+});
+
+describe('acknowledging', () => {
+  it('marks the order as seen, once, with an event; changes nothing else', async () => {
+    const s = await scene();
+    const id = await s.order();
+    const path = `${s.path(id)}/acknowledge`;
+    expect((await s.waiter.post(path).set(browser)).status).toBe(422);
+    const seen = await s.waiter.post(path).set(browser).set('If-Match', '"0"');
+    expect(seen.status).toBe(200);
+    expect(seen.headers.etag).toBe('"1"');
+    expect(seen.body).toMatchObject({
+      changed: true,
+      order: { status: 'PENDING', version: 1, acknowledgedBy: { id: s.venue.waiter.id } },
+    });
+    const again = await s.owner.post(path).set(browser).set('If-Match', '"0"');
+    expect(again.body).toMatchObject({
+      changed: false,
+      order: { version: 1, acknowledgedBy: { id: s.venue.waiter.id } },
+    });
+    expect((await eventsOf(id)).map((e) => e.type)).toEqual([
+      'order.created',
+      'order.acknowledged',
+    ]);
+    // A later transition keeps the first acknowledgement.
+    await s.move(s.owner, id, { to: 'CONFIRMED' }, '"1"');
+    expect((await s.owner.get(s.path(id))).body.acknowledgedBy.id).toBe(s.venue.waiter.id);
+  });
+
+  it('a stale version is refused; a finished order has nothing to acknowledge', async () => {
+    const s = await scene();
+    const id = await s.order();
+    await sql(`UPDATE orders SET version = version + 1, guest_note = guest_note WHERE id = $1`, [
+      id,
+    ]);
+    const stale = await s.waiter
+      .post(`${s.path(id)}/acknowledge`)
+      .set(browser)
+      .set('If-Match', '"0"');
+    expect(stale.status).toBe(409);
+    const done = await s.order();
+    // Cancelled by the system path in the database, without anyone seeing it.
+    await sql(`UPDATE orders SET status = 'CANCELLED', version = 1 WHERE id = $1`, [done]);
+    const finished = await s.waiter
+      .post(`${s.path(done)}/acknowledge`)
+      .set(browser)
+      .set('If-Match', '"1"');
+    expect(finished.status).toBe(200);
+    expect(finished.body.changed).toBe(false);
+  });
+});
+
+describe('rate limit of order changes', () => {
+  it('limits changes per user and fails open', async () => {
+    const limited = await createTestApp({
+      database: 'orders_rate',
+      rateLimits: { orderWritePerUser: { limit: 2, windowSeconds: 600 } },
+    });
+    try {
+      const venue = await createVenue(limited, 'Rate');
+      const waiter = await signIn(limited, venue.waiter.email);
+      const owner = await signIn(limited, venue.owner.email);
+      const guest = await seatGuest(limited, owner, venue.venueId);
+      const id = (
+        await placeOrder(guest.agent, {
+          items: [{ productId: venue.secondProductId, quantity: 1 }],
+          expectedTotal: 320,
+        })
+      ).body.id as string;
+      const path = `${API}/venues/${venue.venueId}/orders/${id}`;
+      expect(
+        (await waiter.post(`${path}/acknowledge`).set(browser).set('If-Match', '"0"')).status,
+      ).toBe(200);
+      expect(
+        (
+          await waiter
+            .post(`${path}/transitions`)
+            .set(browser)
+            .set('If-Match', '"1"')
+            .send({ to: 'CONFIRMED' })
+        ).status,
+      ).toBe(200);
+      const third = await waiter
+        .post(`${path}/transitions`)
+        .set(browser)
+        .set('If-Match', '"2"')
+        .send({ to: 'CANCELLED', reason: 'Gost otišao' });
+      expect(third.status).toBe(429);
+      expect((await waiter.get(path)).status).toBe(200);
+    } finally {
+      await limited.close();
+    }
+  });
+});
