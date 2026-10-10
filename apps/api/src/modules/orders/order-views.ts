@@ -125,6 +125,19 @@ export const ORDER_SELECT = {
   items: ITEMS,
 } satisfies Prisma.OrderSelect;
 
+/** What a guest's view is built from: no staff, no table, nothing internal is even read. */
+export const GUEST_ORDER_SELECT = {
+  id: true,
+  number: true,
+  status: true,
+  version: true,
+  currency: true,
+  totalGross: true,
+  guestNote: true,
+  createdAt: true,
+  items: ITEMS,
+} satisfies Prisma.OrderSelect;
+
 export const HISTORY_SELECT = {
   orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   select: {
@@ -138,11 +151,12 @@ export const HISTORY_SELECT = {
 } satisfies Prisma.Order$statusHistoryArgs;
 
 export type OrderRow = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
+export type GuestOrderRow = Prisma.OrderGetPayload<{ select: typeof GUEST_ORDER_SELECT }>;
 export type HistoryRow = Prisma.OrderStatusHistoryGetPayload<{
   select: (typeof HISTORY_SELECT)['select'];
 }>;
 
-function lines(row: OrderRow): StaffOrderLineView[] {
+function lines(row: Pick<OrderRow, 'items'>): StaffOrderLineView[] {
   return row.items.map((item) => ({
     id: item.id,
     productId: item.productId,
@@ -160,7 +174,7 @@ function lines(row: OrderRow): StaffOrderLineView[] {
   }));
 }
 
-export function toGuestOrderView(row: OrderRow): GuestOrderView {
+export function toGuestOrderView(row: GuestOrderRow): GuestOrderView {
   return {
     id: row.id,
     number: row.number,

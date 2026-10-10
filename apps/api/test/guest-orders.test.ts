@@ -12,6 +12,7 @@ import {
   createVenue,
   placeOrder,
   rotateQr,
+  scan,
   seatGuest,
   signIn,
   waitForBlockedStatement,
@@ -445,6 +446,42 @@ describe('what cannot be ordered', () => {
     expect(ok.status).toBe(201);
   });
 
+  it('a modifier of a group the product does not offer, or of a group switched off', async () => {
+    const s = await scene();
+    const base = `${API}/venues/${s.venue.venueId}`;
+    // The cappuccino has no milk group: oat milk on it is not on the menu.
+    const unattached = await placeOrder(s.guest.agent, {
+      items: [
+        { productId: s.venue.secondProductId, quantity: 1, modifierIds: [s.venue.modifierId] },
+      ],
+      expectedTotal: 350,
+    });
+    expect(unattached.status).toBe(409);
+    expect(unattached.body.error.details.unavailable).toEqual([
+      { line: 0, productId: s.venue.secondProductId, modifierId: s.venue.modifierId },
+    ]);
+    // The espresso's milk group switched off: its modifiers are not offered either.
+    expect(
+      (
+        await patchAs(s.staff, `${base}/modifier-groups/${s.venue.modifierGroupId}`, {
+          active: false,
+        })
+      ).status,
+    ).toBe(200);
+    const inactive = await placeOrder(s.guest.agent, basket(s));
+    expect(inactive.status).toBe(409);
+    expect(inactive.body.error.details.unavailable).toEqual([
+      { line: 0, productId: s.venue.productId, modifierId: s.venue.modifierId },
+    ]);
+    // Without the modifier, the espresso is fine.
+    const plain = await placeOrder(s.guest.agent, {
+      items: [{ productId: s.venue.productId, quantity: 1 }],
+      expectedTotal: 250,
+    });
+    expect(plain.status).toBe(201);
+    expect(await countOrders(s.venue.venueId)).toBe(1);
+  });
+
   it('an order larger than an order may be is refused cleanly', async () => {
     const s = await scene();
     await patchAs(s.staff, `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`, {
@@ -568,6 +605,61 @@ describe('the table and the session must still be usable', () => {
   });
 });
 
+describe('when the database is busy', () => {
+  it('a table held too long: 409 CONFLICT busy_try_again with Retry-After; nothing created, the key reusable', async () => {
+    const s = await scene();
+    const key = uuidv7();
+    const blocker = await t.db.owner.connect();
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM tables WHERE id = $1 FOR UPDATE', [s.guest.table.id]);
+      const response = await placeOrder(s.guest.agent, basket(s), key);
+      expect(response.status).toBe(409);
+      expect(response.headers['retry-after']).toBe('1');
+      expect(response.body.error).toMatchObject({
+        code: 'CONFLICT',
+        details: { reason: 'busy_try_again' },
+      });
+      await blocker.query('ROLLBACK');
+    } finally {
+      blocker.release();
+    }
+    expect(await countOrders(s.venue.venueId)).toBe(0);
+    const retry = await placeOrder(s.guest.agent, basket(s), key);
+    expect(retry.status).toBe(201);
+    expect(retry.headers['idempotent-replayed']).toBeUndefined();
+    expect(retry.body.number).toBe(1);
+  }, 20_000);
+
+  it('orders, scans and a QR rotation on the same table at once: no deadlock, no 500', async () => {
+    const s = await scene();
+    const others: SeatedGuest[] = [];
+    for (let n = 0; n < 2; n += 1)
+      others.push(await seatGuest(t, s.staff, s.venue.venueId, s.guest.table));
+    const work: Promise<supertest.Response>[] = [
+      ...[s.guest, ...others].map((guest) =>
+        placeOrder(guest.agent, {
+          items: [{ productId: s.venue.secondProductId, quantity: 1 }],
+          expectedTotal: 320,
+        }),
+      ),
+      rotateQr(s.staff, s.venue.venueId, s.guest.table.id),
+      scan(t, s.guest.table.token),
+      patchAs(s.staff, `${API}/venues/${s.venue.venueId}/tables/${s.guest.table.id}`, {
+        name: 'Terasa',
+      }),
+    ];
+    const responses = await Promise.all(work);
+    for (const response of responses) expect(response.status).toBeLessThan(500);
+    const orders = responses.slice(0, 3);
+    // Each order either got in before the rotation or was told its session ended.
+    for (const response of orders) expect([201, 401]).toContain(response.status);
+    expect(await countOrders(s.venue.venueId)).toBe(orders.filter((r) => r.status === 201).length);
+    // Afterwards, nobody can order with the old code's sessions.
+    expect((await placeOrder(s.guest.agent, basket(s))).status).toBe(401);
+  });
+});
+
 describe('Idempotency-Key', () => {
   it('is required and must be a UUID', async () => {
     const s = await scene();
@@ -606,6 +698,28 @@ describe('Idempotency-Key', () => {
       .send({ expectedTotal: 880, items: basket(s).items });
     expect(reordered.status).toBe(201);
     expect(reordered.body.id).toBe(first.body.id);
+  });
+
+  it('a retry after staff moved the order on gets the stored answer, not a new order', async () => {
+    const s = await scene();
+    const key = uuidv7();
+    const first = await placeOrder(s.guest.agent, basket(s), key);
+    const moved = await s.staff
+      .post(`${API}/venues/${s.venue.venueId}/orders/${first.body.id as string}/transitions`)
+      .set(browser)
+      .set('If-Match', '"0"')
+      .send({ to: 'CONFIRMED' });
+    expect(moved.status).toBe(200);
+    const again = await placeOrder(s.guest.agent, basket(s), key);
+    expect(again.status).toBe(201);
+    expect(again.headers['idempotent-replayed']).toBe('true');
+    // The answer to THAT request; the current state is one GET away.
+    expect(again.body).toEqual(first.body);
+    expect(again.body.status).toBe('PENDING');
+    expect(
+      (await s.guest.agent.get(`${API}/guest/orders/${first.body.id as string}`)).body.status,
+    ).toBe('CONFIRMED');
+    expect(await countOrders(s.venue.venueId)).toBe(1);
   });
 
   it('the same key with a different request: 422 IDEMPOTENCY_CONFLICT', async () => {
@@ -650,9 +764,10 @@ describe('Idempotency-Key', () => {
 });
 
 describe('open-order caps (spam protection)', () => {
-  it('a guest may have only so many orders no one has seen yet; acknowledging one makes room', async () => {
+  it('a guest may have only so many orders not yet accepted; accepting or rejecting one makes room', async () => {
     const s = await scene();
-    expect((await placeOrder(s.guest.agent, basket(s))).status).toBe(201);
+    const first = await placeOrder(s.guest.agent, basket(s));
+    expect(first.status).toBe(201);
     const second = await placeOrder(s.guest.agent, basket(s));
     expect(second.status).toBe(201);
     const third = await placeOrder(s.guest.agent, basket(s));
@@ -663,8 +778,37 @@ describe('open-order caps (spam protection)', () => {
       limit: 2,
     });
 
-    const path = `${API}/venues/${s.venue.venueId}/orders/${second.body.id as string}`;
-    const ack = await s.staff.post(`${path}/acknowledge`).set(browser).set('If-Match', '"0"');
+    const path = (id: unknown) =>
+      `${API}/venues/${s.venue.venueId}/orders/${id as string}/transitions`;
+    const confirm = await s.staff
+      .post(path(second.body.id))
+      .set(browser)
+      .set('If-Match', '"0"')
+      .send({ to: 'CONFIRMED' });
+    expect(confirm.status).toBe(200);
+    expect((await placeOrder(s.guest.agent, basket(s))).status).toBe(201);
+    expect((await placeOrder(s.guest.agent, basket(s))).status).toBe(409);
+
+    const reject = await s.staff
+      .post(path(first.body.id))
+      .set(browser)
+      .set('If-Match', '"0"')
+      .send({ to: 'CANCELLED' });
+    expect(reject.status).toBe(200);
+    expect((await placeOrder(s.guest.agent, basket(s))).status).toBe(201);
+  });
+
+  it('in AUTO mode an order counts as open until a member of staff has seen it', async () => {
+    const s = await scene();
+    await sql(`UPDATE venues SET acceptance_mode = 'AUTO' WHERE id = $1`, [s.venue.venueId]);
+    const first = await placeOrder(s.guest.agent, basket(s));
+    expect(first.body).toMatchObject({ status: 'CONFIRMED', version: 1 });
+    expect((await placeOrder(s.guest.agent, basket(s))).status).toBe(201);
+    expect((await placeOrder(s.guest.agent, basket(s))).status).toBe(409);
+    const ack = await s.staff
+      .post(`${API}/venues/${s.venue.venueId}/orders/${first.body.id as string}/acknowledge`)
+      .set(browser)
+      .set('If-Match', '"1"');
     expect(ack.status).toBe(200);
     expect((await placeOrder(s.guest.agent, basket(s))).status).toBe(201);
   });

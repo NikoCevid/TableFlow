@@ -124,9 +124,25 @@ export class Db {
   run<T>(
     context: TenantContext,
     fn: (tx: TransactionClient) => Promise<T>,
-    options: { readonly timeoutMs?: number } = {},
+    options: {
+      /** Limit of the whole transaction (default: Prisma's 5 s). */
+      readonly timeoutMs?: number;
+      /** Give up waiting for any one lock after this long (SQLSTATE 55P03). */
+      readonly lockTimeoutMs?: number;
+    } = {},
   ): Promise<T> {
-    return withTenantContext(this.prisma, context, fn, options);
+    const { lockTimeoutMs, ...transaction } = options;
+    if (lockTimeoutMs === undefined)
+      return withTenantContext(this.prisma, context, fn, transaction);
+    return withTenantContext(
+      this.prisma,
+      context,
+      async (tx) => {
+        await tx.$queryRaw`SELECT set_config('lock_timeout', ${`${String(lockTimeoutMs)}ms`}, true)`;
+        return fn(tx);
+      },
+      transaction,
+    );
   }
 
   /**

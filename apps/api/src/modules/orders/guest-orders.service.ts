@@ -19,7 +19,23 @@ import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import { claimIdempotencyKey, rememberResponse } from '../../infra/idempotency/idempotency.ts';
 import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
-import { ORDER_SELECT, type GuestOrderView, toGuestOrderView } from './order-views.ts';
+import { GUEST_ORDER_SELECT, type GuestOrderView, toGuestOrderView } from './order-views.ts';
+
+/**
+ * Placing an order waits for at most this long for any one lock (another
+ * order at the same table, a menu change), and takes at most this long in
+ * all. Beyond that the guest is told to try again (409, Retry-After), which
+ * is safe: the same Idempotency-Key cannot create a second order.
+ */
+const ORDER_TRANSACTION = { timeoutMs: 15_000, lockTimeoutMs: 5_000 } as const;
+
+/** The request as it is hashed for idempotency: modifier choices are a set, not a sequence. */
+function normalisedRequest(input: CreateOrderInput): CreateOrderInput {
+  return {
+    ...input,
+    items: input.items.map((item) => ({ ...item, modifierIds: [...item.modifierIds].sort() })),
+  };
+}
 
 /** How many of its own orders a guest sees in the list (newest first). */
 export const GUEST_ORDER_LIST_LIMIT = 50;
@@ -82,175 +98,189 @@ export class GuestOrdersService {
     meta: RequestMeta,
   ): Promise<PlacedOrder> {
     const now = this.clock.now();
-    return this.db.run({ venueId: guest.venueId }, async (tx) => {
-      // LOCK ORDER: the venue row, then the table row. Shared on the venue:
-      // a menu change (exclusive) waits for this order and the other way
-      // round, so the prices read below are one consistent state of the menu.
-      const venues = await tx.$queryRaw<VenueRow[]>`
+    return this.db.run(
+      { venueId: guest.venueId },
+      async (tx) => {
+        // LOCK ORDER: the venue row, then the table row. Shared on the venue:
+        // a menu change (exclusive) waits for this order and the other way
+        // round, so the prices read below are one consistent state of the menu.
+        const venues = await tx.$queryRaw<VenueRow[]>`
         SELECT status, currency, timezone, business_day_cutoff_minutes, acceptance_mode
           FROM venues WHERE id = ${guest.venueId}::uuid FOR SHARE`;
-      // Serialises orders of one table (the caps below are exact), and orders
-      // with code rotation and session eviction (same lock).
-      const tables = await tx.$queryRaw<TableRow[]>`
+        // Serialises orders of one table (the caps below are exact), and orders
+        // with code rotation and session eviction (same lock).
+        const tables = await tx.$queryRaw<TableRow[]>`
         SELECT active, ordering_enabled, deleted_at FROM tables
          WHERE id = ${guest.tableId}::uuid AND venue_id = ${guest.venueId}::uuid
            FOR NO KEY UPDATE`;
 
-      // A repeated request gets its original answer, whatever has happened since.
-      const claim = await claimIdempotencyKey(tx, {
-        scope: `guest_order:${guest.guestSessionId}`,
-        key: idempotencyKey,
-        venueId: guest.venueId,
-        request: input,
-        now,
-      });
-      if (claim.kind === 'replay') {
-        return { status: claim.status, body: claim.body, replayed: true };
-      }
-
-      const venue = venues[0];
-      const table = tables[0];
-      if (
-        venue?.status !== 'ACTIVE' ||
-        table === undefined ||
-        !table.active ||
-        table.deleted_at !== null
-      ) {
-        throw new AppError('SESSION_EXPIRED');
-      }
-      await this.assertSessionUsable(tx, guest, now);
-      if (!table.ordering_enabled) throw new AppError('ORDERING_PAUSED');
-      await this.assertOpenOrderCaps(tx, guest);
-
-      const catalogue = await this.loadCatalogue(
-        tx,
-        guest.venueId,
-        input.items.map((item) => item.productId),
-      );
-      const priced = priceOrder(catalogue, input.items);
-      if (!priced.ok) {
-        if (priced.problem === 'unavailable') {
-          throw new AppError('PRODUCT_UNAVAILABLE', {
-            details: { unavailable: priced.unavailable },
-          });
+        // A repeated request gets its original answer, whatever has happened since.
+        const claim = await claimIdempotencyKey(tx, {
+          scope: `guest_order:${guest.guestSessionId}`,
+          key: idempotencyKey,
+          venueId: guest.venueId,
+          // The same basket is the same request, in whatever order the modifiers were picked.
+          request: normalisedRequest(input),
+          now,
+        });
+        if (claim.kind === 'replay') {
+          return { status: claim.status, body: claim.body, replayed: true };
         }
-        if (priced.problem === 'invalid_selection') {
-          throw new AppError('VALIDATION_FAILED', {
+
+        const venue = venues[0];
+        const table = tables[0];
+        if (
+          venue?.status !== 'ACTIVE' ||
+          table === undefined ||
+          !table.active ||
+          table.deleted_at !== null
+        ) {
+          throw new AppError('SESSION_EXPIRED');
+        }
+        await this.assertSessionUsable(tx, guest, now);
+        if (!table.ordering_enabled) throw new AppError('ORDERING_PAUSED');
+        await this.assertOpenOrderCaps(tx, guest);
+
+        const catalogue = await this.loadCatalogue(
+          tx,
+          guest.venueId,
+          input.items.map((item) => item.productId),
+        );
+        const priced = priceOrder(catalogue, input.items);
+        if (!priced.ok) {
+          if (priced.problem === 'unavailable') {
+            throw new AppError('PRODUCT_UNAVAILABLE', {
+              details: { unavailable: priced.unavailable },
+            });
+          }
+          if (priced.problem === 'invalid_selection') {
+            throw new AppError('VALIDATION_FAILED', {
+              details: {
+                reason: 'invalid_selection',
+                issues: priced.invalid.map((problem) => ({
+                  path: `items.${String(problem.line)}.modifierIds`,
+                  message: problem.reason,
+                  groupId: problem.groupId,
+                })),
+              },
+            });
+          }
+          throw new AppError('VALIDATION_FAILED', { details: { reason: 'order_too_large' } });
+        }
+        if (priced.totalGross !== input.expectedTotal) {
+          throw new AppError('PRICE_CHANGED', {
             details: {
-              reason: 'invalid_selection',
-              issues: priced.invalid.map((problem) => ({
-                path: `items.${String(problem.line)}.modifierIds`,
-                message: problem.reason,
-                groupId: problem.groupId,
+              expectedTotal: input.expectedTotal,
+              totalGross: priced.totalGross,
+              currency: venue.currency,
+              items: priced.lines.map((line, index) => ({
+                line: index,
+                productId: line.productId,
+                unitPriceGross: line.unitPriceGross,
+                modifiersTotalGross: line.modifiersTotalGross,
+                lineTotalGross: line.lineTotalGross,
               })),
             },
           });
         }
-        throw new AppError('VALIDATION_FAILED', { details: { reason: 'order_too_large' } });
-      }
-      if (priced.totalGross !== input.expectedTotal) {
-        throw new AppError('PRICE_CHANGED', {
-          details: {
-            expectedTotal: input.expectedTotal,
-            totalGross: priced.totalGross,
-            currency: venue.currency,
-            items: priced.lines.map((line, index) => ({
-              line: index,
-              productId: line.productId,
-              unitPriceGross: line.unitPriceGross,
-              modifiersTotalGross: line.modifiersTotalGross,
-              lineTotalGross: line.lineTotalGross,
-            })),
-          },
-        });
-      }
 
-      const orderId = uuidv7();
-      const day = businessDate(now, venue.timezone, venue.business_day_cutoff_minutes);
-      const numbers = await tx.$queryRaw<{ number: number }[]>`
+        const orderId = uuidv7();
+        const day = businessDate(now, venue.timezone, venue.business_day_cutoff_minutes);
+        const numbers = await tx.$queryRaw<{ number: number }[]>`
         SELECT next_order_number(${guest.venueId}::uuid, ${day}::date) AS number`;
-      const number = numbers[0]?.number;
-      if (number === undefined) throw new Error('next_order_number returned no row');
+        const number = numbers[0]?.number;
+        if (number === undefined) throw new Error('next_order_number returned no row');
 
-      await this.insertOrder(tx, guest, {
-        orderId,
-        number,
-        businessDate: day,
-        currency: venue.currency,
-        totalGross: priced.totalGross,
-        guestNote: input.guestNote ?? null,
-        lines: priced.lines,
-        now,
-      });
-      await appendOutboxEvent(tx, {
-        venueId: guest.venueId,
-        type: 'order.created',
-        aggregateType: 'order',
-        aggregateId: orderId,
-        payload: { version: 0, status: 'PENDING', guestSessionId: guest.guestSessionId },
-        createdAt: now,
-      });
-      await this.audit.record(tx, {
-        venueId: guest.venueId,
-        actorType: 'GUEST',
-        actorGuestSessionId: guest.guestSessionId,
-        action: 'order.created',
-        entityType: 'order',
-        entityId: orderId,
-        after: {
+        await this.insertOrder(tx, guest, {
+          orderId,
           number,
-          business_date: day,
-          table_id: guest.tableId,
-          total_gross: priced.totalGross,
-          lines: priced.lines.length,
-        },
-        meta,
-      });
+          businessDate: day,
+          currency: venue.currency,
+          totalGross: priced.totalGross,
+          guestNote: input.guestNote ?? null,
+          lines: priced.lines,
+          now,
+        });
+        await this.audit.record(tx, {
+          venueId: guest.venueId,
+          actorType: 'GUEST',
+          actorGuestSessionId: guest.guestSessionId,
+          action: 'order.created',
+          entityType: 'order',
+          entityId: orderId,
+          after: {
+            number,
+            business_date: day,
+            table_id: guest.tableId,
+            total_gross: priced.totalGross,
+            lines: priced.lines.length,
+          },
+          meta,
+        });
 
-      // AUTO acceptance: the venue accepts every order at once, in the same
-      // transaction. Staff still have to SEE it (acknowledged_at stays empty).
-      if (venue.acceptance_mode === 'AUTO') {
-        await tx.order.updateMany({
-          where: { id: orderId, venueId: guest.venueId, version: 0, status: 'PENDING' },
-          data: { status: 'CONFIRMED', version: 1 },
+        // AUTO acceptance: the venue accepts every order at once, in the same
+        // transaction. Staff still have to SEE it (acknowledged_at stays empty).
+        const auto = venue.acceptance_mode === 'AUTO';
+        if (auto) {
+          const confirmed = await tx.order.updateMany({
+            where: { id: orderId, venueId: guest.venueId, version: 0, status: 'PENDING' },
+            data: { status: 'CONFIRMED', version: 1 },
+          });
+          if (confirmed.count !== 1)
+            throw new Error('An order just created could not be confirmed');
+          await tx.orderStatusHistory.createMany({
+            data: [
+              {
+                id: uuidv7(),
+                venueId: guest.venueId,
+                orderId,
+                fromStatus: 'PENDING',
+                toStatus: 'CONFIRMED',
+                actorType: 'SYSTEM',
+                reason: null,
+                createdAt: now,
+              },
+            ],
+          });
+        }
+
+        const row = await tx.order.findFirst({
+          where: { id: orderId, venueId: guest.venueId },
+          select: GUEST_ORDER_SELECT,
         });
-        await tx.orderStatusHistory.createMany({
-          data: [
-            {
-              id: uuidv7(),
-              venueId: guest.venueId,
-              orderId,
-              fromStatus: 'PENDING',
-              toStatus: 'CONFIRMED',
-              actorType: 'SYSTEM',
-              reason: null,
-              createdAt: now,
-            },
-          ],
+        if (row === null) throw new Error('The order that was just created is not visible');
+        const view = toGuestOrderView(row);
+        await rememberResponse(tx, claim.id, {
+          status: 201,
+          body: JSON.parse(JSON.stringify(view)) as Prisma.InputJsonValue,
+          resourceId: orderId,
         });
+
+        // Last: the venue's event counter is the most contended row of all
+        // (every order and every status change of the venue takes it); it is
+        // held for as short a time as possible before the commit.
         await appendOutboxEvent(tx, {
           venueId: guest.venueId,
-          type: 'order.confirmed',
+          type: 'order.created',
           aggregateType: 'order',
           aggregateId: orderId,
-          payload: { version: 1, status: 'CONFIRMED', guestSessionId: guest.guestSessionId },
+          payload: { version: 0, status: 'PENDING', guestSessionId: guest.guestSessionId },
           createdAt: now,
         });
-      }
-
-      const row = await tx.order.findFirst({
-        where: { id: orderId, venueId: guest.venueId },
-        select: ORDER_SELECT,
-      });
-      if (row === null) throw new Error('The order that was just created is not visible');
-      const view = toGuestOrderView(row);
-      await rememberResponse(tx, claim.id, {
-        status: 201,
-        body: JSON.parse(JSON.stringify(view)) as Prisma.InputJsonValue,
-        resourceId: orderId,
-      });
-      return { status: 201, body: view, replayed: false };
-    });
+        if (auto) {
+          await appendOutboxEvent(tx, {
+            venueId: guest.venueId,
+            type: 'order.confirmed',
+            aggregateType: 'order',
+            aggregateId: orderId,
+            payload: { version: 1, status: 'CONFIRMED', guestSessionId: guest.guestSessionId },
+            createdAt: now,
+          });
+        }
+        return { status: 201, body: view, replayed: false };
+      },
+      ORDER_TRANSACTION,
+    );
   }
 
   /**
@@ -281,13 +311,15 @@ export class GuestOrdersService {
 
   /**
    * Spam protection: a guest (and a table) may have only so many orders that
-   * no staff member has seen yet. Exact under concurrency: the table lock is held.
+   * the venue has not accepted or not seen yet. Exact under concurrency: the
+   * table lock is held.
    */
   private async assertOpenOrderCaps(tx: TransactionClient, guest: GuestPrincipal): Promise<void> {
+    // Open: not finished, and either not accepted yet or not seen yet.
     const open = {
       venueId: guest.venueId,
-      acknowledgedAt: null,
       status: { notIn: ['DELIVERED', 'CANCELLED'] },
+      OR: [{ status: 'PENDING' }, { acknowledgedAt: null }],
     } satisfies Prisma.OrderWhereInput;
     const bySession = await tx.order.count({
       where: { ...open, guestSessionId: guest.guestSessionId },
@@ -470,7 +502,7 @@ export class GuestOrdersService {
     const rows = await this.db.run({ venueId: guest.venueId }, (tx) =>
       tx.order.findMany({
         where: { venueId: guest.venueId, guestSessionId: guest.guestSessionId },
-        select: ORDER_SELECT,
+        select: GUEST_ORDER_SELECT,
         orderBy: { id: 'desc' },
         take: GUEST_ORDER_LIST_LIMIT,
       }),
@@ -483,7 +515,7 @@ export class GuestOrdersService {
     const row = await this.db.run({ venueId: guest.venueId }, (tx) =>
       tx.order.findFirst({
         where: { id: orderId, venueId: guest.venueId, guestSessionId: guest.guestSessionId },
-        select: ORDER_SELECT,
+        select: GUEST_ORDER_SELECT,
       }),
     );
     if (row === null) throw new AppError('NOT_FOUND');

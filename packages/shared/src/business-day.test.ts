@@ -31,6 +31,24 @@ describe('businessDate', () => {
     expect(businessDate(at('2026-10-25T04:00:00Z'), ZAGREB, 300)).toBe('2026-10-25'); // 05:00 local (UTC+1)
   });
 
+  it('a cut-off inside the hour that happens twice in autumn: the day starts at its first pass and stays', () => {
+    // 2026-10-25: 03:00 summer time becomes 02:00 winter time. Cut-off 02:30.
+    const day = (iso: string) => businessDate(at(iso), ZAGREB, 150);
+    expect(day('2026-10-25T00:29:00Z')).toBe('2026-10-24'); // 02:29, first pass
+    expect(day('2026-10-25T00:30:00Z')).toBe('2026-10-25'); // 02:30, first pass: the day begins
+    expect(day('2026-10-25T00:59:00Z')).toBe('2026-10-25'); // 02:59, first pass
+    expect(day('2026-10-25T01:00:00Z')).toBe('2026-10-25'); // 02:00, second pass: still the new day
+    expect(day('2026-10-25T01:29:00Z')).toBe('2026-10-25'); // 02:29, second pass
+    expect(day('2026-10-25T02:00:00Z')).toBe('2026-10-25');
+    // A cut-off of 02:59 is reached for exactly one minute of the first pass.
+    expect(businessDate(at('2026-10-25T00:58:59Z'), ZAGREB, 179)).toBe('2026-10-24');
+    expect(businessDate(at('2026-10-25T00:59:00Z'), ZAGREB, 179)).toBe('2026-10-25');
+    expect(businessDate(at('2026-10-25T01:30:00Z'), ZAGREB, 179)).toBe('2026-10-25');
+    // In spring the skipped hour simply never shows the cut-off; the day starts at 03:00.
+    expect(businessDate(at('2026-03-29T00:59:00Z'), ZAGREB, 150)).toBe('2026-03-28'); // 01:59
+    expect(businessDate(at('2026-03-29T01:00:00Z'), ZAGREB, 150)).toBe('2026-03-29'); // 03:00
+  });
+
   it('crosses month and year boundaries', () => {
     expect(businessDate(at('2027-01-01T01:00:00Z'), ZAGREB, 300)).toBe('2026-12-31');
     expect(businessDate(at('2026-03-01T02:00:00Z'), ZAGREB, 300)).toBe('2026-02-28');
@@ -57,6 +75,10 @@ describe('businessDate', () => {
         (instant, cutoff) => {
           const result = businessDate(instant, ZAGREB, cutoff);
           const local = localDateTime(instant, ZAGREB);
+          // The repeated autumn hour has its own rule (tested above).
+          const twoHoursAgo = localDateTime(new Date(instant.getTime() - 7_200_000), ZAGREB);
+          if (twoHoursAgo.minuteOfDay + 120 !== local.minuteOfDay && local.minuteOfDay >= 120)
+            return true;
           const localDate = `${String(local.year)}-${String(local.month).padStart(2, '0')}-${String(local.day).padStart(2, '0')}`;
           if (local.minuteOfDay >= cutoff) return result === localDate;
           // Exactly one calendar day earlier.
@@ -66,6 +88,24 @@ describe('businessDate', () => {
         },
       ),
       { numRuns: 2000 },
+    );
+  });
+
+  it('property: never backwards around the clock changes, for every cut-off', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom('2026-10-25T00:00:00Z', '2026-03-29T00:00:00Z', '2027-10-31T00:00:00Z'),
+        fc.integer({ min: -180, max: 240 }),
+        fc.integer({ min: 1, max: 180 }),
+        // Any cut-off, and often one inside the hours where the clocks change.
+        fc.oneof(fc.integer({ min: 0, max: 1439 }), fc.integer({ min: 110, max: 190 })),
+        (change, offset, later, cutoff) => {
+          const instant = new Date(new Date(change).getTime() + offset * 60_000);
+          const next = new Date(instant.getTime() + later * 60_000);
+          return businessDate(next, ZAGREB, cutoff) >= businessDate(instant, ZAGREB, cutoff);
+        },
+      ),
+      { numRuns: 5000 },
     );
   });
 

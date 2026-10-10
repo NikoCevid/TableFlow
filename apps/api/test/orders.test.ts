@@ -482,34 +482,80 @@ describe('moving an order along', () => {
 });
 
 describe('acknowledging', () => {
-  it('marks the order as seen, once, with an event; changes nothing else', async () => {
+  const auto = (s: Scene) =>
+    sql(`UPDATE venues SET acceptance_mode = 'AUTO' WHERE id = $1`, [s.venue.venueId]);
+
+  it('an order the venue accepted by itself (AUTO) is marked as seen, once, with an event', async () => {
     const s = await scene();
+    await auto(s);
     const id = await s.order();
     const path = `${s.path(id)}/acknowledge`;
     expect((await s.waiter.post(path).set(browser)).status).toBe(422);
-    const seen = await s.waiter.post(path).set(browser).set('If-Match', '"0"');
+    const seen = await s.waiter.post(path).set(browser).set('If-Match', '"1"');
     expect(seen.status).toBe(200);
-    expect(seen.headers.etag).toBe('"1"');
+    expect(seen.headers.etag).toBe('"2"');
     expect(seen.body).toMatchObject({
       changed: true,
-      order: { status: 'PENDING', version: 1, acknowledgedBy: { id: s.venue.waiter.id } },
+      order: { status: 'CONFIRMED', version: 2, acknowledgedBy: { id: s.venue.waiter.id } },
     });
-    const again = await s.owner.post(path).set(browser).set('If-Match', '"0"');
+    const again = await s.owner.post(path).set(browser).set('If-Match', '"1"');
+    expect(again.status).toBe(200);
     expect(again.body).toMatchObject({
       changed: false,
-      order: { version: 1, acknowledgedBy: { id: s.venue.waiter.id } },
+      order: { version: 2, acknowledgedBy: { id: s.venue.waiter.id } },
     });
-    expect((await eventsOf(id)).map((e) => e.type)).toEqual([
+    const events = await eventsOf(id);
+    expect(events.map((e) => e.type)).toEqual([
       'order.created',
+      'order.confirmed',
       'order.acknowledged',
     ]);
+    expect(events[2]?.payload).toMatchObject({ version: 2, status: 'CONFIRMED' });
+    // Nothing in the history: seeing an order is not a change of its status.
+    expect((await historyOf(id)).map((h) => h.to_status)).toEqual(['PENDING', 'CONFIRMED']);
     // A later transition keeps the first acknowledgement.
-    await s.move(s.owner, id, { to: 'CONFIRMED' }, '"1"');
+    expect((await s.move(s.kitchen, id, { to: 'IN_PREPARATION' }, '"2"')).status).toBe(200);
+    expect((await s.owner.get(s.path(id))).body.acknowledgedBy.id).toBe(s.venue.waiter.id);
+  });
+
+  it('kitchen staff may acknowledge too', async () => {
+    const s = await scene();
+    await auto(s);
+    const id = await s.order();
+    const seen = await s.kitchen
+      .post(`${s.path(id)}/acknowledge`)
+      .set(browser)
+      .set('If-Match', '"1"');
+    expect(seen.status).toBe(200);
+    expect(seen.body.order.acknowledgedBy.id).toBe(s.venue.kitchen.id);
+  });
+
+  it('a PENDING order is not "seen": it is accepted or rejected, by anyone', async () => {
+    const s = await scene();
+    const id = await s.order();
+    for (const agent of [s.waiter, s.kitchen, s.owner]) {
+      const response = await agent
+        .post(`${s.path(id)}/acknowledge`)
+        .set(browser)
+        .set('If-Match', '"0"');
+      expect(response.status).toBe(409);
+      expect(response.body.error.code).toBe('INVALID_TRANSITION');
+      expect(response.body.error.details.reason).toBe('accept_or_reject_instead');
+    }
+    const [row] = await sql<{ version: number; acknowledged_at: Date | null }>(
+      'SELECT version, acknowledged_at FROM orders WHERE id = $1',
+      [id],
+    );
+    expect(row).toEqual({ version: 0, acknowledged_at: null });
+    expect((await eventsOf(id)).map((e) => e.type)).toEqual(['order.created']);
+    // Accepting is what marks it as seen.
+    expect((await s.move(s.waiter, id, { to: 'CONFIRMED' }, '"0"')).status).toBe(200);
     expect((await s.owner.get(s.path(id))).body.acknowledgedBy.id).toBe(s.venue.waiter.id);
   });
 
   it('a stale version is refused; a finished order has nothing to acknowledge', async () => {
     const s = await scene();
+    await auto(s);
     const id = await s.order();
     await sql(`UPDATE orders SET version = version + 1, guest_note = guest_note WHERE id = $1`, [
       id,
@@ -517,15 +563,19 @@ describe('acknowledging', () => {
     const stale = await s.waiter
       .post(`${s.path(id)}/acknowledge`)
       .set(browser)
-      .set('If-Match', '"0"');
+      .set('If-Match', '"1"');
     expect(stale.status).toBe(409);
+    expect(stale.body.error.code).toBe('VERSION_CONFLICT');
     const done = await s.order();
     // Cancelled by the system path in the database, without anyone seeing it.
-    await sql(`UPDATE orders SET status = 'CANCELLED', version = 1 WHERE id = $1`, [done]);
+    await sql(
+      `UPDATE orders SET status = 'CANCELLED', version = 2, cancel_reason = 'Sustav' WHERE id = $1`,
+      [done],
+    );
     const finished = await s.waiter
       .post(`${s.path(done)}/acknowledge`)
       .set(browser)
-      .set('If-Match', '"1"');
+      .set('If-Match', '"2"');
     expect(finished.status).toBe(200);
     expect(finished.body.changed).toBe(false);
   });
@@ -550,7 +600,13 @@ describe('rate limit of order changes', () => {
       ).body.id as string;
       const path = `${API}/venues/${venue.venueId}/orders/${id}`;
       expect(
-        (await waiter.post(`${path}/acknowledge`).set(browser).set('If-Match', '"0"')).status,
+        (
+          await waiter
+            .post(`${path}/transitions`)
+            .set(browser)
+            .set('If-Match', '"0"')
+            .send({ to: 'CONFIRMED' })
+        ).status,
       ).toBe(200);
       expect(
         (
@@ -558,14 +614,10 @@ describe('rate limit of order changes', () => {
             .post(`${path}/transitions`)
             .set(browser)
             .set('If-Match', '"1"')
-            .send({ to: 'CONFIRMED' })
+            .send({ to: 'IN_PREPARATION' })
         ).status,
       ).toBe(200);
-      const third = await waiter
-        .post(`${path}/transitions`)
-        .set(browser)
-        .set('If-Match', '"2"')
-        .send({ to: 'CANCELLED', reason: 'Gost otišao' });
+      const third = await waiter.post(`${path}/acknowledge`).set(browser).set('If-Match', '"2"');
       expect(third.status).toBe(429);
       expect((await waiter.get(path)).status).toBe(200);
     } finally {

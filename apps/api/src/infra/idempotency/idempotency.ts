@@ -46,8 +46,11 @@ export type IdempotencyOutcome =
  *              the stored response and does nothing else.
  *  - the same key with a DIFFERENT request: 422 IDEMPOTENCY_CONFLICT.
  *
- * Two identical requests at once: the second INSERT waits for the first
- * transaction (unique index), then sees its committed row and replays it.
+ * Two identical requests at once: callers serialise them with a row lock
+ * taken BEFORE the claim (placing an order locks the table), so the second
+ * one sees the first one's committed row and replays it. The unique index is
+ * the backstop: without such a lock the second INSERT waits for the first
+ * transaction and then finds its row the same way.
  * Keys are scoped (e.g. per guest session): one client cannot collide with,
  * or probe, another client's keys.
  */

@@ -7,7 +7,7 @@ import {
   requiresReason,
   uuidv7,
 } from '@tableflow/shared';
-import { ORDER_STATUS_EVENT, type OrderStatus } from '@tableflow/types';
+import { ORDER_STATUSES, ORDER_STATUS_EVENT, type OrderStatus } from '@tableflow/types';
 import type { ListOrdersQuery, TransitionOrderInput } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
@@ -37,6 +37,9 @@ export interface OrderChange {
 }
 
 const TERMINAL: readonly OrderStatus[] = ['DELIVERED', 'CANCELLED'];
+
+/** Staff changes wait at most this long for a lock, and take at most this long in all. */
+const ORDER_TRANSACTION = { timeoutMs: 10_000, lockTimeoutMs: 5_000 } as const;
 
 interface CasRow {
   version: number;
@@ -135,45 +138,56 @@ export class OrdersService {
     meta: RequestMeta,
   ): Promise<OrderChange> {
     const now = this.clock.now();
-    return this.db.run(this.context(principal), async (tx) => {
-      // The role as it is NOW: a demotion a moment ago counts.
-      const role = await assertStillPermitted(tx, principal, 'order.transition');
-      const actor = { ...principal, role };
-      const current = await tx.order.findFirst({
-        where: { id: orderId, venueId: principal.venueId },
-        select: { status: true, version: true, acknowledgedAt: true, guestSessionId: true },
-      });
-      if (current === null) throw new AppError('NOT_FOUND');
-      const to = input.to;
-      if (current.status === to) {
-        return { order: await this.view(tx, actor, orderId, false), changed: false };
-      }
-      if (current.version !== expectedVersion) {
-        throw new AppError('VERSION_CONFLICT', { details: { current_version: current.version } });
-      }
-      const from = current.status;
-      if (!canTransition(from, to)) {
-        throw new AppError('INVALID_TRANSITION', {
-          details: { from, to, allowed: allowedTransitions(from) },
+    return this.db.run(
+      this.context(principal),
+      async (tx) => {
+        // The role as it is NOW: a demotion a moment ago counts.
+        const role = await assertStillPermitted(tx, principal, 'order.transition');
+        const actor = { ...principal, role };
+        const current = await tx.order.findFirst({
+          where: { id: orderId, venueId: principal.venueId },
+          select: { status: true, version: true, acknowledgedAt: true, guestSessionId: true },
         });
-      }
-      if (!canRoleTransition(role, from, to)) {
-        throw new AppError('FORBIDDEN', { details: { reason: 'transition_not_allowed_for_role' } });
-      }
-      const reason = input.reason ?? null;
-      if (to !== 'CANCELLED' && reason !== null) {
-        throw new AppError('VALIDATION_FAILED', {
-          details: { issues: [{ path: 'reason', message: 'only_when_cancelling' }] },
-        });
-      }
-      if (requiresReason(from, to) && reason === null) {
-        throw new AppError('VALIDATION_FAILED', {
-          details: { issues: [{ path: 'reason', message: 'required' }] },
-        });
-      }
+        if (current === null) throw new AppError('NOT_FOUND');
+        const to = input.to;
+        // A role that can never move an order there is refused even when the
+        // order is already there (no "success" for a kitchen cancelling).
+        if (!ORDER_STATUSES.some((from) => canRoleTransition(role, from, to))) {
+          throw new AppError('FORBIDDEN', {
+            details: { reason: 'transition_not_allowed_for_role' },
+          });
+        }
+        if (current.status === to) {
+          return { order: await this.view(tx, actor, orderId, false), changed: false };
+        }
+        if (current.version !== expectedVersion) {
+          throw new AppError('VERSION_CONFLICT', { details: { current_version: current.version } });
+        }
+        const from = current.status;
+        if (!canTransition(from, to)) {
+          throw new AppError('INVALID_TRANSITION', {
+            details: { from, to, allowed: allowedTransitions(from) },
+          });
+        }
+        if (!canRoleTransition(role, from, to)) {
+          throw new AppError('FORBIDDEN', {
+            details: { reason: 'transition_not_allowed_for_role' },
+          });
+        }
+        const reason = input.reason ?? null;
+        if (to !== 'CANCELLED' && reason !== null) {
+          throw new AppError('VALIDATION_FAILED', {
+            details: { issues: [{ path: 'reason', message: 'only_when_cancelling' }] },
+          });
+        }
+        if (requiresReason(from, to) && reason === null) {
+          throw new AppError('VALIDATION_FAILED', {
+            details: { issues: [{ path: 'reason', message: 'required' }] },
+          });
+        }
 
-      // Compare-and-swap. Any staff action on an order also means it was seen.
-      const updated = await tx.$queryRaw<CasRow[]>`
+        // Compare-and-swap. Any staff action on an order also means it was seen.
+        const updated = await tx.$queryRaw<CasRow[]>`
         UPDATE orders
            SET status = ${to}::order_status,
                version = version + 1,
@@ -183,65 +197,71 @@ export class OrdersService {
          WHERE id = ${orderId}::uuid AND venue_id = ${principal.venueId}::uuid
            AND version = ${expectedVersion} AND status = ${from}::order_status
         RETURNING version`;
-      const version = updated[0]?.version;
-      if (version === undefined) {
-        // Someone else changed it between our read and our write.
-        const latest = await tx.order.findFirst({
-          where: { id: orderId, venueId: principal.venueId },
-          select: { status: true, version: true },
-        });
-        if (latest?.status === to) {
-          return { order: await this.view(tx, actor, orderId, false), changed: false };
+        const version = updated[0]?.version;
+        if (version === undefined) {
+          // Someone else changed it between our read and our write.
+          const latest = await tx.order.findFirst({
+            where: { id: orderId, venueId: principal.venueId },
+            select: { status: true, version: true },
+          });
+          if (latest?.status === to) {
+            return { order: await this.view(tx, actor, orderId, false), changed: false };
+          }
+          throw new AppError('VERSION_CONFLICT', {
+            details: { current_version: latest?.version ?? null },
+          });
         }
-        throw new AppError('VERSION_CONFLICT', {
-          details: { current_version: latest?.version ?? null },
-        });
-      }
 
-      await tx.orderStatusHistory.createMany({
-        data: [
-          {
-            id: uuidv7(),
+        await tx.orderStatusHistory.createMany({
+          data: [
+            {
+              id: uuidv7(),
+              venueId: principal.venueId,
+              orderId,
+              fromStatus: from,
+              toStatus: to,
+              actorType: 'STAFF',
+              actorUserId: principal.userId,
+              reason,
+              createdAt: now,
+            },
+          ],
+        });
+        if (to === 'CANCELLED') {
+          await this.audit.record(tx, {
             venueId: principal.venueId,
-            orderId,
-            fromStatus: from,
-            toStatus: to,
             actorType: 'STAFF',
             actorUserId: principal.userId,
-            reason,
-            createdAt: now,
-          },
-        ],
-      });
-      await appendOutboxEvent(tx, {
-        venueId: principal.venueId,
-        type: ORDER_STATUS_EVENT[to],
-        aggregateType: 'order',
-        aggregateId: orderId,
-        payload: { version, status: to, guestSessionId: current.guestSessionId },
-        createdAt: now,
-      });
-      if (to === 'CANCELLED') {
-        await this.audit.record(tx, {
+            action: 'order.cancelled',
+            entityType: 'order',
+            entityId: orderId,
+            before: { status: from },
+            after: { status: to, reason },
+            meta,
+          });
+        }
+        const order = await this.view(tx, actor, orderId, false);
+        // Last: the venue's event counter is its most contended row.
+        await appendOutboxEvent(tx, {
           venueId: principal.venueId,
-          actorType: 'STAFF',
-          actorUserId: principal.userId,
-          action: 'order.cancelled',
-          entityType: 'order',
-          entityId: orderId,
-          before: { status: from },
-          after: { status: to, reason },
-          meta,
+          type: ORDER_STATUS_EVENT[to],
+          aggregateType: 'order',
+          aggregateId: orderId,
+          payload: { version, status: to, guestSessionId: current.guestSessionId },
+          createdAt: now,
         });
-      }
-      return { order: await this.view(tx, actor, orderId, false), changed: true };
-    });
+        return { order, changed: true };
+      },
+      ORDER_TRANSACTION,
+    );
   }
 
   /**
-   * Records that a staff member has seen the order (the "new order" alarm
-   * stops for everyone). Nothing else changes. Idempotent: an order that was
-   * already seen, or is finished, stays as it is.
+   * Records that a staff member has seen an order the venue has ACCEPTED
+   * (the "new order" alarm stops for everyone). For venues that accept orders
+   * automatically; a PENDING order is accepted or rejected instead (which
+   * records that it was seen). Nothing else changes. Idempotent: an order that
+   * was already seen, or is finished, stays as it is.
    */
   async acknowledge(
     principal: StaffPrincipal,
@@ -249,54 +269,67 @@ export class OrdersService {
     expectedVersion: number,
   ): Promise<OrderChange> {
     const now = this.clock.now();
-    return this.db.run(this.context(principal), async (tx) => {
-      const role = await assertStillPermitted(tx, principal, 'order.transition');
-      const actor = { ...principal, role };
-      const current = await tx.order.findFirst({
-        where: { id: orderId, venueId: principal.venueId },
-        select: { status: true, version: true, acknowledgedAt: true, guestSessionId: true },
-      });
-      if (current === null) throw new AppError('NOT_FOUND');
-      if (current.acknowledgedAt !== null || TERMINAL.includes(current.status)) {
-        return { order: await this.view(tx, actor, orderId, false), changed: false };
-      }
-      if (current.version !== expectedVersion) {
-        throw new AppError('VERSION_CONFLICT', { details: { current_version: current.version } });
-      }
-      const updated = await tx.$queryRaw<CasRow[]>`
+    return this.db.run(
+      this.context(principal),
+      async (tx) => {
+        const role = await assertStillPermitted(tx, principal, 'order.transition');
+        const actor = { ...principal, role };
+        const current = await tx.order.findFirst({
+          where: { id: orderId, venueId: principal.venueId },
+          select: { status: true, version: true, acknowledgedAt: true, guestSessionId: true },
+        });
+        if (current === null) throw new AppError('NOT_FOUND');
+        if (current.acknowledgedAt !== null || TERMINAL.includes(current.status)) {
+          return { order: await this.view(tx, actor, orderId, false), changed: false };
+        }
+        // An order nobody has accepted is answered by accepting or rejecting
+        // it, never by "seen": that would silence the alarm for an order that
+        // is still waiting.
+        if (current.status === 'PENDING') {
+          throw new AppError('INVALID_TRANSITION', {
+            details: { reason: 'accept_or_reject_instead', allowed: allowedTransitions('PENDING') },
+          });
+        }
+        if (current.version !== expectedVersion) {
+          throw new AppError('VERSION_CONFLICT', { details: { current_version: current.version } });
+        }
+        const updated = await tx.$queryRaw<CasRow[]>`
         UPDATE orders
            SET version = version + 1,
                acknowledged_at = ${now}::timestamptz,
                acknowledged_by_user_id = ${principal.userId}::uuid
          WHERE id = ${orderId}::uuid AND venue_id = ${principal.venueId}::uuid
            AND version = ${expectedVersion} AND acknowledged_at IS NULL
-           AND status NOT IN ('DELIVERED', 'CANCELLED')
+           AND status NOT IN ('PENDING', 'DELIVERED', 'CANCELLED')
         RETURNING version`;
-      const version = updated[0]?.version;
-      if (version === undefined) {
-        const latest = await tx.order.findFirst({
-          where: { id: orderId, venueId: principal.venueId },
-          select: { version: true, acknowledgedAt: true, status: true },
-        });
-        if (
-          latest !== null &&
-          (latest.acknowledgedAt !== null || TERMINAL.includes(latest.status))
-        ) {
-          return { order: await this.view(tx, actor, orderId, false), changed: false };
+        const version = updated[0]?.version;
+        if (version === undefined) {
+          const latest = await tx.order.findFirst({
+            where: { id: orderId, venueId: principal.venueId },
+            select: { version: true, acknowledgedAt: true, status: true },
+          });
+          if (
+            latest !== null &&
+            (latest.acknowledgedAt !== null || TERMINAL.includes(latest.status))
+          ) {
+            return { order: await this.view(tx, actor, orderId, false), changed: false };
+          }
+          throw new AppError('VERSION_CONFLICT', {
+            details: { current_version: latest?.version ?? null },
+          });
         }
-        throw new AppError('VERSION_CONFLICT', {
-          details: { current_version: latest?.version ?? null },
+        const order = await this.view(tx, actor, orderId, false);
+        await appendOutboxEvent(tx, {
+          venueId: principal.venueId,
+          type: 'order.acknowledged',
+          aggregateType: 'order',
+          aggregateId: orderId,
+          payload: { version, status: current.status, guestSessionId: current.guestSessionId },
+          createdAt: now,
         });
-      }
-      await appendOutboxEvent(tx, {
-        venueId: principal.venueId,
-        type: 'order.acknowledged',
-        aggregateType: 'order',
-        aggregateId: orderId,
-        payload: { version, status: current.status, guestSessionId: current.guestSessionId },
-        createdAt: now,
-      });
-      return { order: await this.view(tx, actor, orderId, false), changed: true };
-    });
+        return { order, changed: true };
+      },
+      ORDER_TRANSACTION,
+    );
   }
 }

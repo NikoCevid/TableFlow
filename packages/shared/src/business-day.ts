@@ -48,9 +48,25 @@ export function localDateTime(
   };
 }
 
+/** The UTC offset of a time zone at an instant, in minutes (wall clock minus UTC). */
+function offsetMinutes(instant: Date, timeZone: string): number {
+  const local = localDateTime(instant, timeZone);
+  const wall = Date.UTC(local.year, local.month - 1, local.day) + local.minuteOfDay * 60_000;
+  const utc = Math.floor(instant.getTime() / 60_000) * 60_000;
+  return Math.round((wall - utc) / 60_000);
+}
+
+/** The longest stretch of wall-clock time any zone repeats when its clocks go back. */
+const LONGEST_FALL_BACK_MINUTES = 120;
+
 /**
  * The business date (`YYYY-MM-DD`) an instant belongs to: the local date,
  * or the day before when the local time is earlier than the cut-off.
+ *
+ * The day begins the FIRST time the local clock reaches the cut-off. When the
+ * clocks go back (autumn) a stretch of wall-clock time happens twice; if the
+ * cut-off lies in it, the second pass does not jump back to the previous day.
+ * Business dates therefore never go backwards as time moves forward.
  */
 export function businessDate(instant: Date, timeZone: string, cutoffMinutes: number): string {
   if (!Number.isInteger(cutoffMinutes) || cutoffMinutes < 0 || cutoffMinutes >= MINUTES_PER_DAY) {
@@ -59,6 +75,34 @@ export function businessDate(instant: Date, timeZone: string, cutoffMinutes: num
   const local = localDateTime(instant, timeZone);
   // Calendar arithmetic on a date only: UTC has no clock changes.
   const date = new Date(Date.UTC(local.year, local.month - 1, local.day));
-  if (local.minuteOfDay < cutoffMinutes) date.setUTCDate(date.getUTCDate() - 1);
+  if (
+    local.minuteOfDay < cutoffMinutes &&
+    !cutoffAlreadyReached(instant, timeZone, local, cutoffMinutes)
+  ) {
+    date.setUTCDate(date.getUTCDate() - 1);
+  }
   return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Whether, earlier on the same local date, the wall clock already showed the
+ * cut-off: only possible right after the clocks went back. Checked minute by
+ * minute, and only on such a day (the offset is lower now than two hours ago).
+ */
+function cutoffAlreadyReached(
+  instant: Date,
+  timeZone: string,
+  local: ReturnType<typeof localDateTime>,
+  cutoffMinutes: number,
+): boolean {
+  const before = new Date(instant.getTime() - LONGEST_FALL_BACK_MINUTES * 60_000);
+  if (offsetMinutes(before, timeZone) <= offsetMinutes(instant, timeZone)) return false;
+  for (let minutes = 1; minutes <= LONGEST_FALL_BACK_MINUTES; minutes += 1) {
+    const earlier = localDateTime(new Date(instant.getTime() - minutes * 60_000), timeZone);
+    if (earlier.year !== local.year || earlier.month !== local.month || earlier.day !== local.day) {
+      return false;
+    }
+    if (earlier.minuteOfDay >= cutoffMinutes) return true;
+  }
+  return false;
 }

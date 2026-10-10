@@ -5,6 +5,7 @@ import {
   HttpException,
   Inject,
 } from '@nestjs/common';
+import { sqlStateOf } from '@tableflow/database';
 import type { ApiErrorBody, ErrorCode } from '@tableflow/types';
 import type { Request, Response } from 'express';
 import { ZodError } from 'zod';
@@ -26,6 +27,22 @@ const HTTP_STATUS_TO_CODE: Readonly<Record<number, ErrorCode>> = {
   422: 'VALIDATION_FAILED',
   429: 'RATE_LIMITED',
 };
+
+/**
+ * Conditions that say "busy, try again", not "broken": a deadlock that the
+ * database resolved by aborting us, a lock we waited for too long, a
+ * serialisation conflict, a statement or transaction that timed out.
+ */
+const TRANSIENT_SQLSTATES: ReadonlySet<string> = new Set(['40P01', '55P03', '40001', '57014']);
+/** Prisma: transaction timed out or already closed (P2028), write conflict or deadlock (P2034). */
+const TRANSIENT_PRISMA_CODES: ReadonlySet<string> = new Set(['P2028', 'P2034']);
+
+export function isTransientDatabaseError(error: unknown): boolean {
+  const state = sqlStateOf(error);
+  if (state !== undefined && TRANSIENT_SQLSTATES.has(state)) return true;
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && TRANSIENT_PRISMA_CODES.has(code);
+}
 
 interface Resolved {
   readonly status: number;
@@ -113,6 +130,19 @@ export class AllExceptionsFilter implements ExceptionFilter {
           headers: {},
         };
       }
+    }
+
+    if (isTransientDatabaseError(exception)) {
+      // Nothing was committed. The client may simply repeat the request (an
+      // order with the same Idempotency-Key cannot be placed twice).
+      this.logger.warn({ request_id: requestId, err: exception }, 'transient database condition');
+      return {
+        status: 409,
+        code: 'CONFLICT',
+        message: defaultMessage('CONFLICT'),
+        details: { reason: 'busy_try_again' },
+        headers: { 'Retry-After': '1' },
+      };
     }
 
     // Unexpected: full detail goes to the log (redaction applies), nothing to the client.
