@@ -66,7 +66,7 @@ function defaultMatches(expectedDefault: ExpectedDefault, actual: string | null)
 }
 
 describe('parser sanity', () => {
-  it('found every model and enum of the Lite schema (27 tables)', () => {
+  it('found every model and enum of the Lite schema (28 tables)', () => {
     expect(expected.tables.map((table) => table.name).sort()).toEqual([
       'audit_logs',
       'categories',
@@ -77,6 +77,7 @@ describe('parser sanity', () => {
       'mfa_recovery_codes',
       'modifier_groups',
       'modifiers',
+      'order_escalations',
       'order_item_modifiers',
       'order_items',
       'order_number_counters',
@@ -408,7 +409,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.indexes.map((index) => `${table.name}: ${describeIndex(index)}`))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(67);
+    expect(actual.length).toBe(70);
   });
 
   it('has exactly the modelled foreign keys: name, columns, target, actions', async () => {
@@ -474,7 +475,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.foreignKeys.map((key) => format(table.name, key)))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(40);
+    expect(actual.length).toBe(41);
   });
 
   it('there are no sequences: numbering uses counter tables, ids come from the application', async () => {
@@ -489,7 +490,7 @@ describe('the migrated database matches schema.prisma', () => {
     const tenantTables = expected.tables
       .filter((table) => table.columns.some((column) => column.name === 'venue_id'))
       .map((table) => table.name);
-    expect(tenantTables).toHaveLength(20);
+    expect(tenantTables).toHaveLength(21);
     const result = await db.owner.query<{ name: string }>(
       `SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity

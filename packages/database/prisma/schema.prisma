@@ -509,6 +509,7 @@ model Order {
   acknowledgedBy User?                @relation(fields: [acknowledgedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   items          OrderItem[]
   statusHistory  OrderStatusHistory[]
+  escalation     OrderEscalation?
 
   @@unique([venueId, id])
   @@unique([venueId, businessDate, number])
@@ -517,7 +518,24 @@ model Order {
   @@index([tableId, status])
   @@index([venueId, guestSessionId])
   @@index([acknowledgedByUserId])
+  /// Orders nobody has acknowledged yet: what the escalation job scans.
+  @@index([createdAt], map: "orders_unacknowledged_created_at_idx", where: raw("acknowledged_at IS NULL"))
   @@map("orders")
+}
+
+/// Raised once per order that no member of staff acknowledged within the
+/// venue's unacknowledged_alert_seconds. Written only by the worker (through
+/// worker_escalate_unacknowledged_orders()); append-only.
+model OrderEscalation {
+  orderId     String   @id @map("order_id") @db.Uuid
+  venueId     String   @map("venue_id") @db.Uuid
+  escalatedAt DateTime @map("escalated_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [venueId, orderId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([venueId, orderId])
+  @@index([venueId, escalatedAt])
+  @@map("order_escalations")
 }
 
 /// Append-only. Name and prices are snapshots taken when the order was placed.

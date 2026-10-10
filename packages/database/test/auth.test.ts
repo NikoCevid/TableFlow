@@ -810,9 +810,14 @@ describe('cleanup_expired_auth()', () => {
     const keepToken = await tokenRow(-3);
     const dropToken = await tokenRow(-8);
 
-    const result = await db.app.query<{ sessions_deleted: string; reset_tokens_deleted: string }>(
-      `SELECT * FROM cleanup_expired_auth()`,
+    // Phase 6: the worker's job; the API's role may no longer call it.
+    expect(await sqlStateOfRejection(db.app.query(`SELECT * FROM cleanup_expired_auth()`))).toBe(
+      '42501',
     );
+    const result = await db.worker.query<{
+      sessions_deleted: string;
+      reset_tokens_deleted: string;
+    }>(`SELECT * FROM cleanup_expired_auth()`);
     expect(result.rows[0]).toEqual({ sessions_deleted: '2', reset_tokens_deleted: '1' });
 
     const sessions = await db.owner.query<{ id: string }>(
@@ -832,7 +837,7 @@ describe('cleanup_expired_auth()', () => {
     expect(tokens.rows.map((row) => row.id)).not.toContain(dropToken);
 
     // Idempotent.
-    const again = await db.app.query(`SELECT * FROM cleanup_expired_auth()`);
+    const again = await db.worker.query(`SELECT * FROM cleanup_expired_auth()`);
     expect(again.rows[0]).toEqual({ sessions_deleted: '0', reset_tokens_deleted: '0' });
     expect(otherAuth.userId).toBe(b.ownerUserId);
   });

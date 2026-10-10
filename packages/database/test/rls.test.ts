@@ -51,6 +51,7 @@ const TENANT_TABLES = [
   'order_number_counters',
   'outbox_events',
   'audit_logs',
+  'order_escalations',
 ] as const;
 
 /** Belong to a user, not to a venue: scoped with user_id = app_user_id(). */
@@ -101,6 +102,10 @@ async function populate(f: VenueFixture): Promise<string> {
       `INSERT INTO audit_logs (id, venue_id, actor_type, action, entity_type, entity_id)
        VALUES ($1, $2, 'GUEST', 'order.created', 'order', $3)`,
       [uuidv7(), f.venueId, orderId],
+    );
+    await client.query(
+      `INSERT INTO order_escalations (order_id, venue_id, escalated_at) VALUES ($1, $2, now())`,
+      [orderId, f.venueId],
     );
     await client.query(
       `INSERT INTO idempotency_keys (id, venue_id, scope, key, request_hash, expires_at)
@@ -681,6 +686,7 @@ describe('least privilege of the runtime role', () => {
           "mfa_recovery_codes": "INSERT SELECT UPDATE",
           "modifier_groups": "INSERT SELECT UPDATE",
           "modifiers": "INSERT SELECT UPDATE",
+          "order_escalations": "SELECT",
           "order_item_modifiers": "INSERT SELECT",
           "order_items": "INSERT SELECT",
           "order_number_counters": "INSERT SELECT UPDATE",
@@ -723,29 +729,42 @@ describe('least privilege of the runtime role', () => {
     const result = await db.owner.query<{
       name: string;
       app: boolean;
+      worker: boolean;
       public: boolean;
       definer: boolean;
     }>(`
       SELECT p.proname AS name,
              has_function_privilege('tableflow_app', p.oid, 'EXECUTE') AS app,
+             has_function_privilege('tableflow_worker', p.oid, 'EXECUTE') AS worker,
              EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) x
                      WHERE x.grantee = 0 AND x.privilege_type = 'EXECUTE') AS public,
              p.prosecdef AS definer
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname = 'public' AND p.prosecdef
       ORDER BY 1`);
+    // REVIEWED: what the API's role and the worker's role may execute. The two
+    // sets never overlap.
+    const W = { app: false, worker: true, public: false, definer: true };
+    const A = { app: true, worker: false, public: false, definer: true };
     expect(result.rows).toEqual([
-      { name: 'auth_consume_reset_token', app: true, public: false, definer: true },
-      { name: 'auth_create_user', app: true, public: false, definer: true },
-      { name: 'auth_find_user_by_email', app: true, public: false, definer: true },
-      { name: 'auth_resolve_session', app: true, public: false, definer: true },
-      { name: 'cleanup_expired_auth', app: true, public: false, definer: true },
-      { name: 'platform_create_venue', app: true, public: false, definer: true },
-      { name: 'platform_list_venues', app: true, public: false, definer: true },
-      { name: 'resolve_guest_session', app: true, public: false, definer: true },
-      { name: 'resolve_invitation', app: true, public: false, definer: true },
-      { name: 'resolve_qr_token', app: true, public: false, definer: true },
-      { name: 'tf_is_platform_admin', app: false, public: false, definer: true },
+      { name: 'auth_consume_reset_token', ...A },
+      { name: 'auth_create_user', ...A },
+      { name: 'auth_find_user_by_email', ...A },
+      { name: 'auth_resolve_session', ...A },
+      { name: 'cleanup_expired_auth', ...W },
+      { name: 'platform_create_venue', ...A },
+      { name: 'platform_list_venues', ...A },
+      { name: 'resolve_guest_session', ...A },
+      { name: 'resolve_invitation', ...A },
+      { name: 'resolve_qr_token', ...A },
+      { name: 'tf_is_platform_admin', app: false, worker: false, public: false, definer: true },
+      { name: 'worker_cleanup_guest_sessions', ...W },
+      { name: 'worker_cleanup_idempotency_keys', ...W },
+      { name: 'worker_cleanup_outbox', ...W },
+      { name: 'worker_escalate_unacknowledged_orders', ...W },
+      { name: 'worker_outbox_backlog', ...W },
+      { name: 'worker_outbox_claim', ...W },
+      { name: 'worker_outbox_mark_published', ...W },
     ]);
   });
 
@@ -779,6 +798,7 @@ describe('least privilege of the runtime role', () => {
     'audit_logs',
     'venue_event_counters',
     'order_number_counters',
+    'order_escalations',
     ...AUTH_TABLES,
   ])('cannot DELETE from %s', async (table) => {
     expect(await asA(`DELETE FROM ${table}`)).toBe(PERMISSION_DENIED);

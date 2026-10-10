@@ -1,0 +1,536 @@
+import { uuidv7 } from '@tableflow/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_ERROR_CODES } from '../src/errors.ts';
+import {
+  type TestDatabase,
+  type VenueFixture,
+  createTestDatabase,
+  createVenueFixture,
+  inContext,
+  insertOrder,
+  randomTokenHash,
+  sqlStateOfRejection,
+} from '../src/testing/index.ts';
+
+/**
+ * The worker role (`tableflow_worker`) and the worker_* functions of the
+ * realtime_worker migration. Everything the worker does runs through `db.worker`,
+ * the REAL worker role.
+ */
+
+let db: TestDatabase;
+
+const PERMISSION_DENIED = '42501';
+const INVALID_PARAMETER = '22023';
+
+beforeAll(async () => {
+  db = await createTestDatabase('worker');
+});
+
+afterAll(async () => {
+  await db.drop();
+});
+
+let fixtureCounter = 0;
+const venue = async (): Promise<VenueFixture> => {
+  fixtureCounter += 1;
+  return createVenueFixture(db.owner, `W${String(fixtureCounter)}`);
+};
+
+/** An outbox event as the API writes it, with the venue's next seq. */
+const appendEvent = async (venueId: string, type = 'order.created'): Promise<number> => {
+  const result = await db.owner.query<{ seq: string }>(
+    `INSERT INTO outbox_events (id, venue_id, seq, type, aggregate_type, aggregate_id, payload)
+     VALUES ($1, $2, next_venue_event_seq($2), $3, 'order', $4, '{"version":0}')
+     RETURNING seq`,
+    [uuidv7(), venueId, type, uuidv7()],
+  );
+  return Number(result.rows[0]?.seq);
+};
+
+/** Claims and publishes everything that is pending, as the relay does. */
+const drain = async (): Promise<void> => {
+  for (;;) {
+    const client = await db.worker.connect();
+    try {
+      await client.query('BEGIN');
+      const claimed = await client.query<{ id: string }>(
+        'SELECT id FROM worker_outbox_claim(1000, 1000)',
+      );
+      await client.query('SELECT worker_outbox_mark_published($1::uuid[], now())', [
+        claimed.rows.map((row) => row.id),
+      ]);
+      await client.query('COMMIT');
+      if (claimed.rows.length === 0) return;
+    } finally {
+      client.release();
+    }
+  }
+};
+
+describe('the worker role itself', () => {
+  it('is not a superuser, cannot bypass RLS, owns nothing, inherits nothing', async () => {
+    const result = await db.owner.query(
+      `SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolinherit, rolcanlogin
+         FROM pg_roles WHERE rolname = 'tableflow_worker'`,
+    );
+    expect(result.rows[0]).toEqual({
+      rolsuper: false,
+      rolbypassrls: false,
+      rolcreaterole: false,
+      rolcreatedb: false,
+      rolinherit: false,
+      rolcanlogin: true,
+    });
+    const owned = await db.owner.query(
+      `SELECT c.relname FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner
+        WHERE r.rolname = 'tableflow_worker'`,
+    );
+    expect(owned.rows).toEqual([]);
+    const memberships = await db.owner.query(
+      `SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member
+        WHERE r.rolname = 'tableflow_worker'`,
+    );
+    expect(memberships.rows).toEqual([]);
+  });
+
+  it('has no privilege on any table', async () => {
+    const result = await db.owner.query<{ table_name: string }>(
+      `SELECT c.relname AS table_name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r'
+          AND (has_table_privilege('tableflow_worker', c.oid, 'SELECT')
+            OR has_table_privilege('tableflow_worker', c.oid, 'INSERT')
+            OR has_table_privilege('tableflow_worker', c.oid, 'UPDATE')
+            OR has_table_privilege('tableflow_worker', c.oid, 'DELETE')
+            OR has_table_privilege('tableflow_worker', c.oid, 'TRUNCATE')
+            OR has_table_privilege('tableflow_worker', c.oid, 'REFERENCES')
+            OR has_table_privilege('tableflow_worker', c.oid, 'TRIGGER'))`,
+    );
+    expect(result.rows).toEqual([]);
+  });
+
+  it.each([
+    'SELECT * FROM orders',
+    'SELECT * FROM outbox_events',
+    'SELECT * FROM users',
+    'SELECT * FROM user_sessions',
+    'DELETE FROM guest_sessions',
+    'UPDATE outbox_events SET published_at = now()',
+    'INSERT INTO order_escalations (order_id, venue_id, escalated_at) VALUES (gen_random_uuid(), gen_random_uuid(), now())',
+    'TRUNCATE audit_logs',
+    'CREATE TABLE public.worker_probe (id int)',
+    "SELECT * FROM resolve_qr_token('x')",
+    "SELECT * FROM auth_find_user_by_email('a@b.c')",
+    'SELECT next_venue_event_seq(gen_random_uuid())',
+    'SELECT tf_uuidv7()',
+  ])('cannot: %s', async (statement) => {
+    expect(await sqlStateOfRejection(db.worker.query(statement))).toBe(PERMISSION_DENIED);
+  });
+
+  it('the API role cannot call the worker functions', async () => {
+    for (const statement of [
+      'SELECT * FROM worker_outbox_claim(10, 10)',
+      "SELECT worker_outbox_mark_published('{}'::uuid[], now())",
+      'SELECT * FROM worker_escalate_unacknowledged_orders(now(), 10)',
+      'SELECT * FROM worker_cleanup_guest_sessions(now(), 30, 10)',
+      'SELECT worker_cleanup_idempotency_keys(now(), 10)',
+      'SELECT worker_cleanup_outbox(now(), 24, 10)',
+      'SELECT * FROM worker_outbox_backlog(now())',
+      'SELECT * FROM cleanup_expired_auth()',
+    ]) {
+      expect(await sqlStateOfRejection(db.app.query(statement)), statement).toBe(PERMISSION_DENIED);
+    }
+  });
+
+  it.each([
+    'SELECT * FROM worker_outbox_claim(0, 10)',
+    'SELECT * FROM worker_outbox_claim(10, 1001)',
+    'SELECT * FROM worker_outbox_claim(NULL, 10)',
+    'SELECT worker_outbox_mark_published(NULL, now())',
+    'SELECT * FROM worker_escalate_unacknowledged_orders(NULL, 10)',
+    'SELECT * FROM worker_escalate_unacknowledged_orders(now(), 0)',
+    'SELECT * FROM worker_cleanup_guest_sessions(now(), 0, 10)',
+    'SELECT * FROM worker_cleanup_guest_sessions(now(), 30, 0)',
+    'SELECT worker_cleanup_idempotency_keys(now(), 0)',
+    'SELECT worker_cleanup_outbox(now(), 0, 10)',
+  ])('arguments out of range are refused: %s', async (statement) => {
+    expect(await sqlStateOfRejection(db.worker.query(statement))).toBe(INVALID_PARAMETER);
+  });
+});
+
+describe('tf_uuidv7()', () => {
+  it('produces version-7, RFC 4122 variant UUIDs carrying the current time, all different', async () => {
+    const before = Date.now();
+    const result = await db.owner.query<{ id: string }>(
+      'SELECT tf_uuidv7()::text AS id FROM generate_series(1, 2000)',
+    );
+    const after = Date.now();
+    const ids = result.rows.map((row) => row.id);
+    expect(new Set(ids).size).toBe(2000);
+    for (const id of ids) {
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      const millis = Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16);
+      // The database clock and this process's clock are the same machine's.
+      expect(millis).toBeGreaterThanOrEqual(before - 1000);
+      expect(millis).toBeLessThanOrEqual(after + 1000);
+    }
+  });
+});
+
+describe('outbox relay', () => {
+  it('claims unpublished events per venue in seq order, at most N per venue, and marks them', async () => {
+    await drain();
+    const a = await venue();
+    const b = await venue();
+    for (let n = 0; n < 5; n += 1) await appendEvent(a.venueId);
+    for (let n = 0; n < 2; n += 1) await appendEvent(b.venueId);
+
+    const client = await db.worker.connect();
+    try {
+      await client.query('BEGIN');
+      const claimed = await client.query<{ id: string; venue_id: string; seq: string }>(
+        'SELECT id, venue_id, seq FROM worker_outbox_claim(100, 3)',
+      );
+      const byVenue = (venueId: string) =>
+        claimed.rows.filter((row) => row.venue_id === venueId).map((row) => Number(row.seq));
+      expect(byVenue(a.venueId)).toEqual([1, 2, 3]);
+      expect(byVenue(b.venueId)).toEqual([1, 2]);
+      const marked = await client.query<{ n: number }>(
+        'SELECT worker_outbox_mark_published($1::uuid[], now()) AS n',
+        [claimed.rows.map((row) => row.id)],
+      );
+      expect(marked.rows[0]?.n).toBe(5);
+      // Marking again marks nothing.
+      const again = await client.query<{ n: number }>(
+        'SELECT worker_outbox_mark_published($1::uuid[], now()) AS n',
+        [claimed.rows.map((row) => row.id)],
+      );
+      expect(again.rows[0]?.n).toBe(0);
+      await client.query('COMMIT');
+    } finally {
+      client.release();
+    }
+
+    const next = await db.worker.query<{ venue_id: string; seq: string }>(
+      'SELECT venue_id, seq FROM worker_outbox_claim(100, 100)',
+    );
+    expect(next.rows.map((row) => [row.venue_id, Number(row.seq)])).toEqual([
+      [a.venueId, 4],
+      [a.venueId, 5],
+    ]);
+  });
+
+  it('respects the overall limit', async () => {
+    await drain();
+    const a = await venue();
+    for (let n = 0; n < 4; n += 1) await appendEvent(a.venueId);
+    const claimed = await db.worker.query('SELECT * FROM worker_outbox_claim(2, 100)');
+    expect(claimed.rows).toHaveLength(2);
+  });
+
+  it('only one relay at a time: a second claim gets nothing while the first transaction is open', async () => {
+    await drain();
+    const a = await venue();
+    await appendEvent(a.venueId);
+    const first = await db.worker.connect();
+    const second = await db.worker.connect();
+    try {
+      await first.query('BEGIN');
+      expect((await first.query('SELECT * FROM worker_outbox_claim(10, 10)')).rows).toHaveLength(1);
+      await second.query('BEGIN');
+      expect((await second.query('SELECT * FROM worker_outbox_claim(10, 10)')).rows).toEqual([]);
+      await second.query('COMMIT');
+      // A failed publish: the first relay rolls back, the events stay pending.
+      await first.query('ROLLBACK');
+      await second.query('BEGIN');
+      expect((await second.query('SELECT * FROM worker_outbox_claim(10, 10)')).rows).toHaveLength(
+        1,
+      );
+      await second.query('ROLLBACK');
+    } finally {
+      first.release();
+      second.release();
+    }
+  });
+
+  it('reports its backlog: count and age of the oldest pending event', async () => {
+    await drain();
+    expect((await db.worker.query('SELECT * FROM worker_outbox_backlog(now())')).rows[0]).toEqual({
+      unpublished: '0',
+      oldest_age_seconds: 0,
+    });
+    const a = await venue();
+    await appendEvent(a.venueId);
+    await appendEvent(a.venueId);
+    const backlog = await db.worker.query<{ unpublished: string; oldest_age_seconds: number }>(
+      "SELECT * FROM worker_outbox_backlog(now() + interval '90 seconds')",
+    );
+    expect(backlog.rows[0]?.unpublished).toBe('2');
+    expect(backlog.rows[0]?.oldest_age_seconds).toBeGreaterThanOrEqual(89);
+    await drain();
+  });
+});
+
+describe('escalation of unacknowledged orders', () => {
+  const escalate = (seconds: number, limit = 100) =>
+    db.worker
+      .query<{ order_id: string; venue_id: string; seq: string }>(
+        `SELECT * FROM worker_escalate_unacknowledged_orders(now() + make_interval(secs => $1), $2)`,
+        [seconds, limit],
+      )
+      .then((result) => result.rows);
+
+  it('escalates exactly the open, unacknowledged orders older than the venue alert, once, with an event', async () => {
+    await drain();
+    await escalate(100_000); // clear anything older suites left
+    const a = await venue();
+    await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 60 WHERE id = $1', [
+      a.venueId,
+    ]);
+    const pending = await insertOrder(db.owner, a);
+    const autoConfirmed = await insertOrder(db.owner, a);
+    await db.owner.query(`UPDATE orders SET status = 'CONFIRMED', version = 1 WHERE id = $1`, [
+      autoConfirmed.orderId,
+    ]);
+    const acknowledged = await insertOrder(db.owner, a);
+    await db.owner.query(
+      `UPDATE orders SET status = 'CONFIRMED', version = 1, acknowledged_at = now(),
+              acknowledged_by_user_id = $2 WHERE id = $1`,
+      [acknowledged.orderId, a.waiterUserId],
+    );
+    const cancelled = await insertOrder(db.owner, a);
+    await db.owner.query(`UPDATE orders SET status = 'CANCELLED', version = 1 WHERE id = $1`, [
+      cancelled.orderId,
+    ]);
+    const seqBefore = Number(
+      (
+        await db.owner.query<{ last_seq: string }>(
+          'SELECT last_seq FROM venue_event_counters WHERE venue_id = $1',
+          [a.venueId],
+        )
+      ).rows[0]?.last_seq ?? 0,
+    );
+
+    // Not yet due.
+    expect((await escalate(30)).filter((row) => row.venue_id === a.venueId)).toEqual([]);
+
+    const due = (await escalate(61)).filter((row) => row.venue_id === a.venueId);
+    expect(due.map((row) => row.order_id).sort()).toEqual(
+      [pending.orderId, autoConfirmed.orderId].sort(),
+    );
+    expect(due.map((row) => Number(row.seq)).sort()).toEqual([seqBefore + 1, seqBefore + 2]);
+
+    // Once.
+    expect((await escalate(3600)).filter((row) => row.venue_id === a.venueId)).toEqual([]);
+
+    const events = await db.owner.query<{
+      type: string;
+      aggregate_type: string;
+      aggregate_id: string;
+      payload: unknown;
+      published_at: Date | null;
+    }>(
+      `SELECT type, aggregate_type, aggregate_id, payload, published_at FROM outbox_events
+        WHERE venue_id = $1 AND type = 'order.escalated' ORDER BY seq`,
+      [a.venueId],
+    );
+    expect(events.rows).toHaveLength(2);
+    expect(events.rows.find((row) => row.aggregate_id === pending.orderId)).toMatchObject({
+      aggregate_type: 'order',
+      payload: { version: 0, status: 'PENDING' },
+      published_at: null,
+    });
+    expect(events.rows.find((row) => row.aggregate_id === autoConfirmed.orderId)).toMatchObject({
+      payload: { version: 1, status: 'CONFIRMED' },
+    });
+    // The orders themselves are untouched.
+    const orders = await db.owner.query<{ version: number }>(
+      'SELECT version FROM orders WHERE id = ANY($1::uuid[]) ORDER BY id',
+      [[pending.orderId, autoConfirmed.orderId]],
+    );
+    expect(orders.rows.map((row) => row.version).sort()).toEqual([0, 1]);
+  });
+
+  it('uses each venue its own alert time, and skips venues that are not active', async () => {
+    await escalate(100_000);
+    const quick = await venue();
+    const slow = await venue();
+    const suspended = await venue();
+    await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = $1', [
+      quick.venueId,
+    ]);
+    await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 600 WHERE id = $1', [
+      slow.venueId,
+    ]);
+    await db.owner.query(
+      `UPDATE venues SET unacknowledged_alert_seconds = 10, status = 'SUSPENDED' WHERE id = $1`,
+      [suspended.venueId],
+    );
+    for (const f of [quick, slow, suspended]) await insertOrder(db.owner, f);
+    const venues = new Set((await escalate(30)).map((row) => row.venue_id));
+    expect(venues.has(quick.venueId)).toBe(true);
+    expect(venues.has(slow.venueId)).toBe(false);
+    expect(venues.has(suspended.venueId)).toBe(false);
+  });
+
+  it('two workers at once escalate every order exactly once', async () => {
+    await escalate(100_000);
+    const a = await venue();
+    await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = $1', [
+      a.venueId,
+    ]);
+    for (let n = 0; n < 20; n += 1) await insertOrder(db.owner, a);
+    const runs = await Promise.all([escalate(60), escalate(60), escalate(60), escalate(60)]);
+    const mine = runs.flat().filter((row) => row.venue_id === a.venueId);
+    expect(mine).toHaveLength(20);
+    expect(new Set(mine.map((row) => row.order_id)).size).toBe(20);
+    expect(new Set(mine.map((row) => row.seq)).size).toBe(20);
+  });
+
+  it('escalations are visible to the API only inside their venue, and nobody can change them', async () => {
+    const a = await venue();
+    const b = await venue();
+    await db.owner.query(
+      'UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = ANY($1::uuid[])',
+      [[a.venueId, b.venueId]],
+    );
+    const orderA = await insertOrder(db.owner, a);
+    const orderB = await insertOrder(db.owner, b);
+    await escalate(60);
+    const seen = await inContext(db.app, { venueId: a.venueId }, (client) =>
+      client.query<{ order_id: string }>('SELECT order_id FROM order_escalations'),
+    );
+    expect(seen.rows.map((row) => row.order_id)).toEqual([orderA.orderId]);
+    expect(
+      await sqlStateOfRejection(
+        inContext(db.app, { venueId: a.venueId }, (client) =>
+          client.query(
+            `INSERT INTO order_escalations (order_id, venue_id, escalated_at) VALUES ($1, $2, now())`,
+            [orderB.orderId, a.venueId],
+          ),
+        ),
+      ),
+    ).toBe(PERMISSION_DENIED);
+    // Append-only even for the owner.
+    expect(
+      await sqlStateOfRejection(
+        db.owner.query('UPDATE order_escalations SET escalated_at = now() WHERE order_id = $1', [
+          orderA.orderId,
+        ]),
+      ),
+    ).toBe(DB_ERROR_CODES.APPEND_ONLY);
+    expect(
+      await sqlStateOfRejection(
+        db.owner.query('DELETE FROM order_escalations WHERE order_id = $1', [orderA.orderId]),
+      ),
+    ).toBe(DB_ERROR_CODES.APPEND_ONLY);
+    // Cross-tenant reference is impossible in the database itself.
+    expect(
+      await sqlStateOfRejection(
+        db.owner.query(
+          `INSERT INTO order_escalations (order_id, venue_id, escalated_at) VALUES ($1, $2, now())`,
+          [uuidv7(), a.venueId],
+        ),
+      ),
+    ).toBe('23503');
+  });
+});
+
+describe('retention', () => {
+  const insertSession = async (
+    f: VenueFixture,
+    expiresDaysAgo: number,
+    ipHash: string | null = randomTokenHash(),
+  ): Promise<string> => {
+    const id = uuidv7();
+    await db.owner.query(
+      `INSERT INTO guest_sessions (id, venue_id, table_id, qr_code_id, token_hash, expires_at, ip_hash, created_at, last_seen_at)
+       VALUES ($1, $2, $3, $4, $5, now() - make_interval(days => $6), $7,
+               now() - make_interval(days => $6 + 1), now() - make_interval(days => $6 + 1))`,
+      [id, f.venueId, f.tableId, f.qrCodeId, randomTokenHash(), expiresDaysAgo, ipHash],
+    );
+    return id;
+  };
+
+  it('guest sessions: old unreferenced ones are deleted, old ones with orders lose their IP hash, recent ones stay', async () => {
+    const f = await venue();
+    const oldUnused = await insertSession(f, 40);
+    const oldWithOrder = await insertSession(f, 40);
+    await insertOrder(db.owner, f, { guestSessionId: oldWithOrder });
+    const recent = await insertSession(f, 5);
+
+    const result = await db.worker.query<{ deleted: string; anonymised: string }>(
+      'SELECT * FROM worker_cleanup_guest_sessions(now(), 30, 1000)',
+    );
+    expect(Number(result.rows[0]?.deleted)).toBeGreaterThanOrEqual(1);
+    expect(Number(result.rows[0]?.anonymised)).toBeGreaterThanOrEqual(1);
+
+    const rows = await db.owner.query<{ id: string; ip_hash: string | null }>(
+      'SELECT id, ip_hash FROM guest_sessions WHERE id = ANY($1::uuid[])',
+      [[oldUnused, oldWithOrder, recent]],
+    );
+    const byId = new Map(rows.rows.map((row) => [row.id, row.ip_hash]));
+    expect(byId.has(oldUnused)).toBe(false);
+    expect(byId.get(oldWithOrder)).toBeNull();
+    expect(byId.get(recent)).not.toBeNull();
+
+    // Running again changes nothing more for these rows.
+    await db.worker.query('SELECT * FROM worker_cleanup_guest_sessions(now(), 30, 1000)');
+    const again = await db.owner.query(
+      'SELECT id FROM guest_sessions WHERE id = ANY($1::uuid[]) ORDER BY id',
+      [[oldWithOrder, recent]],
+    );
+    expect(again.rows).toHaveLength(2);
+  });
+
+  it('guest sessions: works in batches', async () => {
+    const f = await venue();
+    for (let n = 0; n < 5; n += 1) await insertSession(f, 400);
+    const first = await db.worker.query<{ deleted: string }>(
+      'SELECT * FROM worker_cleanup_guest_sessions(now(), 365, 2)',
+    );
+    expect(first.rows[0]?.deleted).toBe('2');
+  });
+
+  it('idempotency keys: only expired ones are deleted', async () => {
+    const f = await venue();
+    const key = async (expiresInHours: number) => {
+      const id = uuidv7();
+      await db.owner.query(
+        `INSERT INTO idempotency_keys (id, venue_id, scope, key, request_hash, created_at, expires_at)
+         VALUES ($1, $2, $3, $4, $5, now() - interval '2 days', now() + make_interval(hours => $6))`,
+        [id, f.venueId, `guest_order:${uuidv7()}`, uuidv7(), randomTokenHash(), expiresInHours],
+      );
+      return id;
+    };
+    const expired = await key(-1);
+    const live = await key(1);
+    await db.worker.query('SELECT worker_cleanup_idempotency_keys(now(), 100000)');
+    const left = await db.owner.query<{ id: string }>(
+      'SELECT id FROM idempotency_keys WHERE id = ANY($1::uuid[])',
+      [[expired, live]],
+    );
+    expect(left.rows.map((row) => row.id)).toEqual([live]);
+  });
+
+  it('outbox: only published events older than the window are deleted; pending ones never', async () => {
+    await drain();
+    const f = await venue();
+    await appendEvent(f.venueId);
+    await drain();
+    await appendEvent(f.venueId); // stays pending
+    // Nothing is old enough yet.
+    await db.worker.query('SELECT worker_cleanup_outbox(now(), 24, 100000)');
+    expect(
+      (await db.owner.query('SELECT 1 FROM outbox_events WHERE venue_id = $1', [f.venueId]))
+        .rowCount,
+    ).toBe(2);
+    // A day and a bit later.
+    await db.worker.query("SELECT worker_cleanup_outbox(now() + interval '25 hours', 24, 100000)");
+    const left = await db.owner.query<{ seq: string; published_at: Date | null }>(
+      'SELECT seq, published_at FROM outbox_events WHERE venue_id = $1',
+      [f.venueId],
+    );
+    expect(left.rows).toEqual([{ seq: '2', published_at: null }]);
+  });
+});

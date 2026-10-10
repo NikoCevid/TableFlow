@@ -12,6 +12,8 @@ import { readMigrations } from '../migrations.ts';
 
 const DEFAULT_OWNER_URL = 'postgresql://tableflow:tableflow@127.0.0.1:5432/tableflow';
 const DEFAULT_APP_URL = 'postgresql://tableflow_app:tableflow_app@127.0.0.1:5432/tableflow';
+const DEFAULT_WORKER_URL =
+  'postgresql://tableflow_worker:tableflow_worker@127.0.0.1:5432/tableflow';
 const TEST_DATABASE_PREFIX = 'tableflow_test_';
 
 export interface TestDatabase {
@@ -20,8 +22,11 @@ export interface TestDatabase {
   readonly ownerUrl: string;
   /** Runtime role connection string (subject to RLS, least privilege). */
   readonly appUrl: string;
+  /** Worker role connection string (no table privileges; worker_* functions only). */
+  readonly workerUrl: string;
   readonly owner: pg.Pool;
   readonly app: pg.Pool;
+  readonly worker: pg.Pool;
   /** Closes the pools and drops the database. */
   drop(): Promise<void>;
 }
@@ -32,13 +37,15 @@ function withDatabase(url: string, database: string): string {
   return parsed.toString();
 }
 
-function baseUrls(): { owner: string; app: string } {
+function baseUrls(): { owner: string; app: string; worker: string } {
   return {
     owner:
       process.env.TEST_DATABASE_OWNER_URL ??
       process.env.DATABASE_MIGRATION_URL ??
       DEFAULT_OWNER_URL,
     app: process.env.TEST_DATABASE_APP_URL ?? process.env.DATABASE_URL ?? DEFAULT_APP_URL,
+    worker:
+      process.env.TEST_DATABASE_WORKER_URL ?? process.env.WORKER_DATABASE_URL ?? DEFAULT_WORKER_URL,
   };
 }
 
@@ -98,6 +105,7 @@ export async function createTestDatabase(name: string): Promise<TestDatabase> {
 
   const ownerUrl = withDatabase(urls.owner, database);
   const appUrl = withDatabase(urls.app, database);
+  const workerUrl = withDatabase(urls.worker, database);
 
   const migrator = new pg.Client({ connectionString: ownerUrl });
   await migrator.connect();
@@ -120,18 +128,22 @@ export async function createTestDatabase(name: string): Promise<TestDatabase> {
 
   const owner = new pg.Pool({ connectionString: ownerUrl, max: 10 });
   const app = new pg.Pool({ connectionString: appUrl, max: 40 });
+  const worker = new pg.Pool({ connectionString: workerUrl, max: 10 });
   // A pooled connection that errors while idle must not crash the test process.
   owner.on('error', () => undefined);
   app.on('error', () => undefined);
+  worker.on('error', () => undefined);
 
   return {
     name: database,
     ownerUrl,
     appUrl,
+    workerUrl,
     owner,
     app,
+    worker,
     async drop() {
-      await Promise.all([owner.end(), app.end()]);
+      await Promise.all([owner.end(), app.end(), worker.end()]);
       await withAdmin(urls.owner, (admin) => dropDatabase(admin, database));
     },
   };
