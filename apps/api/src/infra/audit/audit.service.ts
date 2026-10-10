@@ -9,6 +9,8 @@ export interface AuditEntry {
   readonly venueId?: string | null;
   readonly actorType: ActorType;
   readonly actorUserId?: string | null;
+  /** For actions of an anonymous guest (actorType GUEST). */
+  readonly actorGuestSessionId?: string | null;
   /** `<entity>.<event>`, lowercase, e.g. `auth.login_failed`, `member.role_changed`. */
   readonly action: string;
   readonly entityType: string;
@@ -37,6 +39,7 @@ export class AuditService {
           venueId: entry.venueId ?? null,
           actorType: entry.actorType,
           actorUserId: entry.actorUserId ?? null,
+          actorGuestSessionId: entry.actorGuestSessionId ?? null,
           action: entry.action,
           entityType: entry.entityType,
           entityId: entry.entityId ?? null,

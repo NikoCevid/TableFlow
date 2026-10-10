@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 const ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE';
 const ALLOWED_HEADERS = 'content-type, idempotency-key, if-match, if-none-match, x-request-id';
-const EXPOSED_HEADERS = 'x-request-id, etag, retry-after';
+const EXPOSED_HEADERS = 'x-request-id, etag, retry-after, idempotent-replayed';
 
 /**
  * CORS for exactly ONE origin (WEB_ORIGIN), with credentials.

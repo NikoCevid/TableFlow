@@ -269,6 +269,8 @@ const schema = z
     RATE_LIMIT_OVERRIDES: rateLimitOverrides,
     GUEST_SESSIONS_PER_CODE_MAX: integer(1, 1000, 60),
     GUEST_SESSIONS_PER_CODE_AND_IP_MAX: integer(1, 1000, 12),
+    GUEST_OPEN_ORDERS_PER_SESSION_MAX: integer(1, 50, 3),
+    GUEST_OPEN_ORDERS_PER_TABLE_MAX: integer(1, 500, 10),
     COOKIE_DOMAIN: z
       .string()
       .optional()
@@ -296,6 +298,9 @@ const schema = z
     }
     if (env.GUEST_SESSIONS_PER_CODE_AND_IP_MAX > env.GUEST_SESSIONS_PER_CODE_MAX) {
       issue('GUEST_SESSIONS_PER_CODE_AND_IP_MAX', 'must not exceed GUEST_SESSIONS_PER_CODE_MAX');
+    }
+    if (env.GUEST_OPEN_ORDERS_PER_SESSION_MAX > env.GUEST_OPEN_ORDERS_PER_TABLE_MAX) {
+      issue('GUEST_OPEN_ORDERS_PER_SESSION_MAX', 'must not exceed GUEST_OPEN_ORDERS_PER_TABLE_MAX');
     }
     if (env.EMAIL_PROVIDER === 'memory' && env.APP_ENV !== 'test') {
       issue('EMAIL_PROVIDER', 'the "memory" provider is only allowed when APP_ENV=test');
@@ -401,6 +406,10 @@ export interface Env {
   readonly guestSessionsPerCodeMax: number;
   /** The same, for one client address at one QR code. */
   readonly guestSessionsPerCodeAndIpMax: number;
+  /** Orders one guest session may have that no staff member has seen yet. */
+  readonly guestOpenOrdersPerSessionMax: number;
+  /** The same, for all guests at one table together. */
+  readonly guestOpenOrdersPerTableMax: number;
   readonly cookieDomain: string | undefined;
   /** Cookies carry the Secure flag in staging and production. */
   readonly secureCookies: boolean;
@@ -490,6 +499,8 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>> = p
     rateLimitOverrides: Object.freeze(env.RATE_LIMIT_OVERRIDES),
     guestSessionsPerCodeMax: env.GUEST_SESSIONS_PER_CODE_MAX,
     guestSessionsPerCodeAndIpMax: env.GUEST_SESSIONS_PER_CODE_AND_IP_MAX,
+    guestOpenOrdersPerSessionMax: env.GUEST_OPEN_ORDERS_PER_SESSION_MAX,
+    guestOpenOrdersPerTableMax: env.GUEST_OPEN_ORDERS_PER_TABLE_MAX,
     cookieDomain: env.COOKIE_DOMAIN,
     secureCookies: isProductionLike(env.APP_ENV),
   });

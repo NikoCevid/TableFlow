@@ -1,0 +1,302 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { Prisma, TransactionClient } from '@tableflow/database';
+import {
+  allowedTransitions,
+  canRoleTransition,
+  canTransition,
+  requiresReason,
+  uuidv7,
+} from '@tableflow/shared';
+import { ORDER_STATUS_EVENT, type OrderStatus } from '@tableflow/types';
+import type { ListOrdersQuery, TransitionOrderInput } from '@tableflow/validation';
+import type { Clock } from '../../common/clock.ts';
+import { AppError } from '../../common/errors/app-error.ts';
+import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import { assertStillPermitted } from '../../common/security/staff-access.ts';
+import { CLOCK } from '../../common/tokens.ts';
+import { AuditService } from '../../infra/audit/audit.service.ts';
+import { Db } from '../../infra/db/db.service.ts';
+import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
+import {
+  HISTORY_SELECT,
+  ORDER_SELECT,
+  type StaffOrderView,
+  toStaffOrderView,
+} from './order-views.ts';
+
+export interface OrderPage {
+  readonly items: readonly StaffOrderView[];
+  readonly nextCursor: string | null;
+}
+
+/** The answer to a change: the order as it is now, and whether this request changed it. */
+export interface OrderChange {
+  readonly order: StaffOrderView;
+  /** False when the order was already in the requested state (a repeated click). */
+  readonly changed: boolean;
+}
+
+const TERMINAL: readonly OrderStatus[] = ['DELIVERED', 'CANCELLED'];
+
+interface CasRow {
+  version: number;
+}
+
+/**
+ * Orders as staff work with them: the list, one order, its status changes and
+ * its acknowledgement.
+ *
+ * A status change is a COMPARE-AND-SWAP: the order moves from the status and
+ * version the staff member saw (`If-Match`) to the target, or nothing
+ * happens. Of several people pressing "confirm" at once exactly one changes
+ * the order; the others are told it is already done. Every change writes the
+ * status history, the outbox event and (for cancellations) the audit trail in
+ * the same transaction. The database checks the same state machine again.
+ */
+@Injectable()
+export class OrdersService {
+  constructor(
+    @Inject(Db) private readonly db: Db,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  private context(principal: StaffPrincipal) {
+    return { venueId: principal.venueId, userId: principal.userId };
+  }
+
+  async list(principal: StaffPrincipal, query: ListOrdersQuery): Promise<OrderPage> {
+    const statusFilter: Prisma.OrderWhereInput[] = [];
+    if (query.status !== undefined) statusFilter.push({ status: { in: query.status } });
+    if (query.active === true) statusFilter.push({ status: { notIn: [...TERMINAL] } });
+    if (query.active === false) statusFilter.push({ status: { in: [...TERMINAL] } });
+    const rows = await this.db.run(this.context(principal), (tx) =>
+      tx.order.findMany({
+        where: {
+          venueId: principal.venueId,
+          AND: statusFilter,
+          ...(query.businessDate === undefined
+            ? {}
+            : { businessDate: new Date(`${query.businessDate}T00:00:00Z`) }),
+          ...(query.tableId === undefined ? {} : { tableId: query.tableId }),
+          ...(query.cursor === undefined ? {} : { id: { lt: query.cursor } }),
+        },
+        select: ORDER_SELECT,
+        // UUIDv7: newest first.
+        orderBy: { id: 'desc' },
+        take: query.limit + 1,
+      }),
+    );
+    const items = rows.slice(0, query.limit);
+    return {
+      items: items.map((row) => toStaffOrderView(row, principal.role)),
+      nextCursor: rows.length > query.limit ? (items.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  async get(principal: StaffPrincipal, orderId: string): Promise<StaffOrderView> {
+    return this.db.run(this.context(principal), (tx) => this.view(tx, principal, orderId, true));
+  }
+
+  private async view(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    orderId: string,
+    withHistory: boolean,
+  ): Promise<StaffOrderView> {
+    const where = { id: orderId, venueId: principal.venueId };
+    if (withHistory) {
+      const row = await tx.order.findFirst({
+        where,
+        select: { ...ORDER_SELECT, statusHistory: HISTORY_SELECT },
+      });
+      if (row === null) throw new AppError('NOT_FOUND');
+      return toStaffOrderView(row, principal.role, row.statusHistory);
+    }
+    const row = await tx.order.findFirst({ where, select: ORDER_SELECT });
+    if (row === null) throw new AppError('NOT_FOUND');
+    return toStaffOrderView(row, principal.role);
+  }
+
+  /**
+   * Moves an order to `input.to`.
+   *
+   *  - already there: nothing happens (`changed: false`), whatever version was sent;
+   *  - the version the editor saw is stale: 409 VERSION_CONFLICT;
+   *  - not a transition the state machine has: 409 INVALID_TRANSITION;
+   *  - not one this member's CURRENT role may make: 403 FORBIDDEN;
+   *  - cancelling an accepted order without a reason: 422.
+   */
+  async transition(
+    principal: StaffPrincipal,
+    orderId: string,
+    input: TransitionOrderInput,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<OrderChange> {
+    const now = this.clock.now();
+    return this.db.run(this.context(principal), async (tx) => {
+      // The role as it is NOW: a demotion a moment ago counts.
+      const role = await assertStillPermitted(tx, principal, 'order.transition');
+      const actor = { ...principal, role };
+      const current = await tx.order.findFirst({
+        where: { id: orderId, venueId: principal.venueId },
+        select: { status: true, version: true, acknowledgedAt: true, guestSessionId: true },
+      });
+      if (current === null) throw new AppError('NOT_FOUND');
+      const to = input.to;
+      if (current.status === to) {
+        return { order: await this.view(tx, actor, orderId, false), changed: false };
+      }
+      if (current.version !== expectedVersion) {
+        throw new AppError('VERSION_CONFLICT', { details: { current_version: current.version } });
+      }
+      const from = current.status;
+      if (!canTransition(from, to)) {
+        throw new AppError('INVALID_TRANSITION', {
+          details: { from, to, allowed: allowedTransitions(from) },
+        });
+      }
+      if (!canRoleTransition(role, from, to)) {
+        throw new AppError('FORBIDDEN', { details: { reason: 'transition_not_allowed_for_role' } });
+      }
+      const reason = input.reason ?? null;
+      if (to !== 'CANCELLED' && reason !== null) {
+        throw new AppError('VALIDATION_FAILED', {
+          details: { issues: [{ path: 'reason', message: 'only_when_cancelling' }] },
+        });
+      }
+      if (requiresReason(from, to) && reason === null) {
+        throw new AppError('VALIDATION_FAILED', {
+          details: { issues: [{ path: 'reason', message: 'required' }] },
+        });
+      }
+
+      // Compare-and-swap. Any staff action on an order also means it was seen.
+      const updated = await tx.$queryRaw<CasRow[]>`
+        UPDATE orders
+           SET status = ${to}::order_status,
+               version = version + 1,
+               cancel_reason = ${to === 'CANCELLED' ? reason : null},
+               acknowledged_at = CASE WHEN acknowledged_at IS NULL THEN ${now}::timestamptz ELSE acknowledged_at END,
+               acknowledged_by_user_id = CASE WHEN acknowledged_at IS NULL THEN ${principal.userId}::uuid ELSE acknowledged_by_user_id END
+         WHERE id = ${orderId}::uuid AND venue_id = ${principal.venueId}::uuid
+           AND version = ${expectedVersion} AND status = ${from}::order_status
+        RETURNING version`;
+      const version = updated[0]?.version;
+      if (version === undefined) {
+        // Someone else changed it between our read and our write.
+        const latest = await tx.order.findFirst({
+          where: { id: orderId, venueId: principal.venueId },
+          select: { status: true, version: true },
+        });
+        if (latest?.status === to) {
+          return { order: await this.view(tx, actor, orderId, false), changed: false };
+        }
+        throw new AppError('VERSION_CONFLICT', {
+          details: { current_version: latest?.version ?? null },
+        });
+      }
+
+      await tx.orderStatusHistory.createMany({
+        data: [
+          {
+            id: uuidv7(),
+            venueId: principal.venueId,
+            orderId,
+            fromStatus: from,
+            toStatus: to,
+            actorType: 'STAFF',
+            actorUserId: principal.userId,
+            reason,
+            createdAt: now,
+          },
+        ],
+      });
+      await appendOutboxEvent(tx, {
+        venueId: principal.venueId,
+        type: ORDER_STATUS_EVENT[to],
+        aggregateType: 'order',
+        aggregateId: orderId,
+        payload: { version, status: to, guestSessionId: current.guestSessionId },
+        createdAt: now,
+      });
+      if (to === 'CANCELLED') {
+        await this.audit.record(tx, {
+          venueId: principal.venueId,
+          actorType: 'STAFF',
+          actorUserId: principal.userId,
+          action: 'order.cancelled',
+          entityType: 'order',
+          entityId: orderId,
+          before: { status: from },
+          after: { status: to, reason },
+          meta,
+        });
+      }
+      return { order: await this.view(tx, actor, orderId, false), changed: true };
+    });
+  }
+
+  /**
+   * Records that a staff member has seen the order (the "new order" alarm
+   * stops for everyone). Nothing else changes. Idempotent: an order that was
+   * already seen, or is finished, stays as it is.
+   */
+  async acknowledge(
+    principal: StaffPrincipal,
+    orderId: string,
+    expectedVersion: number,
+  ): Promise<OrderChange> {
+    const now = this.clock.now();
+    return this.db.run(this.context(principal), async (tx) => {
+      const role = await assertStillPermitted(tx, principal, 'order.transition');
+      const actor = { ...principal, role };
+      const current = await tx.order.findFirst({
+        where: { id: orderId, venueId: principal.venueId },
+        select: { status: true, version: true, acknowledgedAt: true, guestSessionId: true },
+      });
+      if (current === null) throw new AppError('NOT_FOUND');
+      if (current.acknowledgedAt !== null || TERMINAL.includes(current.status)) {
+        return { order: await this.view(tx, actor, orderId, false), changed: false };
+      }
+      if (current.version !== expectedVersion) {
+        throw new AppError('VERSION_CONFLICT', { details: { current_version: current.version } });
+      }
+      const updated = await tx.$queryRaw<CasRow[]>`
+        UPDATE orders
+           SET version = version + 1,
+               acknowledged_at = ${now}::timestamptz,
+               acknowledged_by_user_id = ${principal.userId}::uuid
+         WHERE id = ${orderId}::uuid AND venue_id = ${principal.venueId}::uuid
+           AND version = ${expectedVersion} AND acknowledged_at IS NULL
+           AND status NOT IN ('DELIVERED', 'CANCELLED')
+        RETURNING version`;
+      const version = updated[0]?.version;
+      if (version === undefined) {
+        const latest = await tx.order.findFirst({
+          where: { id: orderId, venueId: principal.venueId },
+          select: { version: true, acknowledgedAt: true, status: true },
+        });
+        if (
+          latest !== null &&
+          (latest.acknowledgedAt !== null || TERMINAL.includes(latest.status))
+        ) {
+          return { order: await this.view(tx, actor, orderId, false), changed: false };
+        }
+        throw new AppError('VERSION_CONFLICT', {
+          details: { current_version: latest?.version ?? null },
+        });
+      }
+      await appendOutboxEvent(tx, {
+        venueId: principal.venueId,
+        type: 'order.acknowledged',
+        aggregateType: 'order',
+        aggregateId: orderId,
+        payload: { version, status: current.status, guestSessionId: current.guestSessionId },
+        createdAt: now,
+      });
+      return { order: await this.view(tx, actor, orderId, false), changed: true };
+    });
+  }
+}

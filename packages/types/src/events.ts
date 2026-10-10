@@ -8,6 +8,8 @@ export const DOMAIN_EVENT_TYPES = [
   'order.ready',
   'order.delivered',
   'order.cancelled',
+  /** A staff member has seen the order (the "new order" alarm stops). No status change. */
+  'order.acknowledged',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 

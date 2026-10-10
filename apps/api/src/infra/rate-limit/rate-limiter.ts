@@ -43,6 +43,8 @@ export interface RateLimits {
   readonly qrGeneratePerUser: RateLimitRule;
   /** Every change of the menu (each takes the venue lock and writes audit rows). */
   readonly menuWritePerUser: RateLimitRule;
+  /** Status changes and acknowledgements of orders. */
+  readonly orderWritePerUser: RateLimitRule;
   /** Announcing, uploading and processing an image (three calls per image). */
   readonly mediaWritePerUser: RateLimitRule;
   // Guest endpoints. These FAIL CLOSED when the limiter is unavailable. Per-IP
@@ -58,6 +60,9 @@ export interface RateLimits {
   /** Menu images: one page shows many, so these are higher than the read limits. */
   readonly guestMediaPerSession: RateLimitRule;
   readonly guestMediaPerIp: RateLimitRule;
+  /** Placing orders (the open-order caps are the other half of the spam protection). */
+  readonly guestOrderCreatePerSession: RateLimitRule;
+  readonly guestOrderCreatePerIp: RateLimitRule;
 }
 
 const MINUTE = 60;
@@ -76,6 +81,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   qrGeneratePerUser: { limit: 120, windowSeconds: 60 * MINUTE },
   menuWritePerUser: { limit: 600, windowSeconds: 10 * MINUTE },
   mediaWritePerUser: { limit: 300, windowSeconds: 10 * MINUTE },
+  orderWritePerUser: { limit: 1200, windowSeconds: 10 * MINUTE },
   guestSessionCreatePerIp: { limit: 60, windowSeconds: 5 * MINUTE },
   guestSessionCreatePerCodeAndIp: { limit: 10, windowSeconds: 5 * MINUTE },
   guestSessionCreatePerCode: { limit: 60, windowSeconds: 5 * MINUTE },
@@ -83,4 +89,6 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   guestReadPerIp: { limit: 1200, windowSeconds: MINUTE },
   guestMediaPerSession: { limit: 600, windowSeconds: MINUTE },
   guestMediaPerIp: { limit: 6000, windowSeconds: MINUTE },
+  guestOrderCreatePerSession: { limit: 10, windowSeconds: 10 * MINUTE },
+  guestOrderCreatePerIp: { limit: 200, windowSeconds: 10 * MINUTE },
 };

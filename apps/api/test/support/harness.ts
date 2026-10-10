@@ -364,6 +364,50 @@ export async function uploadImage(
   return completed.body as UploadedImage;
 }
 
+// ---------------------------------------------------------------------------
+// Guests and orders
+// ---------------------------------------------------------------------------
+
+export interface SeatedGuest {
+  readonly agent: supertest.Agent;
+  readonly table: CreatedTable;
+}
+
+/** A new table of the venue with a guest seated at it (a scanned code, a guest cookie). */
+export async function seatGuest(
+  t: TestApp,
+  staff: supertest.Agent,
+  venueId: string,
+  table?: CreatedTable,
+): Promise<SeatedGuest> {
+  const at = table ?? (await createTable(staff, venueId));
+  const agent = t.request();
+  const scanned = await scan(t, at.token, agent);
+  if (scanned.status !== 201 && scanned.status !== 200) {
+    throw new Error(`scan failed: ${scanned.status} ${JSON.stringify(scanned.body)}`);
+  }
+  return { agent, table: at };
+}
+
+export interface OrderLineInput {
+  readonly productId: string;
+  readonly quantity: number;
+  readonly modifierIds?: readonly string[];
+}
+
+/** POST /guest/orders as the web app sends it (a fresh Idempotency-Key unless one is given). */
+export function placeOrder(
+  guest: supertest.Agent,
+  body: { items: readonly OrderLineInput[]; expectedTotal: number; guestNote?: string },
+  idempotencyKey: string = uuidv7(),
+) {
+  return guest
+    .post(`${API}/guest/orders`)
+    .set(browser)
+    .set('Idempotency-Key', idempotencyKey)
+    .send(body);
+}
+
 /** The token a QR URL carries (`<origin>/t/<token>`). */
 export function tokenOfQrUrl(url: string): string {
   const token = url.split('/t/')[1];

@@ -72,6 +72,8 @@ describe('loadEnv() in development', () => {
       rateLimitOverrides: {},
       guestSessionsPerCodeMax: 60,
       guestSessionsPerCodeAndIpMax: 12,
+      guestOpenOrdersPerSessionMax: 3,
+      guestOpenOrdersPerTableMax: 10,
       cookieDomain: undefined,
       secureCookies: false,
     });
@@ -187,6 +189,30 @@ describe('loadEnv() in development', () => {
     for (const value of ['0', '1001', 'many']) {
       expect(issuesOf({ ...DEV, GUEST_SESSIONS_PER_CODE_MAX: value })).toHaveProperty(
         'GUEST_SESSIONS_PER_CODE_MAX',
+      );
+    }
+  });
+
+  it('open-order caps for guests: configurable, the session cap within the table cap', () => {
+    expect(
+      loadEnv({
+        ...DEV,
+        GUEST_OPEN_ORDERS_PER_SESSION_MAX: '5',
+        GUEST_OPEN_ORDERS_PER_TABLE_MAX: '40',
+      }),
+    ).toMatchObject({ guestOpenOrdersPerSessionMax: 5, guestOpenOrdersPerTableMax: 40 });
+    expect(
+      issuesOf({
+        ...DEV,
+        GUEST_OPEN_ORDERS_PER_SESSION_MAX: '11',
+        GUEST_OPEN_ORDERS_PER_TABLE_MAX: '10',
+      }),
+    ).toEqual({
+      GUEST_OPEN_ORDERS_PER_SESSION_MAX: 'must not exceed GUEST_OPEN_ORDERS_PER_TABLE_MAX',
+    });
+    for (const value of ['0', '51', 'x']) {
+      expect(issuesOf({ ...DEV, GUEST_OPEN_ORDERS_PER_SESSION_MAX: value })).toHaveProperty(
+        'GUEST_OPEN_ORDERS_PER_SESSION_MAX',
       );
     }
   });

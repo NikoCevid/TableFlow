@@ -1,5 +1,6 @@
 import type { TransactionClient } from '@tableflow/database';
 import { type Permission, hasPermission } from '@tableflow/shared';
+import type { Role } from '@tableflow/types';
 import { AppError } from '../errors/app-error.ts';
 import type { StaffPrincipal } from '../http/request-context.ts';
 
@@ -18,13 +19,15 @@ import type { StaffPrincipal } from '../http/request-context.ts';
  *
  * LOCK ORDER, everywhere: the venue row first, then a table row. Call this
  * before taking any other row lock.
+ *
+ * Returns the member's CURRENT role, for decisions that depend on it.
  */
 export async function assertStillPermitted(
   tx: TransactionClient,
   principal: StaffPrincipal,
   permission: Permission,
   lock: 'share' | 'exclusive' = 'share',
-): Promise<void> {
+): Promise<Role> {
   if (lock === 'exclusive') {
     await tx.$queryRaw`SELECT 1 FROM venues WHERE id = ${principal.venueId}::uuid FOR NO KEY UPDATE`;
   } else {
@@ -43,4 +46,6 @@ export async function assertStillPermitted(
   if (actor === null || !hasPermission(actor.role, permission)) {
     throw new AppError('FORBIDDEN', { details: { reason: 'membership_changed' } });
   }
+  // The role as it is now (it may have changed since the request was authorised).
+  return actor.role;
 }

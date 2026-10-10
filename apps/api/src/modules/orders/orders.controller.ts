@@ -1,0 +1,134 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
+import {
+  type ListOrdersQuery,
+  type TransitionOrderInput,
+  listOrdersQuerySchema,
+  transitionOrderSchema,
+} from '@tableflow/validation';
+import type { Response } from 'express';
+import { requireIfMatchVersion, versionEtag } from '../../common/http/etag.ts';
+import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
+import { ZodPipe } from '../../common/http/zod.pipe.ts';
+import { CurrentPrincipal, Meta, RequirePermission } from '../../common/security/policies.ts';
+import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
+import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
+import type { StaffOrderView } from './order-views.ts';
+import { type OrderChange, type OrderPage, OrdersService } from './orders.service.ts';
+
+const WRITE_LIMIT = { rule: 'orderWritePerUser', by: 'user', onLimiterFailure: 'open' } as const;
+
+/**
+ * Orders for staff: every role reads them (`order.read`) and moves them on
+ * (`order.transition`), within what its role may do. Changes need `If-Match`
+ * with the order's version.
+ */
+@Controller('venues/:venueId/orders')
+export class OrdersController {
+  constructor(@Inject(OrdersService) private readonly orders: OrdersService) {}
+
+  @Get()
+  @RequirePermission('order.read')
+  @ApiDoc({
+    tag: 'orders',
+    summary:
+      'Orders of the venue, newest first. Filters: status (comma-separated), active, businessDate, tableId.',
+    query: listOrdersQuerySchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED'],
+  })
+  list(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Query(new ZodPipe(listOrdersQuerySchema)) query: ListOrdersQuery,
+  ): Promise<OrderPage> {
+    return this.orders.list(principal, query);
+  }
+
+  @Get(':orderId')
+  @RequirePermission('order.read')
+  @ApiDoc({
+    tag: 'orders',
+    summary: 'One order with its status history and the transitions the current user may make',
+    errors: ['NOT_FOUND', 'FORBIDDEN'],
+  })
+  async get(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('orderId', new UuidParamPipe()) orderId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StaffOrderView> {
+    const order = await this.orders.get(principal, orderId);
+    res.setHeader('ETag', versionEtag(order.version));
+    return order;
+  }
+
+  @Post(':orderId/transitions')
+  @HttpCode(200)
+  @RequirePermission('order.transition')
+  @RateLimit(WRITE_LIMIT)
+  @ApiDoc({
+    tag: 'orders',
+    summary:
+      'Move an order to another status (one of allowedTransitions). Requires If-Match. Already there: changed=false.',
+    body: transitionOrderSchema,
+    errors: [
+      'NOT_FOUND',
+      'FORBIDDEN',
+      'VALIDATION_FAILED',
+      'VERSION_CONFLICT',
+      'INVALID_TRANSITION',
+      'RATE_LIMITED',
+    ],
+  })
+  async transition(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('orderId', new UuidParamPipe()) orderId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Body(new ZodPipe(transitionOrderSchema)) body: TransitionOrderInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<OrderChange> {
+    const change = await this.orders.transition(
+      principal,
+      orderId,
+      body,
+      requireIfMatchVersion(ifMatch),
+      meta,
+    );
+    res.setHeader('ETag', versionEtag(change.order.version));
+    return change;
+  }
+
+  @Post(':orderId/acknowledge')
+  @HttpCode(200)
+  @RequirePermission('order.transition')
+  @RateLimit(WRITE_LIMIT)
+  @ApiDoc({
+    tag: 'orders',
+    summary: 'Mark the order as seen by staff (stops the new-order alarm). Requires If-Match.',
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT', 'RATE_LIMITED'],
+  })
+  async acknowledge(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('orderId', new UuidParamPipe()) orderId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<OrderChange> {
+    const change = await this.orders.acknowledge(
+      principal,
+      orderId,
+      requireIfMatchVersion(ifMatch),
+    );
+    res.setHeader('ETag', versionEtag(change.order.version));
+    return change;
+  }
+}
