@@ -25,6 +25,16 @@ export type TransitionResult = Json<
   paths['/api/v1/venues/{venueId}/orders/{orderId}/transitions']['post']['responses']['200']
 >;
 
+export type GuestSession = Json<paths['/api/v1/guest/session']['get']['responses']['200']>;
+export type GuestMenu = Json<paths['/api/v1/guest/menu']['get']['responses']['200']>;
+export type GuestCategory = GuestMenu['categories'][number];
+export type GuestProduct = GuestCategory['products'][number];
+export type GuestModifierGroup = GuestProduct['modifierGroups'][number];
+export type GuestOrder = Json<paths['/api/v1/guest/orders/{orderId}']['get']['responses']['200']>;
+export type GuestOrderRequest = NonNullable<
+  paths['/api/v1/guest/orders']['post']['requestBody']
+>['content']['application/json'];
+
 export const API_ORIGIN = parseApiOrigin(process.env.NEXT_PUBLIC_API_ORIGIN);
 
 let client: TableFlowClient | undefined;

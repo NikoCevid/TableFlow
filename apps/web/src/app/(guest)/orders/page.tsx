@@ -1,0 +1,55 @@
+'use client';
+
+import { Alert, Badge } from '@tableflow/ui';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { useErrorText } from '../../../components/error-text.tsx';
+import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.tsx';
+import { displayMoney } from '../../../lib/format.ts';
+import { isOpen } from '../../../lib/guest/order-status.ts';
+import { useGuestOrderList } from '../../../lib/guest/use-guest-orders.ts';
+
+export default function GuestOrdersPage() {
+  return <GuestShell>{() => <OrderList />}</GuestShell>;
+}
+
+function OrderList() {
+  const t = useTranslations('guest.orders');
+  const errorText = useErrorText();
+  const { state } = useGuestOrderList();
+  return (
+    <div className="tf-stack">
+      <h1>{t('title')}</h1>
+      {state.status === 'loading' ? <p role="status">…</p> : null}
+      {state.status === 'error' ? (
+        <Alert tone="danger" live="alert">
+          {errorText(state.error)}
+        </Alert>
+      ) : null}
+      {state.status === 'ready' && state.value.length === 0 ? <p>{t('empty')}</p> : null}
+      {state.status === 'ready' && state.value.length > 0 ? (
+        <ul className="guest-orders">
+          {state.value.map((order) => (
+            <li
+              key={order.id}
+              className="tf-card"
+              data-testid="guest-order"
+              data-status={order.status}
+            >
+              <Link href={GUEST_ROUTES.order(order.id)}>
+                <span>
+                  <strong>{t('order', { number: order.number })}</strong>
+                  <br />
+                  <span className="muted">{displayMoney(order.totalGross, order.currency)}</span>
+                </span>
+                <Badge tone={isOpen(order.status) ? 'accent' : 'neutral'}>
+                  {t(`status.${order.status}`)}
+                </Badge>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}

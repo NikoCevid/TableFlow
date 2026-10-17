@@ -13,8 +13,8 @@ import {
 } from './api.ts';
 import { BoardStore } from './board-store.ts';
 import { OrdersSync, type SyncSource } from './sync.ts';
-import type { RealtimeEndCode } from './use-staff-socket.ts';
-import { type ConnectionState, useStaffSocket } from './use-staff-socket.ts';
+import type { RealtimeEndCode } from './use-realtime-socket.ts';
+import { type ConnectionState, useStaffSocket } from './use-realtime-socket.ts';
 
 /** Fallback refresh while the board is open (also when the socket looks fine). */
 export const POLL_INTERVAL_MS = 15_000;

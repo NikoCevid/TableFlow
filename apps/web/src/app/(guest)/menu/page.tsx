@@ -1,0 +1,126 @@
+'use client';
+
+import { Alert, Badge, Button } from '@tableflow/ui';
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { useErrorText } from '../../../components/error-text.tsx';
+import { GuestShell } from '../../../components/guest/guest-shell.tsx';
+import { ProductDialog } from '../../../components/guest/product-dialog.tsx';
+import { API_ORIGIN, type GuestMenu, type GuestProduct } from '../../../lib/api.ts';
+import { displayMoney } from '../../../lib/format.ts';
+import { useGuest } from '../../../lib/guest/guest-context.tsx';
+import { localized } from '../../../lib/guest/text.ts';
+import { useMenuLocale } from '../../../lib/guest/use-locale.ts';
+import { useGuestMenu } from '../../../lib/guest/use-guest-menu.ts';
+
+export default function MenuPage() {
+  return <GuestShell>{() => <MenuView />}</GuestShell>;
+}
+
+function MenuView() {
+  const t = useTranslations('guest');
+  const errorText = useErrorText();
+  const { state, refresh } = useGuestMenu();
+  if (state.status === 'loading') return <p role="status">{t('landing.opening')}</p>;
+  if (state.status === 'error') {
+    return (
+      <div className="tf-stack">
+        <Alert tone="danger" live="alert">
+          {errorText(state.error)}
+        </Alert>
+        <div>
+          <Button onClick={refresh}>{t('landing.retry')}</Button>
+        </div>
+      </div>
+    );
+  }
+  return <MenuList menu={state.menu} />;
+}
+
+function MenuList({ menu }: { readonly menu: GuestMenu }) {
+  const t = useTranslations('guest');
+  const locale = useMenuLocale();
+  const { dispatch } = useGuest();
+  const [open, setOpen] = useState<GuestProduct | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
+
+  const add = (product: GuestProduct, modifierIds: readonly string[], quantity: number) => {
+    dispatch({ type: 'add', productId: product.id, modifierIds, quantity });
+    setAdded(localized(product.name, locale));
+  };
+
+  if (menu.categories.length === 0) return <p>{t('menu.empty')}</p>;
+
+  return (
+    <>
+      <h1 className="tf-visually-hidden">{t('menu.title')}</h1>
+      <nav aria-label={t('menu.categories')} className="menu-categories">
+        {menu.categories.map((category) => (
+          <a key={category.id} className="guest-nav__link" href={`#c-${category.id}`}>
+            {localized(category.name, locale)}
+          </a>
+        ))}
+      </nav>
+      <p role="status" className="tf-visually-hidden">
+        {added === null ? '' : t('product.added', { name: added })}
+      </p>
+      {added === null ? null : (
+        <Alert tone="success" live="none" className="board-notice">
+          {t('product.added', { name: added })}
+        </Alert>
+      )}
+      {menu.categories.map((category) => (
+        <section
+          key={category.id}
+          id={`c-${category.id}`}
+          className="menu-section"
+          aria-labelledby={`h-${category.id}`}
+        >
+          <h2 id={`h-${category.id}`}>{localized(category.name, locale)}</h2>
+          <ul className="product-list">
+            {category.products.map((product) => {
+              const name = localized(product.name, locale);
+              return (
+                <li key={product.id} className="tf-card product-card" data-testid="product">
+                  <div>
+                    <h3>{name}</h3>
+                    {product.description === null ? null : (
+                      <p className="muted">{localized(product.description, locale)}</p>
+                    )}
+                    <p className="price">{displayMoney(product.priceGross, menu.currency)}</p>
+                  </div>
+                  <div className="product-card__side">
+                    {product.imagePath === null ? null : (
+                      <img src={`${API_ORIGIN}${product.imagePath}`} alt="" loading="lazy" />
+                    )}
+                    {product.available ? (
+                      <Button
+                        aria-label={`${t('menu.choose')}: ${name}`}
+                        onClick={() => {
+                          setAdded(null);
+                          setOpen(product);
+                        }}
+                      >
+                        {t('menu.choose')}
+                      </Button>
+                    ) : (
+                      <Badge tone="warning">{t('menu.soldOut')}</Badge>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+      <ProductDialog
+        menu={menu}
+        product={open}
+        onAdd={add}
+        onClose={() => {
+          setOpen(null);
+        }}
+      />
+    </>
+  );
+}

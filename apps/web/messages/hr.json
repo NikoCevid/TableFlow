@@ -141,5 +141,100 @@
     "lastUpdate": "Zadnje osvježenje: {time}",
     "showDetails": "Detalji",
     "hideDetails": "Sakrij detalje"
+  },
+  "guest": {
+    "landing": {
+      "opening": "Otvaramo meni…",
+      "invalid": "Ovaj QR kod ne vrijedi (možda je zamijenjen). Zamolite konobara za pomoć.",
+      "paused": "Naručivanje za ovaj stol je trenutno pauzirano. Pozovite konobara.",
+      "switchTitle": "Prebaciti na drugi stol?",
+      "switchBody": "Već ste za stolom {table}. Ako otvorite skenirani stol, na ovom uređaju više nećete pratiti dosadašnje narudžbe.",
+      "stay": "Ostani za stolom {table}",
+      "switch": "Otvori skenirani stol",
+      "retry": "Pokušaj ponovno"
+    },
+    "noSession": {
+      "title": "Skenirajte QR kod na stolu",
+      "body": "Za naručivanje skenirajte QR kod koji se nalazi na vašem stolu.",
+      "expired": "Vaša sesija je istekla ili je kod stola zamijenjen. Skenirajte QR kod na stolu ponovno."
+    },
+    "nav": {
+      "menu": "Meni",
+      "cart": "Košarica",
+      "cartCount": "Košarica ({count})",
+      "orders": "Moje narudžbe"
+    },
+    "table": "Stol {number}",
+    "payNote": "Plaćate konobaru, kao i inače. Narudžba nije račun.",
+    "paused": "Naručivanje za ovaj stol je trenutno pauzirano. Meni možete pregledati; za narudžbu pozovite konobara.",
+    "menu": {
+      "title": "Meni",
+      "categories": "Kategorije",
+      "soldOut": "Rasprodano",
+      "empty": "Meni je trenutno prazan.",
+      "choose": "Odaberi"
+    },
+    "product": {
+      "quantity": "Količina",
+      "decrease": "Smanji količinu",
+      "increase": "Povećaj količinu",
+      "ruleExactly": "{count, plural, one {Odaberite #} few {Odaberite #} other {Odaberite #}}",
+      "ruleRange": "Odaberite od {min} do {max}",
+      "ruleUpTo": "{max, plural, one {Po želji, najviše #} few {Po želji, najviše #} other {Po želji, najviše #}}",
+      "none": "Bez",
+      "add": "Dodaj u košaricu · {total}",
+      "added": "Dodano u košaricu: {name}",
+      "cancel": "Odustani",
+      "incomplete": "Odaberite sve što je obavezno."
+    },
+    "cart": {
+      "title": "Košarica",
+      "empty": "Košarica je prazna.",
+      "toMenu": "Natrag na meni",
+      "remove": "Ukloni {name}",
+      "note": "Napomena za konobara (nije obavezno)",
+      "noteHint": "Najviše 280 znakova.",
+      "total": "Ukupno (informativno)",
+      "order": "Pošalji narudžbu · {total}",
+      "unavailableLine": "Više nije dostupno. Uklonite stavku ili je promijenite.",
+      "invalidLine": "Odabir više nije valjan. Uklonite stavku i dodajte je ponovno.",
+      "priceChangedTitle": "Cijene su se promijenile",
+      "priceChangedBody": "Novi ukupni iznos je {total} (bio je {old}). Pošaljite narudžbu ponovno ako se slažete.",
+      "confirmNewTotal": "Slažem se, pošalji · {total}",
+      "unavailable": "Neki artikli više nisu dostupni. Označeni su u košarici.",
+      "tooMany": "Imate narudžbe koje još čekaju potvrdu konobara. Pričekajte da ih prihvati pa naručite ponovno.",
+      "tooLarge": "Narudžba je prevelika. Podijelite je na više manjih.",
+      "busy": "Poslužitelj je trenutno zauzet. Pokušajte ponovno za trenutak; narudžba neće biti udvostručena.",
+      "unknown": "Nije poznato je li narudžba primljena. Ponovno slanje je sigurno (narudžba neće biti udvostručena), a možete provjeriti i Moje narudžbe.",
+      "retry": "Pošalji ponovno",
+      "expired": "Sesija je istekla. Skenirajte QR kod na stolu ponovno; košarica ostaje sačuvana do tada samo na ovom uređaju.",
+      "paused": "Naručivanje za ovaj stol je trenutno pauzirano. Pozovite konobara."
+    },
+    "orders": {
+      "title": "Moje narudžbe",
+      "empty": "Još niste naručili.",
+      "order": "Narudžba #{number}",
+      "placed": "Narudžba je poslana",
+      "placedBody": "Konobar je vidi odmah. Status se ovdje osvježava sam.",
+      "items": "Stavke",
+      "note": "Napomena",
+      "total": "Ukupno (informativno)",
+      "status": {
+        "PENDING": "Poslana, čeka potvrdu",
+        "CONFIRMED": "Prihvaćena",
+        "IN_PREPARATION": "U pripremi",
+        "READY": "Spremna, stiže uskoro",
+        "DELIVERED": "Isporučena",
+        "CANCELLED": "Otkazana"
+      },
+      "cancelled": "Narudžba je otkazana. Za pitanja se obratite konobaru.",
+      "progress": "Tijek narudžbe",
+      "current": "trenutno",
+      "live": "Uživo",
+      "notLive": "Veza je prekinuta; status se osvježava svakih 15 s.",
+      "notFound": "Ta narudžba ne postoji ili nije vaša.",
+      "back": "Sve moje narudžbe",
+      "orderMore": "Naruči još"
+    }
   }
 }

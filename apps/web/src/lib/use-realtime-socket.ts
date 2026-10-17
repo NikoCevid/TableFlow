@@ -10,20 +10,40 @@ export type { RealtimeEndCode } from './realtime.ts';
 
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected';
 
-interface Handlers {
-  readonly onEvent: (event: RealtimeEvent) => void;
+/** Staff events carry `seq`; guest events do not. */
+export type SocketEvent = Omit<RealtimeEvent, 'seq'> & { readonly seq?: number };
+
+interface Handlers<E> {
+  readonly onEvent: (event: E) => void;
   /** Connected (again): the caller catches up on what it missed. */
   readonly onConnected: () => void;
   readonly onEnded: (code: RealtimeEndCode) => void;
 }
 
+/** The venue's staff channel (`/staff`, events with `seq`). */
+export function useStaffSocket(
+  venueId: string,
+  handlers: Handlers<RealtimeEvent>,
+): ConnectionState {
+  return useRealtimeSocket(REALTIME.staffNamespace, venueId, handlers);
+}
+
+/** The guest's own channel (`/guest`): only this session's orders, no `seq`. */
+export function useGuestSocket(handlers: Handlers<SocketEvent>): ConnectionState {
+  return useRealtimeSocket(REALTIME.guestNamespace, null, handlers);
+}
+
 /**
- * The venue's staff channel. The server decides the rooms from the session
- * cookie and the venue id; the client only listens. Socket.IO reconnects by
+ * A realtime channel. The server decides the rooms from the cookie (and, for
+ * staff, the venue id); the client only listens. Socket.IO reconnects by
  * itself after network trouble; a refused handshake (rate limit) is retried
  * here with backoff, and a final refusal is handed to the page.
  */
-export function useStaffSocket(venueId: string, handlers: Handlers): ConnectionState {
+function useRealtimeSocket<E>(
+  namespace: string,
+  venueId: string | null,
+  handlers: Handlers<E>,
+): ConnectionState {
   const [state, setState] = useState<ConnectionState>('connecting');
   const latest = useRef(handlers);
   useEffect(() => {
@@ -34,10 +54,10 @@ export function useStaffSocket(venueId: string, handlers: Handlers): ConnectionS
     let attempt = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
-    const socket: Socket = io(`${API_ORIGIN}${REALTIME.staffNamespace}`, {
+    const socket: Socket = io(`${API_ORIGIN}${namespace}`, {
       path: REALTIME.path,
       withCredentials: true,
-      auth: { venueId },
+      ...(venueId === null ? {} : { auth: { venueId } }),
       transports: ['websocket', 'polling'],
       reconnectionDelayMax: 10_000,
     });
@@ -76,7 +96,7 @@ export function useStaffSocket(venueId: string, handlers: Handlers): ConnectionS
     socket.on(REALTIME.endedEventName, (payload: { code?: unknown }) => {
       end(typeof payload.code === 'string' ? payload.code : 'UNAUTHENTICATED');
     });
-    socket.on(REALTIME.eventName, (event: RealtimeEvent) => {
+    socket.on(REALTIME.eventName, (event: E) => {
       latest.current.onEvent(event);
     });
 
@@ -86,7 +106,7 @@ export function useStaffSocket(venueId: string, handlers: Handlers): ConnectionS
       socket.removeAllListeners();
       socket.close();
     };
-  }, [venueId]);
+  }, [namespace, venueId]);
 
   return state;
 }

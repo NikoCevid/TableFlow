@@ -12,7 +12,7 @@ import { displayTime } from '../../lib/format.ts';
 import { ROUTES, withNext } from '../../lib/navigation.ts';
 import { useNow } from '../../lib/use-now.ts';
 import { useOrdersBoard } from '../../lib/use-orders-board.ts';
-import type { RealtimeEndCode } from '../../lib/use-staff-socket.ts';
+import type { RealtimeEndCode } from '../../lib/use-realtime-socket.ts';
 import { useWakeLock } from '../../lib/use-wake-lock.ts';
 import { useErrorText } from '../error-text.tsx';
 import { CancelDialog } from './cancel-dialog.tsx';

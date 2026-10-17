@@ -1,0 +1,286 @@
+import { ApiError } from '@tableflow/api-client';
+import { ORDER_LIMITS } from '@tableflow/shared';
+import { ORDER_STATUSES } from '@tableflow/types';
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import hr from '../../../messages/hr.json' with { type: 'json' };
+import type { GuestMenu } from '../api.ts';
+import { EMPTY_CART, cartReducer, itemCount, lineKey, parseStoredCart } from './cart.ts';
+import { findProduct, toCatalog } from './catalog.ts';
+import { fingerprint, keyFor } from './checkout.ts';
+import { changedTotal, conflictReason, lineProblems } from './order-problems.ts';
+import { GUEST_STEPS, isOpen, stepIndex } from './order-status.ts';
+import { orderRequest, priceCart } from './pricing.ts';
+import { localized } from './text.ts';
+
+const ids = {
+  espresso: '0192f000-0000-7000-8000-000000000001',
+  cappuccino: '0192f000-0000-7000-8000-000000000002',
+  soldOut: '0192f000-0000-7000-8000-000000000003',
+  milk: '0192f000-0000-7000-8000-0000000000a1',
+  oat: '0192f000-0000-7000-8000-0000000000b1',
+  soy: '0192f000-0000-7000-8000-0000000000b2',
+  size: '0192f000-0000-7000-8000-0000000000a2',
+  small: '0192f000-0000-7000-8000-0000000000b3',
+  large: '0192f000-0000-7000-8000-0000000000b4',
+  category: '0192f000-0000-7000-8000-0000000000c1',
+};
+
+const menu: GuestMenu = {
+  currency: 'EUR',
+  categories: [
+    {
+      id: ids.category,
+      name: { hr: 'Kava', en: 'Coffee' },
+      products: [
+        {
+          id: ids.espresso,
+          name: { hr: 'Espresso' },
+          description: null,
+          priceGross: 180,
+          imagePath: null,
+          available: true,
+          modifierGroups: [
+            {
+              id: ids.milk,
+              name: { hr: 'Mlijeko' },
+              minSelect: 0,
+              maxSelect: 1,
+              modifiers: [
+                { id: ids.oat, name: { hr: 'Zobeno' }, priceDeltaGross: 30, available: true },
+                { id: ids.soy, name: { hr: 'Sojino' }, priceDeltaGross: 30, available: false },
+              ],
+            },
+          ],
+        },
+        {
+          id: ids.cappuccino,
+          name: { hr: 'Cappuccino' },
+          description: { hr: 'S mlijekom' },
+          priceGross: 250,
+          imagePath: null,
+          available: true,
+          modifierGroups: [
+            {
+              id: ids.size,
+              name: { hr: 'Veličina' },
+              minSelect: 1,
+              maxSelect: 1,
+              modifiers: [
+                { id: ids.small, name: { hr: 'Mala' }, priceDeltaGross: 0, available: true },
+                { id: ids.large, name: { hr: 'Velika' }, priceDeltaGross: 70, available: true },
+              ],
+            },
+          ],
+        },
+        {
+          id: ids.soldOut,
+          name: { hr: 'Matcha' },
+          description: null,
+          priceGross: 300,
+          imagePath: null,
+          available: false,
+          modifierGroups: [],
+        },
+      ],
+    },
+  ],
+};
+
+const add = (productId: string, modifierIds: string[] = [], quantity = 1) =>
+  ({ type: 'add', productId, modifierIds, quantity }) as const;
+
+describe('cart', () => {
+  it('the same product with the same choices is one line, whatever the order of choices', () => {
+    let cart = cartReducer(EMPTY_CART, add(ids.espresso, [ids.oat]));
+    cart = cartReducer(cart, add(ids.espresso, [ids.oat], 2));
+    cart = cartReducer(cart, add(ids.espresso));
+    expect(cart.lines.map((line) => line.quantity)).toEqual([3, 1]);
+    expect(lineKey(ids.cappuccino, [ids.large, ids.small])).toBe(
+      lineKey(ids.cappuccino, [ids.small, ids.large]),
+    );
+    expect(itemCount(cart)).toBe(4);
+  });
+
+  it('quantities stay within 1..99; zero removes the line', () => {
+    let cart = cartReducer(EMPTY_CART, add(ids.espresso, [], 150));
+    expect(cart.lines[0]?.quantity).toBe(ORDER_LIMITS.maxQuantity);
+    const key = cart.lines[0]?.key ?? '';
+    cart = cartReducer(cart, { type: 'setQuantity', key, quantity: 0 });
+    expect(cart.lines).toEqual([]);
+    expect(cartReducer(EMPTY_CART, add(ids.espresso, [], 0))).toBe(EMPTY_CART);
+  });
+
+  it('never holds more lines than an order may have', () => {
+    let cart = EMPTY_CART;
+    for (let n = 0; n < ORDER_LIMITS.linesPerOrder + 5; n += 1) {
+      cart = cartReducer(cart, add(`0192f000-0000-7000-8000-${String(n).padStart(12, '0')}`));
+    }
+    expect(cart.lines).toHaveLength(ORDER_LIMITS.linesPerOrder);
+  });
+
+  it('the note is capped at 280 characters', () => {
+    expect(cartReducer(EMPTY_CART, { type: 'note', note: 'x'.repeat(400) }).note).toHaveLength(280);
+  });
+
+  it('a stored basket is read back defensively', () => {
+    expect(parseStoredCart(null)).toEqual(EMPTY_CART);
+    expect(parseStoredCart('not json')).toEqual(EMPTY_CART);
+    expect(parseStoredCart('[]')).toEqual(EMPTY_CART);
+    const stored = parseStoredCart(
+      JSON.stringify({
+        note: 'Bez šećera',
+        lines: [
+          { productId: ids.espresso, modifierIds: [ids.oat], quantity: 2 },
+          { productId: 'evil', modifierIds: [], quantity: 1 },
+          { productId: ids.cappuccino, modifierIds: ['<script>'], quantity: 1 },
+          { productId: ids.cappuccino, modifierIds: [], quantity: 1.5 },
+          { productId: ids.cappuccino, modifierIds: [ids.small], quantity: 1000 },
+        ],
+      }),
+    );
+    expect(stored.note).toBe('Bez šećera');
+    expect(stored.lines.map((line) => [line.productId, line.quantity])).toEqual([
+      [ids.espresso, 2],
+      [ids.cappuccino, 99],
+    ]);
+  });
+
+  it('property: whatever is stored, what comes back is a valid basket', () => {
+    fc.assert(
+      fc.property(fc.jsonValue(), (value) => {
+        const cart = parseStoredCart(JSON.stringify(value));
+        expect(cart.lines.length).toBeLessThanOrEqual(ORDER_LIMITS.linesPerOrder);
+        for (const line of cart.lines) {
+          expect(line.quantity).toBeGreaterThanOrEqual(1);
+          expect(line.quantity).toBeLessThanOrEqual(ORDER_LIMITS.maxQuantity);
+        }
+      }),
+    );
+  });
+});
+
+describe('pricing the basket with the shared rules', () => {
+  it('prices products and modifiers per unit, times the quantity', () => {
+    let cart = cartReducer(EMPTY_CART, add(ids.espresso, [ids.oat], 2));
+    cart = cartReducer(cart, add(ids.cappuccino, [ids.large]));
+    const priced = priceCart(menu, cart);
+    expect(priced).toMatchObject({ ok: true, totalGross: (180 + 30) * 2 + (250 + 70) });
+  });
+
+  it('sold out products and modifiers, and broken choices, are found before sending', () => {
+    expect(priceCart(menu, cartReducer(EMPTY_CART, add(ids.soldOut)))).toMatchObject({
+      ok: false,
+      problem: 'unavailable',
+    });
+    expect(priceCart(menu, cartReducer(EMPTY_CART, add(ids.espresso, [ids.soy])))).toMatchObject({
+      ok: false,
+      problem: 'unavailable',
+    });
+    expect(priceCart(menu, cartReducer(EMPTY_CART, add(ids.cappuccino)))).toMatchObject({
+      ok: false,
+      problem: 'invalid_selection',
+    });
+    expect(
+      priceCart(menu, cartReducer(EMPTY_CART, add(ids.cappuccino, [ids.small, ids.large]))),
+    ).toMatchObject({ ok: false, problem: 'invalid_selection' });
+  });
+
+  it('the request carries ids, quantities, choices and the agreed total: never a price', () => {
+    let cart = cartReducer(EMPTY_CART, add(ids.espresso, [ids.oat], 2));
+    expect(orderRequest(cart, 420)).toEqual({
+      items: [{ productId: ids.espresso, quantity: 2, modifierIds: [ids.oat] }],
+      expectedTotal: 420,
+    });
+    cart = cartReducer(cart, { type: 'note', note: '  bez šećera ' });
+    expect(orderRequest(cart, 420).guestNote).toBe('bez šećera');
+  });
+
+  it('the catalogue shows what the menu shows, and finds products', () => {
+    const catalogue = toCatalog(menu);
+    expect(catalogue.get(ids.soldOut)?.available).toBe(false);
+    expect(findProduct(menu, ids.cappuccino)?.priceGross).toBe(250);
+    expect(findProduct(menu, '0192f000-0000-7000-8000-ffffffffffff')).toBeUndefined();
+  });
+});
+
+describe('the checkout key', () => {
+  it('the same request keeps its key (a retry is safe); another request gets a new one', () => {
+    let n = 0;
+    const next = () => `key-${String((n += 1))}`;
+    const request = {
+      items: [{ productId: ids.espresso, quantity: 1, modifierIds: [] }],
+      expectedTotal: 180,
+    };
+    const first = keyFor(null, request, next);
+    expect(keyFor(first, { expectedTotal: 180, items: request.items }, next)).toBe(first);
+    const changed = keyFor(first, { ...request, expectedTotal: 200 }, next);
+    expect(changed.key).not.toBe(first.key);
+    expect(fingerprint({ b: 1, a: [{ d: 1, c: 2 }] })).toBe(
+      fingerprint({ a: [{ c: 2, d: 1 }], b: 1 }),
+    );
+  });
+});
+
+describe('reading the server refusals', () => {
+  const refusal = (
+    status: number,
+    code: 'PRODUCT_UNAVAILABLE' | 'VALIDATION_FAILED' | 'PRICE_CHANGED' | 'CONFLICT',
+    details: Record<string, unknown>,
+  ) => new ApiError(status, code, details, undefined, 'x');
+
+  it('marks the lines the server named', () => {
+    expect([
+      ...lineProblems(
+        refusal(409, 'PRODUCT_UNAVAILABLE', {
+          unavailable: [{ line: 1, productId: ids.espresso }, { line: 'x' }],
+        }),
+      ),
+    ]).toEqual([[1, 'unavailable']]);
+    expect([
+      ...lineProblems(
+        refusal(422, 'VALIDATION_FAILED', {
+          reason: 'invalid_selection',
+          issues: [{ path: 'items.2.modifierIds', message: 'too_few' }, { path: 'weird' }],
+        }),
+      ),
+    ]).toEqual([[2, 'invalid']]);
+    expect(lineProblems(new Error('x')).size).toBe(0);
+  });
+
+  it('reads the new total and the conflict reason only when well formed', () => {
+    expect(changedTotal(refusal(409, 'PRICE_CHANGED', { totalGross: 999 }))).toBe(999);
+    expect(changedTotal(refusal(409, 'PRICE_CHANGED', { totalGross: '999' }))).toBeNull();
+    expect(changedTotal(refusal(409, 'PRICE_CHANGED', { totalGross: -1 }))).toBeNull();
+    expect(conflictReason(refusal(409, 'CONFLICT', { reason: 'busy_try_again' }))).toBe(
+      'busy_try_again',
+    );
+    expect(conflictReason(new Error('x'))).toBeNull();
+  });
+});
+
+describe('texts', () => {
+  it('a menu text in the guest language, Croatian otherwise', () => {
+    expect(localized({ hr: 'Kava', en: 'Coffee' }, 'en')).toBe('Coffee');
+    expect(localized({ hr: 'Kava' }, 'de')).toBe('Kava');
+    expect(localized({ hr: 'Kava', it: '  ' }, 'it')).toBe('Kava');
+  });
+
+  it('every order status has a guest text, and the guest steps are in order', () => {
+    for (const status of ORDER_STATUSES) {
+      expect((hr.guest.orders.status as Record<string, string>)[status], status).toEqual(
+        expect.any(String),
+      );
+    }
+    expect(stepIndex('PENDING')).toBe(0);
+    expect(stepIndex('DELIVERED')).toBe(GUEST_STEPS.length - 1);
+    expect(stepIndex('CANCELLED')).toBe(-1);
+    expect(isOpen('READY')).toBe(true);
+    expect(isOpen('CANCELLED')).toBe(false);
+  });
+
+  it('the guest is told to pay the waiter and that an order is not a receipt', () => {
+    expect(hr.guest.payNote).toMatch(/konobaru/);
+    expect(hr.guest.payNote).toMatch(/nije račun/);
+  });
+});

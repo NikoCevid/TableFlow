@@ -30,11 +30,22 @@ export default defineConfig({
   },
   projects: [
     {
+      // Staff: tablet first.
       name: 'tablet',
+      testIgnore: /guest\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1180, height: 820 },
         hasTouch: true,
+        ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
+      },
+    },
+    {
+      // Guests: a phone.
+      name: 'phone',
+      testMatch: /guest\.spec\.ts/,
+      use: {
+        ...devices['Pixel 7'],
         ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
       },
     },
