@@ -1470,7 +1470,139 @@
         },
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "isPlatformAdmin": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "email",
+                        "name",
+                        "isPlatformAdmin"
+                      ]
+                    },
+                    "mfa": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_REQUIRED",
+                            "VERIFIED",
+                            "VERIFICATION_REQUIRED",
+                            "ENROLLMENT_REQUIRED"
+                          ]
+                        },
+                        "enrolled": {
+                          "type": "boolean"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "enrolled",
+                        "required"
+                      ]
+                    },
+                    "memberships": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "venueId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "venueName": {
+                            "type": "string"
+                          },
+                          "venueStatus": {
+                            "type": "string",
+                            "enum": [
+                              "ACTIVE",
+                              "SUSPENDED",
+                              "ARCHIVED"
+                            ]
+                          },
+                          "memberId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "OWNER",
+                              "MANAGER",
+                              "WAITER",
+                              "KITCHEN"
+                            ]
+                          },
+                          "permissions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "venue.read",
+                                "venue.update",
+                                "venue.update_legal",
+                                "member.read",
+                                "member.invite",
+                                "member.disable",
+                                "member.change_role",
+                                "table.read",
+                                "table.write",
+                                "qr.manage",
+                                "menu.read",
+                                "menu.write",
+                                "order.read",
+                                "order.transition",
+                                "order.cancel_started",
+                                "audit.read",
+                                "analytics.read"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "venueId",
+                          "venueName",
+                          "venueStatus",
+                          "memberId",
+                          "role",
+                          "permissions"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "user",
+                    "mfa",
+                    "memberships"
+                  ]
+                }
+              }
+            }
           },
           "404": {
             "description": "INVITATION_INVALID",
@@ -1996,7 +2128,117 @@
         },
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "legalName": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "oib": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "address": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "city": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "postalCode": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "country": {
+                      "type": "string"
+                    },
+                    "timezone": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "contactEmail": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "contactPhone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ACTIVE",
+                        "SUSPENDED",
+                        "ARCHIVED"
+                      ]
+                    },
+                    "acceptanceMode": {
+                      "type": "string",
+                      "enum": [
+                        "AUTO",
+                        "MANUAL"
+                      ]
+                    },
+                    "businessDayCutoffMinutes": {
+                      "type": "integer"
+                    },
+                    "guestSessionTtlMinutes": {
+                      "type": "integer"
+                    },
+                    "unacknowledgedAlertSeconds": {
+                      "type": "integer"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "legalName",
+                    "oib",
+                    "address",
+                    "city",
+                    "postalCode",
+                    "country",
+                    "timezone",
+                    "currency",
+                    "contactEmail",
+                    "contactPhone",
+                    "status",
+                    "acceptanceMode",
+                    "businessDayCutoffMinutes",
+                    "guestSessionTtlMinutes",
+                    "unacknowledgedAlertSeconds",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -2242,7 +2484,49 @@
         },
         "responses": {
           "201": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "ownerInvitation": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "email",
+                        "expiresAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "ownerInvitation"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -2329,7 +2613,54 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "legalName": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "city": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "ACTIVE",
+                          "SUSPENDED",
+                          "ARCHIVED"
+                        ]
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "legalName",
+                      "city",
+                      "status",
+                      "createdAt"
+                    ]
+                  }
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -2401,7 +2732,62 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "userId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "OWNER",
+                          "MANAGER",
+                          "WAITER",
+                          "KITCHEN"
+                        ]
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "ACTIVE",
+                          "DISABLED"
+                        ]
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "userId",
+                      "name",
+                      "email",
+                      "role",
+                      "status",
+                      "createdAt"
+                    ]
+                  }
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -2551,7 +2937,41 @@
         },
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "OWNER",
+                        "MANAGER",
+                        "WAITER",
+                        "KITCHEN"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ACTIVE",
+                        "DISABLED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "role",
+                    "status"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -2866,7 +3286,54 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "OWNER",
+                          "MANAGER",
+                          "WAITER",
+                          "KITCHEN"
+                        ]
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "expired": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "email",
+                      "role",
+                      "createdAt",
+                      "expiresAt",
+                      "expired"
+                    ]
+                  }
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -3008,7 +3475,51 @@
         },
         "responses": {
           "201": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "OWNER",
+                        "MANAGER",
+                        "WAITER",
+                        "KITCHEN"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "expired": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "email",
+                    "role",
+                    "createdAt",
+                    "expiresAt",
+                    "expired"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -3366,7 +3877,71 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "number": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "capacity": {
+                        "type": "integer",
+                        "nullable": true
+                      },
+                      "area": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "active": {
+                        "type": "boolean"
+                      },
+                      "orderingEnabled": {
+                        "type": "boolean"
+                      },
+                      "version": {
+                        "type": "integer"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "hasActiveQrCode": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "number",
+                      "name",
+                      "capacity",
+                      "area",
+                      "active",
+                      "orderingEnabled",
+                      "version",
+                      "createdAt",
+                      "updatedAt",
+                      "hasActiveQrCode"
+                    ]
+                  }
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -3523,7 +4098,127 @@
         },
         "responses": {
           "201": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "table": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "number": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "capacity": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "area": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "orderingEnabled": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "hasActiveQrCode": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "number",
+                        "name",
+                        "capacity",
+                        "area",
+                        "active",
+                        "orderingEnabled",
+                        "version",
+                        "createdAt",
+                        "updatedAt",
+                        "hasActiveQrCode"
+                      ]
+                    },
+                    "qrCode": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "tokenPrefix": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "ACTIVE",
+                            "ROTATED",
+                            "REVOKED"
+                          ]
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "rotatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "graceUntil": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "hasImage": {
+                          "type": "boolean"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tokenPrefix",
+                        "status",
+                        "createdAt",
+                        "rotatedAt",
+                        "graceUntil",
+                        "hasImage",
+                        "url"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "table",
+                    "qrCode"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -3727,7 +4422,68 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "number": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "capacity": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "area": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "orderingEnabled": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "hasActiveQrCode": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "number",
+                    "name",
+                    "capacity",
+                    "area",
+                    "active",
+                    "orderingEnabled",
+                    "version",
+                    "createdAt",
+                    "updatedAt",
+                    "hasActiveQrCode"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -3899,7 +4655,68 @@
         },
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "number": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "capacity": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "area": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "orderingEnabled": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "hasActiveQrCode": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "number",
+                    "name",
+                    "capacity",
+                    "area",
+                    "active",
+                    "orderingEnabled",
+                    "version",
+                    "createdAt",
+                    "updatedAt",
+                    "hasActiveQrCode"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -4314,7 +5131,116 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "active": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "tokenPrefix": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "ACTIVE",
+                            "ROTATED",
+                            "REVOKED"
+                          ]
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "rotatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "graceUntil": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "hasImage": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tokenPrefix",
+                        "status",
+                        "createdAt",
+                        "rotatedAt",
+                        "graceUntil",
+                        "hasImage"
+                      ],
+                      "nullable": true
+                    },
+                    "inGrace": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "tokenPrefix": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ACTIVE",
+                              "ROTATED",
+                              "REVOKED"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "rotatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "graceUntil": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "hasImage": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "tokenPrefix",
+                          "status",
+                          "createdAt",
+                          "rotatedAt",
+                          "graceUntil",
+                          "hasImage"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "active",
+                    "inGrace"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -4676,7 +5602,61 @@
         },
         "responses": {
           "201": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "tokenPrefix": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ACTIVE",
+                        "ROTATED",
+                        "REVOKED"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "rotatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "graceUntil": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "hasImage": {
+                      "type": "boolean"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "tokenPrefix",
+                    "status",
+                    "createdAt",
+                    "rotatedAt",
+                    "graceUntil",
+                    "hasImage",
+                    "url"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -5056,7 +6036,77 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "PENDING",
+                              "READY",
+                              "REJECTED"
+                            ]
+                          },
+                          "contentType": {
+                            "type": "string"
+                          },
+                          "sizeBytes": {
+                            "type": "integer"
+                          },
+                          "width": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "height": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "contentPath": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "status",
+                          "contentType",
+                          "sizeBytes",
+                          "width",
+                          "height",
+                          "createdAt",
+                          "contentPath"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -5239,7 +6289,107 @@
         },
         "responses": {
           "201": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "media": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "PENDING",
+                            "READY",
+                            "REJECTED"
+                          ]
+                        },
+                        "contentType": {
+                          "type": "string"
+                        },
+                        "sizeBytes": {
+                          "type": "integer"
+                        },
+                        "width": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "height": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "contentPath": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "contentType",
+                        "sizeBytes",
+                        "width",
+                        "height",
+                        "createdAt",
+                        "contentPath"
+                      ]
+                    },
+                    "upload": {
+                      "type": "object",
+                      "properties": {
+                        "via": {
+                          "type": "string",
+                          "enum": [
+                            "storage",
+                            "api"
+                          ]
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "PUT"
+                          ]
+                        },
+                        "headers": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "via",
+                        "url",
+                        "method",
+                        "headers",
+                        "expiresAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "media",
+                    "upload"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -5484,7 +6634,60 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "READY",
+                        "REJECTED"
+                      ]
+                    },
+                    "contentType": {
+                      "type": "string"
+                    },
+                    "sizeBytes": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "height": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "contentPath": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "contentType",
+                    "sizeBytes",
+                    "width",
+                    "height",
+                    "createdAt",
+                    "contentPath"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -6173,7 +7376,60 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "READY",
+                        "REJECTED"
+                      ]
+                    },
+                    "contentType": {
+                      "type": "string"
+                    },
+                    "sizeBytes": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "height": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "contentPath": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "contentType",
+                    "sizeBytes",
+                    "width",
+                    "height",
+                    "createdAt",
+                    "contentPath"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -6409,7 +7665,333 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "currency": {
+                      "type": "string"
+                    },
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "object",
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ]
+                          },
+                          "sortOrder": {
+                            "type": "integer"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "sortOrder",
+                          "active",
+                          "version",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "products": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "categoryId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "object",
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ]
+                          },
+                          "description": {
+                            "type": "object",
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ],
+                            "nullable": true
+                          },
+                          "imageId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "imagePath": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "priceGross": {
+                            "type": "integer"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          },
+                          "sortOrder": {
+                            "type": "integer"
+                          },
+                          "modifierGroupIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "categoryId",
+                          "name",
+                          "description",
+                          "imageId",
+                          "imagePath",
+                          "priceGross",
+                          "active",
+                          "available",
+                          "sortOrder",
+                          "modifierGroupIds",
+                          "version",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "modifierGroups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "object",
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ]
+                          },
+                          "minSelect": {
+                            "type": "integer"
+                          },
+                          "maxSelect": {
+                            "type": "integer"
+                          },
+                          "sortOrder": {
+                            "type": "integer"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "modifiers": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "groupId": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "name": {
+                                  "type": "object",
+                                  "properties": {
+                                    "hr": {
+                                      "type": "string"
+                                    },
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    },
+                                    "it": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "hr"
+                                  ]
+                                },
+                                "priceDeltaGross": {
+                                  "type": "integer"
+                                },
+                                "active": {
+                                  "type": "boolean"
+                                },
+                                "available": {
+                                  "type": "boolean"
+                                },
+                                "sortOrder": {
+                                  "type": "integer"
+                                },
+                                "version": {
+                                  "type": "integer"
+                                },
+                                "createdAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "updatedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "groupId",
+                                "name",
+                                "priceDeltaGross",
+                                "active",
+                                "available",
+                                "sortOrder",
+                                "version",
+                                "createdAt",
+                                "updatedAt"
+                              ]
+                            }
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "minSelect",
+                          "maxSelect",
+                          "sortOrder",
+                          "active",
+                          "modifiers",
+                          "version",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "currency",
+                    "categories",
+                    "products",
+                    "modifierGroups"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -6522,7 +8104,69 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "object",
+                        "properties": {
+                          "hr": {
+                            "type": "string"
+                          },
+                          "en": {
+                            "type": "string"
+                          },
+                          "de": {
+                            "type": "string"
+                          },
+                          "it": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "hr"
+                        ]
+                      },
+                      "sortOrder": {
+                        "type": "integer"
+                      },
+                      "active": {
+                        "type": "boolean"
+                      },
+                      "version": {
+                        "type": "integer"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "sortOrder",
+                      "active",
+                      "version",
+                      "createdAt",
+                      "updatedAt"
+                    ]
+                  }
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -6686,7 +8330,66 @@
         },
         "responses": {
           "201": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "sortOrder",
+                    "active",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -6931,7 +8634,66 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "sortOrder",
+                    "active",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -7110,7 +8872,66 @@
         },
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "sortOrder",
+                    "active",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -7607,7 +9428,123 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "categoryId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "object",
+                        "properties": {
+                          "hr": {
+                            "type": "string"
+                          },
+                          "en": {
+                            "type": "string"
+                          },
+                          "de": {
+                            "type": "string"
+                          },
+                          "it": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "hr"
+                        ]
+                      },
+                      "description": {
+                        "type": "object",
+                        "properties": {
+                          "hr": {
+                            "type": "string"
+                          },
+                          "en": {
+                            "type": "string"
+                          },
+                          "de": {
+                            "type": "string"
+                          },
+                          "it": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "hr"
+                        ],
+                        "nullable": true
+                      },
+                      "imageId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                      },
+                      "imagePath": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "priceGross": {
+                        "type": "integer"
+                      },
+                      "active": {
+                        "type": "boolean"
+                      },
+                      "available": {
+                        "type": "boolean"
+                      },
+                      "sortOrder": {
+                        "type": "integer"
+                      },
+                      "modifierGroupIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "version": {
+                        "type": "integer"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "categoryId",
+                      "name",
+                      "description",
+                      "imageId",
+                      "imagePath",
+                      "priceGross",
+                      "active",
+                      "available",
+                      "sortOrder",
+                      "modifierGroupIds",
+                      "version",
+                      "createdAt",
+                      "updatedAt"
+                    ]
+                  }
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -7870,7 +9807,120 @@
         },
         "responses": {
           "201": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "categoryId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "description": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ],
+                      "nullable": true
+                    },
+                    "imageId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "imagePath": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "priceGross": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "modifierGroupIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "categoryId",
+                    "name",
+                    "description",
+                    "imageId",
+                    "imagePath",
+                    "priceGross",
+                    "active",
+                    "available",
+                    "sortOrder",
+                    "modifierGroupIds",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -8115,7 +10165,120 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "categoryId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "description": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ],
+                      "nullable": true
+                    },
+                    "imageId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "imagePath": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "priceGross": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "modifierGroupIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "categoryId",
+                    "name",
+                    "description",
+                    "imageId",
+                    "imagePath",
+                    "priceGross",
+                    "active",
+                    "available",
+                    "sortOrder",
+                    "modifierGroupIds",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -8350,7 +10513,120 @@
         },
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "categoryId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "description": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ],
+                      "nullable": true
+                    },
+                    "imageId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "imagePath": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "priceGross": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "modifierGroupIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "categoryId",
+                    "name",
+                    "description",
+                    "imageId",
+                    "imagePath",
+                    "priceGross",
+                    "active",
+                    "available",
+                    "sortOrder",
+                    "modifierGroupIds",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -8838,7 +11114,149 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "object",
+                        "properties": {
+                          "hr": {
+                            "type": "string"
+                          },
+                          "en": {
+                            "type": "string"
+                          },
+                          "de": {
+                            "type": "string"
+                          },
+                          "it": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "hr"
+                        ]
+                      },
+                      "minSelect": {
+                        "type": "integer"
+                      },
+                      "maxSelect": {
+                        "type": "integer"
+                      },
+                      "sortOrder": {
+                        "type": "integer"
+                      },
+                      "active": {
+                        "type": "boolean"
+                      },
+                      "modifiers": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "groupId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "name": {
+                              "type": "object",
+                              "properties": {
+                                "hr": {
+                                  "type": "string"
+                                },
+                                "en": {
+                                  "type": "string"
+                                },
+                                "de": {
+                                  "type": "string"
+                                },
+                                "it": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "hr"
+                              ]
+                            },
+                            "priceDeltaGross": {
+                              "type": "integer"
+                            },
+                            "active": {
+                              "type": "boolean"
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "sortOrder": {
+                              "type": "integer"
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "groupId",
+                            "name",
+                            "priceDeltaGross",
+                            "active",
+                            "available",
+                            "sortOrder",
+                            "version",
+                            "createdAt",
+                            "updatedAt"
+                          ]
+                        }
+                      },
+                      "version": {
+                        "type": "integer"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "minSelect",
+                      "maxSelect",
+                      "sortOrder",
+                      "active",
+                      "modifiers",
+                      "version",
+                      "createdAt",
+                      "updatedAt"
+                    ]
+                  }
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -9016,7 +11434,146 @@
         },
         "responses": {
           "201": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "minSelect": {
+                      "type": "integer"
+                    },
+                    "maxSelect": {
+                      "type": "integer"
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "modifiers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "groupId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "object",
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ]
+                          },
+                          "priceDeltaGross": {
+                            "type": "integer"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          },
+                          "sortOrder": {
+                            "type": "integer"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "groupId",
+                          "name",
+                          "priceDeltaGross",
+                          "active",
+                          "available",
+                          "sortOrder",
+                          "version",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "minSelect",
+                    "maxSelect",
+                    "sortOrder",
+                    "active",
+                    "modifiers",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -9261,7 +11818,146 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "minSelect": {
+                      "type": "integer"
+                    },
+                    "maxSelect": {
+                      "type": "integer"
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "modifiers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "groupId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "object",
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ]
+                          },
+                          "priceDeltaGross": {
+                            "type": "integer"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          },
+                          "sortOrder": {
+                            "type": "integer"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "groupId",
+                          "name",
+                          "priceDeltaGross",
+                          "active",
+                          "available",
+                          "sortOrder",
+                          "version",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "minSelect",
+                    "maxSelect",
+                    "sortOrder",
+                    "active",
+                    "modifiers",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -9454,7 +12150,146 @@
         },
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "minSelect": {
+                      "type": "integer"
+                    },
+                    "maxSelect": {
+                      "type": "integer"
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "modifiers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "groupId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "object",
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ]
+                          },
+                          "priceDeltaGross": {
+                            "type": "integer"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          },
+                          "sortOrder": {
+                            "type": "integer"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "groupId",
+                          "name",
+                          "priceDeltaGross",
+                          "active",
+                          "available",
+                          "sortOrder",
+                          "version",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "minSelect",
+                    "maxSelect",
+                    "sortOrder",
+                    "active",
+                    "modifiers",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -10014,7 +12849,79 @@
         },
         "responses": {
           "201": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "groupId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "priceDeltaGross": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "groupId",
+                    "name",
+                    "priceDeltaGross",
+                    "active",
+                    "available",
+                    "sortOrder",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -10268,7 +13175,79 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "groupId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "priceDeltaGross": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "groupId",
+                    "name",
+                    "priceDeltaGross",
+                    "active",
+                    "available",
+                    "sortOrder",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",
@@ -10466,7 +13445,79 @@
         },
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "groupId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ]
+                    },
+                    "priceDeltaGross": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "groupId",
+                    "name",
+                    "priceDeltaGross",
+                    "active",
+                    "available",
+                    "sortOrder",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "FORBIDDEN",

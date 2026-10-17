@@ -14,10 +14,13 @@ import {
 } from '@nestjs/common';
 import { IMAGE_UPLOAD } from '@tableflow/shared';
 import {
+  announcedUploadSchema,
   type CreateMediaUploadInput,
-  type CursorPagination,
   createMediaUploadSchema,
+  type CursorPagination,
   cursorPaginationSchema,
+  mediaPageSchema,
+  mediaViewSchema,
 } from '@tableflow/validation';
 import type { Request, Response } from 'express';
 import { sendImage } from '../../common/http/image-response.ts';
@@ -56,6 +59,7 @@ export class MediaController {
     tag: 'media',
     summary: 'Images of the venue that are ready to use, newest first',
     query: cursorPaginationSchema,
+    response: mediaPageSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED'],
   })
   list(
@@ -75,6 +79,7 @@ export class MediaController {
       'Announce an image upload (JPEG, PNG or WebP). Returns where to send the bytes; then call complete.',
     body: createMediaUploadSchema,
     status: 201,
+    response: announcedUploadSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'CONFLICT', 'RATE_LIMITED'],
   })
   announce(
@@ -87,7 +92,12 @@ export class MediaController {
 
   @Get(':mediaId')
   @RequirePermission('menu.read')
-  @ApiDoc({ tag: 'media', summary: 'One image', errors: ['NOT_FOUND', 'FORBIDDEN'] })
+  @ApiDoc({
+    tag: 'media',
+    summary: 'One image',
+    response: mediaViewSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN'],
+  })
   get(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('mediaId', new UuidParamPipe()) mediaId: string,
@@ -144,6 +154,7 @@ export class MediaController {
     tag: 'media',
     summary:
       'Inspect and re-encode the uploaded file. Answers the READY image; a file that is not an acceptable image is refused and the upload is closed.',
+    response: mediaViewSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'CONFLICT', 'RATE_LIMITED'],
   })
   complete(

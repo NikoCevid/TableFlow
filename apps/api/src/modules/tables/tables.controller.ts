@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   Body,
   Controller,
@@ -12,11 +13,15 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  tableQrViewSchema,
+  tableViewSchema,
+  createdTableSchema,
   type CreateTableInput,
-  type RotateQrInput,
-  type UpdateTableInput,
   createTableSchema,
+  newQrCodeViewSchema,
+  type RotateQrInput,
   rotateQrSchema,
+  type UpdateTableInput,
   updateTableSchema,
 } from '@tableflow/validation';
 import type { Response } from 'express';
@@ -45,7 +50,12 @@ export class TablesController {
 
   @Get()
   @RequirePermission('table.read')
-  @ApiDoc({ tag: 'tables', summary: 'Tables of the venue', errors: ['NOT_FOUND', 'FORBIDDEN'] })
+  @ApiDoc({
+    tag: 'tables',
+    summary: 'Tables of the venue',
+    response: z.array(tableViewSchema),
+    errors: ['NOT_FOUND', 'FORBIDDEN'],
+  })
   list(@CurrentPrincipal() principal: StaffPrincipal): Promise<TableView[]> {
     return this.tables.list(principal);
   }
@@ -59,6 +69,7 @@ export class TablesController {
     summary: 'Create a table together with its QR code (the QR URL is returned once)',
     body: createTableSchema,
     status: 201,
+    response: createdTableSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT', 'RATE_LIMITED'],
   })
   create(
@@ -71,7 +82,12 @@ export class TablesController {
 
   @Get(':tableId')
   @RequirePermission('table.read')
-  @ApiDoc({ tag: 'tables', summary: 'One table', errors: ['NOT_FOUND', 'FORBIDDEN'] })
+  @ApiDoc({
+    tag: 'tables',
+    summary: 'One table',
+    response: tableViewSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN'],
+  })
   async get(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('tableId', new UuidParamPipe()) tableId: string,
@@ -90,6 +106,7 @@ export class TablesController {
     summary:
       'Update a table, deactivate it or pause ordering on it. Requires If-Match with the ETag of GET.',
     body: updateTableSchema,
+    response: tableViewSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT', 'CONFLICT'],
   })
   async update(
@@ -138,6 +155,7 @@ export class TablesController {
   @ApiDoc({
     tag: 'qr',
     summary: 'The working QR codes of a table (never the token)',
+    response: tableQrViewSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
   async qrCodes(
@@ -162,6 +180,7 @@ export class TablesController {
       'Replace the QR code of a table. The printed code stops working (at once, or after graceMinutes); the new QR URL is returned once. Requires If-Match with the ETag of GET .../qr.',
     body: rotateQrSchema,
     status: 201,
+    response: newQrCodeViewSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT', 'RATE_LIMITED'],
   })
   async rotate(

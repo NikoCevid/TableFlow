@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   Body,
   Controller,
@@ -11,8 +12,11 @@ import {
 } from '@nestjs/common';
 import {
   type CreateInvitationInput,
-  type UpdateMemberInput,
   createInvitationSchema,
+  invitationViewSchema,
+  memberChangeSchema,
+  memberViewSchema,
+  type UpdateMemberInput,
   updateMemberSchema,
 } from '@tableflow/validation';
 import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
@@ -29,7 +33,12 @@ export class MembersController {
 
   @Get('members')
   @RequirePermission('member.read')
-  @ApiDoc({ tag: 'members', summary: 'Members of the venue', errors: ['NOT_FOUND', 'FORBIDDEN'] })
+  @ApiDoc({
+    tag: 'members',
+    summary: 'Members of the venue',
+    response: z.array(memberViewSchema),
+    errors: ['NOT_FOUND', 'FORBIDDEN'],
+  })
   list(@CurrentPrincipal() principal: StaffPrincipal): Promise<MemberView[]> {
     return this.members.list(principal);
   }
@@ -40,6 +49,7 @@ export class MembersController {
     tag: 'members',
     summary: "Change a member's status (and, as owner, role)",
     body: updateMemberSchema,
+    response: memberChangeSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'LAST_OWNER'],
   })
   update(
@@ -70,7 +80,12 @@ export class MembersController {
 
   @Get('invitations')
   @RequirePermission('member.invite')
-  @ApiDoc({ tag: 'members', summary: 'Pending invitations', errors: ['NOT_FOUND', 'FORBIDDEN'] })
+  @ApiDoc({
+    tag: 'members',
+    summary: 'Pending invitations',
+    response: z.array(invitationViewSchema),
+    errors: ['NOT_FOUND', 'FORBIDDEN'],
+  })
   listInvitations(@CurrentPrincipal() principal: StaffPrincipal): Promise<InvitationView[]> {
     return this.members.listInvitations(principal);
   }
@@ -84,6 +99,7 @@ export class MembersController {
     summary: 'Invite a person to the venue',
     body: createInvitationSchema,
     status: 201,
+    response: invitationViewSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'ALREADY_MEMBER', 'CONFLICT', 'RATE_LIMITED'],
   })
   invite(

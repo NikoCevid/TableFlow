@@ -42,6 +42,16 @@ const VENUE_SELECT = {
   updatedAt: true,
 } as const;
 
+/** A venue as the platform administrator lists it: basic data only, nothing of its business. */
+export interface PlatformVenueView {
+  readonly id: string;
+  readonly name: string;
+  readonly legalName: string | null;
+  readonly city: string | null;
+  readonly status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+  readonly createdAt: Date;
+}
+
 @Injectable()
 export class VenuesService {
   constructor(
@@ -188,13 +198,21 @@ export class VenuesService {
     };
   }
 
-  listAsPlatformAdmin(
+  async listAsPlatformAdmin(
     session: SessionContext,
     limit: number,
     offset: number,
-  ): Promise<PlatformVenueRow[]> {
-    return this.db.run({ userId: session.userId }, (tx) =>
+  ): Promise<PlatformVenueView[]> {
+    const rows = await this.db.run({ userId: session.userId }, (tx) =>
       this.db.platformListVenues(tx, limit, offset),
     );
+    return rows.map((row: PlatformVenueRow) => ({
+      id: row.id,
+      name: row.name,
+      legalName: row.legal_name,
+      city: row.city,
+      status: row.status,
+      createdAt: row.created_at,
+    }));
   }
 }

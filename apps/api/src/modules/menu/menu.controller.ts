@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   Body,
   Controller,
@@ -13,23 +14,28 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  categoryViewSchema,
   type CreateCategoryInput,
-  type CreateModifierGroupInput,
-  type CreateModifierInput,
-  type CreateProductInput,
-  type ListProductsQuery,
-  type UpdateCategoryInput,
-  type UpdateModifierGroupInput,
-  type UpdateModifierInput,
-  type UpdateProductInput,
   createCategorySchema,
+  type CreateModifierGroupInput,
   createModifierGroupSchema,
+  type CreateModifierInput,
   createModifierSchema,
+  type CreateProductInput,
   createProductSchema,
+  type ListProductsQuery,
   listProductsQuerySchema,
+  modifierGroupViewSchema,
+  modifierViewSchema,
+  productViewSchema,
+  staffMenuSchema,
+  type UpdateCategoryInput,
   updateCategorySchema,
+  type UpdateModifierGroupInput,
   updateModifierGroupSchema,
+  type UpdateModifierInput,
   updateModifierSchema,
+  type UpdateProductInput,
   updateProductSchema,
 } from '@tableflow/validation';
 import type { Response } from 'express';
@@ -82,6 +88,7 @@ export class StaffMenuController {
     tag: 'menu',
     summary:
       'The whole menu of the venue in one answer: categories, products, modifier groups (also what guests do not see)',
+    response: staffMenuSchema,
     errors: READ_ERRORS,
   })
   get(@CurrentPrincipal() principal: StaffPrincipal): Promise<StaffMenuView> {
@@ -95,7 +102,12 @@ export class CategoriesController {
 
   @Get()
   @RequirePermission('menu.read')
-  @ApiDoc({ tag: 'menu', summary: 'Categories in display order', errors: READ_ERRORS })
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'Categories in display order',
+    response: z.array(categoryViewSchema),
+    errors: READ_ERRORS,
+  })
   list(@CurrentPrincipal() principal: StaffPrincipal): Promise<CategoryView[]> {
     return this.categories.list(principal);
   }
@@ -109,6 +121,7 @@ export class CategoriesController {
     summary: 'Create a category',
     body: createCategorySchema,
     status: 201,
+    response: categoryViewSchema,
     errors: CREATE_ERRORS,
   })
   async create(
@@ -122,7 +135,12 @@ export class CategoriesController {
 
   @Get(':categoryId')
   @RequirePermission('menu.read')
-  @ApiDoc({ tag: 'menu', summary: 'One category', errors: READ_ERRORS })
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'One category',
+    response: categoryViewSchema,
+    errors: READ_ERRORS,
+  })
   async get(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('categoryId', new UuidParamPipe()) categoryId: string,
@@ -139,6 +157,7 @@ export class CategoriesController {
     tag: 'menu',
     summary: 'Update a category (rename, reorder, show or hide). Requires If-Match.',
     body: updateCategorySchema,
+    response: categoryViewSchema,
     errors: CHANGE_ERRORS,
   })
   async update(
@@ -192,6 +211,7 @@ export class ProductsController {
     tag: 'menu',
     summary: 'Products in display order, optionally of one category',
     query: listProductsQuerySchema,
+    response: z.array(productViewSchema),
     errors: [...READ_ERRORS, 'VALIDATION_FAILED'],
   })
   list(
@@ -210,6 +230,7 @@ export class ProductsController {
     summary: 'Create a product. The price is the gross price in minor units (cents).',
     body: createProductSchema,
     status: 201,
+    response: productViewSchema,
     errors: CREATE_ERRORS,
   })
   async create(
@@ -223,7 +244,7 @@ export class ProductsController {
 
   @Get(':productId')
   @RequirePermission('menu.read')
-  @ApiDoc({ tag: 'menu', summary: 'One product', errors: READ_ERRORS })
+  @ApiDoc({ tag: 'menu', summary: 'One product', response: productViewSchema, errors: READ_ERRORS })
   async get(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('productId', new UuidParamPipe()) productId: string,
@@ -241,6 +262,7 @@ export class ProductsController {
     summary:
       'Update a product: price, texts, image, category, availability, modifier groups. Requires If-Match.',
     body: updateProductSchema,
+    response: productViewSchema,
     errors: CHANGE_ERRORS,
   })
   async update(
@@ -287,6 +309,7 @@ export class ModifierGroupsController {
   @ApiDoc({
     tag: 'menu',
     summary: 'Modifier groups with their modifiers, in display order',
+    response: z.array(modifierGroupViewSchema),
     errors: READ_ERRORS,
   })
   list(@CurrentPrincipal() principal: StaffPrincipal): Promise<ModifierGroupView[]> {
@@ -302,6 +325,7 @@ export class ModifierGroupsController {
     summary: 'Create a modifier group (how many of its modifiers a guest must and may choose)',
     body: createModifierGroupSchema,
     status: 201,
+    response: modifierGroupViewSchema,
     errors: CREATE_ERRORS,
   })
   async create(
@@ -315,7 +339,12 @@ export class ModifierGroupsController {
 
   @Get(':groupId')
   @RequirePermission('menu.read')
-  @ApiDoc({ tag: 'menu', summary: 'One modifier group with its modifiers', errors: READ_ERRORS })
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'One modifier group with its modifiers',
+    response: modifierGroupViewSchema,
+    errors: READ_ERRORS,
+  })
   async get(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('groupId', new UuidParamPipe()) groupId: string,
@@ -332,6 +361,7 @@ export class ModifierGroupsController {
     tag: 'menu',
     summary: 'Update a modifier group. Requires If-Match.',
     body: updateModifierGroupSchema,
+    response: modifierGroupViewSchema,
     errors: CHANGE_ERRORS,
   })
   async update(
@@ -386,6 +416,7 @@ export class ModifierGroupsController {
     summary: 'Add a modifier to a group. The price is added to the unit price, in minor units.',
     body: createModifierSchema,
     status: 201,
+    response: modifierViewSchema,
     errors: CREATE_ERRORS,
   })
   async createModifier(
@@ -400,7 +431,12 @@ export class ModifierGroupsController {
 
   @Get(':groupId/modifiers/:modifierId')
   @RequirePermission('menu.read')
-  @ApiDoc({ tag: 'menu', summary: 'One modifier', errors: READ_ERRORS })
+  @ApiDoc({
+    tag: 'menu',
+    summary: 'One modifier',
+    response: modifierViewSchema,
+    errors: READ_ERRORS,
+  })
   async getModifier(
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('groupId', new UuidParamPipe()) groupId: string,
@@ -418,6 +454,7 @@ export class ModifierGroupsController {
     tag: 'menu',
     summary: 'Update a modifier. Requires If-Match with the ETag of the modifier.',
     body: updateModifierSchema,
+    response: modifierViewSchema,
     errors: CHANGE_ERRORS,
   })
   async updateModifier(

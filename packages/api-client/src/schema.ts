@@ -1588,7 +1588,53 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            user: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              name: string;
+              isPlatformAdmin: boolean;
+            };
+            mfa: {
+              /** @enum {string} */
+              state: 'NOT_REQUIRED' | 'VERIFIED' | 'VERIFICATION_REQUIRED' | 'ENROLLMENT_REQUIRED';
+              enrolled: boolean;
+              required: boolean;
+            };
+            memberships: {
+              /** Format: uuid */
+              venueId: string;
+              venueName: string;
+              /** @enum {string} */
+              venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+              /** Format: uuid */
+              memberId: string;
+              /** @enum {string} */
+              role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+              permissions: (
+                | 'venue.read'
+                | 'venue.update'
+                | 'venue.update_legal'
+                | 'member.read'
+                | 'member.invite'
+                | 'member.disable'
+                | 'member.change_role'
+                | 'table.read'
+                | 'table.write'
+                | 'qr.manage'
+                | 'menu.read'
+                | 'menu.write'
+                | 'order.read'
+                | 'order.transition'
+                | 'order.cancel_started'
+                | 'audit.read'
+                | 'analytics.read'
+              )[];
+            }[];
+          };
+        };
       };
       /** @description INVITATION_INVALID */
       404: {
@@ -1808,7 +1854,35 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            legalName: string | null;
+            oib: string | null;
+            address: string | null;
+            city: string | null;
+            postalCode: string | null;
+            country: string;
+            timezone: string;
+            currency: string;
+            contactEmail: string | null;
+            contactPhone: string | null;
+            /** @enum {string} */
+            status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+            /** @enum {string} */
+            acceptanceMode: 'AUTO' | 'MANUAL';
+            businessDayCutoffMinutes: number;
+            guestSessionTtlMinutes: number;
+            unacknowledgedAlertSeconds: number;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -1909,7 +1983,19 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            legalName: string | null;
+            city: string | null;
+            /** @enum {string} */
+            status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+            /** Format: date-time */
+            createdAt: string;
+          }[];
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -1963,7 +2049,20 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            ownerInvitation: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** Format: date-time */
+              expiresAt: string;
+            };
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -2003,7 +2102,22 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            userId: string;
+            name: string;
+            email: string;
+            /** @enum {string} */
+            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            /** @enum {string} */
+            status: 'ACTIVE' | 'DISABLED';
+            /** Format: date-time */
+            createdAt: string;
+          }[];
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -2154,7 +2268,16 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            /** @enum {string} */
+            status: 'ACTIVE' | 'DISABLED';
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -2234,7 +2357,20 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            /** @enum {string} */
+            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            expired: boolean;
+          }[];
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -2303,7 +2439,20 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            /** @enum {string} */
+            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            expired: boolean;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -2484,7 +2633,24 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            name: string | null;
+            capacity: number | null;
+            area: string | null;
+            active: boolean;
+            orderingEnabled: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            hasActiveQrCode: boolean;
+          }[];
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -2555,7 +2721,41 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            table: {
+              /** Format: uuid */
+              id: string;
+              number: string;
+              name: string | null;
+              capacity: number | null;
+              area: string | null;
+              active: boolean;
+              orderingEnabled: boolean;
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              hasActiveQrCode: boolean;
+            };
+            qrCode: {
+              /** Format: uuid */
+              id: string;
+              tokenPrefix: string;
+              /** @enum {string} */
+              status: 'ACTIVE' | 'ROTATED' | 'REVOKED';
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              rotatedAt: string | null;
+              /** Format: date-time */
+              graceUntil: string | null;
+              hasImage: boolean;
+              url: string;
+            };
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -2656,7 +2856,24 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            name: string | null;
+            capacity: number | null;
+            area: string | null;
+            active: boolean;
+            orderingEnabled: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            hasActiveQrCode: boolean;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -2835,7 +3052,24 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            name: string | null;
+            capacity: number | null;
+            area: string | null;
+            active: boolean;
+            orderingEnabled: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            hasActiveQrCode: boolean;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -2936,7 +3170,38 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            active: {
+              /** Format: uuid */
+              id: string;
+              tokenPrefix: string;
+              /** @enum {string} */
+              status: 'ACTIVE' | 'ROTATED' | 'REVOKED';
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              rotatedAt: string | null;
+              /** Format: date-time */
+              graceUntil: string | null;
+              hasImage: boolean;
+            } | null;
+            inGrace: {
+              /** Format: uuid */
+              id: string;
+              tokenPrefix: string;
+              /** @enum {string} */
+              status: 'ACTIVE' | 'ROTATED' | 'REVOKED';
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              rotatedAt: string | null;
+              /** Format: date-time */
+              graceUntil: string | null;
+              hasImage: boolean;
+            }[];
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -3111,7 +3376,23 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            tokenPrefix: string;
+            /** @enum {string} */
+            status: 'ACTIVE' | 'ROTATED' | 'REVOKED';
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            rotatedAt: string | null;
+            /** Format: date-time */
+            graceUntil: string | null;
+            hasImage: boolean;
+            url: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -3295,7 +3576,25 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            items: {
+              /** Format: uuid */
+              id: string;
+              /** @enum {string} */
+              status: 'PENDING' | 'READY' | 'REJECTED';
+              contentType: string;
+              sizeBytes: number;
+              width: number | null;
+              height: number | null;
+              /** Format: date-time */
+              createdAt: string;
+              contentPath: string | null;
+            }[];
+            /** Format: uuid */
+            nextCursor: string | null;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -3383,7 +3682,35 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            media: {
+              /** Format: uuid */
+              id: string;
+              /** @enum {string} */
+              status: 'PENDING' | 'READY' | 'REJECTED';
+              contentType: string;
+              sizeBytes: number;
+              width: number | null;
+              height: number | null;
+              /** Format: date-time */
+              createdAt: string;
+              contentPath: string | null;
+            };
+            upload: {
+              /** @enum {string} */
+              via: 'storage' | 'api';
+              url: string;
+              /** @enum {string} */
+              method: 'PUT';
+              headers: {
+                [key: string]: string;
+              };
+              /** Format: date-time */
+              expiresAt: string;
+            };
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -3504,7 +3831,21 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: 'PENDING' | 'READY' | 'REJECTED';
+            contentType: string;
+            sizeBytes: number;
+            width: number | null;
+            height: number | null;
+            /** Format: date-time */
+            createdAt: string;
+            contentPath: string | null;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -3848,7 +4189,21 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: 'PENDING' | 'READY' | 'REJECTED';
+            contentType: string;
+            sizeBytes: number;
+            width: number | null;
+            height: number | null;
+            /** Format: date-time */
+            createdAt: string;
+            contentPath: string | null;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -3968,7 +4323,99 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            currency: string;
+            categories: {
+              /** Format: uuid */
+              id: string;
+              name: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              };
+              sortOrder: number;
+              active: boolean;
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+            products: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              categoryId: string;
+              name: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              };
+              description: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              } | null;
+              /** Format: uuid */
+              imageId: string | null;
+              imagePath: string | null;
+              priceGross: number;
+              active: boolean;
+              available: boolean;
+              sortOrder: number;
+              modifierGroupIds: string[];
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+            modifierGroups: {
+              /** Format: uuid */
+              id: string;
+              name: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              };
+              minSelect: number;
+              maxSelect: number;
+              sortOrder: number;
+              active: boolean;
+              modifiers: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                groupId: string;
+                name: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                };
+                priceDeltaGross: number;
+                active: boolean;
+                available: boolean;
+                sortOrder: number;
+                version: number;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                updatedAt: string;
+              }[];
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -4028,7 +4475,25 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            sortOrder: number;
+            active: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          }[];
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -4101,7 +4566,25 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            sortOrder: number;
+            active: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -4222,7 +4705,25 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            sortOrder: number;
+            active: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -4423,7 +4924,25 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            sortOrder: number;
+            active: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -4545,7 +5064,39 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            categoryId: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            description: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            } | null;
+            /** Format: uuid */
+            imageId: string | null;
+            imagePath: string | null;
+            priceGross: number;
+            active: boolean;
+            available: boolean;
+            sortOrder: number;
+            modifierGroupIds: string[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          }[];
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -4649,7 +5200,39 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            categoryId: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            description: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            } | null;
+            /** Format: uuid */
+            imageId: string | null;
+            imagePath: string | null;
+            priceGross: number;
+            active: boolean;
+            available: boolean;
+            sortOrder: number;
+            modifierGroupIds: string[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -4770,7 +5353,39 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            categoryId: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            description: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            } | null;
+            /** Format: uuid */
+            imageId: string | null;
+            imagePath: string | null;
+            priceGross: number;
+            active: boolean;
+            available: boolean;
+            sortOrder: number;
+            modifierGroupIds: string[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -4982,7 +5597,39 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            categoryId: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            description: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            } | null;
+            /** Format: uuid */
+            imageId: string | null;
+            imagePath: string | null;
+            priceGross: number;
+            active: boolean;
+            available: boolean;
+            sortOrder: number;
+            modifierGroupIds: string[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -5102,7 +5749,48 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            minSelect: number;
+            maxSelect: number;
+            sortOrder: number;
+            active: boolean;
+            modifiers: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              groupId: string;
+              name: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              };
+              priceDeltaGross: number;
+              active: boolean;
+              available: boolean;
+              sortOrder: number;
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          }[];
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -5177,7 +5865,48 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            minSelect: number;
+            maxSelect: number;
+            sortOrder: number;
+            active: boolean;
+            modifiers: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              groupId: string;
+              name: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              };
+              priceDeltaGross: number;
+              active: boolean;
+              available: boolean;
+              sortOrder: number;
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -5298,7 +6027,48 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            minSelect: number;
+            maxSelect: number;
+            sortOrder: number;
+            active: boolean;
+            modifiers: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              groupId: string;
+              name: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              };
+              priceDeltaGross: number;
+              active: boolean;
+              available: boolean;
+              sortOrder: number;
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -5501,7 +6271,48 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            minSelect: number;
+            maxSelect: number;
+            sortOrder: number;
+            active: boolean;
+            modifiers: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              groupId: string;
+              name: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              };
+              priceDeltaGross: number;
+              active: boolean;
+              available: boolean;
+              sortOrder: number;
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -5637,7 +6448,29 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            groupId: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            priceDeltaGross: number;
+            active: boolean;
+            available: boolean;
+            sortOrder: number;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -5759,7 +6592,29 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            groupId: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            priceDeltaGross: number;
+            active: boolean;
+            available: boolean;
+            sortOrder: number;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {
@@ -5964,7 +6819,29 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            groupId: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            priceDeltaGross: number;
+            active: boolean;
+            available: boolean;
+            sortOrder: number;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
       };
       /** @description FORBIDDEN */
       403: {

@@ -3,8 +3,11 @@ import {
   ACCEPTANCE_MODES,
   ACTOR_TYPES,
   DOMAIN_EVENT_TYPES,
+  MEDIA_STATUSES,
+  MEMBER_STATUSES,
   MFA_STATES,
   ORDER_STATUSES,
+  QR_STATUSES,
   ROLES,
   SUPPORTED_LOCALES,
   VENUE_STATUSES,
@@ -277,6 +280,193 @@ export const guestOrderViewSchema = z
   .strict();
 
 export const guestOrderListSchema = z.array(guestOrderViewSchema);
+
+// ---- venue administration -----------------------------------------------------
+
+export const memberViewSchema = z
+  .object({
+    id: uuid,
+    userId: uuid,
+    name: z.string(),
+    email: z.string(),
+    role: z.enum(ROLES),
+    status: z.enum(MEMBER_STATUSES),
+    createdAt: isoDateTime,
+  })
+  .strict();
+
+export const memberChangeSchema = z
+  .object({ id: uuid, role: z.enum(ROLES), status: z.enum(MEMBER_STATUSES) })
+  .strict();
+
+export const invitationViewSchema = z
+  .object({
+    id: uuid,
+    email: z.string(),
+    role: z.enum(ROLES),
+    createdAt: isoDateTime,
+    expiresAt: isoDateTime,
+    expired: z.boolean(),
+  })
+  .strict();
+
+export const tableViewSchema = z
+  .object({
+    id: uuid,
+    number: z.string(),
+    name: z.string().nullable(),
+    capacity: z.number().int().nullable(),
+    area: z.string().nullable(),
+    active: z.boolean(),
+    orderingEnabled: z.boolean(),
+    version: z.number().int(),
+    createdAt: isoDateTime,
+    updatedAt: isoDateTime,
+    hasActiveQrCode: z.boolean(),
+  })
+  .strict();
+
+export const qrCodeViewSchema = z
+  .object({
+    id: uuid,
+    /** First characters of the token: tells printed codes apart, useless for scanning. */
+    tokenPrefix: z.string(),
+    status: z.enum(QR_STATUSES),
+    createdAt: isoDateTime,
+    rotatedAt: isoDateTime.nullable(),
+    graceUntil: isoDateTime.nullable(),
+    hasImage: z.boolean(),
+  })
+  .strict();
+
+/** A code just issued: its URL (with the token) is answered this once. */
+export const newQrCodeViewSchema = qrCodeViewSchema.extend({ url: z.string() }).strict();
+
+export const tableQrViewSchema = z
+  .object({ active: qrCodeViewSchema.nullable(), inGrace: z.array(qrCodeViewSchema) })
+  .strict();
+
+export const createdTableSchema = z
+  .object({ table: tableViewSchema, qrCode: newQrCodeViewSchema })
+  .strict();
+
+export const mediaViewSchema = z
+  .object({
+    id: uuid,
+    status: z.enum(MEDIA_STATUSES),
+    contentType: z.string(),
+    sizeBytes: z.number().int(),
+    width: z.number().int().nullable(),
+    height: z.number().int().nullable(),
+    createdAt: isoDateTime,
+    contentPath: z.string().nullable(),
+  })
+  .strict();
+
+export const mediaPageSchema = z
+  .object({ items: z.array(mediaViewSchema), nextCursor: uuid.nullable() })
+  .strict();
+
+export const announcedUploadSchema = z
+  .object({
+    media: mediaViewSchema,
+    upload: z
+      .object({
+        /** `storage`: a pre-signed URL, send WITHOUT credentials. `api`: a path of this API, with the cookie. */
+        via: z.enum(['storage', 'api']),
+        url: z.string(),
+        method: z.literal('PUT'),
+        headers: z.record(z.string()),
+        expiresAt: isoDateTime,
+      })
+      .strict(),
+  })
+  .strict();
+
+const audited = { version: z.number().int(), createdAt: isoDateTime, updatedAt: isoDateTime };
+
+export const categoryViewSchema = z
+  .object({
+    id: uuid,
+    name: i18nText,
+    sortOrder: z.number().int(),
+    active: z.boolean(),
+    ...audited,
+  })
+  .strict();
+
+export const productViewSchema = z
+  .object({
+    id: uuid,
+    categoryId: uuid,
+    name: i18nText,
+    description: i18nText.nullable(),
+    imageId: uuid.nullable(),
+    imagePath: z.string().nullable(),
+    priceGross: money,
+    active: z.boolean(),
+    available: z.boolean(),
+    sortOrder: z.number().int(),
+    modifierGroupIds: z.array(uuid),
+    ...audited,
+  })
+  .strict();
+
+export const modifierViewSchema = z
+  .object({
+    id: uuid,
+    groupId: uuid,
+    name: i18nText,
+    priceDeltaGross: money,
+    active: z.boolean(),
+    available: z.boolean(),
+    sortOrder: z.number().int(),
+    ...audited,
+  })
+  .strict();
+
+export const modifierGroupViewSchema = z
+  .object({
+    id: uuid,
+    name: i18nText,
+    minSelect: z.number().int(),
+    maxSelect: z.number().int(),
+    sortOrder: z.number().int(),
+    active: z.boolean(),
+    modifiers: z.array(modifierViewSchema),
+    ...audited,
+  })
+  .strict();
+
+export const staffMenuSchema = z
+  .object({
+    currency: z.string(),
+    categories: z.array(categoryViewSchema),
+    products: z.array(productViewSchema),
+    modifierGroups: z.array(modifierGroupViewSchema),
+  })
+  .strict();
+
+// ---- platform -------------------------------------------------------------------
+
+export const platformVenueSchema = z
+  .object({
+    id: uuid,
+    name: z.string(),
+    legalName: z.string().nullable(),
+    city: z.string().nullable(),
+    status: z.enum(VENUE_STATUSES),
+    createdAt: isoDateTime,
+  })
+  .strict();
+
+export const createdVenueSchema = z
+  .object({
+    id: uuid,
+    name: z.string(),
+    ownerInvitation: z.object({ id: uuid, email: z.string(), expiresAt: isoDateTime }).strict(),
+  })
+  .strict();
 
 // ---- realtime ----------------------------------------------------------------
 

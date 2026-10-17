@@ -419,9 +419,9 @@ describe('platform administration', () => {
     expect(response.body).toHaveLength(2);
     expect(Object.keys(response.body[0]).sort()).toEqual([
       'city',
-      'created_at',
+      'createdAt',
       'id',
-      'legal_name',
+      'legalName',
       'name',
       'status',
     ]);

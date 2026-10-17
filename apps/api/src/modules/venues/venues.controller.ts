@@ -11,11 +11,13 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  createdVenueSchema,
   type CreateVenueInput,
   createVenueSchema,
+  platformVenueSchema,
+  platformVenuesQuerySchema,
   membershipViewSchema,
   type PlatformVenuesQuery,
-  platformVenuesQuerySchema,
   type UpdateVenueInput,
   updateVenueSchema,
   venueViewSchema,
@@ -84,6 +86,7 @@ export class VenuesController {
     summary:
       'Update venue settings (legal fields: owner only). Requires If-Match with the ETag of GET.',
     body: updateVenueSchema,
+    response: venueViewSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT'],
   })
   async update(
@@ -111,6 +114,7 @@ export class PlatformVenuesController {
     summary: 'Create a venue and invite its first owner',
     body: createVenueSchema,
     status: 201,
+    response: createdVenueSchema,
     errors: ['FORBIDDEN'],
   })
   create(
@@ -127,6 +131,7 @@ export class PlatformVenuesController {
     tag: 'platform',
     summary: 'List venues (basic data only)',
     query: platformVenuesQuerySchema,
+    response: z.array(platformVenueSchema),
     errors: ['FORBIDDEN'],
   })
   list(

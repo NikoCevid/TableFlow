@@ -244,6 +244,7 @@ export class AuthController {
     tag: 'auth',
     summary: 'Accept an invitation as the signed-in user',
     body: acceptInvitationExistingSchema,
+    response: meViewSchema,
     errors: ['INVITATION_INVALID', 'ALREADY_MEMBER'],
   })
   acceptInvitationAsExistingUser(

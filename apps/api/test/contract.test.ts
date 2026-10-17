@@ -1,4 +1,21 @@
 import {
+  announcedUploadSchema,
+  categoryViewSchema,
+  createdTableSchema,
+  createdVenueSchema,
+  invitationViewSchema,
+  mediaPageSchema,
+  mediaViewSchema,
+  memberChangeSchema,
+  memberViewSchema,
+  modifierGroupViewSchema,
+  modifierViewSchema,
+  newQrCodeViewSchema,
+  platformVenueSchema,
+  productViewSchema,
+  staffMenuSchema,
+  tableQrViewSchema,
+  tableViewSchema,
   eventPageSchema,
   guestMenuSchema,
   guestOrderListSchema,
@@ -22,12 +39,16 @@ import {
   type TestApp,
   browser,
   createTestApp,
+  IMAGE_TYPE,
   createTable,
+  createUser,
+  sampleImage,
   createVenue,
   placeOrder,
   scan,
   seatGuest,
   signIn,
+  tokenFromLastEmail,
   totpCode,
   escalateWhenDue,
 } from './support/harness.ts';
@@ -152,4 +173,147 @@ describe('responses match their documented schemas', () => {
       (await guest.get(`${API}/guest/orders/${placed.body.id as string}`)).body,
     );
   });
+
+  it('venue administration: tables, QR codes, images, menu, members, settings, platform', async () => {
+    const venue = await createVenue(t, 'ContractAdmin');
+    const owner = await signIn(t, venue.owner.email);
+    const base = `${API}/venues/${venue.venueId}`;
+    const etag = async (path: string) => (await owner.get(path)).headers.etag ?? '';
+    const patch = async (path: string, body: Record<string, unknown>) =>
+      owner
+        .patch(path)
+        .set(browser)
+        .set('If-Match', await etag(path))
+        .send(body);
+
+    // Tables and QR codes.
+    const created = await owner.post(`${base}/tables`).set(browser).send({ number: '42' });
+    expect(created.status).toBe(201);
+    conforms(createdTableSchema, created.body);
+    const tablePath = `${base}/tables/${created.body.table.id as string}`;
+    conforms(z.array(tableViewSchema), (await owner.get(`${base}/tables`)).body);
+    conforms(tableViewSchema, (await owner.get(tablePath)).body);
+    conforms(tableViewSchema, (await patch(tablePath, { name: 'Terasa' })).body);
+    conforms(tableQrViewSchema, (await owner.get(`${tablePath}/qr`)).body);
+    const rotated = await owner
+      .post(`${tablePath}/qr/rotate`)
+      .set(browser)
+      .set('If-Match', await etag(`${tablePath}/qr`))
+      .send({ graceMinutes: 10 });
+    expect(rotated.status).toBe(201);
+    conforms(newQrCodeViewSchema, rotated.body);
+    conforms(tableQrViewSchema, (await owner.get(`${tablePath}/qr`)).body);
+
+    // Images.
+    const bytes = await sampleImage();
+    const announced = await owner
+      .post(`${base}/media`)
+      .set(browser)
+      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length });
+    expect(announced.status).toBe(201);
+    conforms(announcedUploadSchema, announced.body);
+    const mediaId = announced.body.media.id as string;
+    await owner
+      .put(announced.body.upload.url as string)
+      .set(browser)
+      .set(announced.body.upload.headers as Record<string, string>)
+      .send(bytes);
+    const completed = await owner.post(`${base}/media/${mediaId}/complete`).set(browser);
+    conforms(mediaViewSchema, completed.body);
+    conforms(mediaViewSchema, (await owner.get(`${base}/media/${mediaId}`)).body);
+    conforms(mediaPageSchema, (await owner.get(`${base}/media`)).body);
+
+    // Menu.
+    const category = await owner
+      .post(`${base}/categories`)
+      .set(browser)
+      .send({ name: { hr: 'Čajevi', en: 'Teas' } });
+    conforms(categoryViewSchema, category.body);
+    const categoryPath = `${base}/categories/${category.body.id as string}`;
+    conforms(categoryViewSchema, (await owner.get(categoryPath)).body);
+    conforms(categoryViewSchema, (await patch(categoryPath, { sortOrder: 5 })).body);
+    conforms(z.array(categoryViewSchema), (await owner.get(`${base}/categories`)).body);
+    const group = await owner
+      .post(`${base}/modifier-groups`)
+      .set(browser)
+      .send({ name: { hr: 'Med' }, minSelect: 0, maxSelect: 1 });
+    conforms(modifierGroupViewSchema, group.body);
+    const groupPath = `${base}/modifier-groups/${group.body.id as string}`;
+    const modifier = await owner
+      .post(`${groupPath}/modifiers`)
+      .set(browser)
+      .send({ name: { hr: 'Žlica meda' }, priceDeltaGross: 30 });
+    conforms(modifierViewSchema, modifier.body);
+    const modifierPath = `${groupPath}/modifiers/${modifier.body.id as string}`;
+    conforms(modifierViewSchema, (await owner.get(modifierPath)).body);
+    conforms(modifierViewSchema, (await patch(modifierPath, { priceDeltaGross: 40 })).body);
+    conforms(modifierGroupViewSchema, (await owner.get(groupPath)).body);
+    conforms(modifierGroupViewSchema, (await patch(groupPath, { maxSelect: 2 })).body);
+    conforms(z.array(modifierGroupViewSchema), (await owner.get(`${base}/modifier-groups`)).body);
+    const product = await owner
+      .post(`${base}/products`)
+      .set(browser)
+      .send({
+        categoryId: category.body.id,
+        name: { hr: 'Čaj od mente' },
+        description: { hr: 'Svježa menta' },
+        priceGross: 220,
+        imageId: mediaId,
+        modifierGroupIds: [group.body.id],
+      });
+    expect(product.status).toBe(201);
+    conforms(productViewSchema, product.body);
+    const productPath = `${base}/products/${product.body.id as string}`;
+    conforms(productViewSchema, (await owner.get(productPath)).body);
+    conforms(productViewSchema, (await patch(productPath, { available: false })).body);
+    conforms(z.array(productViewSchema), (await owner.get(`${base}/products`)).body);
+    conforms(staffMenuSchema, (await owner.get(`${base}/menu`)).body);
+
+    // Members and invitations.
+    conforms(z.array(memberViewSchema), (await owner.get(`${base}/members`)).body);
+    const changed = await owner
+      .patch(`${base}/members/${venue.kitchenMemberId}`)
+      .set(browser)
+      .send({ status: 'DISABLED' });
+    expect(changed.status).toBe(200);
+    conforms(memberChangeSchema, changed.body);
+    const invited = await owner
+      .post(`${base}/invitations`)
+      .set(browser)
+      .send({ email: 'new-waiter@example.test', role: 'WAITER' });
+    expect(invited.status).toBe(201);
+    conforms(invitationViewSchema, invited.body);
+    conforms(z.array(invitationViewSchema), (await owner.get(`${base}/invitations`)).body);
+
+    // Settings.
+    conforms(venueViewSchema, (await patch(base, { unacknowledgedAlertSeconds: 90 })).body);
+
+    // Accepting an invitation as an existing, signed-in user.
+    const existing = await createUser(t, 'existing-contract@example.test');
+    await owner
+      .post(`${base}/invitations`)
+      .set(browser)
+      .send({ email: existing.email, role: 'KITCHEN' });
+    const token = tokenFromLastEmail(t, existing.email);
+    const asExisting = await signIn(t, existing.email);
+    const accepted = await asExisting
+      .post(`${API}/auth/invitations/accept-existing`)
+      .set(browser)
+      .send({ token });
+    expect(accepted.status).toBe(200);
+    conforms(meViewSchema, accepted.body);
+
+    // Platform.
+    const admin = await createUser(t, 'platform-contract@example.test', 'Platform', {
+      platformAdmin: true,
+    });
+    const platform = await signIn(t, admin.email);
+    const newVenue = await platform
+      .post(`${API}/platform/venues`)
+      .set(browser)
+      .send({ name: 'Novi bar', ownerEmail: 'owner-novi@example.test' });
+    expect(newVenue.status).toBe(201);
+    conforms(createdVenueSchema, newVenue.body);
+    conforms(z.array(platformVenueSchema), (await platform.get(`${API}/platform/venues`)).body);
+  }, 60_000);
 });
