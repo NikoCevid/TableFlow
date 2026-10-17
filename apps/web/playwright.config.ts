@@ -32,11 +32,21 @@ export default defineConfig({
     {
       // Staff: tablet first.
       name: 'tablet',
-      testIgnore: /guest\.spec\.ts/,
+      testIgnore: /(guest|admin)\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1180, height: 820 },
         hasTouch: true,
+        ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
+      },
+    },
+    {
+      // Administration: desktop first.
+      name: 'desktop',
+      testMatch: /admin\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 900 },
         ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
       },
     },

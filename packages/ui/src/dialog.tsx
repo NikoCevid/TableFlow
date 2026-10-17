@@ -16,9 +16,14 @@ export interface DialogProps {
  */
 export function Dialog({ open, title, onClose, children, actions }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Whether the PAGE wants the dialog open. Closing it because the page said
+  // so also fires the native `close` event; that is not the user closing it,
+  // so it must not call onClose (which could undo what the page just did).
+  const wanted = useRef(open);
   const titleId = useId();
 
   useEffect(() => {
+    wanted.current = open;
     const dialog = ref.current;
     if (dialog === null) return;
     if (open && !dialog.open) dialog.showModal();
@@ -30,7 +35,9 @@ export function Dialog({ open, title, onClose, children, actions }: DialogProps)
       ref={ref}
       className="tf-dialog"
       aria-labelledby={titleId}
-      onClose={onClose}
+      onClose={() => {
+        if (wanted.current) onClose();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         onClose();

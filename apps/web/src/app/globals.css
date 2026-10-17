@@ -422,3 +422,162 @@
   color: inherit;
   text-decoration: none;
 }
+
+/* ---- Admin (desktop first) --------------------------------------------------- */
+
+.admin__body {
+  display: grid;
+  grid-template-columns: 14rem 1fr;
+  min-height: calc(100dvh - 4rem);
+}
+@media (max-width: 52rem) {
+  .admin__body {
+    grid-template-columns: 1fr;
+  }
+}
+.admin__nav {
+  background: var(--tf-surface);
+  border-right: 1px solid var(--tf-border);
+  padding: var(--tf-space-3);
+}
+.admin__nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--tf-space-1);
+}
+.admin__nav a {
+  display: flex;
+  align-items: center;
+  min-height: var(--tf-touch);
+  padding: 0 var(--tf-space-3);
+  border-radius: var(--tf-radius);
+  color: var(--tf-text);
+  text-decoration: none;
+  font-weight: 600;
+}
+.admin__nav a[aria-current='page'] {
+  background: var(--tf-accent);
+  color: var(--tf-accent-text);
+}
+.admin__main {
+  padding: var(--tf-space-5);
+  max-width: 72rem;
+}
+.admin-section {
+  margin-bottom: var(--tf-space-6);
+}
+.admin-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tf-space-3);
+  margin-bottom: var(--tf-space-3);
+}
+.admin-section__head h2,
+.admin-section__head h3 {
+  margin: 0;
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--tf-surface);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+}
+.data-table th,
+.data-table td {
+  padding: var(--tf-space-2) var(--tf-space-3);
+  border-bottom: 1px solid var(--tf-border);
+  text-align: left;
+  vertical-align: middle;
+}
+.data-table th {
+  font-size: var(--tf-text-sm);
+  color: var(--tf-text-muted);
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-2);
+}
+fieldset.row-actions {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--tf-space-4);
+}
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  min-height: var(--tf-touch);
+}
+.checkbox input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--tf-space-3);
+}
+.stat {
+  font-size: var(--tf-text-xl);
+  font-weight: 700;
+}
+.thumb {
+  width: 3rem;
+  height: 3rem;
+  object-fit: cover;
+  border-radius: var(--tf-radius);
+}
+.tf-select {
+  min-height: var(--tf-touch);
+  padding: var(--tf-space-2) var(--tf-space-3);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius);
+  background: var(--tf-surface);
+  color: var(--tf-text);
+  font: inherit;
+}
+
+/* ---- Printing QR codes ---------------------------------------------------- */
+
+.qr-sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--tf-space-5);
+}
+.qr-card {
+  text-align: center;
+  page-break-inside: avoid;
+  break-inside: avoid;
+  border: 1px dashed var(--tf-border);
+  padding: var(--tf-space-4);
+}
+.qr-card img {
+  width: 12rem;
+  height: 12rem;
+}
+@media print {
+  .admin__nav,
+  .shell-header,
+  .no-print {
+    display: none !important;
+  }
+  .admin__body {
+    display: block;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+}

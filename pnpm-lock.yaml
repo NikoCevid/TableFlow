@@ -199,6 +199,9 @@ importers:
       socket.io-client:
         specifier: 4.8.4
         version: 4.8.4
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
     devDependencies:
       '@axe-core/playwright':
         specifier: 4.13.0

@@ -35,6 +35,36 @@ export type GuestOrderRequest = NonNullable<
   paths['/api/v1/guest/orders']['post']['requestBody']
 >['content']['application/json'];
 
+export type TableView = Json<
+  paths['/api/v1/venues/{venueId}/tables/{tableId}']['get']['responses']['200']
+>;
+export type TableQr = Json<
+  paths['/api/v1/venues/{venueId}/tables/{tableId}/qr']['get']['responses']['200']
+>;
+export type NewQrCode = Json<
+  paths['/api/v1/venues/{venueId}/tables/{tableId}/qr/rotate']['post']['responses']['201']
+>;
+export type StaffMenu = Json<paths['/api/v1/venues/{venueId}/menu']['get']['responses']['200']>;
+export type CategoryView = StaffMenu['categories'][number];
+export type ProductView = StaffMenu['products'][number];
+export type ModifierGroupView = StaffMenu['modifierGroups'][number];
+export type ModifierView = ModifierGroupView['modifiers'][number];
+export type MediaView = Json<
+  paths['/api/v1/venues/{venueId}/media/{mediaId}']['get']['responses']['200']
+>;
+export type AnnouncedUpload = Json<
+  paths['/api/v1/venues/{venueId}/media']['post']['responses']['201']
+>;
+export type MemberView = Json<
+  paths['/api/v1/venues/{venueId}/members']['get']['responses']['200']
+>[number];
+export type InvitationView = Json<
+  paths['/api/v1/venues/{venueId}/invitations']['post']['responses']['201']
+>;
+export type PlatformVenue = Json<
+  paths['/api/v1/platform/venues']['get']['responses']['200']
+>[number];
+
 export const API_ORIGIN = parseApiOrigin(process.env.NEXT_PUBLIC_API_ORIGIN);
 
 let client: TableFlowClient | undefined;

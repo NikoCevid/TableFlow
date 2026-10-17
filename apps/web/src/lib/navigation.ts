@@ -20,6 +20,9 @@ export const ROUTES = {
   mfaVerify: '/login/mfa',
   mfaSetup: '/mfa/setup',
   venues: '/venues',
+  account: '/account',
+  platform: '/platform',
+  forgotPassword: '/forgot-password',
   orders: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/orders`,
 } as const;
 

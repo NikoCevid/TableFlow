@@ -1,3 +1,5 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { TOTP } from 'otpauth';
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, type Page, expect, request } from '@playwright/test';
 import pg from 'pg';
@@ -104,3 +106,29 @@ export const card = (page: Page, number: number) =>
 
 /** The board column a card is in. */
 export const column = (page: Page, name: string) => page.locator(`[data-column="${name}"]`);
+
+/**
+ * Sets up the second factor on the page the sign-in led to (/mfa/setup) and
+ * goes on. Answers the secret, for codes later in the same test.
+ */
+export async function enrolMfa(page: Page): Promise<string> {
+  await expect(page).toHaveURL(/\/mfa\/setup/);
+  await page.getByRole('button', { name: 'Započni postavljanje' }).click();
+  const secret = (await page.getByTestId('mfa-secret').textContent())?.trim() ?? '';
+  const code = new TOTP({ secret, digits: 6, period: 30, algorithm: 'SHA1' }).generate();
+  await page.getByLabel('Kod iz aplikacije').fill(code);
+  await page.getByRole('button', { name: 'Potvrdi i uključi' }).click();
+  await page.getByLabel('Spremio/la sam kodove za oporavak').check();
+  await page.getByRole('button', { name: 'Nastavi' }).click();
+  return secret;
+}
+
+/** SHA-256 hex, as the API stores tokens. */
+export function sha256Hex(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+/** A random opaque token (256 bits, base64url), like the API issues. */
+export function randomToken(): string {
+  return randomBytes(32).toString('base64url');
+}

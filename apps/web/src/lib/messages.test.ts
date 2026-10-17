@@ -1,7 +1,8 @@
 import { ApiError, NetworkError } from '@tableflow/api-client';
-import { ORDER_STATUSES, ROLES } from '@tableflow/types';
+import { ORDER_STATUSES, ROLES, VENUE_STATUSES } from '@tableflow/types';
 import { describe, expect, it } from 'vitest';
 import hr from '../../messages/hr.json' with { type: 'json' };
+import { VALIDATION_CODES } from './admin/form.ts';
 import { ALL_ERROR_KEYS, errorKey, retryAfterSeconds } from './errors.ts';
 
 const lookup = (messages: unknown, key: string): unknown =>
@@ -32,6 +33,24 @@ describe('Croatian messages', () => {
     const text = JSON.stringify(hr).toLowerCase();
     expect(text).not.toMatch(/\bplaćen|\bpotvrda plaćanja|\bfiskal/);
     expect(lookup(hr, 'board.notReceipt')).toMatch(/nije račun/);
+  });
+});
+
+describe('Croatian messages for the administration', () => {
+  it('explain every validation code a form can show', () => {
+    for (const code of [...VALIDATION_CODES, 'price', 'mismatch']) {
+      expect(lookup(hr, `validation.${code}`), code).toEqual(expect.any(String));
+    }
+  });
+
+  it('name every venue status', () => {
+    for (const status of VENUE_STATUSES) {
+      expect(lookup(hr, `platform.statusName.${status}`), status).toEqual(expect.any(String));
+    }
+  });
+
+  it('say that admin order amounts are informative, not a receipt', () => {
+    expect(lookup(hr, 'admin.orders.notReceipt')).toMatch(/nije račun/);
   });
 });
 

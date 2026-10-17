@@ -1,0 +1,430 @@
+'use client';
+
+import { canManageRole } from '@tableflow/shared';
+import { ROLES, type Role } from '@tableflow/types';
+import { createInvitationSchema } from '@tableflow/validation';
+import { Alert, Badge, Button, TextField } from '@tableflow/ui';
+import { useTranslations } from 'next-intl';
+import { type SubmitEvent, useState } from 'react';
+import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
+import { ConfirmDialog } from '../../../../../../components/admin/confirm-dialog.tsx';
+import { useFieldError } from '../../../../../../components/admin/use-field-error.ts';
+import { useErrorText } from '../../../../../../components/error-text.tsx';
+import { type InvitationView, type MemberView, api, call } from '../../../../../../lib/api.ts';
+import { displayDateTime } from '../../../../../../lib/format.ts';
+import { type FieldErrors, apiFieldErrors, check } from '../../../../../../lib/admin/form.ts';
+import { can } from '../../../../../../lib/admin/permissions.ts';
+import { useResource } from '../../../../../../lib/admin/use-resource.ts';
+import { formText } from '../../../../../../lib/form.ts';
+import { DEFAULT_TIME_ZONE } from '../../../../../../i18n/locales.ts';
+
+type Pending =
+  | { readonly kind: 'disable'; readonly member: MemberView }
+  | { readonly kind: 'remove'; readonly member: MemberView }
+  | { readonly kind: 'role'; readonly member: MemberView; readonly role: Role }
+  | { readonly kind: 'revoke'; readonly invitation: InvitationView };
+
+export default function StaffPage() {
+  const t = useTranslations();
+  const ts = useTranslations('admin.staff');
+  const errorText = useErrorText();
+  const { venueId, membership, me } = useAdmin();
+  const members = useResource(
+    () => call(api().GET('/api/v1/venues/{venueId}/members', { params: { path: { venueId } } })),
+    [venueId],
+  );
+  const invitations = useResource(
+    () =>
+      call(api().GET('/api/v1/venues/{venueId}/invitations', { params: { path: { venueId } } })),
+    [venueId],
+  );
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const actor = membership.role;
+  const mayChangeRoles = can(membership, 'member.change_role');
+  const mayInvite = can(membership, 'member.invite');
+  const reloadAll = () => {
+    members.reload();
+    invitations.reload();
+  };
+
+  const enable = async (member: MemberView) => {
+    setNotice(null);
+    try {
+      await call(
+        api().PATCH('/api/v1/venues/{venueId}/members/{memberId}', {
+          params: { path: { venueId, memberId: member.id } },
+          body: { status: 'ACTIVE' },
+        }),
+      );
+      members.reload();
+    } catch (error) {
+      setNotice({ ok: false, text: errorText(error) });
+    }
+  };
+
+  return (
+    <div>
+      <h2>{ts('title')}</h2>
+      {notice === null ? null : (
+        <Alert
+          tone={notice.ok ? 'success' : 'danger'}
+          live={notice.ok ? 'status' : 'alert'}
+          className="board-notice"
+        >
+          {notice.text}
+        </Alert>
+      )}
+      <section className="admin-section" aria-labelledby="members-title">
+        <div className="admin-section__head">
+          <h3 id="members-title">{ts('members')}</h3>
+        </div>
+        {members.state.status === 'loading' ? <p role="status">{t('common.loading')}</p> : null}
+        {members.state.status === 'error' ? (
+          <Alert tone="danger" live="alert">
+            {errorText(members.state.error)}
+          </Alert>
+        ) : null}
+        {members.state.status === 'ready' ? (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">{ts('name')}</th>
+                <th scope="col">{ts('email')}</th>
+                <th scope="col">{ts('role')}</th>
+                <th scope="col">{ts('status')}</th>
+                <th scope="col">{t('common.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.state.value.map((member) => {
+                const self = member.userId === me.user.id;
+                const manageable = !self && canManageRole(actor, member.role);
+                const roleChoices = ROLES.filter((role) => canManageRole(actor, role));
+                return (
+                  <tr key={member.id} data-testid="member-row" data-email={member.email}>
+                    <th scope="row">
+                      {member.name} {self ? <span className="muted">{ts('you')}</span> : null}
+                    </th>
+                    <td>{member.email}</td>
+                    <td>
+                      {manageable && mayChangeRoles ? (
+                        <select
+                          className="tf-select"
+                          aria-label={`${ts('changeRole')}: ${member.name}`}
+                          value={member.role}
+                          onChange={(event) => {
+                            const role = event.currentTarget.value as Role;
+                            if (role !== member.role) setPending({ kind: 'role', member, role });
+                          }}
+                        >
+                          {roleChoices.map((role) => (
+                            <option key={role} value={role}>
+                              {t(`venues.role.${role}`)}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        t(`venues.role.${member.role}`)
+                      )}
+                    </td>
+                    <td>
+                      {member.status === 'ACTIVE' ? (
+                        ts('active')
+                      ) : (
+                        <Badge tone="warning">{ts('disabled')}</Badge>
+                      )}
+                    </td>
+                    <td>
+                      {manageable ? (
+                        <div className="row-actions">
+                          {member.status === 'ACTIVE' ? (
+                            <Button
+                              variant="secondary"
+                              onClick={() => {
+                                setPending({ kind: 'disable', member });
+                              }}
+                            >
+                              {ts('disable')}
+                            </Button>
+                          ) : (
+                            <Button variant="secondary" onClick={() => void enable(member)}>
+                              {ts('enable')}
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            onClick={() => {
+                              setPending({ kind: 'remove', member });
+                            }}
+                          >
+                            {ts('remove')}
+                          </Button>
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : null}
+      </section>
+
+      <section className="admin-section" aria-labelledby="invitations-title">
+        <div className="admin-section__head">
+          <h3 id="invitations-title">{ts('invitations')}</h3>
+        </div>
+        {mayInvite ? (
+          <InviteForm
+            roles={ROLES.filter((role) => canManageRole(actor, role))}
+            onInvited={(email) => {
+              setNotice({ ok: true, text: ts('invited', { email }) });
+              invitations.reload();
+            }}
+          />
+        ) : null}
+        {invitations.state.status === 'ready' && invitations.state.value.length === 0 ? (
+          <p>{ts('noInvitations')}</p>
+        ) : null}
+        {invitations.state.status === 'ready' && invitations.state.value.length > 0 ? (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">{ts('email')}</th>
+                <th scope="col">{ts('role')}</th>
+                <th scope="col">{ts('status')}</th>
+                <th scope="col">{t('common.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {invitations.state.value.map((invitation) => (
+                <tr key={invitation.id}>
+                  <th scope="row">{invitation.email}</th>
+                  <td>{t(`venues.role.${invitation.role}`)}</td>
+                  <td>
+                    {invitation.expired ? (
+                      <Badge tone="warning">{ts('expired')}</Badge>
+                    ) : (
+                      ts('expires', {
+                        time: displayDateTime(invitation.expiresAt, DEFAULT_TIME_ZONE),
+                      })
+                    )}
+                  </td>
+                  <td>
+                    {canManageRole(actor, invitation.role) ? (
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setPending({ kind: 'revoke', invitation });
+                        }}
+                      >
+                        {ts('revoke')}
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+      </section>
+
+      <StaffAction
+        pending={pending}
+        onClose={() => {
+          setPending(null);
+        }}
+        onDone={() => {
+          setPending(null);
+          reloadAll();
+        }}
+      />
+    </div>
+  );
+}
+
+function InviteForm({
+  roles,
+  onInvited,
+}: {
+  readonly roles: readonly Role[];
+  readonly onInvited: (email: string) => void;
+}) {
+  const t = useTranslations();
+  const ts = useTranslations('admin.staff');
+  const errorText = useErrorText();
+  const { venueId } = useAdmin();
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const fieldError = useFieldError(errors);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const checked = check(createInvitationSchema, {
+      email: formText(form, 'email').trim(),
+      role: formText(form, 'role'),
+    });
+    if (!checked.ok) {
+      setErrors(checked.errors);
+      return;
+    }
+    setErrors({});
+    setFailure(null);
+    setBusy(true);
+    try {
+      await call(
+        api().POST('/api/v1/venues/{venueId}/invitations', {
+          params: { path: { venueId } },
+          body: checked.data,
+        }),
+      );
+      formElement.reset();
+      onInvited(checked.data.email);
+    } catch (error) {
+      setErrors(apiFieldErrors(error) ?? {});
+      setFailure(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="tf-card form-grid board-notice" onSubmit={(e) => void submit(e)} noValidate>
+      <TextField
+        label={ts('inviteEmail')}
+        name="email"
+        type="email"
+        autoComplete="off"
+        required
+        error={fieldError('email')}
+      />
+      <label className="tf-field">
+        <span className="tf-field__label">{ts('inviteRole')}</span>
+        <select
+          className="tf-select"
+          name="role"
+          defaultValue={roles.includes('WAITER') ? 'WAITER' : roles[0]}
+        >
+          {roles.map((role) => (
+            <option key={role} value={role}>
+              {t(`venues.role.${role}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="tf-field">
+        <span className="tf-field__label" aria-hidden="true">
+          &nbsp;
+        </span>
+        <Button type="submit" busy={busy}>
+          {ts('invite')}
+        </Button>
+      </div>
+      {failure === null ? null : (
+        <Alert tone="danger" live="alert">
+          {errorText(failure)}
+        </Alert>
+      )}
+    </form>
+  );
+}
+
+function StaffAction({
+  pending,
+  onClose,
+  onDone,
+}: {
+  readonly pending: Pending | null;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}) {
+  const t = useTranslations();
+  const ts = useTranslations('admin.staff');
+  const { venueId } = useAdmin();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  const close = () => {
+    setError(null);
+    onClose();
+  };
+
+  const run = async () => {
+    if (pending === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (pending.kind === 'revoke') {
+        await call(
+          api().DELETE('/api/v1/venues/{venueId}/invitations/{invitationId}', {
+            params: { path: { venueId, invitationId: pending.invitation.id } },
+          }),
+        );
+      } else {
+        const params = { path: { venueId, memberId: pending.member.id } };
+        if (pending.kind === 'remove') {
+          await call(api().DELETE('/api/v1/venues/{venueId}/members/{memberId}', { params }));
+        } else {
+          await call(
+            api().PATCH('/api/v1/venues/{venueId}/members/{memberId}', {
+              params,
+              body: pending.kind === 'role' ? { role: pending.role } : { status: 'DISABLED' },
+            }),
+          );
+        }
+      }
+      onDone();
+    } catch (failure) {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const texts =
+    pending === null
+      ? { title: '', body: '', confirm: '' }
+      : pending.kind === 'revoke'
+        ? {
+            title: ts('revokeTitle', { email: pending.invitation.email }),
+            body: '',
+            confirm: ts('revoke'),
+          }
+        : pending.kind === 'remove'
+          ? {
+              title: ts('removeTitle', { name: pending.member.name }),
+              body: ts('removeBody'),
+              confirm: ts('remove'),
+            }
+          : pending.kind === 'disable'
+            ? {
+                title: ts('disableTitle', { name: pending.member.name }),
+                body: ts('disableBody'),
+                confirm: ts('disable'),
+              }
+            : {
+                title: ts('roleTitle', {
+                  name: pending.member.name,
+                  role: t(`venues.role.${pending.role}`),
+                }),
+                body: ts('roleBody'),
+                confirm: ts('changeRole'),
+              };
+
+  return (
+    <ConfirmDialog
+      open={pending !== null}
+      title={texts.title}
+      body={texts.body}
+      confirmLabel={texts.confirm}
+      busy={busy}
+      error={error}
+      onConfirm={() => void run()}
+      onClose={close}
+    />
+  );
+}

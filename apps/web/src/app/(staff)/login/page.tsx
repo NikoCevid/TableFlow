@@ -1,13 +1,14 @@
 'use client';
 
 import { Alert, Button, TextField } from '@tableflow/ui';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { type SubmitEvent, Suspense, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
-import { routeForStep, stepFor } from '../../../lib/navigation.ts';
+import { ROUTES, routeForStep, stepFor } from '../../../lib/navigation.ts';
 
 export default function LoginPage() {
   return (
@@ -71,6 +72,9 @@ function LoginForm() {
         <Button type="submit" block busy={busy}>
           {t('login.submit')}
         </Button>
+        <p>
+          <Link href={ROUTES.forgotPassword}>{t('account.forgotLink')}</Link>
+        </p>
       </form>
     </main>
   );
