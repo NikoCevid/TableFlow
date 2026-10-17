@@ -6923,7 +6923,21 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            venue: {
+              name: string;
+              currency: string;
+            };
+            table: {
+              number: string;
+              name: string | null;
+            };
+            /** Format: date-time */
+            expiresAt: string;
+            orderingEnabled: boolean;
+          };
+        };
       };
       /** @description QR_INVALID */
       404: {
@@ -7001,7 +7015,21 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            venue: {
+              name: string;
+              currency: string;
+            };
+            table: {
+              number: string;
+              name: string | null;
+            };
+            /** Format: date-time */
+            expiresAt: string;
+            orderingEnabled: boolean;
+          };
+        };
       };
       /** @description UNAUTHENTICATED | SESSION_EXPIRED */
       401: {
@@ -7059,7 +7087,64 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            currency: string;
+            categories: {
+              /** Format: uuid */
+              id: string;
+              name: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              };
+              products: {
+                /** Format: uuid */
+                id: string;
+                name: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                };
+                description: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                } | null;
+                priceGross: number;
+                imagePath: string | null;
+                available: boolean;
+                modifierGroups: {
+                  /** Format: uuid */
+                  id: string;
+                  name: {
+                    hr: string;
+                    en?: string;
+                    de?: string;
+                    it?: string;
+                  };
+                  minSelect: number;
+                  maxSelect: number;
+                  modifiers: {
+                    /** Format: uuid */
+                    id: string;
+                    name: {
+                      hr: string;
+                      en?: string;
+                      de?: string;
+                      it?: string;
+                    };
+                    priceDeltaGross: number;
+                    available: boolean;
+                  }[];
+                }[];
+              }[];
+            }[];
+          };
+        };
       };
       /** @description UNAUTHENTICATED | SESSION_EXPIRED */
       401: {
@@ -7197,7 +7282,34 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            /** @enum {string} */
+            status:
+              'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+            version: number;
+            currency: string;
+            totalGross: number;
+            guestNote: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            items: {
+              productName: string;
+              quantity: number;
+              unitPriceGross: number;
+              modifiersTotalGross: number;
+              lineTotalGross: number;
+              modifiers: {
+                name: string;
+                groupName: string | null;
+                priceDeltaGross: number;
+              }[];
+            }[];
+          }[];
+        };
       };
       /** @description UNAUTHENTICATED | SESSION_EXPIRED */
       401: {
@@ -7271,7 +7383,34 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            /** @enum {string} */
+            status:
+              'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+            version: number;
+            currency: string;
+            totalGross: number;
+            guestNote: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            items: {
+              productName: string;
+              quantity: number;
+              unitPriceGross: number;
+              modifiersTotalGross: number;
+              lineTotalGross: number;
+              modifiers: {
+                name: string;
+                groupName: string | null;
+                priceDeltaGross: number;
+              }[];
+            }[];
+          };
+        };
       };
       /** @description UNAUTHENTICATED | SESSION_EXPIRED */
       401: {
@@ -7371,7 +7510,34 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            /** @enum {string} */
+            status:
+              'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+            version: number;
+            currency: string;
+            totalGross: number;
+            guestNote: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            items: {
+              productName: string;
+              quantity: number;
+              unitPriceGross: number;
+              modifiersTotalGross: number;
+              lineTotalGross: number;
+              modifiers: {
+                name: string;
+                groupName: string | null;
+                priceDeltaGross: number;
+              }[];
+            }[];
+          };
+        };
       };
       /** @description UNAUTHENTICATED | SESSION_EXPIRED */
       401: {

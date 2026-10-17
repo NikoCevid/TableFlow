@@ -1,6 +1,11 @@
 import { Body, Controller, Get, Headers, Inject, Param, Post, Res } from '@nestjs/common';
 import type { Env } from '@tableflow/config';
-import { type CreateGuestSessionInput, createGuestSessionSchema } from '@tableflow/validation';
+import {
+  type CreateGuestSessionInput,
+  createGuestSessionSchema,
+  guestMenuSchema,
+  guestSessionViewSchema,
+} from '@tableflow/validation';
 import type { Response } from 'express';
 import { ifNoneMatchSatisfied } from '../../common/http/etag.ts';
 import { sendImage } from '../../common/http/image-response.ts';
@@ -62,6 +67,7 @@ export class GuestController {
     summary: 'Start a guest session from a scanned QR token (sets the guest cookie)',
     body: createGuestSessionSchema,
     status: 201,
+    response: guestSessionViewSchema,
     errors: ['QR_INVALID', 'ORDERING_PAUSED', 'RATE_LIMITED'],
   })
   async start(
@@ -92,6 +98,7 @@ export class GuestController {
   @ApiDoc({
     tag: 'guest',
     summary: 'The table and venue of the current guest session',
+    response: guestSessionViewSchema,
     errors: ['UNAUTHENTICATED', 'SESSION_EXPIRED', 'RATE_LIMITED'],
   })
   current(@CurrentGuest() guest: GuestPrincipal): Promise<GuestSessionView> {
@@ -108,6 +115,7 @@ export class GuestController {
     tag: 'guest',
     summary:
       'The menu of the venue the guest is at: what is on offer now, with prices in minor units. Supports If-None-Match.',
+    response: guestMenuSchema,
     errors: ['UNAUTHENTICATED', 'SESSION_EXPIRED', 'RATE_LIMITED'],
   })
   async menu(

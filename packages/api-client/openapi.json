@@ -13241,7 +13241,60 @@
         },
         "responses": {
           "201": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "venue": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "currency"
+                      ]
+                    },
+                    "table": {
+                      "type": "object",
+                      "properties": {
+                        "number": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "number",
+                        "name"
+                      ]
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "orderingEnabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "venue",
+                    "table",
+                    "expiresAt",
+                    "orderingEnabled"
+                  ]
+                }
+              }
+            }
           },
           "404": {
             "description": "QR_INVALID",
@@ -13385,7 +13438,60 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "venue": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "currency"
+                      ]
+                    },
+                    "table": {
+                      "type": "object",
+                      "properties": {
+                        "number": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "number",
+                        "name"
+                      ]
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "orderingEnabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "venue",
+                    "table",
+                    "expiresAt",
+                    "orderingEnabled"
+                  ]
+                }
+              }
+            }
           },
           "401": {
             "description": "UNAUTHENTICATED | SESSION_EXPIRED",
@@ -13488,7 +13594,221 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "currency": {
+                      "type": "string"
+                    },
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "object",
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ]
+                          },
+                          "products": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "name": {
+                                  "type": "object",
+                                  "properties": {
+                                    "hr": {
+                                      "type": "string"
+                                    },
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    },
+                                    "it": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "hr"
+                                  ]
+                                },
+                                "description": {
+                                  "type": "object",
+                                  "properties": {
+                                    "hr": {
+                                      "type": "string"
+                                    },
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    },
+                                    "it": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "hr"
+                                  ],
+                                  "nullable": true
+                                },
+                                "priceGross": {
+                                  "type": "integer"
+                                },
+                                "imagePath": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "available": {
+                                  "type": "boolean"
+                                },
+                                "modifierGroups": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "name": {
+                                        "type": "object",
+                                        "properties": {
+                                          "hr": {
+                                            "type": "string"
+                                          },
+                                          "en": {
+                                            "type": "string"
+                                          },
+                                          "de": {
+                                            "type": "string"
+                                          },
+                                          "it": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "hr"
+                                        ]
+                                      },
+                                      "minSelect": {
+                                        "type": "integer"
+                                      },
+                                      "maxSelect": {
+                                        "type": "integer"
+                                      },
+                                      "modifiers": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "format": "uuid"
+                                            },
+                                            "name": {
+                                              "type": "object",
+                                              "properties": {
+                                                "hr": {
+                                                  "type": "string"
+                                                },
+                                                "en": {
+                                                  "type": "string"
+                                                },
+                                                "de": {
+                                                  "type": "string"
+                                                },
+                                                "it": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "hr"
+                                              ]
+                                            },
+                                            "priceDeltaGross": {
+                                              "type": "integer"
+                                            },
+                                            "available": {
+                                              "type": "boolean"
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "name",
+                                            "priceDeltaGross",
+                                            "available"
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "minSelect",
+                                      "maxSelect",
+                                      "modifiers"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "description",
+                                "priceGross",
+                                "imagePath",
+                                "available",
+                                "modifierGroups"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "products"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "currency",
+                    "categories"
+                  ]
+                }
+              }
+            }
           },
           "401": {
             "description": "UNAUTHENTICATED | SESSION_EXPIRED",
@@ -13817,7 +14137,116 @@
         },
         "responses": {
           "201": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "number": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "CONFIRMED",
+                        "IN_PREPARATION",
+                        "READY",
+                        "DELIVERED",
+                        "CANCELLED"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "totalGross": {
+                      "type": "integer"
+                    },
+                    "guestNote": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "productName": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "integer"
+                          },
+                          "unitPriceGross": {
+                            "type": "integer"
+                          },
+                          "modifiersTotalGross": {
+                            "type": "integer"
+                          },
+                          "lineTotalGross": {
+                            "type": "integer"
+                          },
+                          "modifiers": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "groupName": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "priceDeltaGross": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "groupName",
+                                "priceDeltaGross"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "productName",
+                          "quantity",
+                          "unitPriceGross",
+                          "modifiersTotalGross",
+                          "lineTotalGross",
+                          "modifiers"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "number",
+                    "status",
+                    "version",
+                    "currency",
+                    "totalGross",
+                    "guestNote",
+                    "createdAt",
+                    "items"
+                  ]
+                }
+              }
+            }
           },
           "401": {
             "description": "UNAUTHENTICATED | SESSION_EXPIRED",
@@ -14000,7 +14429,119 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "number": {
+                        "type": "integer"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "PENDING",
+                          "CONFIRMED",
+                          "IN_PREPARATION",
+                          "READY",
+                          "DELIVERED",
+                          "CANCELLED"
+                        ]
+                      },
+                      "version": {
+                        "type": "integer"
+                      },
+                      "currency": {
+                        "type": "string"
+                      },
+                      "totalGross": {
+                        "type": "integer"
+                      },
+                      "guestNote": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "productName": {
+                              "type": "string"
+                            },
+                            "quantity": {
+                              "type": "integer"
+                            },
+                            "unitPriceGross": {
+                              "type": "integer"
+                            },
+                            "modifiersTotalGross": {
+                              "type": "integer"
+                            },
+                            "lineTotalGross": {
+                              "type": "integer"
+                            },
+                            "modifiers": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "groupName": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "priceDeltaGross": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "groupName",
+                                  "priceDeltaGross"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "productName",
+                            "quantity",
+                            "unitPriceGross",
+                            "modifiersTotalGross",
+                            "lineTotalGross",
+                            "modifiers"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "number",
+                      "status",
+                      "version",
+                      "currency",
+                      "totalGross",
+                      "guestNote",
+                      "createdAt",
+                      "items"
+                    ]
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "UNAUTHENTICATED | SESSION_EXPIRED",
@@ -14113,7 +14654,116 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "number": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "CONFIRMED",
+                        "IN_PREPARATION",
+                        "READY",
+                        "DELIVERED",
+                        "CANCELLED"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "totalGross": {
+                      "type": "integer"
+                    },
+                    "guestNote": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "productName": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "integer"
+                          },
+                          "unitPriceGross": {
+                            "type": "integer"
+                          },
+                          "modifiersTotalGross": {
+                            "type": "integer"
+                          },
+                          "lineTotalGross": {
+                            "type": "integer"
+                          },
+                          "modifiers": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "groupName": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "priceDeltaGross": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "groupName",
+                                "priceDeltaGross"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "productName",
+                          "quantity",
+                          "unitPriceGross",
+                          "modifiersTotalGross",
+                          "lineTotalGross",
+                          "modifiers"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "number",
+                    "status",
+                    "version",
+                    "currency",
+                    "totalGross",
+                    "guestNote",
+                    "createdAt",
+                    "items"
+                  ]
+                }
+              }
+            }
           },
           "401": {
             "description": "UNAUTHENTICATED | SESSION_EXPIRED",

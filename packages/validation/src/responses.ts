@@ -6,6 +6,7 @@ import {
   MFA_STATES,
   ORDER_STATUSES,
   ROLES,
+  SUPPORTED_LOCALES,
   VENUE_STATUSES,
 } from '@tableflow/types';
 import { z } from 'zod';
@@ -168,6 +169,115 @@ export const orderChangeSchema = z
   })
   .strict();
 
+// ---- guest ------------------------------------------------------------------
+
+/** Translated text as stored (`hr` always, other supported locales optional). */
+const i18nText = z
+  .object(
+    Object.fromEntries(
+      SUPPORTED_LOCALES.map((locale) => [
+        locale,
+        locale === 'hr' ? z.string() : z.string().optional(),
+      ]),
+    ) as Record<(typeof SUPPORTED_LOCALES)[number], z.ZodString | z.ZodOptional<z.ZodString>>,
+  )
+  .strict();
+
+export const guestSessionViewSchema = z
+  .object({
+    venue: z.object({ name: z.string(), currency: z.string() }).strict(),
+    table: z.object({ number: z.string(), name: z.string().nullable() }).strict(),
+    expiresAt: isoDateTime,
+    /** False while a manager has paused ordering on this table. */
+    orderingEnabled: z.boolean(),
+  })
+  .strict();
+
+export const guestMenuSchema = z
+  .object({
+    currency: z.string(),
+    categories: z.array(
+      z
+        .object({
+          id: uuid,
+          name: i18nText,
+          products: z.array(
+            z
+              .object({
+                id: uuid,
+                name: i18nText,
+                description: i18nText.nullable(),
+                /** Informative: the server prices the order itself. */
+                priceGross: money,
+                /** Relative to the API origin; fetched with the guest cookie. */
+                imagePath: z.string().nullable(),
+                /** Can be ordered right now (false: sold out, or a required choice is not possible). */
+                available: z.boolean(),
+                modifierGroups: z.array(
+                  z
+                    .object({
+                      id: uuid,
+                      name: i18nText,
+                      minSelect: z.number().int(),
+                      maxSelect: z.number().int(),
+                      modifiers: z.array(
+                        z
+                          .object({
+                            id: uuid,
+                            name: i18nText,
+                            priceDeltaGross: money,
+                            available: z.boolean(),
+                          })
+                          .strict(),
+                      ),
+                    })
+                    .strict(),
+                ),
+              })
+              .strict(),
+          ),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
+/** An order as the guest who placed it sees it. Not a receipt. */
+export const guestOrderViewSchema = z
+  .object({
+    id: uuid,
+    number: z.number().int(),
+    status: z.enum(ORDER_STATUSES),
+    version: z.number().int(),
+    currency: z.string(),
+    totalGross: money,
+    guestNote: z.string().nullable(),
+    createdAt: isoDateTime,
+    items: z.array(
+      z
+        .object({
+          productName: z.string(),
+          quantity: z.number().int(),
+          unitPriceGross: money,
+          modifiersTotalGross: money,
+          lineTotalGross: money,
+          modifiers: z.array(
+            z
+              .object({
+                name: z.string(),
+                groupName: z.string().nullable(),
+                priceDeltaGross: money,
+              })
+              .strict(),
+          ),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
+export const guestOrderListSchema = z.array(guestOrderViewSchema);
+
 // ---- realtime ----------------------------------------------------------------
 
 export const realtimeEventSchema = z
@@ -195,3 +305,6 @@ export type StaffOrderViewDto = z.infer<typeof staffOrderViewSchema>;
 export type OrderPageDto = z.infer<typeof orderPageSchema>;
 export type OrderChangeDto = z.infer<typeof orderChangeSchema>;
 export type EventPageDto = z.infer<typeof eventPageSchema>;
+export type GuestSessionViewDto = z.infer<typeof guestSessionViewSchema>;
+export type GuestMenuDto = z.infer<typeof guestMenuSchema>;
+export type GuestOrderViewDto = z.infer<typeof guestOrderViewSchema>;

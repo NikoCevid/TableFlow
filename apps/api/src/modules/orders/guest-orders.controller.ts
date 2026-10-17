@@ -3,6 +3,8 @@ import {
   type CreateOrderInput,
   createOrderSchema,
   idempotencyKeySchema,
+  guestOrderListSchema,
+  guestOrderViewSchema,
 } from '@tableflow/validation';
 import type { Response } from 'express';
 import { AppError } from '../../common/errors/app-error.ts';
@@ -62,6 +64,7 @@ export class GuestOrdersController {
       'Place an order (requires Idempotency-Key). The server prices it; expectedTotal is the total the guest agreed to. Not a receipt.',
     body: createOrderSchema,
     status: 201,
+    response: guestOrderViewSchema,
     errors: [
       'UNAUTHENTICATED',
       'SESSION_EXPIRED',
@@ -93,6 +96,7 @@ export class GuestOrdersController {
   @ApiDoc({
     tag: 'guest',
     summary: 'The orders of this guest session, newest first',
+    response: guestOrderListSchema,
     errors: ['UNAUTHENTICATED', 'SESSION_EXPIRED', 'RATE_LIMITED'],
   })
   list(@CurrentGuest() guest: GuestPrincipal): Promise<GuestOrderView[]> {
@@ -105,6 +109,7 @@ export class GuestOrdersController {
   @ApiDoc({
     tag: 'guest',
     summary: 'One order of this guest session (for following its status)',
+    response: guestOrderViewSchema,
     errors: ['UNAUTHENTICATED', 'SESSION_EXPIRED', 'NOT_FOUND', 'RATE_LIMITED'],
   })
   get(

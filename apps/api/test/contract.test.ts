@@ -1,5 +1,9 @@
 import {
   eventPageSchema,
+  guestMenuSchema,
+  guestOrderListSchema,
+  guestOrderViewSchema,
+  guestSessionViewSchema,
   meViewSchema,
   membershipViewSchema,
   mfaEnrollmentSchema,
@@ -18,8 +22,10 @@ import {
   type TestApp,
   browser,
   createTestApp,
+  createTable,
   createVenue,
   placeOrder,
+  scan,
   seatGuest,
   signIn,
   totpCode,
@@ -116,4 +122,34 @@ describe('responses match their documented schemas', () => {
       (await owner.get(`${API}/venues/${venue.venueId}/events?after=0`)).body,
     );
   }, 30_000);
+
+  it('guest: session, menu, placing and following orders', async () => {
+    const venue = await createVenue(t, 'ContractGuest');
+    const owner = await signIn(t, venue.owner.email);
+    const table = await createTable(owner, venue.venueId);
+    const guest = t.request();
+    const started = await scan(t, table.token, guest);
+    expect(started.status).toBe(201);
+    conforms(guestSessionViewSchema, started.body);
+    // Scanning the same code again answers 200 with the same view.
+    const again = await scan(t, table.token, guest);
+    expect(again.status).toBe(200);
+    conforms(guestSessionViewSchema, again.body);
+    conforms(guestSessionViewSchema, (await guest.get(`${API}/guest/session`)).body);
+    const menu = await guest.get(`${API}/guest/menu`);
+    conforms(guestMenuSchema, menu.body);
+
+    const placed = await placeOrder(guest, {
+      items: [{ productId: venue.productId, quantity: 2, modifierIds: [venue.modifierId] }],
+      guestNote: 'Bez šećera',
+      expectedTotal: 560,
+    });
+    expect(placed.status).toBe(201);
+    conforms(guestOrderViewSchema, placed.body);
+    conforms(guestOrderListSchema, (await guest.get(`${API}/guest/orders`)).body);
+    conforms(
+      guestOrderViewSchema,
+      (await guest.get(`${API}/guest/orders/${placed.body.id as string}`)).body,
+    );
+  });
 });
