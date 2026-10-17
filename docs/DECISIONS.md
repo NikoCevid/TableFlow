@@ -549,6 +549,48 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   adds `order_escalations`, `tf_uuidv7()`, the worker functions and grants.
   The role itself is infrastructure (`infrastructure/postgres/init`).
 
+### Guest UI (phase 7)
+
+- **A-122 The QR token leaves the address bar first.** `/t/<token>` replaces
+  its URL with `/t` before any request, keeps the token in memory only and
+  sends it once in a POST body (`Referrer-Policy: no-referrer` everywhere).
+  The request for `/t/<token>` itself still reaches the web server and any
+  proxy in front of it: **those must not log the path of `/t/*` requests**
+  (deployment, phase 12).
+- **A-123 Moving to another table is the guest's decision**, asked only when
+  the server says the scanned code belongs to another table (409
+  `other_table`, confirmed with `switchTable: true`). Rescanning one's own
+  table never asks.
+- **A-124 The basket lives in the browser** (sessionStorage of the tab, one
+  basket per guest session, read back defensively). Nothing is sent before
+  the order. A new session (another table, a new scan) starts empty.
+- **A-125 The basket is priced with the server's function.** The guest menu
+  is mapped to the shared catalogue and priced by `priceOrder` from
+  `packages/shared` (selection rules, sold out, limits): no second
+  implementation. The result is for display and is the total the guest
+  agrees to (`expectedTotal`); the server prices the order again.
+- **A-126 An order with an unknown outcome is resolved before anything else
+  is sent.** The request and its Idempotency-Key are kept (sessionStorage)
+  when no answer came or the server failed (5xx). The basket is locked; the
+  cart sends exactly that request again (on arrival and on "check and send
+  again"). The answer's `Idempotent-Replayed` header tells "already received"
+  from "new"; a replay is never shown as a new order. If the basket changed
+  meanwhile, the earlier order is reported and the basket is kept. A refusal
+  (4xx) created nothing and forgets the request.
+- **A-127 Before sending, the cart checks the session again** (another tab may
+  have moved this browser to another table, a manager may have paused
+  ordering); a tab coming back to the front checks too.
+- **A-128 Following orders**: the guest socket (`/guest`) triggers a REST
+  fetch; reconnect, `visibilitychange`, the network returning and a 15 s
+  timer do too; answers are applied in request order and never move a
+  status back; a finished order stops polling. The guest read limit (120 per
+  minute per session) leaves a wide margin.
+- **A-129 Ended sessions**: the API clears the guest cookie on the first
+  "session ended" answer, so concurrent requests can see "no session"
+  instead. A tab that had a session says that it ended (scan again).
+- **A-130 Guest end-to-end tests run on a phone viewport** (Pixel 7), staff
+  tests on a tablet.
+
 ### Configuration
 
 - **A-16 Production has no valid `EMAIL_PROVIDER` yet.** `console` is forbidden

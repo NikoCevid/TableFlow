@@ -6914,6 +6914,7 @@ export interface operations {
       content: {
         'application/json': {
           token: string;
+          switchTable?: boolean;
         };
       };
     };
@@ -6959,7 +6960,7 @@ export interface operations {
           };
         };
       };
-      /** @description ORDERING_PAUSED */
+      /** @description ORDERING_PAUSED | CONFLICT */
       409: {
         headers: {
           [name: string]: unknown;

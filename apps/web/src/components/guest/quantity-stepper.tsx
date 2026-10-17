@@ -9,11 +9,13 @@ export function QuantityStepper({
   value,
   min = 1,
   labelledBy,
+  disabled = false,
   onChange,
 }: {
   readonly value: number;
   readonly min?: number;
   readonly labelledBy: string;
+  readonly disabled?: boolean;
   readonly onChange: (value: number) => void;
 }) {
   const t = useTranslations('guest.product');
@@ -22,7 +24,7 @@ export function QuantityStepper({
       <Button
         variant="secondary"
         aria-label={t('decrease')}
-        disabled={value <= min}
+        disabled={disabled || value <= min}
         onClick={() => {
           onChange(value - 1);
         }}
@@ -33,7 +35,7 @@ export function QuantityStepper({
       <Button
         variant="secondary"
         aria-label={t('increase')}
-        disabled={value >= ORDER_LIMITS.maxQuantity}
+        disabled={disabled || value >= ORDER_LIMITS.maxQuantity}
         onClick={() => {
           onChange(value + 1);
         }}

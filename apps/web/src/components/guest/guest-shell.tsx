@@ -70,7 +70,7 @@ export function GuestShell({
             {tableLabel(t('table', { number: session.table.number }), session.table.name)}
           </span>
         </div>
-        <nav aria-label={t('nav.menu')} className="guest-nav">
+        <nav aria-label={t('nav.label')} className="guest-nav">
           {link(GUEST_ROUTES.menu, t('nav.menu'))}
           {link(GUEST_ROUTES.cart, count === 0 ? t('nav.cart') : t('nav.cartCount', { count }))}
           {link(GUEST_ROUTES.orders, t('nav.orders'))}

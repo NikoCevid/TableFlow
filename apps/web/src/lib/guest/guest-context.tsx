@@ -23,6 +23,13 @@ export type GuestSessionState =
 interface GuestContextValue {
   readonly state: GuestSessionState;
   readonly reload: () => void;
+  /**
+   * Asks the server for the session now (another tab may have moved this
+   * browser to another table, a manager may have paused ordering). Updates
+   * the state when anything changed; resolves with the current session, or
+   * null when there is none any more.
+   */
+  readonly verify: () => Promise<GuestSession | null>;
   /** The server said the session is gone (401 on any call). */
   readonly sessionEnded: () => void;
   readonly cart: Cart;
@@ -60,6 +67,17 @@ function hadSession(): boolean {
   }
 }
 
+/** The same session as far as the page is concerned (table, lifetime, ordering). */
+export function sameSession(a: GuestSession, b: GuestSession): boolean {
+  return (
+    a.table.number === b.table.number &&
+    a.table.name === b.table.name &&
+    a.venue.name === b.venue.name &&
+    a.expiresAt === b.expiresAt &&
+    a.orderingEnabled === b.orderingEnabled
+  );
+}
+
 export function isSessionGone(error: unknown): boolean {
   return (
     error instanceof ApiError &&
@@ -78,6 +96,35 @@ export function GuestProvider({ children }: { readonly children: ReactNode }) {
   const sessionEnded = useCallback(() => {
     setState({ status: 'none', expired: true });
   }, []);
+
+  const verify = useCallback(async (): Promise<GuestSession | null> => {
+    try {
+      const session = await call(api().GET('/api/v1/guest/session'));
+      setState((current) =>
+        current.status === 'ready' && sameSession(current.session, session)
+          ? current
+          : { status: 'ready', session },
+      );
+      return session;
+    } catch (error) {
+      if (isSessionGone(error)) {
+        setState({ status: 'none', expired: true });
+        return null;
+      }
+      throw error;
+    }
+  }, []);
+
+  // A tab that comes back to the front checks where it is.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') verify().catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [verify]);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,7 +158,7 @@ export function GuestProvider({ children }: { readonly children: ReactNode }) {
   return (
     <CartScope key={storageKey ?? 'none'} storageKey={storageKey}>
       {(cart, dispatch) => (
-        <GuestContext.Provider value={{ state, reload, sessionEnded, cart, dispatch }}>
+        <GuestContext.Provider value={{ state, reload, verify, sessionEnded, cart, dispatch }}>
           {children}
         </GuestContext.Provider>
       )}

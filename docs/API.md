@@ -326,12 +326,12 @@ product (`imageId`).
 
 ## Guest (`/guest`)
 
-| Method and path        | Access        | Body        | Success                                                                                                        |
-| ---------------------- | ------------- | ----------- | -------------------------------------------------------------------------------------------------------------- |
-| `POST /guest/sessions` | public        | `{ token }` | 201 guest view, sets the guest cookie; 200 (no new cookie) if this browser already has a session for this code |
-| `GET /guest/session`   | guest session |             | 200 guest view                                                                                                 |
-| `GET /guest/menu`      | guest session |             | 200 the menu on offer (below); 304 with `If-None-Match`                                                        |
-| `GET /guest/media/:id` | guest session |             | 200 an image the menu shows (`image/webp`)                                                                     |
+| Method and path        | Access        | Body                      | Success                                                                                                        |
+| ---------------------- | ------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `POST /guest/sessions` | public        | `{ token, switchTable? }` | 201 guest view, sets the guest cookie; 200 (no new cookie) if this browser already has a session for this code |
+| `GET /guest/session`   | guest session |                           | 200 guest view                                                                                                 |
+| `GET /guest/menu`      | guest session |                           | 200 the menu on offer (below); 304 with `If-None-Match`                                                        |
+| `GET /guest/media/:id` | guest session |                           | 200 an image the menu shows (`image/webp`)                                                                     |
 
 ```json
 {
@@ -353,9 +353,13 @@ product (`imageId`).
   session at all.
 - 429 `RATE_LIMITED` with `Retry-After`. Guest limits fail closed: if the
   limiter is unavailable, guest endpoints answer 429.
-- Scanning another table's code moves the browser to that table (a new
-  session). **The web app must ask before switching tables** when a session
-  already exists.
+- Scanning **another table's** code while this browser has a live session
+  answers 409 `CONFLICT` `{ reason: "other_table", currentTable, scannedTable }`
+  (the printed table numbers) and changes nothing. Ask the guest; to move,
+  send the same token again with `switchTable: true` (a new session at the
+  scanned table; the old one's orders are no longer followed in this
+  browser). The same table's code (also a new code after a rotation) never
+  asks.
 
 ### The guest menu
 

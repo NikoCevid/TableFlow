@@ -69,7 +69,16 @@ export const rotateQrSchema = z
   .strict();
 
 /** POST /guest/sessions: the token read from the scanned QR code. */
-export const createGuestSessionSchema = z.object({ token: opaqueTokenSchema }).strict();
+export const createGuestSessionSchema = z
+  .object({
+    token: opaqueTokenSchema,
+    /**
+     * The guest confirmed moving to the scanned table. Without it, a browser
+     * that already sits at ANOTHER table gets 409 `other_table` and is asked.
+     */
+    switchTable: z.boolean().optional(),
+  })
+  .strict();
 
 export type CreateTableInput = z.infer<typeof createTableSchema>;
 export type UpdateTableInput = z.infer<typeof updateTableSchema>;

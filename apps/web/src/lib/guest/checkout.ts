@@ -1,13 +1,19 @@
+import type { GuestOrderRequest } from '../api.ts';
+
 /**
- * The Idempotency-Key of a checkout. One key per request body: a retry of
- * the same order (a double tap, a lost answer, "try again") reuses it, so the
- * server answers with the order it already created instead of creating a
- * second one. A different body (the basket or the agreed total changed) gets
- * a new key.
+ * A sent order whose outcome is not known yet (the answer was lost, or the
+ * server failed). It is kept, with its Idempotency-Key, until the server has
+ * answered for it: sending EXACTLY the same request with the same key again
+ * is safe (the server answers with the order it created, if it did, instead
+ * of creating another).
+ *
+ * While a pending order exists, nothing else is sent: a different request
+ * first would create a second order whenever the first one did get through.
  */
-export interface CheckoutKey {
+export interface PendingCheckout {
   readonly key: string;
   readonly fingerprint: string;
+  readonly request: GuestOrderRequest;
 }
 
 /** Canonical JSON: the same request always gives the same text. */
@@ -27,12 +33,19 @@ function sortKeys(value: unknown): unknown {
   return value;
 }
 
-export function keyFor(
-  current: CheckoutKey | null,
-  request: unknown,
-  newKey: () => string,
-): CheckoutKey {
-  const print = fingerprint(request);
-  if (current !== null && current.fingerprint === print) return current;
-  return { key: newKey(), fingerprint: print };
+export function newPending(request: GuestOrderRequest, key: string): PendingCheckout {
+  return { key, fingerprint: fingerprint(request), request };
 }
+
+/** Whether the basket still asks for exactly what the pending order asked for. */
+export function samePurchase(pending: PendingCheckout, request: GuestOrderRequest): boolean {
+  return pending.fingerprint === fingerprint(request);
+}
+
+/**
+ * How a send ended, for what to keep:
+ * - `created`: the server has the order (new, or a replay of the pending one);
+ * - `refused`: the server answered with a refusal: nothing was created;
+ * - `unknown`: no answer, or a server failure: it may or may not exist.
+ */
+export type SendOutcome = 'created' | 'refused' | 'unknown';

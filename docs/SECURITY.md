@@ -290,6 +290,21 @@ a busy table would lock itself.
 - The re-check does not extend an idle session; an open board's REST polling
   does (A-118), up to the absolute limit.
 
+## Guest web app
+
+- The QR token is in the address bar only until the page script runs; it is
+  sent once, in a request body, and never stored (A-122). Proxies must not
+  log `/t/*` paths.
+- A guest never sends a price: ids, quantities, choices, a note and the
+  total they agreed to (a consent check). The server prices again.
+- Idempotency keys protect against double taps, retries and lost answers;
+  an unknown outcome is resolved before any other order (A-126).
+- Basket and pending order are in the tab's sessionStorage (no personal
+  data); stored values are parsed defensively and validated by the server.
+- Menu texts and notes are rendered as text; no `dangerouslySetInnerHTML`.
+- Every page says that the guest pays the waiter and that an order is not a
+  receipt.
+
 ## Worker
 
 - Its own role (`tableflow_worker`) with no privilege on any table: it can

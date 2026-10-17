@@ -1,4 +1,4 @@
-import { ApiError } from '@tableflow/api-client';
+import { ApiError, NetworkError } from '@tableflow/api-client';
 import { ORDER_LIMITS } from '@tableflow/shared';
 import { ORDER_STATUSES } from '@tableflow/types';
 import fc from 'fast-check';
@@ -7,8 +7,9 @@ import hr from '../../../messages/hr.json' with { type: 'json' };
 import type { GuestMenu } from '../api.ts';
 import { EMPTY_CART, cartReducer, itemCount, lineKey, parseStoredCart } from './cart.ts';
 import { findProduct, toCatalog } from './catalog.ts';
-import { fingerprint, keyFor } from './checkout.ts';
-import { changedTotal, conflictReason, lineProblems } from './order-problems.ts';
+import { fingerprint, newPending, samePurchase } from './checkout.ts';
+import { changedTotal, conflictReason, lineProblems, otherTable } from './order-problems.ts';
+import { failureOutcome } from './send-outcome.ts';
 import { GUEST_STEPS, isOpen, stepIndex } from './order-status.ts';
 import { orderRequest, priceCart } from './pricing.ts';
 import { localized } from './text.ts';
@@ -204,21 +205,32 @@ describe('pricing the basket with the shared rules', () => {
   });
 });
 
-describe('the checkout key', () => {
-  it('the same request keeps its key (a retry is safe); another request gets a new one', () => {
-    let n = 0;
-    const next = () => `key-${String((n += 1))}`;
+describe('the pending order', () => {
+  it('is the exact request with its key; "the same purchase" ignores key order', () => {
     const request = {
       items: [{ productId: ids.espresso, quantity: 1, modifierIds: [] }],
       expectedTotal: 180,
     };
-    const first = keyFor(null, request, next);
-    expect(keyFor(first, { expectedTotal: 180, items: request.items }, next)).toBe(first);
-    const changed = keyFor(first, { ...request, expectedTotal: 200 }, next);
-    expect(changed.key).not.toBe(first.key);
+    const pending = newPending(request, 'key-1');
+    expect(pending).toMatchObject({ key: 'key-1', request });
+    expect(samePurchase(pending, { expectedTotal: 180, items: request.items })).toBe(true);
+    expect(samePurchase(pending, { ...request, guestNote: 'x' })).toBe(false);
+    expect(samePurchase(pending, { ...request, expectedTotal: 200 })).toBe(false);
     expect(fingerprint({ b: 1, a: [{ d: 1, c: 2 }] })).toBe(
       fingerprint({ a: [{ c: 2, d: 1 }], b: 1 }),
     );
+  });
+});
+
+describe('what a failed send means', () => {
+  it('a refusal created nothing; no answer or a server failure may have', () => {
+    expect(failureOutcome(new NetworkError(new Error('offline')))).toBe('unknown');
+    expect(failureOutcome(new ApiError(502, 'INTERNAL_ERROR', {}, undefined, 'x'))).toBe('unknown');
+    expect(failureOutcome(new ApiError(409, 'PRICE_CHANGED', {}, undefined, 'x'))).toBe('refused');
+    expect(
+      failureOutcome(new ApiError(409, 'CONFLICT', { reason: 'busy_try_again' }, undefined, 'x')),
+    ).toBe('refused');
+    expect(failureOutcome(new ApiError(429, 'RATE_LIMITED', {}, undefined, 'x'))).toBe('refused');
   });
 });
 
@@ -256,6 +268,12 @@ describe('reading the server refusals', () => {
       'busy_try_again',
     );
     expect(conflictReason(new Error('x'))).toBeNull();
+    expect(
+      otherTable(
+        refusal(409, 'CONFLICT', { reason: 'other_table', currentTable: '4', scannedTable: '7' }),
+      ),
+    ).toEqual({ current: '4', scanned: '7' });
+    expect(otherTable(refusal(409, 'CONFLICT', { reason: 'other_table' }))).toBeNull();
   });
 });
 

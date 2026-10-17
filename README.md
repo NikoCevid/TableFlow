@@ -22,8 +22,9 @@ only fiscal system and the guest pays the waiter.
 | 4     | Categories, products, modifiers, image upload   | done    |
 | 5     | Orders, state machine, pricing, idempotency     | done    |
 | 6     | Waiter dashboard, realtime, worker              | done    |
-| 7     | Guest UI                                        | next    |
-| 8-13  | Admin UI, analytics, hardening, deploy          | planned |
+| 7     | Guest UI                                        | done    |
+| 8     | Admin UI                                        | next    |
+| 9-13  | Analytics, hardening, deploy                    | planned |
 
 ## Requirements
 
@@ -50,10 +51,10 @@ pnpm dev:web              # web app on http://localhost:3000 (staff: /login)
 ```
 
 `pnpm db:seed` prints the demo users, their development password and the
-development QR URLs. The waiter (`waiter@kafic-demo.test`) signs in without a
-second factor; owner and manager set up TOTP on first sign-in. The guest UI is
-phase 7; until then a guest order can be placed through `/api/docs`. Uploaded
-images are kept in `.data/storage` in development.
+development QR URLs: open one on a phone (or a narrow browser window) to
+order as a guest. The waiter (`waiter@kafic-demo.test`) signs in without a
+second factor on `/login`; owner and manager set up TOTP on first sign-in.
+Uploaded images are kept in `.data/storage` in development.
 
 Without Docker, or on a network where the Prisma engine cannot be downloaded,
 see [docs/TESTING.md](docs/TESTING.md).
@@ -82,7 +83,8 @@ see [docs/TESTING.md](docs/TESTING.md).
 apps/api              NestJS REST API (auth, venues, members, tables, QR codes, guest sessions,
                       menu, images, orders, events) and the Socket.IO realtime gateway
 apps/worker           outbox relay to Redis/Socket.IO, escalation, retention, reconciler
-apps/web              Next.js: staff sign-in with MFA, waiter board (guest and admin UIs next)
+apps/web              Next.js: guest UI (QR, menu, basket, live status), staff sign-in with MFA,
+                      waiter board (admin UI next)
 packages/ui           design system (tokens and components, no business logic)
 packages/api-client   typed API client generated from the OpenAPI document
 packages/types        error codes, domain enums, realtime event shape

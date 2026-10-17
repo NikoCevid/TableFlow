@@ -148,10 +148,11 @@
       "invalid": "Ovaj QR kod ne vrijedi (možda je zamijenjen). Zamolite konobara za pomoć.",
       "paused": "Naručivanje za ovaj stol je trenutno pauzirano. Pozovite konobara.",
       "switchTitle": "Prebaciti na drugi stol?",
-      "switchBody": "Već ste za stolom {table}. Ako otvorite skenirani stol, na ovom uređaju više nećete pratiti dosadašnje narudžbe.",
-      "stay": "Ostani za stolom {table}",
-      "switch": "Otvori skenirani stol",
-      "retry": "Pokušaj ponovno"
+      "switchBody": "Već ste za stolom {current}, a skenirali ste kod stola {scanned}. Ako se prebacite, na ovom uređaju više nećete pratiti narudžbe sa stola {current}.",
+      "stay": "Ostani za stolom {current}",
+      "switch": "Prebaci me za stol {scanned}",
+      "retry": "Pokušaj ponovno",
+      "toMenu": "Natrag na meni"
     },
     "noSession": {
       "title": "Skenirajte QR kod na stolu",
@@ -162,7 +163,8 @@
       "menu": "Meni",
       "cart": "Košarica",
       "cartCount": "Košarica ({count})",
-      "orders": "Moje narudžbe"
+      "orders": "Moje narudžbe",
+      "label": "Navigacija"
     },
     "table": "Stol {number}",
     "payNote": "Plaćate konobaru, kao i inače. Narudžba nije račun.",
@@ -205,10 +207,15 @@
       "tooMany": "Imate narudžbe koje još čekaju potvrdu konobara. Pričekajte da ih prihvati pa naručite ponovno.",
       "tooLarge": "Narudžba je prevelika. Podijelite je na više manjih.",
       "busy": "Poslužitelj je trenutno zauzet. Pokušajte ponovno za trenutak; narudžba neće biti udvostručena.",
-      "unknown": "Nije poznato je li narudžba primljena. Ponovno slanje je sigurno (narudžba neće biti udvostručena), a možete provjeriti i Moje narudžbe.",
       "retry": "Pošalji ponovno",
-      "expired": "Sesija je istekla. Skenirajte QR kod na stolu ponovno; košarica ostaje sačuvana do tada samo na ovom uređaju.",
-      "paused": "Naručivanje za ovaj stol je trenutno pauzirano. Pozovite konobara."
+      "paused": "Naručivanje za ovaj stol je trenutno pauzirano. Pozovite konobara.",
+      "pendingTitle": "Prethodna narudžba možda nije stigla",
+      "pendingBody": "Nije poznato je li zadnja narudžba primljena. Provjeravamo; ponovno slanje je sigurno (ista narudžba neće biti udvostručena). Do tada se košarica ne može mijenjati.",
+      "pendingRetry": "Provjeri i pošalji ponovno",
+      "earlierReceived": "Vaša prethodna narudžba #{number} je primljena. Košarica se u međuvremenu promijenila: provjerite je prije novog slanja.",
+      "earlierLink": "Pogledaj narudžbu #{number}",
+      "sessionChanged": "Ovaj je preglednik u međuvremenu prebačen za drugi stol. Provjerite stol i košaricu prije slanja.",
+      "retryMenu": "Učitaj meni ponovno"
     },
     "orders": {
       "title": "Moje narudžbe",
@@ -234,7 +241,10 @@
       "notLive": "Veza je prekinuta; status se osvježava svakih 15 s.",
       "notFound": "Ta narudžba ne postoji ili nije vaša.",
       "back": "Sve moje narudžbe",
-      "orderMore": "Naruči još"
+      "orderMore": "Naruči još",
+      "already": "Ova je narudžba već bila primljena (prethodni pokušaj je uspio).",
+      "loading": "Učitavanje narudžbe…",
+      "loadingList": "Učitavanje narudžbi…"
     }
   }
 }

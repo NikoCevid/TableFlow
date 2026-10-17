@@ -20,7 +20,7 @@ function OrderList() {
   return (
     <div className="tf-stack">
       <h1>{t('title')}</h1>
-      {state.status === 'loading' ? <p role="status">…</p> : null}
+      {state.status === 'loading' ? <p role="status">{t('loadingList')}</p> : null}
       {state.status === 'error' ? (
         <Alert tone="danger" live="alert">
           {errorText(state.error)}

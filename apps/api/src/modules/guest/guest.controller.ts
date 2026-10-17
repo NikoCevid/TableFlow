@@ -68,7 +68,7 @@ export class GuestController {
     body: createGuestSessionSchema,
     status: 201,
     response: guestSessionViewSchema,
-    errors: ['QR_INVALID', 'ORDERING_PAUSED', 'RATE_LIMITED'],
+    errors: ['QR_INVALID', 'ORDERING_PAUSED', 'CONFLICT', 'RATE_LIMITED'],
   })
   async start(
     @Body(new ZodPipe(createGuestSessionSchema)) body: CreateGuestSessionInput,
@@ -76,7 +76,9 @@ export class GuestController {
     @Meta() meta: RequestMeta,
     @Res({ passthrough: true }) res: Response,
   ): Promise<GuestSessionView> {
-    const started = await this.sessions.start(body.token, current, meta);
+    const started = await this.sessions.start(body.token, current, meta, {
+      switchTable: body.switchTable === true,
+    });
     // The view first: if it fails, no cookie for a session that cannot be used is sent.
     const view = await this.sessions.view(started.guest);
     if (started.token === undefined) {

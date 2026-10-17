@@ -79,6 +79,13 @@ export function createApiClient(apiOrigin: string, fetchImpl?: typeof fetch): Ta
 export async function call<T>(
   request: Promise<{ data?: T; error?: unknown; response: Response }>,
 ): Promise<T> {
+  return (await callWithResponse(request)).data;
+}
+
+/** As `call`, also giving the HTTP response (for headers such as `Idempotent-Replayed`). */
+export async function callWithResponse<T>(
+  request: Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<{ readonly data: T; readonly response: Response }> {
   let result: { data?: T; error?: unknown; response: Response };
   try {
     result = await request;
@@ -86,5 +93,5 @@ export async function call<T>(
     throw new NetworkError(error);
   }
   if (!result.response.ok) throw toApiError(result.response.status, result.error);
-  return result.data as T;
+  return { data: result.data as T, response: result.response };
 }

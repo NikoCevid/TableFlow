@@ -1,22 +1,22 @@
 'use client';
 
-import { ApiError, NetworkError } from '@tableflow/api-client';
+import { ApiError, callWithResponse } from '@tableflow/api-client';
 import { uuidv7 } from '@tableflow/shared';
 import { Alert, Button, TextAreaField } from '@tableflow/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.tsx';
 import { QuantityStepper } from '../../../components/guest/quantity-stepper.tsx';
-import { type GuestMenu, type GuestSession, api, call } from '../../../lib/api.ts';
+import { type GuestMenu, type GuestSession, api } from '../../../lib/api.ts';
 import { displayMoney } from '../../../lib/format.ts';
 import { NOTE_MAX } from '../../../lib/guest/cart.ts';
 import { findProduct } from '../../../lib/guest/catalog.ts';
-import { keyFor } from '../../../lib/guest/checkout.ts';
-import { loadCheckoutKey, saveCheckoutKey } from '../../../lib/guest/checkout-store.ts';
-import { isSessionGone, useGuest } from '../../../lib/guest/guest-context.tsx';
+import { type PendingCheckout, newPending, samePurchase } from '../../../lib/guest/checkout.ts';
+import { loadPending, savePending } from '../../../lib/guest/checkout-store.ts';
+import { isSessionGone, sameSession, useGuest } from '../../../lib/guest/guest-context.tsx';
 import {
   type LineProblem,
   changedTotal,
@@ -24,6 +24,7 @@ import {
   lineProblems,
 } from '../../../lib/guest/order-problems.ts';
 import { orderRequest, priceCart } from '../../../lib/guest/pricing.ts';
+import { failureOutcome } from '../../../lib/guest/send-outcome.ts';
 import { localized } from '../../../lib/guest/text.ts';
 import { useMenuLocale } from '../../../lib/guest/use-locale.ts';
 import { useGuestMenu } from '../../../lib/guest/use-guest-menu.ts';
@@ -39,9 +40,14 @@ function CartView({ session }: { readonly session: GuestSession }) {
   if (state.status === 'loading') return <p role="status">{t('landing.opening')}</p>;
   if (state.status === 'error') {
     return (
-      <Alert tone="danger" live="alert">
-        {errorText(state.error)}
-      </Alert>
+      <div className="tf-stack">
+        <Alert tone="danger" live="alert">
+          {errorText(state.error)}
+        </Alert>
+        <div>
+          <Button onClick={refresh}>{t('cart.retryMenu')}</Button>
+        </div>
+      </div>
     );
   }
   return <Checkout menu={state.menu} session={session} refreshMenu={refresh} />;
@@ -49,6 +55,7 @@ function CartView({ session }: { readonly session: GuestSession }) {
 
 type Notice =
   | { readonly kind: 'price'; readonly old: number; readonly total: number }
+  | { readonly kind: 'earlier'; readonly orderId: string; readonly number: number }
   | { readonly kind: 'message'; readonly text: string; readonly retry: boolean };
 
 function Checkout({
@@ -64,61 +71,25 @@ function Checkout({
   const errorText = useErrorText();
   const locale = useMenuLocale();
   const router = useRouter();
-  const { cart, dispatch, sessionEnded, reload } = useGuest();
+  const { cart, dispatch, sessionEnded, reload, verify } = useGuest();
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<ReadonlyMap<number, LineProblem>>(new Map());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [lastTotal, setLastTotal] = useState<number | null>(null);
-
-  if (cart.lines.length === 0) {
-    return (
-      <div className="tf-stack">
-        <h1>{t('cart.title')}</h1>
-        <p>{t('cart.empty')}</p>
-        <div>
-          <Link className="tf-button tf-button--primary" href={GUEST_ROUTES.menu}>
-            {t('cart.toMenu')}
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  // An order whose outcome is unknown: resolved before anything else is sent.
+  const [pending, setPending] = useState<PendingCheckout | null>(loadPending);
+  const resolving = useRef(false);
 
   const priced = priceCart(menu, cart);
   // What the client shows. The server prices again; this is what the guest agrees to.
   const total = priced.ok ? priced.totalGross : null;
-  const clientProblems = new Map<number, LineProblem>(problems);
-  if (!priced.ok && priced.problem === 'unavailable') {
-    for (const entry of priced.unavailable) clientProblems.set(entry.line, 'unavailable');
-  }
-  if (!priced.ok && priced.problem === 'invalid_selection') {
-    for (const entry of priced.invalid) clientProblems.set(entry.line, 'invalid');
-  }
 
-  const send = async (expectedTotal: number) => {
-    const request = orderRequest(cart, expectedTotal);
-    const key = keyFor(loadCheckoutKey(), request, () => uuidv7());
-    saveCheckoutKey(key);
-    setBusy(true);
-    setNotice(null);
-    setLastTotal(expectedTotal);
-    try {
-      const order = await call(
-        api().POST('/api/v1/guest/orders', {
-          params: { header: { 'Idempotency-Key': key.key } },
-          body: request,
-        }),
-      );
-      saveCheckoutKey(null);
-      dispatch({ type: 'clear' });
-      router.push(`${GUEST_ROUTES.order(order.id)}?placed=1`);
-    } catch (error) {
-      setBusy(false);
-      handleFailure(error, expectedTotal);
-    }
+  const remember = (next: PendingCheckout | null) => {
+    savePending(next);
+    setPending(next);
   };
 
-  const handleFailure = (error: unknown, expectedTotal: number) => {
+  const handleRefusal = (error: unknown, expectedTotal: number) => {
     if (isSessionGone(error)) {
       sessionEnded();
       return;
@@ -150,32 +121,121 @@ function Checkout({
       error.details.reason === 'order_too_large'
     ) {
       setNotice({ kind: 'message', text: t('cart.tooLarge'), retry: false });
-    } else if (
-      error instanceof NetworkError ||
-      (error instanceof ApiError && error.status >= 500)
-    ) {
-      setNotice({ kind: 'message', text: t('cart.unknown'), retry: true });
     } else {
       setNotice({ kind: 'message', text: errorText(error), retry: false });
     }
   };
 
-  const changeLine = () => {
+  /** Sends one request with its key; decides what to keep from the answer. */
+  const post = async (attempt: PendingCheckout) => {
+    setBusy(true);
+    setNotice(null);
+    setLastTotal(attempt.request.expectedTotal);
+    try {
+      // Another tab may have moved this browser to another table meanwhile.
+      const now = await verify();
+      if (now === null) return;
+      if (!sameSession(now, session)) {
+        remember(null);
+        setNotice({ kind: 'message', text: t('cart.sessionChanged'), retry: false });
+        return;
+      }
+      const { data: order, response } = await callWithResponse(
+        api().POST('/api/v1/guest/orders', {
+          params: { header: { 'Idempotency-Key': attempt.key } },
+          body: attempt.request,
+        }),
+      );
+      remember(null);
+      const replayed = response.headers.get('idempotent-replayed') === 'true';
+      const basketUnchanged = samePurchase(
+        attempt,
+        orderRequest(cart, attempt.request.expectedTotal),
+      );
+      if (basketUnchanged) {
+        dispatch({ type: 'clear' });
+        router.push(`${GUEST_ROUTES.order(order.id)}?${replayed ? 'already' : 'placed'}=1`);
+        return;
+      }
+      // The earlier order got through, but the basket changed since: never
+      // clear what the guest added; say what happened.
+      setNotice({ kind: 'earlier', orderId: order.id, number: order.number });
+    } catch (error) {
+      if (failureOutcome(error) === 'unknown') {
+        remember(attempt);
+        setNotice({ kind: 'message', text: t('cart.pendingBody'), retry: true });
+        return;
+      }
+      remember(null);
+      handleRefusal(error, attempt.request.expectedTotal);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // A pending order from before (a lost answer, a reload) is resolved first.
+  useEffect(() => {
+    if (resolving.current || pending === null) return;
+    resolving.current = true;
+    void post(pending);
+    // Only on arrival: later retries are the guest's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const send = (expectedTotal: number) => {
+    if (pending !== null) {
+      void post(pending);
+      return;
+    }
+    void post(newPending(orderRequest(cart, expectedTotal), uuidv7()));
+  };
+
+  const edit = () => {
     setProblems(new Map());
     setNotice(null);
   };
 
+  if (cart.lines.length === 0 && pending === null) {
+    return (
+      <div className="tf-stack">
+        <h1>{t('cart.title')}</h1>
+        {notice?.kind === 'earlier' ? <EarlierOrder notice={notice} /> : null}
+        <p>{t('cart.empty')}</p>
+        <div>
+          <Link className="tf-button tf-button--primary" href={GUEST_ROUTES.menu}>
+            {t('cart.toMenu')}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const clientProblems = new Map<number, LineProblem>(problems);
+  if (!priced.ok && priced.problem === 'unavailable') {
+    for (const entry of priced.unavailable) clientProblems.set(entry.line, 'unavailable');
+  }
+  if (!priced.ok && priced.problem === 'invalid_selection') {
+    for (const entry of priced.invalid) clientProblems.set(entry.line, 'invalid');
+  }
+  const locked = pending !== null || busy;
   const canOrder = session.orderingEnabled && total !== null && clientProblems.size === 0;
 
   return (
     <div className="tf-stack">
       <h1>{t('cart.title')}</h1>
+      {pending === null ? null : (
+        <Alert tone="warning" live="alert">
+          <strong>{t('cart.pendingTitle')}</strong> {t('cart.pendingBody')}
+        </Alert>
+      )}
+      {notice?.kind === 'earlier' ? <EarlierOrder notice={notice} /> : null}
       <ul className="cart-lines">
         {cart.lines.map((line, index) => {
           const product = findProduct(menu, line.productId);
           const name = product === undefined ? '…' : localized(product.name, locale);
           const pricedLine = priced.ok ? priced.lines[index] : undefined;
           const problem = clientProblems.get(index);
+          const problemId = `p-${line.key}`;
           const modifierNames = product?.modifierGroups
             .flatMap((group) => group.modifiers)
             .filter((modifier) => line.modifierIds.includes(modifier.id))
@@ -185,6 +245,7 @@ function Checkout({
               key={line.key}
               className={`tf-card cart-line${problem === undefined ? '' : ' cart-line--problem'}`}
               data-testid="cart-line"
+              aria-describedby={problem === undefined ? undefined : problemId}
             >
               <div className="cart-line__top">
                 <div>
@@ -200,7 +261,7 @@ function Checkout({
                 )}
               </div>
               {problem === undefined ? null : (
-                <p className="tf-field__error">
+                <p className="tf-field__error" id={problemId}>
                   {problem === 'unavailable' ? t('cart.unavailableLine') : t('cart.invalidLine')}
                 </p>
               )}
@@ -208,15 +269,18 @@ function Checkout({
                 <QuantityStepper
                   value={line.quantity}
                   labelledBy={`l-${line.key}`}
+                  disabled={locked}
                   onChange={(quantity) => {
-                    changeLine();
+                    edit();
                     dispatch({ type: 'setQuantity', key: line.key, quantity });
                   }}
                 />
                 <Button
                   variant="ghost"
+                  disabled={locked}
+                  aria-describedby={problem === undefined ? undefined : problemId}
                   onClick={() => {
-                    changeLine();
+                    edit();
                     dispatch({ type: 'remove', key: line.key });
                   }}
                 >
@@ -232,7 +296,9 @@ function Checkout({
         hint={t('cart.noteHint')}
         value={cart.note}
         maxLength={NOTE_MAX}
+        disabled={locked}
         onChange={(event) => {
+          edit();
           dispatch({ type: 'note', note: event.currentTarget.value });
         }}
       />
@@ -252,17 +318,33 @@ function Checkout({
           })}
         </Alert>
       ) : null}
-      {notice?.kind === 'message' ? (
+      {notice?.kind === 'message' && pending === null ? (
         <Alert tone="danger" live="alert">
           {notice.text}
         </Alert>
       ) : null}
-      {notice?.kind === 'price' ? (
-        <Button block busy={busy} onClick={() => void send(notice.total)}>
+      {pending !== null ? (
+        <Button block busy={busy} onClick={() => void post(pending)}>
+          {t('cart.pendingRetry')}
+        </Button>
+      ) : notice?.kind === 'price' ? (
+        <Button
+          block
+          busy={busy}
+          onClick={() => {
+            send(notice.total);
+          }}
+        >
           {t('cart.confirmNewTotal', { total: displayMoney(notice.total, menu.currency) })}
         </Button>
       ) : notice?.kind === 'message' && notice.retry && lastTotal !== null ? (
-        <Button block busy={busy} onClick={() => void send(lastTotal)}>
+        <Button
+          block
+          busy={busy}
+          onClick={() => {
+            send(lastTotal);
+          }}
+        >
           {t('cart.retry')}
         </Button>
       ) : (
@@ -271,7 +353,7 @@ function Checkout({
           busy={busy}
           disabled={!canOrder}
           onClick={() => {
-            if (total !== null) void send(total);
+            if (total !== null) send(total);
           }}
         >
           {t('cart.order', {
@@ -280,5 +362,21 @@ function Checkout({
         </Button>
       )}
     </div>
+  );
+}
+
+function EarlierOrder({
+  notice,
+}: {
+  readonly notice: { readonly orderId: string; readonly number: number };
+}) {
+  const t = useTranslations('guest.cart');
+  return (
+    <Alert tone="success" live="alert">
+      {t('earlierReceived', { number: notice.number })}{' '}
+      <Link href={GUEST_ROUTES.order(notice.orderId)}>
+        {t('earlierLink', { number: notice.number })}
+      </Link>
+    </Alert>
   );
 }

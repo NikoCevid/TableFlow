@@ -42,11 +42,17 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
   const locale = useMenuLocale();
   const { dispatch } = useGuest();
   const [open, setOpen] = useState<GuestProduct | null>(null);
-  const [added, setAdded] = useState<string | null>(null);
+  const [added, setAdded] = useState<{ readonly name: string; readonly count: number } | null>(
+    null,
+  );
 
   const add = (product: GuestProduct, modifierIds: readonly string[], quantity: number) => {
     dispatch({ type: 'add', productId: product.id, modifierIds, quantity });
-    setAdded(localized(product.name, locale));
+    // The count makes a second identical add a new announcement.
+    setAdded((current) => ({
+      name: localized(product.name, locale),
+      count: (current?.count ?? 0) + 1,
+    }));
   };
 
   if (menu.categories.length === 0) return <p>{t('menu.empty')}</p>;
@@ -62,11 +68,13 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
         ))}
       </nav>
       <p role="status" className="tf-visually-hidden">
-        {added === null ? '' : t('product.added', { name: added })}
+        {added === null
+          ? ''
+          : `${t('product.added', { name: added.name })} (${String(added.count)})`}
       </p>
       {added === null ? null : (
         <Alert tone="success" live="none" className="board-notice">
-          {t('product.added', { name: added })}
+          {t('product.added', { name: added.name })}
         </Alert>
       )}
       {menu.categories.map((category) => (

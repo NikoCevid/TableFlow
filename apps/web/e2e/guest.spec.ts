@@ -36,7 +36,15 @@ test.describe('guest', () => {
     page.on('framenavigated', (frame) => {
       if (frame === page.mainFrame()) seen.push(frame.url());
     });
+    // Where the address bar stood when the token went to the server.
+    const urlsAtSessionStart: string[] = [];
+    await page.route('**/api/v1/guest/sessions', async (route) => {
+      urlsAtSessionStart.push(page.url());
+      await route.fallback();
+    });
     await scan(page, 3);
+    expect(urlsAtSessionStart.length).toBeGreaterThan(0);
+    for (const url of urlsAtSessionStart) expect(url).not.toContain(tokenOf(3));
     // The token never stayed in the address bar after the landing page took it.
     expect(page.url()).not.toContain(tokenOf(3));
     expect(await page.evaluate(() => window.location.href)).not.toContain(tokenOf(3));
@@ -195,19 +203,97 @@ test.describe('guest', () => {
     await expect(alert(page)).toContainText('Ovaj QR kod ne vrijedi');
   });
 
-  test('scanning another table asks before moving there', async ({ page }) => {
+  test('rescanning the own table just continues; another table is asked about first', async ({
+    page,
+  }) => {
     await scan(page, 4);
     await expect(page.getByText('Stol 5')).toBeVisible();
+    await page.goto(`/t/${tokenOf(4)}`);
+    await expect(page).toHaveURL(/\/menu$/);
+    await expect(page.getByText('Stol 5')).toBeVisible();
+
     await page.goto(`/t/${tokenOf(5)}`);
     await expect(page.getByRole('heading', { name: 'Prebaciti na drugi stol?' })).toBeVisible();
+    await expect(page.getByText(/za stolom 5, a skenirali ste kod stola 6/)).toBeVisible();
     await expectAccessible(page);
     await page.getByRole('button', { name: 'Ostani za stolom 5' }).click();
     await expect(page).toHaveURL(/\/menu$/);
     await expect(page.getByText('Stol 5')).toBeVisible();
 
     await page.goto(`/t/${tokenOf(5)}`);
-    await page.getByRole('button', { name: 'Otvori skenirani stol' }).click();
+    await page.getByRole('button', { name: 'Prebaci me za stol 6' }).click();
     await expect(page).toHaveURL(/\/menu$/);
     await expect(page.getByText('Stol 6')).toBeVisible();
+  });
+
+  test('a lost answer: the order is resolved first, never sent twice, never shown as new', async ({
+    page,
+  }) => {
+    await scan(page, 6);
+    await addToCart(page, 'Espresso');
+    await page.getByRole('link', { name: /^Košarica/ }).click();
+    // The order reaches the server, the answer never reaches the phone.
+    await page.route('**/api/v1/guest/orders', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      await route.fetch();
+      await route.abort('connectionreset');
+    });
+    await orderButton(page).click();
+    await expect(alert(page).filter({ hasText: 'možda nije stigla' })).toBeVisible();
+    // The basket cannot be changed while the outcome is unknown.
+    await expect(page.getByRole('button', { name: 'Ukloni Espresso' })).toBeDisabled();
+    await expectAccessible(page);
+    await page.unroute('**/api/v1/guest/orders');
+
+    await page.getByRole('button', { name: 'Provjeri i pošalji ponovno' }).click();
+    await expect(page).toHaveURL(/\?already=1$/);
+    await expect(page.getByText('već bila primljena')).toBeVisible();
+    await page.getByRole('link', { name: 'Moje narudžbe', exact: true }).click();
+    await expect(page.getByTestId('guest-order')).toHaveCount(1);
+  });
+
+  test('a lost answer, then the basket changed: the earlier order is reported, the basket kept', async ({
+    page,
+  }) => {
+    await scan(page, 7);
+    await addToCart(page, 'Espresso');
+    await page.getByRole('link', { name: /^Košarica/ }).click();
+    await page.route('**/api/v1/guest/orders', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      await route.fetch();
+      await route.abort('connectionreset');
+    });
+    await orderButton(page).click();
+    await expect(alert(page).filter({ hasText: 'možda nije stigla' })).toBeVisible();
+    await page.unroute('**/api/v1/guest/orders');
+    // The guest goes on and adds something from the menu.
+    await page.getByRole('link', { name: 'Meni', exact: true }).click();
+    await addToCart(page, 'Limunada');
+    await page.getByRole('link', { name: /^Košarica/ }).click();
+    // Arriving, the cart resolves the pending order first.
+    await expect(alert(page).filter({ hasText: 'prethodna narudžba' })).toBeVisible();
+    await expect(page.getByTestId('cart-line')).toHaveCount(2);
+    await page.getByRole('link', { name: 'Moje narudžbe', exact: true }).click();
+    await expect(page.getByTestId('guest-order')).toHaveCount(1);
+  });
+
+  test('another tab moved this browser to another table: the first tab notices before sending', async ({
+    page,
+    context,
+  }) => {
+    await scan(page, 4);
+    await addToCart(page, 'Espresso');
+    await page.getByRole('link', { name: /^Košarica/ }).click();
+    const other = await context.newPage();
+    await other.goto(`/t/${tokenOf(5)}`);
+    await other.getByRole('button', { name: /^Prebaci me za stol/ }).click();
+    await expect(other).toHaveURL(/\/menu$/);
+    await page.bringToFront();
+    await orderButton(page)
+      .click({ timeout: 2000 })
+      .catch(() => undefined);
+    await expect(page.getByText('Stol 6').first()).toBeVisible();
+    await page.getByRole('link', { name: 'Moje narudžbe', exact: true }).click();
+    await expect(page.getByText('Još niste naručili.')).toBeVisible();
   });
 });

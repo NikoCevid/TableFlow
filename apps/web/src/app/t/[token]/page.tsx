@@ -2,17 +2,18 @@
 
 import { ApiError } from '@tableflow/api-client';
 import { Alert, Button } from '@tableflow/ui';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { GUEST_ROUTES } from '../../../components/guest/guest-shell.tsx';
-import { type GuestSession, api, call } from '../../../lib/api.ts';
-import { isSessionGone } from '../../../lib/guest/guest-context.tsx';
+import { api, call } from '../../../lib/api.ts';
+import { otherTable } from '../../../lib/guest/order-problems.ts';
 
 type Phase =
   | { readonly kind: 'working' }
-  | { readonly kind: 'choose'; readonly current: GuestSession }
+  | { readonly kind: 'choose'; readonly current: string; readonly scanned: string }
   | { readonly kind: 'failed'; readonly error: unknown };
 
 /** Where the URL goes the moment the page opens: the token must not stay in it. */
@@ -20,31 +21,35 @@ export const LANDING_CLEAN_PATH = '/t';
 
 /**
  * The QR landing page. The token is taken out of the address bar (and so
- * out of the history, bookmarks and shared links) before anything else
- * happens, kept in memory only, and sent once in a request body.
+ * out of the back/forward history, bookmarks and shared links) before
+ * anything else happens, kept in memory only, and sent in a request body.
  *
- * A browser that already sits at a table is asked before it is moved to
- * another one (the old session's orders would no longer be followed here).
+ * The server says whether the browser already sits at ANOTHER table
+ * (409 `other_table`); only then is the guest asked before moving (the old
+ * table's orders would no longer be followed here). Scanning one's own table
+ * again simply continues.
  */
 export default function QrLandingPage() {
   const t = useTranslations('guest.landing');
   const errorText = useErrorText();
   const router = useRouter();
   const params = useParams<{ token: string }>();
-  const token = useRef<string | null>(params.token);
+  const token = useRef<string>(params.token);
   const started = useRef(false);
   const [phase, setPhase] = useState<Phase>({ kind: 'working' });
 
-  const start = async () => {
-    const value = token.current;
-    if (value === null) return;
+  const start = async (switchTable: boolean) => {
     setPhase({ kind: 'working' });
     try {
-      await call(api().POST('/api/v1/guest/sessions', { body: { token: value } }));
-      token.current = null;
+      await call(
+        api().POST('/api/v1/guest/sessions', {
+          body: switchTable ? { token: token.current, switchTable } : { token: token.current },
+        }),
+      );
       router.replace(GUEST_ROUTES.menu);
     } catch (error) {
-      setPhase({ kind: 'failed', error });
+      const tables = otherTable(error);
+      setPhase(tables === null ? { kind: 'failed', error } : { kind: 'choose', ...tables });
     }
   };
 
@@ -52,20 +57,8 @@ export default function QrLandingPage() {
     if (started.current) return;
     started.current = true;
     window.history.replaceState(null, '', LANDING_CLEAN_PATH);
-    void (async () => {
-      try {
-        const current = await call(api().GET('/api/v1/guest/session'));
-        setPhase({ kind: 'choose', current });
-        return;
-      } catch (error) {
-        if (!isSessionGone(error)) {
-          setPhase({ kind: 'failed', error });
-          return;
-        }
-      }
-      await start();
-    })();
-    // Runs once per page load: the token is used a single time.
+    void start(false);
+    // Runs once per page load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -78,18 +71,17 @@ export default function QrLandingPage() {
       {phase.kind === 'choose' ? (
         <section className="tf-card tf-stack" aria-labelledby="switch-title">
           <h1 id="switch-title">{t('switchTitle')}</h1>
-          <p>{t('switchBody', { table: phase.current.table.number })}</p>
+          <p>{t('switchBody', { current: phase.current, scanned: phase.scanned })}</p>
           <Button
             block
             onClick={() => {
-              token.current = null;
               router.replace(GUEST_ROUTES.menu);
             }}
           >
-            {t('stay', { table: phase.current.table.number })}
+            {t('stay', { current: phase.current })}
           </Button>
-          <Button block variant="secondary" onClick={() => void start()}>
-            {t('switch')}
+          <Button block variant="secondary" onClick={() => void start(true)}>
+            {t('switch', { scanned: phase.scanned })}
           </Button>
         </section>
       ) : null}
@@ -104,9 +96,12 @@ export default function QrLandingPage() {
           </Alert>
           {code === 'QR_INVALID' || code === 'ORDERING_PAUSED' ? null : (
             <div>
-              <Button onClick={() => void start()}>{t('retry')}</Button>
+              <Button onClick={() => void start(false)}>{t('retry')}</Button>
             </div>
           )}
+          <p>
+            <Link href={GUEST_ROUTES.menu}>{t('toMenu')}</Link>
+          </p>
         </>
       ) : null}
     </main>

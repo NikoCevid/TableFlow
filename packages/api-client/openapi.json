@@ -13230,6 +13230,9 @@
                   "token": {
                     "type": "string",
                     "pattern": "^[A-Za-z0-9_-]{43}$"
+                  },
+                  "switchTable": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -13338,7 +13341,7 @@
             }
           },
           "409": {
-            "description": "ORDERING_PAUSED",
+            "description": "ORDERING_PAUSED | CONFLICT",
             "content": {
               "application/json": {
                 "schema": {

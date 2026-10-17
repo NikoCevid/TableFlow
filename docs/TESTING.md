@@ -236,6 +236,31 @@ escalation (same version) was ignored by the board, and the board never
 loaded under React StrictMode (found by the reviewer, confirmed by running
 the old code against `next dev`).
 
+## Phase 7: guest UI
+
+- `apps/web/src/lib/guest/guest.test.ts`: basket (merging, limits, defensive
+  reading of storage, property test), pricing with the shared rules (sold out
+  products and modifiers, broken choices), the request never carries a
+  price, the pending order and what a failure means, server refusals,
+  languages, texts ("pay the waiter, not a receipt").
+- `packages/api-client/src/client.test.ts`: success, error envelope, network
+  failure, response headers.
+- API: guest response schemas are contract-tested; `guest-sessions.test.ts`
+  covers `other_table` and `switchTable`.
+- `apps/web/e2e/guest.spec.ts` (phone viewport, axe): scan to live status
+  while the waiter moves the order; the token is out of the address bar
+  before the session request; double tap; two guests at one table; price
+  changed during checkout; product sold out during checkout; unknown and
+  replaced codes; ended session; rescanning one's own table versus another
+  table; a lost answer resolved as "already received"; a lost answer and a
+  changed basket; another tab moving the browser to another table.
+
+Phase 7 was spot-checked with mutants of the landing page, the pending
+order, replay detection and the session re-check. One survived at first (the
+token kept in the address bar until the end: the test only looked at the
+final URL); the test now checks the address bar at the moment the token is
+sent.
+
 ## Later phases
 
 - k6 load test and chaos tests: phase 10.

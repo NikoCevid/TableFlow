@@ -29,10 +29,12 @@ function OrderView() {
   const t = useTranslations('guest.orders');
   const errorText = useErrorText();
   const { orderId } = useParams<{ orderId: string }>();
-  const placed = useSearchParams().get('placed') === '1';
+  const search = useSearchParams();
+  const placed = search.get('placed') === '1';
+  const already = search.get('already') === '1';
   const { state, connection } = useGuestOrder(orderId);
 
-  if (state.status === 'loading') return <p role="status">…</p>;
+  if (state.status === 'loading') return <p role="status">{t('loading')}</p>;
   if (state.status === 'error') {
     return (
       <Alert tone="danger" live="alert">
@@ -48,16 +50,25 @@ function OrderView() {
       </div>
     );
   }
-  return <OrderDetail order={state.value} placed={placed} live={connection === 'connected'} />;
+  return (
+    <OrderDetail
+      order={state.value}
+      placed={placed}
+      already={already}
+      live={connection === 'connected'}
+    />
+  );
 }
 
 function OrderDetail({
   order,
   placed,
+  already,
   live,
 }: {
   readonly order: GuestOrder;
   readonly placed: boolean;
+  readonly already: boolean;
   readonly live: boolean;
 }) {
   const t = useTranslations('guest.orders');
@@ -70,6 +81,7 @@ function OrderDetail({
           <strong>{t('placed')}</strong> {t('placedBody')}
         </Alert>
       ) : null}
+      {already ? <Alert tone="info">{t('already')}</Alert> : null}
       <h1>{t('order', { number: order.number })}</h1>
       <p className="muted">{displayTime(order.createdAt, DEFAULT_TIME_ZONE)}</p>
       {/* Announced to screen readers whenever it changes. */}

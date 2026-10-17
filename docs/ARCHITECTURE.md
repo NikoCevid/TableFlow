@@ -239,8 +239,10 @@ functions (A-106); every time is the database's (A-107).
 ## Web app
 
 `apps/web` (Next.js App Router, `next-intl`, Croatian first). Route groups
-`(staff)` (sign-in, second factor) and `(waiter)` (venues, board); `(guest)`
-and `(admin)` follow. Pages are rendered in the browser and talk to the API
+`(staff)` (sign-in, second factor), `(waiter)` (venues, board) and `(guest)`
+(`/menu`, `/cart`, `/orders`), plus the QR landing `/t/<token>`; `(admin)`
+follows. The guest's session and basket live in `GuestProvider`
+(`src/lib/guest`); the basket is priced by the shared `priceOrder`. Pages are rendered in the browser and talk to the API
 with the typed client (`packages/api-client`) and the API's cookie; the web
 server has no session and no business rules (A-114). The board's state lives
 outside React (`BoardStore`) and is kept in step by `OrdersSync`

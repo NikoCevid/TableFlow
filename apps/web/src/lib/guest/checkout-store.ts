@@ -1,30 +1,34 @@
-import type { CheckoutKey } from './checkout.ts';
+import type { PendingCheckout } from './checkout.ts';
 
-const STORAGE_KEY = 'tf-checkout';
+const STORAGE_KEY = 'tf-pending-order';
 
 /**
- * The checkout's Idempotency-Key survives a reload of the page: after a lost
- * answer the guest can reload and send again, and the server still answers
- * with the order it created (if it did) instead of creating another.
+ * The pending order survives a reload of the page (or the browser restoring
+ * the tab): the guest can come back and it is resolved first.
  */
-export function loadCheckoutKey(): CheckoutKey | null {
+export function loadPending(): PendingCheckout | null {
   try {
     const raw = window.sessionStorage.getItem(STORAGE_KEY);
     if (raw === null) return null;
-    const value = JSON.parse(raw) as Partial<CheckoutKey>;
-    return typeof value.key === 'string' && typeof value.fingerprint === 'string'
-      ? { key: value.key, fingerprint: value.fingerprint }
-      : null;
+    const value = JSON.parse(raw) as Record<string, unknown> | null;
+    if (typeof value !== 'object' || value === null) return null;
+    const { key, fingerprint, request } = value;
+    if (typeof key !== 'string' || typeof fingerprint !== 'string') return null;
+    if (typeof request !== 'object' || request === null) return null;
+    const { items, expectedTotal } = request as Record<string, unknown>;
+    if (!Array.isArray(items) || typeof expectedTotal !== 'number') return null;
+    // Sent again exactly as stored: the server validates it like any request.
+    return { key, fingerprint, request: request as PendingCheckout['request'] };
   } catch {
     return null;
   }
 }
 
-export function saveCheckoutKey(key: CheckoutKey | null): void {
+export function savePending(pending: PendingCheckout | null): void {
   try {
-    if (key === null) window.sessionStorage.removeItem(STORAGE_KEY);
-    else window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(key));
+    if (pending === null) window.sessionStorage.removeItem(STORAGE_KEY);
+    else window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(pending));
   } catch {
-    // Without storage the key lives as long as the page.
+    // Without storage the pending order lives as long as the page.
   }
 }

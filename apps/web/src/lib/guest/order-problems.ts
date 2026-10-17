@@ -41,3 +41,12 @@ export function conflictReason(error: unknown): string | null {
   if (!(error instanceof ApiError) || error.code !== 'CONFLICT') return null;
   return typeof error.details.reason === 'string' ? error.details.reason : null;
 }
+
+/** The two tables of a 409 `other_table` (scanning another table's code), if that is the answer. */
+export function otherTable(error: unknown): { current: string; scanned: string } | null {
+  if (conflictReason(error) !== 'other_table' || !(error instanceof ApiError)) return null;
+  const { currentTable, scannedTable } = error.details;
+  return typeof currentTable === 'string' && typeof scannedTable === 'string'
+    ? { current: currentTable, scanned: scannedTable }
+    : null;
+}

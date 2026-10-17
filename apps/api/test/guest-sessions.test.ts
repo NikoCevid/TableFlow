@@ -169,17 +169,37 @@ describe('POST /guest/sessions', () => {
     expect(await sessionsOf(table)).toHaveLength(1);
   });
 
-  it('scanning another table moves the guest there: a new session, the old one untouched', async () => {
+  it('scanning another table asks first (409 other_table); confirmed, it moves the guest there', async () => {
     const first = await createTable(owner, a.venueId, { number: 'First' });
     const second = await createTable(owner, a.venueId, { number: 'Second' });
     const guest = t.request();
     const atFirst = await scan(t, first.token, guest);
-    const moved = await scan(t, second.token, guest);
+    const asked = await scan(t, second.token, guest);
+    expect(asked.status).toBe(409);
+    expect(asked.body.error).toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'other_table', currentTable: 'First', scannedTable: 'Second' },
+    });
+    expect(asked.headers['set-cookie']).toBeUndefined();
+    expect((await current(guest)).body.table.number).toBe('First');
+    expect(await sessionsOf(second)).toHaveLength(0);
+
+    const moved = await guest
+      .post(`${API}/guest/sessions`)
+      .set(browser)
+      .send({ token: second.token, switchTable: true });
     expect(moved.status).toBe(201);
     expect(guestCookieOf(moved)).not.toBe(guestCookieOf(atFirst));
     expect((await current(guest)).body.table.number).toBe('Second');
     expect(await sessionsOf(first)).toHaveLength(1);
     expect(await sessionsOf(second)).toHaveLength(1);
+    // Another venue's table is "another table" too.
+    const elsewhere = await createVenue(t, 'Elsewhere');
+    const elsewhereOwner = await signIn(t, elsewhere.owner.email);
+    const far = await createTable(elsewhereOwner, elsewhere.venueId);
+    expect((await scan(t, far.token, guest)).status).toBe(409);
+    // A browser without a session is never asked.
+    expect((await scan(t, far.token)).status).toBe(201);
   });
 
   it('two guests at one table have independent sessions', async () => {

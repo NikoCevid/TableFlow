@@ -108,10 +108,19 @@ export class GuestSessionService {
    * `current` is the caller's existing guest session, if any. Scanning the same
    * code again returns that session instead of minting another one.
    */
+  /** The number printed on a table (shown to the guest who holds its code). */
+  private async tableNumber(venueId: string, tableId: string): Promise<string | null> {
+    const table = await this.db.run({ venueId }, (tx) =>
+      tx.table.findFirst({ where: { id: tableId, venueId }, select: { number: true } }),
+    );
+    return table?.number ?? null;
+  }
+
   async start(
     token: string,
     current: GuestPrincipal | undefined,
     meta: RequestMeta,
+    options: { readonly switchTable?: boolean } = {},
   ): Promise<StartedGuestSession> {
     const now = this.clock.now();
     const code = await this.db.resolveQrToken(sha256Hex(token));
@@ -127,6 +136,21 @@ export class GuestSessionService {
 
     if (current?.tableId === code.table_id && current.qrCodeId === code.qr_code_id) {
       return { token: undefined, guest: current };
+    }
+    // Another table's code: the guest decides (the current session's orders
+    // would no longer be followed in this browser).
+    if (
+      current !== undefined &&
+      current.tableId !== code.table_id &&
+      options.switchTable !== true
+    ) {
+      throw new AppError('CONFLICT', {
+        details: {
+          reason: 'other_table',
+          currentTable: await this.tableNumber(current.venueId, current.tableId),
+          scannedTable: await this.tableNumber(code.venue_id, code.table_id),
+        },
+      });
     }
 
     const sessionToken = generateOpaqueToken();
