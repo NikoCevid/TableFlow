@@ -75,6 +75,11 @@ export interface TestAppOptions {
    * production). Default: no Redis (in-memory adapter).
    */
   readonly realRedis?: boolean;
+  /**
+   * With realRedis: the production rate limiter (Redis), instead of the
+   * in-memory one. Guest rules then fail closed when Redis is down.
+   */
+  readonly productionRateLimiter?: boolean;
 }
 
 /** Limits high enough that a suite never trips one by accident; rate-limit tests lower them. */
@@ -133,7 +138,10 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
     clock,
     emailProvider: emails,
     storageProvider: storage,
-    rateLimiter: options.rateLimiter ?? limiter,
+    rateLimiter:
+      options.productionRateLimiter === true && options.realRedis === true
+        ? undefined
+        : (options.rateLimiter ?? limiter),
     rateLimits: { ...RELAXED_LIMITS, ...options.rateLimits },
     logger: options.logger ?? createLogger('silent'),
   });

@@ -27,3 +27,24 @@ export function parseApiOrigin(value: string | undefined): string {
   }
   return url.origin;
 }
+
+/**
+ * Where the browser uploads images when the API hands out pre-signed storage
+ * URLs (STORAGE_PROVIDER=s3): the origin of those URLs, allowed in the CSP's
+ * connect-src. Optional (undefined: uploads go through the API). Same rules as
+ * the API origin: an origin only, https outside localhost.
+ */
+export function parseStorageUploadOrigin(value: string | undefined): string | undefined {
+  if (value === undefined || value.trim() === '') return undefined;
+  try {
+    return parseApiOrigin(value);
+  } catch (error) {
+    throw new Error(
+      (error as Error).message.replace(
+        'NEXT_PUBLIC_API_ORIGIN',
+        'NEXT_PUBLIC_STORAGE_UPLOAD_ORIGIN',
+      ),
+      { cause: error },
+    );
+  }
+}

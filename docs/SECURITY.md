@@ -465,7 +465,7 @@ not mounted in production.
   rendered per request. E2E asserts the header, a nonce on every script tag,
   and zero CSP violations on staff, guest and admin pages (production and dev).
 - **Rate limits on every change** (A-152), enforced by a route-table test.
-- **HTTP server timeouts** against slow clients (headers 20 s, request 60 s,
+- **HTTP server timeouts** against slow clients (headers 20 s, request 300 s,
   keep-alive 65 s); `X-Frame-Options: DENY` on the API.
 - **Secrets**: gitleaks over the whole history (no finding); CI also scans the
   built browser bundle for any server secret value of the build environment

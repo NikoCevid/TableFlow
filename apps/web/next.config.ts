@@ -1,9 +1,11 @@
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
-import { parseApiOrigin } from './src/lib/env.ts';
+import { parseApiOrigin, parseStorageUploadOrigin } from './src/lib/env.ts';
 
 // Fails the build (and `next dev`) at once when the API origin is missing or unsafe.
 const apiOrigin = parseApiOrigin(process.env.NEXT_PUBLIC_API_ORIGIN);
+// Validated at build time too (src/proxy.ts uses it in the CSP).
+parseStorageUploadOrigin(process.env.NEXT_PUBLIC_STORAGE_UPLOAD_ORIGIN);
 const development = process.env.NODE_ENV === 'development';
 // HTTPS deployments (staging, production) also tell browsers to stay on HTTPS.
 const https = apiOrigin.startsWith('https://');

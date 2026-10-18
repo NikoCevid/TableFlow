@@ -63,9 +63,10 @@ Empty values (`COOKIE_DOMAIN=`) are treated as unset.
 
 ### Web (`apps/web`)
 
-| Variable                 | Required | Description                                                                                                                                                                                 |
-| ------------------------ | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_ORIGIN` |   yes    | Origin of the API as the browser reaches it (no path). `https` except on localhost. Inlined at **build** time; the build fails without it. Must be on the same site as the web app (A-114). |
+| Variable                            | Required | Description                                                                                                                                                                                                                     |
+| ----------------------------------- | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_API_ORIGIN`            |   yes    | Origin of the API as the browser reaches it (no path). `https` except on localhost. Inlined at **build** time; the build fails without it. Must be on the same site as the web app (A-114).                                     |
+| `NEXT_PUBLIC_STORAGE_UPLOAD_ORIGIN` | with S3  | Origin of the pre-signed upload URLs (`STORAGE_PROVIDER=s3`): the browser uploads images there, so the web app's CSP must allow it (`connect-src`). Without it uploads to S3 are blocked by the browser. Inlined at build time. |
 
 The API's `WEB_ORIGIN` must be the web app's origin (CORS, CSRF and the
 realtime handshake all check it).

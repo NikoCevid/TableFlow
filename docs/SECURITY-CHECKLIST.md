@@ -112,12 +112,12 @@ Status: ✅ in place and tested · 🟡 in place, partly verified · ⛔ open (t
 
 ## Availability (not in the Top 10, in scope)
 
-| Item                          | How                                        | Evidence               | Status                                        |
-| ----------------------------- | ------------------------------------------ | ---------------------- | --------------------------------------------- |
-| Load: a busy café             | k6 load test, 0 errors, nothing lost       | `pnpm load`, A-154     | ✅ (production sizing: phase 12)              |
-| Redis outage                  | orders still taken, events delivered after | `chaos.test.ts`, A-153 | ✅                                            |
-| PostgreSQL outage             | `/ready` 503 without detail                | `health.test.ts`       | 🟡 failover is the managed service (phase 12) |
-| Shared Wi-Fi of a large venue | per-address guest limits are configurable  | `RATE_LIMIT_OVERRIDES` | 🟡 tune per venue size (see A-154)            |
+| Item                          | How                                                                                                                                             | Evidence                                         | Status                                        |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------- |
+| Load: a busy café             | k6 load test, 0 errors, nothing lost                                                                                                            | `pnpm load`, A-154                               | ✅ (production sizing: phase 12)              |
+| Redis outage                  | staff keep working (PostgreSQL); guests are refused while their limiter is down (fail closed, A-58); events wait in the outbox and arrive after | `chaos.test.ts` (production rate limiter), A-153 | ✅                                            |
+| PostgreSQL outage             | `/ready` 503 without detail                                                                                                                     | `health.test.ts`                                 | 🟡 failover is the managed service (phase 12) |
+| Shared Wi-Fi of a large venue | per-address guest limits are configurable                                                                                                       | `RATE_LIMIT_OVERRIDES`                           | 🟡 tune per venue size (see A-154)            |
 
 ## For the tester (scope of the external penetration test)
 

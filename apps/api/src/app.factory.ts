@@ -29,7 +29,11 @@ const CONDITIONAL_GET_PATHS: ReadonlySet<string> = new Set([apiPath('/guest/menu
  * filters and headers.
  */
 /** HTTP server timeouts (milliseconds); see createApp. */
-export const HTTP_TIMEOUTS = { headersMs: 20_000, requestMs: 60_000, keepAliveMs: 65_000 } as const;
+export const HTTP_TIMEOUTS = {
+  headersMs: 20_000,
+  requestMs: 300_000,
+  keepAliveMs: 65_000,
+} as const;
 
 export async function createApp(deps: AppDependencies): Promise<INestApplication> {
   const { env } = deps;
@@ -103,8 +107,9 @@ export async function createApp(deps: AppDependencies): Promise<INestApplication
   await app.init();
 
   // Slow clients must not hold connections forever (slowloris): headers within
-  // HTTP_TIMEOUTS.headersMs, a whole request (an image upload through the API
-  // included) within requestMs. Idle keep-alive connections are kept a little
+  // HTTP_TIMEOUTS.headersMs (the real protection), a whole request within
+  // requestMs: generous, so that a 10 MB image sent through the API over a weak
+  // mobile connection (about 270 kbit/s) still arrives. Idle keep-alive connections are kept a little
   // longer than a load balancer's usual idle timeout (60 s), so the balancer,
   // not the API, closes them.
   const server = app.getHttpServer();

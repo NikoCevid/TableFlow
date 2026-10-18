@@ -25,6 +25,9 @@ const DATABASE = 'tableflow_load';
 const PORTS = { api: 3201, worker: 3202 } as const;
 const ORIGIN = 'http://localhost:3200';
 const API = `http://localhost:${String(PORTS.api)}/api/v1`;
+// With the default limits (part of what is tested: one café's Wi-Fi), 50 guests
+// stay under the per-address order limit (200 / 10 min). A bigger GUESTS needs
+// RATE_LIMIT_OVERRIDES in the environment, or it measures the limit instead.
 const GUESTS = process.env.GUESTS ?? '50';
 const SERVICE_DURATION = process.env.SERVICE_DURATION ?? '3m';
 
@@ -64,6 +67,9 @@ const env = {
   STORAGE_PROVIDER: 'local',
   STORAGE_LOCAL_DIR: '.data/load-storage',
   WORKER_ANALYTICS_INTERVAL_SECONDS: '10',
+  ...(process.env.RATE_LIMIT_OVERRIDES === undefined
+    ? {}
+    : { RATE_LIMIT_OVERRIDES: process.env.RATE_LIMIT_OVERRIDES }),
 } satisfies Record<string, string>;
 
 const sleep = (ms: number) =>
@@ -168,6 +174,13 @@ async function main(): Promise<void> {
     }
   };
   process.on('exit', stop);
+  // Ctrl-C or a CI cancellation: stop the API and the worker too.
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => {
+      stop();
+      process.exit(130);
+    });
+  }
   let failed = false;
   try {
     await waitFor(`${API}/health`, 'API');

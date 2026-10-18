@@ -13,9 +13,11 @@
 export function contentSecurityPolicy(options: {
   readonly nonce: string;
   readonly apiOrigin: string;
+  /** Pre-signed upload URLs (S3) are on another host: the browser PUTs images there. */
+  readonly storageUploadOrigin?: string | undefined;
   readonly development: boolean;
 }): string {
-  const { nonce, apiOrigin, development } = options;
+  const { nonce, apiOrigin, storageUploadOrigin, development } = options;
   const apiSocketOrigin = apiOrigin.replace(/^http/, 'ws');
   const https = apiOrigin.startsWith('https://');
   return [
@@ -31,7 +33,7 @@ export function contentSecurityPolicy(options: {
     "style-src-attr 'unsafe-inline'",
     `img-src 'self' data: blob: ${apiOrigin}`,
     "font-src 'self'",
-    `connect-src 'self' ${apiOrigin} ${apiSocketOrigin}`,
+    `connect-src 'self' ${apiOrigin} ${apiSocketOrigin}${storageUploadOrigin === undefined ? '' : ` ${storageUploadOrigin}`}`,
     "media-src 'self' data:",
     "manifest-src 'self'",
     "worker-src 'self'",

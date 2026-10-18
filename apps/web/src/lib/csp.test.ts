@@ -46,6 +46,24 @@ describe('contentSecurityPolicy', () => {
     expect(csp).not.toHaveProperty('upgrade-insecure-requests');
     expect(csp['connect-src']).toContain('ws://localhost:3001');
   });
+
+  it('allows the storage host for pre-signed uploads, and nothing else', () => {
+    const csp = directives(
+      contentSecurityPolicy({
+        nonce: 'n',
+        apiOrigin: 'https://api.example.hr',
+        storageUploadOrigin: 'https://tableflow-media.s3.eu-central-1.amazonaws.com',
+        development: false,
+      }),
+    );
+    expect(csp['connect-src']).toEqual([
+      "'self'",
+      'https://api.example.hr',
+      'wss://api.example.hr',
+      'https://tableflow-media.s3.eu-central-1.amazonaws.com',
+    ]);
+    expect(csp['img-src']).not.toContain('https://tableflow-media.s3.eu-central-1.amazonaws.com');
+  });
 });
 
 describe('newNonce', () => {

@@ -1,4 +1,5 @@
 import { Writable } from 'node:stream';
+import { IMAGE_UPLOAD } from '@tableflow/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Server } from 'node:http';
 import { HTTP_TIMEOUTS, createApp } from '../src/app.factory.ts';
@@ -167,6 +168,11 @@ describe('security headers', () => {
     expect(server.requestTimeout).toBe(HTTP_TIMEOUTS.requestMs);
     expect(server.keepAliveTimeout).toBe(HTTP_TIMEOUTS.keepAliveMs);
     expect(HTTP_TIMEOUTS.headersMs).toBeLessThan(HTTP_TIMEOUTS.requestMs);
+    // The largest image through the API must fit at a slow mobile upload speed.
+    const slowBitsPerSecond = 300_000;
+    expect((IMAGE_UPLOAD.maxBytes * 8 * 1000) / slowBitsPerSecond).toBeLessThan(
+      HTTP_TIMEOUTS.requestMs,
+    );
     // Longer than a load balancer's usual idle timeout (60 s): the balancer closes first.
     expect(HTTP_TIMEOUTS.keepAliveMs).toBeGreaterThan(60_000);
   });
