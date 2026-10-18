@@ -85,6 +85,16 @@ export function AdminShell({
       label: t('admin.nav.orders'),
       show: can(membership, 'order.read'),
     },
+    {
+      href: ADMIN_ROUTES.analytics(venueId),
+      label: t('admin.nav.analytics'),
+      show: can(membership, 'analytics.read'),
+    },
+    {
+      href: ADMIN_ROUTES.audit(venueId),
+      label: t('admin.nav.audit'),
+      show: can(membership, 'audit.read'),
+    },
   ];
 
   return (

@@ -79,3 +79,9 @@ export { call };
 
 /** The ETag form of an order version, for If-Match. */
 export const ifMatch = (version: number) => `"${String(version)}"`;
+
+export type AnalyticsView = Json<
+  paths['/api/v1/venues/{venueId}/analytics']['get']['responses']['200']
+>;
+export type AuditPage = Json<paths['/api/v1/venues/{venueId}/audit']['get']['responses']['200']>;
+export type AuditEntry = AuditPage['items'][number];

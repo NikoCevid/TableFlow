@@ -25,4 +25,6 @@ export const ADMIN_ROUTES = {
   staff: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/staff`,
   settings: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/settings`,
   orders: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/orders`,
+  analytics: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/analytics`,
+  audit: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/audit`,
 } as const;

@@ -65,6 +65,7 @@ export function e2eEnv() {
     }),
     WORKER_RELAY_INTERVAL_MS: '100',
     WORKER_ESCALATION_INTERVAL_SECONDS: '2',
+    WORKER_ANALYTICS_INTERVAL_SECONDS: '10',
     NEXT_TELEMETRY_DISABLED: '1',
   } satisfies Record<string, string>;
 }

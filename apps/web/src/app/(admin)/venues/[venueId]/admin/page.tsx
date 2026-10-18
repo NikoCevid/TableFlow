@@ -80,7 +80,9 @@ export default function AdminOverviewPage() {
           />
         </dl>
       ) : null}
-      <p className="muted">{to('hint')}</p>
+      <p className="muted">
+        <Link href={ADMIN_ROUTES.analytics(venueId)}>{to('hint')}</Link>
+      </p>
     </section>
   );
 }

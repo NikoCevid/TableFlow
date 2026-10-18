@@ -306,7 +306,9 @@
       "settings": "Postavke",
       "orders": "Narudžbe",
       "board": "Ploča za konobare",
-      "label": "Administracija lokala"
+      "label": "Administracija lokala",
+      "analytics": "Analitika",
+      "audit": "Zapisnik promjena"
     },
     "overview": {
       "title": "Pregled",
@@ -317,7 +319,7 @@
       "tablesPaused": "s pauziranim naručivanjem",
       "products": "Proizvoda u meniju",
       "soldOut": "rasprodano",
-      "hint": "Detaljna analitika dolazi u sljedećoj fazi."
+      "hint": "Brojevi za razdoblja, najprodavanije artikle i najprometnije sate vidite u Analitici."
     },
     "menu": {
       "title": "Meni",
@@ -493,6 +495,102 @@
       "guest": "gost",
       "empty": "Nema narudžbi za odabrane filtre.",
       "notReceipt": "Iznosi su informativni; narudžba nije račun."
+    },
+    "analytics": {
+      "title": "Analitika",
+      "period": "Razdoblje",
+      "presets": {
+        "today": "Danas",
+        "yesterday": "Jučer",
+        "last7": "Zadnjih 7 dana",
+        "last30": "Zadnjih 30 dana"
+      },
+      "from": "Od (poslovni dan)",
+      "to": "Do (poslovni dan)",
+      "show": "Prikaži",
+      "invalidPeriod": "Razdoblje mora biti najviše 92 dana, a početak ne smije biti nakon kraja.",
+      "businessDayNote": "Dani su poslovni dani lokala (počinju u {time}).",
+      "ordersPlaced": "Narudžbe",
+      "ordersCancelled": "Otkazane",
+      "ordersDelivered": "Isporučene",
+      "total": "Vrijednost narudžbi (informativno)",
+      "average": "Prosječna narudžba (informativno)",
+      "none": "—",
+      "notReceipt": "Iznosi su zbroj narudžbi iz menija, bez otkazanih. To nisu računi ni promet za porez; službeni podaci su u blagajni lokala.",
+      "pending": "Podaci se upravo ažuriraju; najnovije narudžbe bit će uključene za najviše minutu.",
+      "computedAt": "Izračunato u {time}",
+      "notComputed": "Još nema izračunatih podataka za ovo razdoblje.",
+      "topProducts": "Najprodavaniji artikli",
+      "product": "Artikl",
+      "quantity": "Količina",
+      "productTotal": "Vrijednost (informativno)",
+      "noProducts": "Nema prodanih artikala u ovom razdoblju.",
+      "hours": "Narudžbe po satu",
+      "hoursCaption": "Broj narudžbi po satu (lokalno vrijeme), zbroj za cijelo razdoblje",
+      "hour": "Sat",
+      "orders": "Narudžbe",
+      "busiest": "Najprometniji sati: {hours}",
+      "noOrders": "Nema narudžbi u ovom razdoblju.",
+      "days": "Po danima",
+      "day": "Poslovni dan",
+      "refresh": "Osvježi"
+    },
+    "audit": {
+      "title": "Zapisnik promjena",
+      "intro": "Tko je što promijenio u lokalu. Zapisi se ne mogu mijenjati ni brisati.",
+      "family": "Vrsta promjene",
+      "allFamilies": "Sve promjene",
+      "from": "Od dana",
+      "to": "Do dana",
+      "show": "Prikaži",
+      "time": "Vrijeme",
+      "who": "Tko",
+      "what": "Promjena",
+      "details": "Detalji",
+      "empty": "Nema zapisa za odabrane filtre.",
+      "before": "Prije",
+      "after": "Poslije",
+      "nothing": "(ništa)",
+      "requestId": "Oznaka zahtjeva: {id}",
+      "actor": {
+        "STAFF": "zaposlenik",
+        "GUEST": "gost",
+        "SYSTEM": "sustav",
+        "PLATFORM": "platforma"
+      },
+      "formerMember": "bivši član",
+      "families": {
+        "venue": "Lokal",
+        "member": "Zaposlenici",
+        "invitation": "Pozivnice",
+        "table": "Stolovi",
+        "qr": "QR kodovi",
+        "category": "Kategorije",
+        "product": "Proizvodi",
+        "modifier_group": "Grupe modifikatora",
+        "modifier": "Modifikatori",
+        "media": "Slike",
+        "order": "Narudžbe",
+        "auth": "Prijava"
+      },
+      "verbs": {
+        "created": "dodano",
+        "updated": "izmijenjeno",
+        "deleted": "obrisano",
+        "price_changed": "promijenjena cijena",
+        "legal_updated": "izmijenjeni pravni podaci",
+        "rotated": "zamijenjen",
+        "revoked": "opozvano",
+        "cancelled": "otkazano",
+        "role_changed": "promijenjena uloga",
+        "removed": "uklonjen",
+        "disabled": "onemogućen",
+        "enabled": "omogućen",
+        "accepted": "prihvaćeno",
+        "uploaded": "učitano",
+        "rejected": "odbijeno",
+        "upload_expired": "učitavanje isteklo"
+      }
     }
   },
   "account": {

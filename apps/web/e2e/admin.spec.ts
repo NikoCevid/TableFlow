@@ -284,6 +284,56 @@ test.describe.serial('venue administration (manager)', () => {
     }
   });
 
+  test('analytics: today in business days, from the worker, informative only', async () => {
+    await nav(page, 'Analitika').click();
+    await expect(page.getByRole('heading', { name: 'Analitika', level: 2 })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Danas' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // Today's orders (the board's, the guests' and the one rejected above), once
+    // the worker has aggregated them (every 10 s in this run).
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Zadnjih 7 dana' }).click();
+      await page.getByRole('button', { name: 'Danas' }).click();
+      await expect(page.getByTestId('analytics-report')).toBeVisible();
+      await expect(page.getByTestId('stat-placed').locator('dd')).not.toHaveText('0');
+      await expect(page.getByText('Podaci se upravo ažuriraju')).toHaveCount(0);
+    }).toPass({ timeout: 45_000, intervals: [2000] });
+    await expect(page.getByText(/nisu računi ni promet za porez/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Najprodavaniji artikli' })).toBeVisible();
+    await expect(page.getByText(/^Najprometniji sati: /)).toBeVisible();
+    await expectAccessible(page);
+
+    // A period the API would refuse is not sent.
+    await page.getByLabel('Od (poslovni dan)').fill('2026-01-01');
+    await page.getByLabel('Do (poslovni dan)').fill('2026-06-30');
+    await page.getByRole('button', { name: 'Prikaži' }).click();
+    await expect(alert(page)).toHaveText(
+      'Razdoblje mora biti najviše 92 dana, a početak ne smije biti nakon kraja.',
+    );
+  });
+
+  test('audit log: who changed what, with before and after', async () => {
+    await nav(page, 'Zapisnik promjena').click();
+    await page.getByRole('combobox', { name: 'Vrsta promjene' }).selectOption({ label: 'Stolovi' });
+    await page.getByRole('button', { name: 'Prikaži' }).click();
+    const created = page.locator('[data-testid="audit-row"][data-action="table.created"]');
+    await expect(created.first()).toBeVisible();
+    await expect(
+      page.locator('[data-testid="audit-row"]:not([data-action^="table."])'),
+    ).toHaveCount(0);
+    await expectAccessible(page);
+    const updated = page.locator('[data-testid="audit-row"][data-action="table.updated"]').first();
+    await expect(updated).toContainText('Stolovi: izmijenjeno');
+    await updated.getByRole('button', { name: 'Detalji' }).click();
+    const detail = page.getByTestId('audit-detail');
+    await expect(detail).toContainText('Prije');
+    await expect(detail).toContainText('orderingEnabled');
+    await expectAccessible(page);
+    await dialog(page).getByRole('button', { name: 'Zatvori' }).click();
+  });
+
   test('a waiter is not let into the administration', async ({ browser }) => {
     const waiterContext = await browser.newContext();
     const waiter = await waiterContext.newPage();

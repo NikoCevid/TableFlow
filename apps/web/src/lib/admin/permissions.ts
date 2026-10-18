@@ -15,6 +15,8 @@ export function canAdminister(membership: Pick<Membership, 'permissions'>): bool
     can(membership, 'menu.write') ||
     can(membership, 'table.write') ||
     can(membership, 'member.read') ||
-    can(membership, 'venue.update')
+    can(membership, 'venue.update') ||
+    can(membership, 'analytics.read') ||
+    can(membership, 'audit.read')
   );
 }

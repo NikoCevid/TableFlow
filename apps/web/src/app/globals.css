@@ -581,3 +581,70 @@ fieldset.row-actions {
     color: #000;
   }
 }
+
+/* ---- Analytics: orders per hour (one series, the accent; table alternative below) ---- */
+
+.hour-chart {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  align-items: end;
+  height: 10rem;
+  margin-top: var(--tf-space-5);
+  border-bottom: 1px solid var(--tf-border);
+}
+.hour-chart__col {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+}
+.hour-chart__bar {
+  display: block;
+  width: min(100%, 24px);
+  background: var(--tf-accent);
+  border-radius: 4px 4px 0 0;
+}
+.hour-chart__tip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + var(--tf-space-1));
+  white-space: nowrap;
+  padding: var(--tf-space-1) var(--tf-space-2);
+  border-radius: var(--tf-radius);
+  background: var(--tf-surface);
+  border: 1px solid var(--tf-border);
+  box-shadow: var(--tf-shadow);
+  color: var(--tf-text);
+  font-size: var(--tf-text-sm);
+  z-index: 1;
+}
+.hour-chart__col:hover .hour-chart__tip {
+  display: block;
+}
+.hour-chart__axis {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  color: var(--tf-text-muted);
+  font-size: var(--tf-text-sm);
+  margin-bottom: var(--tf-space-3);
+}
+.audit-diff {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--tf-space-3);
+}
+.audit-diff pre {
+  margin: 0;
+  padding: var(--tf-space-3);
+  background: var(--tf-surface-muted);
+  border-radius: var(--tf-radius);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-text-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 20rem;
+  overflow: auto;
+}
