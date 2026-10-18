@@ -3,6 +3,7 @@ import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -23,6 +24,8 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Rendered per request: the scripts carry this response's CSP nonce (src/proxy.ts).
+  await connection();
   const locale = await getLocale();
   const t = await getTranslations('app');
   return (

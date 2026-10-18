@@ -4,32 +4,13 @@ import { parseApiOrigin } from './src/lib/env.ts';
 
 // Fails the build (and `next dev`) at once when the API origin is missing or unsafe.
 const apiOrigin = parseApiOrigin(process.env.NEXT_PUBLIC_API_ORIGIN);
-const apiSocketOrigin = apiOrigin.replace(/^http/, 'ws');
 const development = process.env.NODE_ENV === 'development';
 // HTTPS deployments (staging, production) also tell browsers to stay on HTTPS.
 const https = apiOrigin.startsWith('https://');
 
-/**
- * A baseline Content Security Policy. Next.js still needs inline scripts for
- * hydration; a nonce-based policy without 'unsafe-inline' is phase 10
- * (security hardening).
- */
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${development ? " 'unsafe-eval'" : ''}`,
-  "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${apiOrigin}`,
-  "font-src 'self'",
-  `connect-src 'self' ${apiOrigin} ${apiSocketOrigin}`,
-  "media-src 'self' data:",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "object-src 'none'",
-].join('; ');
+// The Content Security Policy (with a nonce per response) is set in src/proxy.ts.
 
 const securityHeaders = [
-  { key: 'Content-Security-Policy', value: contentSecurityPolicy },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   ...(https && !development
     ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]

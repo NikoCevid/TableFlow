@@ -132,3 +132,22 @@ export function sha256Hex(value: string): string {
 export function randomToken(): string {
   return randomBytes(32).toString('base64url');
 }
+
+/**
+ * Collects Content Security Policy violations of a page across navigations
+ * (a refused script or style shows up here, not as a visible failure).
+ */
+export async function watchCsp(page: Page): Promise<string[]> {
+  const violations: string[] = [];
+  await page.exposeFunction('__reportCspViolation', (text: string) => {
+    violations.push(text);
+  });
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (event) => {
+      const report = (window as unknown as { __reportCspViolation: (text: string) => void })
+        .__reportCspViolation;
+      report(`${event.violatedDirective} ${event.blockedURI} at ${document.location.pathname}`);
+    });
+  });
+  return violations;
+}

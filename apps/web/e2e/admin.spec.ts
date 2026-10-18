@@ -10,6 +10,7 @@ import {
   sha256Hex,
   signIn,
   sql,
+  watchCsp,
 } from './support.ts';
 
 /** A 1x1 PNG: the server inspects and re-encodes every upload. */
@@ -31,10 +32,12 @@ test.describe.serial('venue administration (manager)', () => {
   let context: BrowserContext;
   let page: Page;
   let adminUrl = '';
+  let violations: string[] = [];
 
   test.beforeAll(async ({ browser }) => {
     context = await browser.newContext();
     page = await context.newPage();
+    violations = await watchCsp(page);
   });
   test.afterAll(async () => {
     await context.close();
@@ -332,6 +335,10 @@ test.describe.serial('venue administration (manager)', () => {
     await expect(detail).toContainText('orderingEnabled');
     await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Zatvori' }).click();
+  });
+
+  test('every administration page ran under the strict policy without a violation', () => {
+    expect(violations).toEqual([]);
   });
 
   test('a waiter is not let into the administration', async ({ browser }) => {
