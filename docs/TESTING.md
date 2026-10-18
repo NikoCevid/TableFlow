@@ -261,7 +261,41 @@ token kept in the address bar until the end: the test only looked at the
 final URL); the test now checks the address bar at the moment the token is
 sent.
 
+## Phase 8: administration UI
+
+- `apps/web/src/lib/admin/admin.test.ts`: form checks with the shared
+  schemas (field codes, refinements), the API's 422 field errors, changed
+  fields (by value), translations kept, prices (property test: shown and
+  parsed back), what the permission list shows, the order query, URLs and
+  QR ETags, image type and size, uploads (no cookie to storage, cookie to the
+  API, refusals and network failures), dates in the venue's zone.
+- `apps/web/src/lib/account/account.test.ts`: the token in the fragment
+  (only well-formed tokens), the new-password check.
+- `apps/web/src/lib/messages.test.ts`: every validation code and venue
+  status has a Croatian text; admin orders say "not a receipt".
+- API: `contract.test.ts` checks every administration answer against its
+  documented schema.
+- `apps/web/e2e/admin.spec.ts` (desktop viewport, axe on every page and
+  dialog): a manager sets up the second factor and administers the menu
+  (a bad price stays in the browser, image upload, edit, sold out, hide with
+  confirmation, the guest menu no longer shows it), tables and QR codes
+  (create, replace: another code becomes active, pause), staff (only waiter
+  and kitchen can be given, an owner cannot be touched, invitation accepted
+  in another browser, password changed, member disabled, an invitation
+  revoked), settings (legal data read-only for a manager, a concurrent change
+  is explained) and orders (filters, history, rejecting asks first; the
+  guest sees it cancelled). A waiter is refused; a platform administrator
+  opens a venue (an invalid OIB is refused); forgotten and reset password.
+
+The whole e2e suite (28 tests) runs on the production build and on
+`next dev`. The first runs found real defects, now fixed: a stale version
+used by a second click on a row (A-133), the settings result lost when the
+form remounted, and the shared `Dialog` cancelling the order detail when the
+confirmation opened (A-142). Unit mutants (cookie sent to storage,
+changed-field comparison by reference, token format, price formatting) are
+all caught.
+
 ## Later phases
 
 - k6 load test and chaos tests: phase 10.
-- End-to-end tests for the guest UI and the admin UI: phases 7, 8 and 11.
+- Failure end-to-end tests across the whole flow: phase 11.

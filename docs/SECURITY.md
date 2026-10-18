@@ -325,6 +325,13 @@ a busy table would lock itself.
 - The second-factor QR code is drawn in the browser from the enrolment
   answer; the secret is sent nowhere else.
 - Signing out only counts when the server confirms it (A-117).
+- Administration (A-131 to A-140): permissions only hide controls; every
+  change sends `If-Match` and a conflict is explained, never merged;
+  destructive actions (delete, deactivate, hide, disable, remove, revoke,
+  replace a QR code, cancel an order) ask first. Image bytes go to a
+  pre-signed URL without cookies or referrer. E-mail tokens stay in the URL
+  fragment (never sent to a server by the browser) and are removed from the
+  address bar at once.
 
 ## Menu
 

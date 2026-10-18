@@ -23,8 +23,9 @@ only fiscal system and the guest pays the waiter.
 | 5     | Orders, state machine, pricing, idempotency     | done    |
 | 6     | Waiter dashboard, realtime, worker              | done    |
 | 7     | Guest UI                                        | done    |
-| 8     | Admin UI                                        | next    |
-| 9-13  | Analytics, hardening, deploy                    | planned |
+| 8     | Admin UI                                        | done    |
+| 9     | Audit browsing, basic analytics                 | next    |
+| 10-13 | Hardening, e2e/failure tests, deploy            | planned |
 
 ## Requirements
 

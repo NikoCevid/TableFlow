@@ -24,7 +24,7 @@ export default function SettingsPage() {
   const t = useTranslations();
   const errorText = useErrorText();
   const { venueId } = useAdmin();
-  const { state, reload } = useResource(
+  const { state, reloaded } = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}', { params: { path: { venueId } } })),
     [venueId],
   );
@@ -48,7 +48,7 @@ export default function SettingsPage() {
         <SettingsForm
           key={state.value.version}
           venue={state.value}
-          reload={reload}
+          reloaded={reloaded}
           onResult={setResult}
         />
       ) : null}
@@ -71,11 +71,11 @@ interface Result {
 
 function SettingsForm({
   venue,
-  reload,
+  reloaded,
   onResult: setResult,
 }: {
   readonly venue: Venue;
-  readonly reload: () => void;
+  readonly reloaded: () => Promise<void>;
   readonly onResult: (result: Result | null) => void;
 }) {
   const t = useTranslations();
@@ -126,8 +126,9 @@ function SettingsForm({
           body: checked.data,
         }),
       );
+      // Said once the form shows the saved state (it remounts with the new version).
+      await reloaded();
       setResult({ ok: true, text: t('common.saved') });
-      reload();
     } catch (error) {
       const fields = apiFieldErrors(error);
       if (fields !== null) setErrors(fields);
@@ -138,7 +139,7 @@ function SettingsForm({
             ? t('common.conflict')
             : errorText(error),
       });
-      if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') reload();
+      if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') await reloaded();
     } finally {
       setBusy(false);
     }
@@ -262,6 +263,11 @@ function SettingsForm({
           />
         </div>
       </fieldset>
+      {fieldError('') === undefined ? null : (
+        <Alert tone="warning" live="alert">
+          {fieldError('')}
+        </Alert>
+      )}
       <div>
         <Button type="submit" busy={busy}>
           {t('common.save')}

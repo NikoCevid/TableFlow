@@ -49,6 +49,7 @@ function FormDialog({
   busy,
   disabled = false,
   failure,
+  formError,
   onClose,
   onSubmit,
   children,
@@ -59,6 +60,8 @@ function FormDialog({
   readonly busy: boolean;
   readonly disabled?: boolean;
   readonly failure: unknown;
+  /** An error of the whole form (e.g. nothing was changed). */
+  readonly formError: string | undefined;
   readonly onClose: () => void;
   readonly onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
   readonly children: ReactNode;
@@ -83,6 +86,11 @@ function FormDialog({
     >
       <form id={formId} className="tf-stack" onSubmit={onSubmit} noValidate>
         {children}
+        {formError === undefined ? null : (
+          <Alert tone="warning" live="alert">
+            {formError}
+          </Alert>
+        )}
         {failure === null ? null : (
           <Alert tone="danger" live="alert">
             {errorText(failure)}
@@ -174,6 +182,7 @@ export function CategoryDialog({
       formId="category-form"
       busy={form.busy}
       failure={form.failure}
+      formError={fieldError('')}
       onClose={close}
       onSubmit={submit}
     >
@@ -350,6 +359,7 @@ function ProductForm({
       busy={form.busy}
       disabled={uploading}
       failure={form.failure}
+      formError={fieldError('')}
       onClose={close}
       onSubmit={submit}
     >
@@ -536,6 +546,7 @@ export function GroupDialog({
       formId="group-form"
       busy={form.busy}
       failure={form.failure}
+      formError={fieldError('')}
       onClose={close}
       onSubmit={submit}
     >
@@ -647,6 +658,7 @@ export function ModifierDialog({
       formId="modifier-form"
       busy={form.busy}
       failure={form.failure}
+      formError={fieldError('')}
       onClose={close}
       onSubmit={submit}
     >

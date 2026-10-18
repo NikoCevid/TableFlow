@@ -240,8 +240,13 @@ functions (A-106); every time is the database's (A-107).
 
 `apps/web` (Next.js App Router, `next-intl`, Croatian first). Route groups
 `(staff)` (sign-in, second factor), `(waiter)` (venues, board) and `(guest)`
-(`/menu`, `/cart`, `/orders`), plus the QR landing `/t/<token>`; `(admin)`
-follows. The guest's session and basket live in `GuestProvider`
+(`/menu`, `/cart`, `/orders`), plus the QR landing `/t/<token>`, and
+`(admin)` (`/venues/:id/admin/...`: overview, menu, tables and QR, staff,
+settings, orders). Account pages (`/account`, `/forgot-password`,
+`/reset-password`, `/invitation`) and the platform page (`/platform`) are in
+`(staff)`. Admin helpers (`src/lib/admin`: form checks with the shared
+schemas, changed-field diffs, prices, uploads, the order query) are pure and
+unit-tested. The guest's session and basket live in `GuestProvider`
 (`src/lib/guest`); the basket is priced by the shared `priceOrder`. Pages are rendered in the browser and talk to the API
 with the typed client (`packages/api-client`) and the API's cookie; the web
 server has no session and no business rules (A-114). The board's state lives

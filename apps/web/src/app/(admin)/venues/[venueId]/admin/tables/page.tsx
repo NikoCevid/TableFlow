@@ -36,8 +36,8 @@ import { DEFAULT_TIME_ZONE } from '../../../../../../i18n/locales.ts';
 const GRACE_CHOICES = [0, 15, 60, 240, MAX_QR_GRACE_MINUTES] as const;
 
 type Pending =
-  | { readonly kind: 'deactivate' | 'delete' | 'revoke'; readonly table: TableView }
-  | { readonly kind: 'rotate'; readonly table: TableView; readonly qr: TableQr };
+  | { readonly kind: 'deactivate' | 'delete'; readonly table: TableView }
+  | { readonly kind: 'rotate' | 'revoke'; readonly table: TableView; readonly qr: TableQr };
 
 export default function TablesPage() {
   const t = useTranslations();
@@ -57,6 +57,15 @@ export default function TablesPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const path = (tableId: string) => ({ path: { venueId, tableId } });
+
+  /** Someone changed the table meanwhile: show the current state and say so. */
+  const conflict = () => {
+    setEditing(null);
+    setPending(null);
+    setIssued(null);
+    setNotice({ ok: false, text: t('common.conflict') });
+    reload();
+  };
 
   const patch = async (table: TableView, body: Record<string, unknown>) => {
     setNotice(null);
@@ -190,6 +199,7 @@ export default function TablesPage() {
                     <Button
                       variant="secondary"
                       onClick={() => {
+                        setIssued(null);
                         setQrOf(table);
                       }}
                     >
@@ -216,6 +226,7 @@ export default function TablesPage() {
         onClose={() => {
           setEditing(null);
         }}
+        onConflict={conflict}
         onSaved={(result) => {
           setEditing(null);
           if (result !== null) setIssued(result);
@@ -231,9 +242,9 @@ export default function TablesPage() {
           setQrOf(null);
           setPending({ kind: 'rotate', table, qr });
         }}
-        onRevoke={(table) => {
+        onRevoke={(table, qr) => {
           setQrOf(null);
-          setPending({ kind: 'revoke', table });
+          setPending({ kind: 'revoke', table, qr });
         }}
       />
       <PendingAction
@@ -241,6 +252,7 @@ export default function TablesPage() {
         onClose={() => {
           setPending(null);
         }}
+        onConflict={conflict}
         onDone={(result) => {
           setPending(null);
           if (result !== null) setIssued(result);
@@ -255,9 +267,11 @@ function TableDialog({
   table,
   onClose,
   onSaved,
+  onConflict,
 }: {
   readonly table: TableView | 'new' | null;
   readonly onClose: () => void;
+  readonly onConflict: () => void;
   readonly onSaved: (issued: { table: TableView; code: NewQrCode } | null) => void;
 }) {
   const t = useTranslations();
@@ -332,9 +346,14 @@ function TableDialog({
       );
       onSaved(null);
     } catch (error) {
+      if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') {
+        setErrors({});
+        setFailure(null);
+        onConflict();
+        return;
+      }
       setErrors(apiFieldErrors(error) ?? {});
-      setFailure(error instanceof ApiError && error.code === 'VERSION_CONFLICT' ? null : error);
-      if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') onSaved(null);
+      setFailure(error);
     } finally {
       setBusy(false);
     }
@@ -389,6 +408,11 @@ function TableDialog({
           defaultValue={existing?.area ?? ''}
           error={fieldError('area')}
         />
+        {fieldError('') === undefined ? null : (
+          <Alert tone="warning" live="alert">
+            {fieldError('')}
+          </Alert>
+        )}
         {failure === null ? null : (
           <Alert tone="danger" live="alert">
             {errorText(failure)}
@@ -408,7 +432,7 @@ function QrDialog({
   readonly table: TableView | null;
   readonly onClose: () => void;
   readonly onRotate: (table: TableView, qr: TableQr) => void;
-  readonly onRevoke: (table: TableView) => void;
+  readonly onRevoke: (table: TableView, qr: TableQr) => void;
 }) {
   const t = useTranslations();
   const tt = useTranslations('admin.tables');
@@ -491,7 +515,7 @@ function QrDialog({
                   <Button
                     variant="danger"
                     onClick={() => {
-                      onRevoke(table);
+                      onRevoke(table, qr);
                     }}
                   >
                     {tt('revoke')}
@@ -510,9 +534,11 @@ function PendingAction({
   pending,
   onClose,
   onDone,
+  onConflict,
 }: {
   readonly pending: Pending | null;
   readonly onClose: () => void;
+  readonly onConflict: () => void;
   readonly onDone: (issued: { table: TableView; code: NewQrCode } | null) => void;
 }) {
   const tc = useTranslations('common');
@@ -553,18 +579,18 @@ function PendingAction({
           );
           onDone(null);
           break;
-        case 'revoke': {
-          const qr = await call(
-            api().GET('/api/v1/venues/{venueId}/tables/{tableId}/qr', { params }),
-          );
+        case 'revoke':
+          // The code the user SAW: if it was replaced meanwhile, the server refuses.
           await call(
             api().DELETE('/api/v1/venues/{venueId}/tables/{tableId}/qr', {
-              params: { ...params, header: { 'If-Match': qrIfMatch(qr.active?.id ?? null) } },
+              params: {
+                ...params,
+                header: { 'If-Match': qrIfMatch(pending.qr.active?.id ?? null) },
+              },
             }),
           );
           onDone(null);
           break;
-        }
         case 'rotate': {
           const code = await call(
             api().POST('/api/v1/venues/{venueId}/tables/{tableId}/qr/rotate', {
@@ -581,7 +607,12 @@ function PendingAction({
       }
       setGrace(0);
     } catch (failure) {
-      setError(failure);
+      if (failure instanceof ApiError && failure.code === 'VERSION_CONFLICT') {
+        setGrace(0);
+        onConflict();
+      } else {
+        setError(failure);
+      }
     } finally {
       setBusy(false);
     }

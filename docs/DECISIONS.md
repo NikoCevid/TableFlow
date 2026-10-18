@@ -591,6 +591,60 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
 - **A-130 Guest end-to-end tests run on a phone viewport** (Pixel 7), staff
   tests on a tablet.
 
+### Phase 8: administration UI
+
+- **A-131 Admin lives at `/venues/:id/admin/...`** (route group `(admin)`),
+  desktop first. It opens for members with any of `menu.write`,
+  `table.write`, `member.read`, `venue.update` (owners and managers); the
+  navigation shows only what the member's permission list (from `/auth/me`)
+  allows. Hiding is a convenience: the API decides on every request.
+- **A-132 Forms check with the API's own Zod schemas** (`check()`), so the
+  messages match; the API validates again and its 422 field errors are
+  shown on the same fields. Error texts are translated codes, never raw
+  messages.
+- **A-133 Edits send only the changed fields** (`changedFields`) with
+  `If-Match`. A `VERSION_CONFLICT` closes the form, reloads and says that
+  someone else changed the data; nothing is merged or retried
+  automatically. Saving an unchanged form says "nothing changed". A row's
+  buttons are disabled until its change AND the reload are done, so a
+  second click never uses an old version.
+- **A-134 Admin data is never shown stale as current**: a new filter or item
+  shows "loading", and a failed reload shows the error, not the previous
+  answer.
+- **A-135 Revoking or replacing a QR code sends the ETag of the code the user
+  saw** (not one fetched at confirmation), so a code replaced by someone
+  else meanwhile is not revoked by accident.
+- **A-136 Prices are typed as text** ("3,50" or "3.50") and parsed by the
+  shared `parseToMinorUnits` into cents; shown back with integer arithmetic.
+- **A-137 Images**: only JPEG, PNG, WebP up to 10 MB are offered; the bytes go
+  to a pre-signed storage URL **without credentials** and with
+  `no-referrer`, or through the API with the cookie when the API says so;
+  the server inspects and re-encodes. Removing an image from a product
+  leaves the file (cleanup: Q-12).
+- **A-138 Translations**: the admin edits Croatian (required) and English
+  names; languages it does not show are kept, never erased.
+- **A-139 E-mail links carry the token in the URL fragment**; the page reads
+  it once, removes it from the address bar and history, and keeps it per page
+  (a reset token never reaches the invitation page). A weak new password
+  is refused in the browser before the reset link is used.
+- **A-140 Invitations**: a signed-in user accepts for the current account
+  (the second factor must be finished first; the link is opened again);
+  otherwise a new account is created (name, password). An existing account
+  that is not signed in is told to sign in and open the link again (the
+  token is never carried through the sign-in URL).
+- **A-141 Platform page** (`/platform`): list and open venues with an owner
+  invitation. It gives no access to any venue's data.
+- **A-142 Dialogs**: the shared `Dialog` reports only a close by the user
+  (Escape, cancel), not a close the page asked for; closing one dialog to
+  open a confirmation no longer cancels the first action.
+- **A-143 Admin end-to-end tests run on a desktop viewport** (1440×900). The
+  manager's story is one signed-in page (a TOTP code can be used only once).
+  The invitation e-mail is not reachable in tests: the test gives the
+  pending invitation a token it knows, directly in the database.
+- **A-144 Analytics and audit browsing move to phase 9** together with their
+  API; the overview shows only current counts (active, waiting, ready
+  orders; tables; products).
+
 ### Configuration
 
 - **A-16 Production has no valid `EMAIL_PROVIDER` yet.** `console` is forbidden

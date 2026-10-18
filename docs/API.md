@@ -121,13 +121,13 @@ Notes:
 
 ## Venues
 
-| Method and path          | Access                 | Body / query                                   | Success                                     |
-| ------------------------ | ---------------------- | ---------------------------------------------- | ------------------------------------------- |
-| `GET /venues`            | signed in              |                                                | 200 list of the caller's active memberships |
-| `GET /venues/:venueId`   | `venue.read`           |                                                | 200 venue, `ETag: "<version>"`              |
-| `PATCH /venues/:venueId` | `venue.update`         | any subset of the settings, **`If-Match`**     | 200 venue, new `ETag`                       |
-| `POST /platform/venues`  | platform administrator | `{ name, ownerEmail, ...optional legal data }` | 201 `{ id, name, ownerInvitation }`         |
-| `GET /platform/venues`   | platform administrator | `?limit=1..100&offset=0..`                     | 200 basic venue data only                   |
+| Method and path          | Access                 | Body / query                                   | Success                                                  |
+| ------------------------ | ---------------------- | ---------------------------------------------- | -------------------------------------------------------- |
+| `GET /venues`            | signed in              |                                                | 200 list of the caller's active memberships              |
+| `GET /venues/:venueId`   | `venue.read`           |                                                | 200 venue, `ETag: "<version>"`                           |
+| `PATCH /venues/:venueId` | `venue.update`         | any subset of the settings, **`If-Match`**     | 200 venue, new `ETag`                                    |
+| `POST /platform/venues`  | platform administrator | `{ name, ownerEmail, ...optional legal data }` | 201 `{ id, name, ownerInvitation }`                      |
+| `GET /platform/venues`   | platform administrator | `?limit=1..100&offset=0..`                     | 200 `[{ id, name, legalName, city, status, createdAt }]` |
 
 `PATCH` fields: `name`, `address`, `city`, `postalCode`, `contactEmail`,
 `contactPhone`, `timezone`, `acceptanceMode` (`AUTO` | `MANUAL`),
@@ -568,4 +568,6 @@ The source of truth is `packages/shared/src/permissions.ts`.
 ## Not in this phase
 
 The guest UI (phase 7) and the admin UI (phase 8) use these same endpoints.
+Since phase 8 every administration answer has a documented response schema
+in OpenAPI (and the typed client), checked by `apps/api/test/contract.test.ts`.
 Audit browsing and analytics endpoints arrive with phase 9.

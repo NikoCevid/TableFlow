@@ -128,14 +128,26 @@ test.describe.serial('venue administration (manager)', () => {
     await expect(row).toBeVisible();
     await expectAccessible(page);
 
-    await row.getByRole('button', { name: 'QR kod' }).click();
-    await expect(dialog(page).getByRole('img', { name: 'QR kod E2E-1' })).toBeVisible();
+    const activeCode = async () => {
+      await row.getByRole('button', { name: 'QR kod' }).click();
+      await expect(dialog(page).getByRole('img', { name: 'QR kod E2E-1' })).toBeVisible();
+      return (
+        (await dialog(page)
+          .getByText(/^Aktivan \(…/)
+          .textContent()) ?? ''
+      );
+    };
+    const before = await activeCode();
+    await expect(notice(page)).toHaveCount(0);
     await dialog(page).getByRole('button', { name: 'Zamijeni QR kod' }).click();
     await expect(dialog(page)).toContainText('Zamijeniti QR kod stola E2E-1?');
     await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Zamijeni QR kod' }).click();
     await expect(dialog(page)).toBeHidden();
     await expect(notice(page)).toContainText('Novi QR kod je izdan');
+    // Another code is now the active one.
+    expect(await activeCode()).not.toBe(before);
+    await dialog(page).getByRole('button', { name: 'Zatvori' }).click();
 
     await row.getByRole('button', { name: 'Pauziraj naručivanje' }).click();
     await expect(row.getByText('Pauzirano', { exact: true })).toBeVisible();
@@ -333,7 +345,7 @@ test('forgotten password: the same answer for anyone, and a bad link changes not
   await page.getByLabel('Nova lozinka').fill('sasvim-nova-lozinka');
   await page.getByLabel('Ponovite novu lozinku').fill('sasvim-nova-lozinka');
   await page.getByRole('button', { name: 'Postavi lozinku' }).click();
-  await expect(alert(page)).toBeVisible();
+  await expect(alert(page)).toHaveText('Poveznica nije valjana ili je istekla.');
 
   await page.goto('/reset-password');
   await expect(alert(page)).toHaveText('Poveznica nije potpuna. Otvorite je ponovno iz e-maila.');

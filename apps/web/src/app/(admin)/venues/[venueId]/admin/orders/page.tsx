@@ -26,7 +26,13 @@ export default function AdminOrdersPage() {
   const errorText = useErrorText();
   const { venueId } = useAdmin();
   const [filters, setFilters] = useState<OrderFilters>(NO_ORDER_FILTERS);
-  const [extra, setExtra] = useState<{ items: StaffOrder[]; cursor: string | null } | null>(null);
+  // Further pages, tagged with the filters they were loaded for: a page that
+  // arrives after the filters changed is never mixed into the new list.
+  const [extra, setExtra] = useState<{
+    filters: OrderFilters;
+    items: StaffOrder[];
+    cursor: string | null;
+  } | null>(null);
   const [moreError, setMoreError] = useState<unknown>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -53,8 +59,9 @@ export default function AdminOrdersPage() {
     context.state.status === 'ready' ? context.state.value.timeZone : DEFAULT_TIME_ZONE;
   const tables = context.state.status === 'ready' ? context.state.value.tables : [];
   const first = state.status === 'ready' ? state.value : null;
-  const items = first === null ? [] : [...first.items, ...(extra?.items ?? [])];
-  const nextCursor = extra === null ? (first?.nextCursor ?? null) : extra.cursor;
+  const more = extra?.filters === filters ? extra : null;
+  const items = first === null ? [] : [...first.items, ...(more?.items ?? [])];
+  const nextCursor = more === null ? (first?.nextCursor ?? null) : more.cursor;
 
   const apply = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -72,18 +79,24 @@ export default function AdminOrdersPage() {
 
   const loadMore = async () => {
     if (nextCursor === null) return;
+    const requested = filters;
     setLoadingMore(true);
     setMoreError(null);
     try {
       const page = await call(
         api().GET('/api/v1/venues/{venueId}/orders', {
-          params: { path: { venueId }, query: ordersQuery(filters, nextCursor) },
+          params: { path: { venueId }, query: ordersQuery(requested, nextCursor) },
         }),
       );
-      setExtra((current) => ({
-        items: [...(current?.items ?? []), ...page.items],
-        cursor: page.nextCursor,
-      }));
+      setExtra((current) =>
+        current !== null && current.filters !== requested
+          ? current
+          : {
+              filters: requested,
+              items: [...(current?.filters === requested ? current.items : []), ...page.items],
+              cursor: page.nextCursor,
+            },
+      );
     } catch (error) {
       setMoreError(error);
     } finally {

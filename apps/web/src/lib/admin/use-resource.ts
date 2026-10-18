@@ -11,6 +11,10 @@ export type Resource<T> =
  * Something loaded from the API for an admin page. `reload()` fetches it
  * again (after every change, so the page always shows the server's state and
  * the current versions for If-Match).
+ *
+ * Never shows something stale as current: while `deps` change (another
+ * filter, another item) the state is `loading`, and a failed reload is an
+ * `error`, not the previous answer.
  */
 export function useResource<T>(
   load: () => Promise<T>,
@@ -21,7 +25,10 @@ export function useResource<T>(
   /** Reloads; resolves once the new answer (or failure) is in the state. */
   readonly reloaded: () => Promise<void>;
 } {
-  const [state, setState] = useState<Resource<T>>({ status: 'loading' });
+  const key = JSON.stringify(deps);
+  const [stored, setState] = useState<{ key: string; resource: Resource<T> } | null>(null);
+  const state: Resource<T> =
+    stored !== null && stored.key === key ? stored.resource : { status: 'loading' };
   const [attempt, setAttempt] = useState(0);
   const waiting = useRef<(() => void)[]>([]);
   const reload = useCallback(() => {
@@ -41,21 +48,21 @@ export function useResource<T>(
     load().then(
       (value) => {
         if (cancelled) return;
-        setState({ status: 'ready', value });
+        setState({ key, resource: { status: 'ready', value } });
         for (const resolve of waiting.current.splice(0)) resolve();
       },
       (error: unknown) => {
         if (cancelled) return;
-        setState((current) => (current.status === 'ready' ? current : { status: 'error', error }));
+        setState({ key, resource: { status: 'error', error } });
         for (const resolve of waiting.current.splice(0)) resolve();
       },
     );
     return () => {
       cancelled = true;
     };
-    // `load` is a new function on every render; `deps` say when it changes.
+    // `load` is a new function on every render; `deps` (as `key`) say when it changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, attempt]);
+  }, [key, attempt]);
 
   return { state, reload, reloaded };
 }

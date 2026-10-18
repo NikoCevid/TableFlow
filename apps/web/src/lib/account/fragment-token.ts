@@ -17,12 +17,16 @@ export function parseTokenFragment(hash: string): string | null {
 
 // Read once and kept in memory: the fragment is then removed from the address
 // bar and the history entry, so the token is not left behind on the device.
-let captured: string | null = null;
+// Kept per page, so a reset link's token never reaches the invitation page.
+let captured: { readonly path: string; readonly token: string } | null = null;
 
 function snapshot(): string | null {
+  const path = window.location.pathname;
   const fresh = parseTokenFragment(window.location.hash);
-  if (fresh !== null) captured = fresh;
-  return captured;
+  if (fresh !== null && (captured?.path !== path || captured.token !== fresh)) {
+    captured = { path, token: fresh };
+  }
+  return captured?.path === path ? captured.token : null;
 }
 
 const subscribe = () => () => undefined;
