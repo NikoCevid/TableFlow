@@ -14057,7 +14057,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              "pattern": "^20\\d{2}-\\d{2}-\\d{2}$"
             }
           },
           {
@@ -16286,7 +16286,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              "pattern": "^20\\d{2}-\\d{2}-\\d{2}$"
             }
           },
           {
@@ -16295,7 +16295,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              "pattern": "^20\\d{2}-\\d{2}-\\d{2}$"
             }
           }
         ],
@@ -16657,7 +16657,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              "pattern": "^20\\d{2}-\\d{2}-\\d{2}$"
             }
           },
           {
@@ -16666,7 +16666,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              "pattern": "^20\\d{2}-\\d{2}-\\d{2}$"
             }
           }
         ],
