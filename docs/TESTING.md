@@ -320,6 +320,29 @@ all caught.
 Mutants of the migration (no `marked_seq` check, cancelled orders counted,
 no mark on status change) are all caught.
 
+## Phase 10: security hardening
+
+- `apps/web/src/lib/csp.test.ts`: the policy (no inline scripts or eval in
+  production, nonce, upgrade on https) and the nonce (128 bits, never repeated).
+- `apps/web/e2e/security.spec.ts` (and a check in `admin.spec.ts`): a fresh
+  nonce per response on every script tag, page and API headers, no stack in
+  errors, and zero CSP violations on staff, guest and admin pages.
+- `apps/api/test/rbac.test.ts`: every change is rate limited; report reads are.
+- `apps/api/test/http.test.ts`: `X-Frame-Options: DENY`, server timeouts.
+- `apps/api/test/chaos.test.ts`: starts its own `redis-server`, kills it in the
+  middle of the service, checks orders are still taken, events wait and are
+  delivered once Redis is back, `/ready` reports it. Skipped locally without
+  `redis-server`; CI installs it and fails if it is missing.
+- `pnpm load` (`load/run.ts` + `load/orders.k6.js`, k6 on PATH or `K6=`): fresh
+  database `tableflow_load`, real API and worker, a burst of 50 simultaneous
+  orders then 3 minutes of service with 5 waiters; then the integrity checks
+  (outbox drained, orders = what k6 saw, no number gaps, analytics agree).
+  `GUESTS` and `SERVICE_DURATION` change the size. Weekly in CI
+  (`.github/workflows/load.yml`). Results: A-154.
+- `pnpm --filter @tableflow/web check:bundle` after a build: no server secret of
+  the build environment in the browser bundle (CI, after the e2e build).
+- Secret scan: `gitleaks git .` over the whole history (CI: gitleaks action).
+
 ## Later phases
 
 - k6 load test and chaos tests: phase 10.

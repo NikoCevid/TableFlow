@@ -247,7 +247,7 @@ settings, orders). Account pages (`/account`, `/forgot-password`,
 `(staff)`. Admin helpers (`src/lib/admin`: form checks with the shared
 schemas, changed-field diffs, prices, uploads, the order query) are pure and
 unit-tested. The guest's session and basket live in `GuestProvider`
-(`src/lib/guest`); the basket is priced by the shared `priceOrder`. Pages are rendered in the browser and talk to the API
+(`src/lib/guest`); the basket is priced by the shared `priceOrder`. Every page is rendered per request (the strict CSP's nonce, `src/proxy.ts`, A-151); pages run in the browser and talk to the API
 with the typed client (`packages/api-client`) and the API's cookie; the web
 server has no session and no business rules (A-114). The board's state lives
 outside React (`BoardStore`) and is kept in step by `OrdersSync`

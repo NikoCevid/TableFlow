@@ -124,21 +124,31 @@ a wider, shared one. Someone who has used up their own budget cannot keep
 spending the budget of a table, of a café's shared network address or of
 somebody else's e-mail address.
 
-| Route                                                     | Limits (default)                                                                          |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| login                                                     | 30 / 15 min per IP, 15 / 15 min per e-mail                                                |
-| MFA verify                                                | 5 / 5 min per session, 10 / 15 min per user                                               |
-| forgot password                                           | 10 / 15 min per IP, 3 / h per e-mail                                                      |
-| reset password                                            | 10 / 15 min per IP                                                                        |
-| accept invitation                                         | 20 / 15 min per IP                                                                        |
-| change password                                           | 10 / 15 min per user                                                                      |
-| create invitation                                         | 30 / h per user                                                                           |
-| create table, rotate QR                                   | 120 / h per user (rendering an image costs CPU)                                           |
-| **guest:** scan (`POST /guest/sessions`)                  | 10 / 5 min per address at one code, then 60 / 5 min per address, then 60 / 5 min per code |
-| change the menu (every write)                             | 600 / 10 min per user                                                                     |
-| upload an image (announce, send, complete, delete)        | 300 / 10 min per user                                                                     |
-| **guest:** read (`GET /guest/session`, `GET /guest/menu`) | 120 / min per guest session, then 1200 / min per address                                  |
-| **guest:** images (`GET /guest/media/:id`)                | 600 / min per guest session, then 6000 / min per address                                  |
+| Route                                                                     | Limits (default)                                                                          |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| login                                                                     | 30 / 15 min per IP, 15 / 15 min per e-mail                                                |
+| MFA verify                                                                | 5 / 5 min per session, 10 / 15 min per user                                               |
+| forgot password                                                           | 10 / 15 min per IP, 3 / h per e-mail                                                      |
+| reset password                                                            | 10 / 15 min per IP                                                                        |
+| accept invitation                                                         | 20 / 15 min per IP                                                                        |
+| change password                                                           | 10 / 15 min per user                                                                      |
+| create invitation                                                         | 30 / h per user                                                                           |
+| create table, rotate QR                                                   | 120 / h per user (rendering an image costs CPU)                                           |
+| **guest:** scan (`POST /guest/sessions`)                                  | 10 / 5 min per address at one code, then 60 / 5 min per address, then 60 / 5 min per code |
+| change the menu (every write)                                             | 600 / 10 min per user                                                                     |
+| upload an image (announce, send, complete, delete)                        | 300 / 10 min per user                                                                     |
+| **guest:** read (`GET /guest/session`, `GET /guest/menu`)                 | 120 / min per guest session, then 1200 / min per address                                  |
+| **guest:** images (`GET /guest/media/:id`)                                | 600 / min per guest session, then 6000 / min per address                                  |
+| **guest:** place an order                                                 | 10 / 10 min per guest session, then 200 / 10 min per address                              |
+| move or acknowledge an order                                              | 1200 / 10 min per user                                                                    |
+| every other staff change (venue, tables, QR revoke, members, invitations) | 300 / 10 min per user                                                                     |
+| analytics, audit log                                                      | 120 / 10 min per user                                                                     |
+| open a venue (platform)                                                   | 30 / h per user                                                                           |
+| realtime connection                                                       | 600 / min per address                                                                     |
+
+Every route that changes something has a limit; a test fails when a new one
+does not (the only reviewed exceptions: logout, and starting an MFA
+enrolment).
 
 Rule names (for `RATE_LIMIT_OVERRIDES`, see [ENVIRONMENT.md](./ENVIRONMENT.md)):
 `loginPerIp`, `loginPerEmail`, `mfaVerifyPerSession`, `mfaVerifyPerUser`,
@@ -147,7 +157,9 @@ Rule names (for `RATE_LIMIT_OVERRIDES`, see [ENVIRONMENT.md](./ENVIRONMENT.md)):
 `qrGeneratePerUser`, `menuWritePerUser`, `mediaWritePerUser`,
 `guestSessionCreatePerCodeAndIp`, `guestSessionCreatePerIp`,
 `guestSessionCreatePerCode`, `guestReadPerSession`, `guestReadPerIp`,
-`guestMediaPerSession`, `guestMediaPerIp`.
+`guestMediaPerSession`, `guestMediaPerIp`, `guestOrderCreatePerSession`,
+`guestOrderCreatePerIp`, `orderWritePerUser`, `staffWritePerUser`,
+`reportReadPerUser`, `platformWritePerUser`, `realtimeConnectPerIp`.
 
 When Redis is unavailable (or does not answer within a second):
 
@@ -444,27 +456,48 @@ not mounted in production.
   is used by migrations, seed and tests.
 - CI scans the history with gitleaks and runs `pnpm audit --audit-level high`.
 
+## Phase 10 hardening
+
+- **Strict CSP on every page** (A-151): scripts only with the response's nonce
+  (`'strict-dynamic'`), no `'unsafe-inline'`, no `'unsafe-eval'` in production;
+  `<style>` needs the nonce too, only style attributes are inline;
+  `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'none'`. Every page is
+  rendered per request. E2E asserts the header, a nonce on every script tag,
+  and zero CSP violations on staff, guest and admin pages (production and dev).
+- **Rate limits on every change** (A-152), enforced by a route-table test.
+- **HTTP server timeouts** against slow clients (headers 20 s, request 60 s,
+  keep-alive 65 s); `X-Frame-Options: DENY` on the API.
+- **Secrets**: gitleaks over the whole history (no finding); CI also scans the
+  built browser bundle for any server secret value of the build environment
+  (`pnpm --filter @tableflow/web check:bundle`).
+- **Supply chain**: `pnpm audit` clean at every level; third-party GitHub
+  Actions pinned to commits; Dependabot for npm and actions; k6 and gitleaks
+  downloads verified against their published checksums.
+- **Chaos** (A-153): Redis killed mid-service (`apps/api/test/chaos.test.ts`).
+- **Load** (A-154): `pnpm load` (k6, see [TESTING.md](./TESTING.md)).
+- The pen-test checklist with the evidence for each item:
+  [SECURITY-CHECKLIST.md](./SECURITY-CHECKLIST.md).
+
 ## Known gaps (tracked, not hidden)
 
-| Gap                                                                                                                                                                           | Where          |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| No production e-mail provider; `console` prints tokens to the log and is still allowed in staging                                                                             | A-16, Q-06     |
-| No procedure for a lost second factor                                                                                                                                         | Q-07           |
-| Failed logins of unknown e-mails grow the append-only audit table                                                                                                             | Q-08, Q-01     |
-| Mail is sent from an in-process queue until the worker and outbox exist                                                                                                       | A-48           |
-| No break-glass access for platform administrators (by design, later as an audited feature)                                                                                    | spec 8.2       |
-| No account-level notification e-mail on password change, new sign-in or MFA lock                                                                                              | not specified  |
-| Dependency and secret scanning, container scan, pen-test checklist, load and chaos tests                                                                                      | phase 10       |
-| The S3 adapter has only run against an in-process fake; one real upload against the chosen service is needed before staging                                                   | A-92, Q-11     |
-| A file whose deletion from storage failed stays in the bucket (unreachable through the API) until a sweep exists; objects can appear under `uploads/` that no row refers to   | Q-12, A-76     |
-| Images are served from the API origin, not from a separate domain or CDN                                                                                                      | Q-13           |
-| The guest menu is built from the database on every request (rate-limited, no server cache)                                                                                    | A-89, phase 10 |
-| Someone inside a venue (on its Wi-Fi) can use up that address's scan budget and delay new scans from the same network for a few minutes; guests on mobile data are unaffected | A-57           |
-| A `/t/<token>` link sent to a seated guest moves them to another table when opened; the web app must ask before switching                                                     | phase 7        |
-| The staff cookie `tf_session` has no `__Host-` prefix (the name is fixed by the specification)                                                                                | Q-09           |
-| Expired guest sessions are not purged yet (worker, phase 6)                                                                                                                   | Q-02           |
+| Gap                                                                                                                                                                           | Where         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| No production e-mail provider; `console` prints tokens to the log and is still allowed in staging                                                                             | A-16, Q-06    |
+| No procedure for a lost second factor                                                                                                                                         | Q-07          |
+| Failed logins of unknown e-mails grow the append-only audit table                                                                                                             | Q-08, Q-01    |
+| Mail is sent from an in-process queue until the worker and outbox exist                                                                                                       | A-48          |
+| No break-glass access for platform administrators (by design, later as an audited feature)                                                                                    | spec 8.2      |
+| No account-level notification e-mail on password change, new sign-in or MFA lock                                                                                              | not specified |
+| Container image scan (there are no images before deployment) and an external penetration test                                                                                 | phase 12/13   |
+| The S3 adapter has only run against an in-process fake; one real upload against the chosen service is needed before staging                                                   | A-92, Q-11    |
+| A file whose deletion from storage failed stays in the bucket (unreachable through the API) until a sweep exists; objects can appear under `uploads/` that no row refers to   | Q-12, A-76    |
+| Images are served from the API origin, not from a separate domain or CDN                                                                                                      | Q-13          |
+| The guest menu is built from the database on every request (rate-limited, no server cache; ~150 menus/s on the 2-core test machine with everything on it)                     | A-89, A-154   |
+| Someone inside a venue (on its Wi-Fi) can use up that address's scan budget and delay new scans from the same network for a few minutes; guests on mobile data are unaffected | A-57          |
+| A `/t/<token>` link sent to a seated guest moves them to another table when opened; the web app must ask before switching                                                     | phase 7       |
+| The staff cookie `tf_session` has no `__Host-` prefix (the name is fixed by the specification)                                                                                | Q-09          |
+| Expired guest sessions are not purged yet (worker, phase 6)                                                                                                                   | Q-02          |
 
-| The web app's CSP still allows inline scripts and styles (Next.js hydration); a nonce-based policy is planned | A-119, phase 10 |
-| The outbox claim ranks every pending event on each call: fine for normal traffic, expensive after a very long Redis outage; to be measured in the load test | A-108, phase 10 |
+| The outbox claim ranks every pending event on each call: fine for normal traffic and after the outages tested (chaos test); not measured after an outage of hours | A-108 |
 | A socket opened at the very moment its session is revoked can stay open until the next re-check (at most 30 s); it carries no data | A-109 |
 | Browsers may silence the board's alarm sound (iOS: calls, other apps, lock screen); the board then says the sound is off, and the visual alarm stays | A-116 |

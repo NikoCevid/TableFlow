@@ -679,6 +679,43 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   contrast ≥ 3:1 in both themes), hidden from screen readers, with the same
   numbers in a table below it.
 
+### Phase 10: security hardening
+
+- **A-151 Strict CSP with a nonce** (replaces the A-119 baseline): `src/proxy.ts`
+  sets a fresh 128-bit nonce and the policy on every page response; the root
+  layout renders per request (`connection()`), so Next.js puts the nonce on
+  its scripts. `script-src 'self' 'nonce-…' 'strict-dynamic'` (plus
+  `'unsafe-eval'` only in development), `style-src-elem` with the nonce
+  (development: `'unsafe-inline'`, hot reloading), `style-src-attr
+'unsafe-inline'` (React style attributes cannot run code). Cost: no static
+  pages (every page is rendered per request), accepted for a private app.
+- **A-152 Every route that changes something is rate limited**; new rules
+  `staffWritePerUser` (300 / 10 min), `reportReadPerUser` (120 / 10 min),
+  `platformWritePerUser` (30 / h), all failing open (staff). A route-table test
+  fails for a new unlimited change. HTTP timeouts: headers 20 s, request 60 s,
+  keep-alive 65 s (longer than a load balancer's 60 s idle timeout).
+- **A-153 Chaos**: Redis is not a source of truth. With Redis dead, orders and
+  status changes are still taken (PostgreSQL), `/ready` says 503, events wait
+  in the outbox, clients catch up over REST, and the worker publishes
+  everything once Redis is back. Guest endpoints whose rate limiter needs Redis
+  FAIL CLOSED (A-58): with the production limiter, guests cannot order
+  while Redis is down; staff can. This is the specified trade-off; the
+  operational fallback (orders taken at the table, phase 13) covers it.
+- **A-154 Load test** (`pnpm load`, k6, also a weekly CI workflow): 50 guests at
+  their own tables order at the same moment, then about one order per guest
+  every 1-2 minutes for 3 minutes, while 5 waiters work the board, all from one
+  client address (a café's Wi-Fi). Result on the 2-core sandbox (API, worker,
+  PostgreSQL, Redis and k6 on the same machine): 0 errors, nothing lost or
+  duplicated (outbox drained, order numbers without gaps, analytics agree);
+  orders during the service p95 63 ms; the burst of 50 simultaneous orders p95
+  1.3 s (orders of one venue and day are serialised by the order-number
+  counter: about 20 ms each here); menu loads during the burst p95 0.56 s;
+  board p95 39 ms. Thresholds in `load/orders.k6.js`; production sizing is
+  phase 12.
+- **A-155 Supply chain**: third-party actions pinned to commits, Dependabot
+  for npm and actions, downloaded tools verified against published checksums;
+  the browser bundle is scanned for server secrets after the build.
+
 ### Configuration
 
 - **A-16 Production has no valid `EMAIL_PROVIDER` yet.** `console` is forbidden

@@ -25,8 +25,9 @@ only fiscal system and the guest pays the waiter.
 | 7     | Guest UI                                        | done    |
 | 8     | Admin UI                                        | done    |
 | 9     | Audit browsing, basic analytics                 | done    |
-| 10    | Security hardening, load and chaos tests        | next    |
-| 11-13 | E2E/failure tests, staging, production          | planned |
+| 10    | Security hardening, load and chaos tests        | done    |
+| 11    | E2E and failure tests                           | next    |
+| 12-13 | Staging, production readiness                   | planned |
 
 ## Requirements
 
@@ -63,21 +64,22 @@ see [docs/TESTING.md](docs/TESTING.md).
 
 ## Scripts
 
-| Script                            | What it does                                                   |
-| --------------------------------- | -------------------------------------------------------------- |
-| `pnpm lint` / `pnpm format:check` | ESLint (no warnings allowed) / Prettier                        |
-| `pnpm typecheck`                  | `tsc --noEmit` in every package                                |
-| `pnpm test`                       | all tests (`test:unit`, `test:db`, `test:api` for one project) |
-| `pnpm dev:api` / `dev:worker`     | run the API / the worker with reload                           |
-| `pnpm dev:web`                    | run the web app (Next.js dev server)                           |
-| `pnpm test:e2e`                   | Playwright end-to-end tests with axe (fresh `tableflow_e2e`)   |
-| `pnpm db:validate`                | validate `schema.prisma`                                       |
-| `pnpm db:generate`                | generate the Prisma client                                     |
-| `pnpm db:migrate`                 | `prisma migrate deploy` (owner role)                           |
-| `pnpm db:diff`                    | fail if `schema.prisma` and the migrations disagree            |
-| `pnpm db:migrate:offline`         | apply migrations without the Prisma engine (development only)  |
-| `pnpm db:seed`                    | seed the demo venue (development and test only)                |
-| `pnpm roles:create`               | create the database roles on an existing PostgreSQL            |
+| Script                            | What it does                                                          |
+| --------------------------------- | --------------------------------------------------------------------- |
+| `pnpm lint` / `pnpm format:check` | ESLint (no warnings allowed) / Prettier                               |
+| `pnpm typecheck`                  | `tsc --noEmit` in every package                                       |
+| `pnpm test`                       | all tests (`test:unit`, `test:db`, `test:api` for one project)        |
+| `pnpm dev:api` / `dev:worker`     | run the API / the worker with reload                                  |
+| `pnpm dev:web`                    | run the web app (Next.js dev server)                                  |
+| `pnpm test:e2e`                   | Playwright end-to-end tests with axe (fresh `tableflow_e2e`)          |
+| `pnpm load`                       | k6 load test with integrity checks (needs k6; fresh `tableflow_load`) |
+| `pnpm db:validate`                | validate `schema.prisma`                                              |
+| `pnpm db:generate`                | generate the Prisma client                                            |
+| `pnpm db:migrate`                 | `prisma migrate deploy` (owner role)                                  |
+| `pnpm db:diff`                    | fail if `schema.prisma` and the migrations disagree                   |
+| `pnpm db:migrate:offline`         | apply migrations without the Prisma engine (development only)         |
+| `pnpm db:seed`                    | seed the demo venue (development and test only)                       |
+| `pnpm roles:create`               | create the database roles on an existing PostgreSQL                   |
 
 ## Layout
 
