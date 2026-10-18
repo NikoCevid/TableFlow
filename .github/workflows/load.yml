@@ -1,0 +1,95 @@
+name: Load test
+
+# Not on every push (it runs for minutes): by hand, and weekly on main.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+
+permissions:
+  contents: read
+
+env:
+  APP_ENV: development
+  DATABASE_URL: postgresql://tableflow_app:tableflow_app@localhost:5432/tableflow
+  DATABASE_MIGRATION_URL: postgresql://tableflow:tableflow@localhost:5432/tableflow
+  WORKER_DATABASE_URL: postgresql://tableflow_worker:tableflow_worker@localhost:5432/tableflow
+  REDIS_URL: redis://localhost:6379
+  K6_VERSION: v0.57.0
+  # sha256 of k6-v0.57.0-linux-amd64.tar.gz (from the release's checksums file)
+  K6_SHA256: 49b1072c29d3682a1ea2ec98df9d17f2bd1cfabb27c1c5e01050766848925c74
+
+jobs:
+  load:
+    name: k6 (50 guests, 5 waiters)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Create database roles
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: bash infrastructure/postgres/init/01-roles.sh
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Install k6 (checksum verified)
+        run: |
+          curl -sSfL -o k6.tgz "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz"
+          echo "${K6_SHA256}  k6.tgz" | sha256sum -c -
+          tar xzf k6.tgz
+          echo "K6=${PWD}/k6-${K6_VERSION}-linux-amd64/k6" >> "$GITHUB_ENV"
+
+      - name: Load test
+        run: pnpm load
+
+      - name: Upload the k6 summary
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: k6-summary
+          path: load/results/
+          retention-days: 30
