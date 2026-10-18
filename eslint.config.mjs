@@ -143,5 +143,11 @@ export default tseslint.config(
     ...tseslint.configs.disableTypeChecked,
   },
 
+  // k6 scripts run in k6's own JavaScript runtime.
+  {
+    files: ['load/**/*.k6.js'],
+    languageOptions: { globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly' } },
+  },
+
   prettier,
 );

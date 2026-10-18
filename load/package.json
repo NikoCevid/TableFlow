@@ -1,0 +1,19 @@
+{
+  "name": "@tableflow/load",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Load test (k6) and its runner: fresh database, real API and worker, integrity checks",
+  "scripts": {
+    "load": "tsx run.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/pg": "8.23.1",
+    "ioredis": "5.11.1",
+    "pg": "8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3"
+  }
+}
