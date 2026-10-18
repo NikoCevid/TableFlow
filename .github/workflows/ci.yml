@@ -102,6 +102,16 @@ jobs:
       - name: Apply migrations (prisma migrate deploy)
         run: pnpm db:migrate
 
+      # The chaos test starts and kills its own Redis (redis-server binary,
+      # not started as a service: the Redis service container keeps port 6379).
+      - name: Install redis-server for the chaos test
+        run: |
+          printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
+          sudo chmod +x /usr/sbin/policy-rc.d
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends redis-server
+          sudo rm /usr/sbin/policy-rc.d
+
       - name: Test
         run: pnpm test
 
