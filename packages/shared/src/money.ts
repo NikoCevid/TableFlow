@@ -205,3 +205,20 @@ export function taxFromGross(gross: Money, rateBps: number): TaxBreakdown {
   const tax = money(taxAmount, gross.currency);
   return { gross, net: subtract(gross, tax), tax };
 }
+
+/**
+ * The average of `count` amounts whose sum is `total` (minor units), rounded
+ * half up to a whole minor unit; null when there is nothing to average.
+ * Integer arithmetic only. For display (analytics): not a fiscal figure.
+ */
+export function averageMinorUnits(total: number, count: number): number | null {
+  if (!Number.isSafeInteger(count) || count < 0) {
+    throw new MoneyError('OUT_OF_RANGE', 'Count must be a non-negative safe integer');
+  }
+  if (!Number.isSafeInteger(total) || total < 0 || total > Number.MAX_SAFE_INTEGER / 4) {
+    throw new MoneyError('OUT_OF_RANGE', 'Total must be a non-negative safe integer');
+  }
+  if (count === 0) return null;
+  // Half-up: floor((2t + c) / 2c), exact for these operands.
+  return Math.floor((2 * total + count) / (2 * count));
+}

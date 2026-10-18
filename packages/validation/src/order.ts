@@ -2,6 +2,7 @@ import { MONEY_MAX_MINOR_UNITS, ORDER_LIMITS } from '@tableflow/shared';
 import { ORDER_STATUSES } from '@tableflow/types';
 import { z } from 'zod';
 import {
+  calendarDateSchema,
   cancelReasonSchema,
   cursorPaginationSchema,
   guestNoteSchema,
@@ -81,16 +82,7 @@ export const listOrdersQuerySchema = cursorPaginationSchema
       .transform((value) => value === 'true')
       .optional(),
     /** A business date, `YYYY-MM-DD`. */
-    businessDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'invalid_date')
-      .refine(
-        (value) =>
-          !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
-          new Date(`${value}T00:00:00Z`).toISOString().startsWith(value),
-        'invalid_date',
-      )
-      .optional(),
+    businessDate: calendarDateSchema.optional(),
     tableId: uuidSchema.optional(),
   })
   .strict();

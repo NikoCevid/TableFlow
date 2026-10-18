@@ -152,6 +152,14 @@ export class WorkerDb {
     };
   }
 
+  /** Aggregates up to `limit` changed business days; answers how many it did. */
+  async analyticsRollup(limit: number): Promise<number> {
+    const result = await this.pool.query<{ n: number }>('SELECT worker_analytics_rollup($1) AS n', [
+      limit,
+    ]);
+    return result.rows[0]?.n ?? 0;
+  }
+
   async ping(): Promise<void> {
     await this.pool.query('SELECT 1');
   }

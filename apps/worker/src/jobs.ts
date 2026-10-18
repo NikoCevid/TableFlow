@@ -7,10 +7,14 @@ const CLEANUP_BATCH = 5000;
 /** Upper bound of loops per cleanup run, so one run cannot go on forever. */
 const MAX_CLEANUP_ROUNDS = 200;
 const ESCALATION_BATCH = 500;
+/** Business days aggregated per call (one short transaction each). */
+const ANALYTICS_BATCH = 50;
+/** Upper bound of calls per run; what is left waits for the next run. */
+const MAX_ANALYTICS_ROUNDS = 100;
 
-export type JobName = 'escalate' | 'cleanup' | 'reconcile';
+export type JobName = 'escalate' | 'cleanup' | 'reconcile' | 'analytics';
 
-export const JOB_NAMES: readonly JobName[] = ['escalate', 'cleanup', 'reconcile'];
+export const JOB_NAMES: readonly JobName[] = ['escalate', 'cleanup', 'reconcile', 'analytics'];
 
 export type JobResult = Readonly<Record<string, number | boolean>>;
 
@@ -37,6 +41,8 @@ export class MaintenanceJobs {
         return this.cleanup();
       case 'reconcile':
         return this.reconcile();
+      case 'analytics':
+        return this.analytics();
     }
   }
 
@@ -95,6 +101,24 @@ export class MaintenanceJobs {
     };
     this.logger.info({ metric: 'retention_cleanup', ...result }, 'retention cleanup done');
     return result;
+  }
+
+  /**
+   * Analytics: aggregates the business days whose orders changed. Never on
+   * the order path; a day changed during its computation is simply computed
+   * again on the next run.
+   */
+  async analytics(): Promise<JobResult> {
+    let days = 0;
+    let more = false;
+    for (let round = 0; round < MAX_ANALYTICS_ROUNDS; round += 1) {
+      const done = await this.db.analyticsRollup(ANALYTICS_BATCH);
+      days += done;
+      more = done >= ANALYTICS_BATCH;
+      if (!more) break;
+    }
+    if (days > 0) this.logger.info({ metric: 'analytics_rollup', days }, 'analytics updated');
+    return { days, more };
   }
 
   /**

@@ -111,6 +111,28 @@ describe('maintenance jobs', () => {
       (await new MaintenanceJobs(workerDb, capturedLogger().logger, ENV).run('reconcile')).stalled,
     ).toBe(false);
   });
+
+  it('analytics: aggregates the changed business days, logged as a metric; idempotent', async () => {
+    const a = await venue();
+    await insertOrder(db.owner, a, { businessDate: '2026-08-01', quantity: 2 });
+    await insertOrder(db.owner, a, { businessDate: '2026-08-02' });
+    const log = capturedLogger();
+    const jobs = new MaintenanceJobs(workerDb, log.logger, ENV);
+    const result = await jobs.run('analytics');
+    expect(result.days).toBeGreaterThanOrEqual(2);
+    expect(result.more).toBe(false);
+    expect(log.lines.find((line) => line.metric === 'analytics_rollup')).toBeDefined();
+    const rows = await db.owner.query<{ business_date: string; orders_placed: number }>(
+      `SELECT to_char(business_date, 'YYYY-MM-DD') AS business_date, orders_placed
+         FROM analytics_daily WHERE venue_id = $1 ORDER BY 1`,
+      [a.venueId],
+    );
+    expect(rows.rows).toEqual([
+      { business_date: '2026-08-01', orders_placed: 1 },
+      { business_date: '2026-08-02', orders_placed: 1 },
+    ]);
+    expect(await jobs.run('analytics')).toEqual({ days: 0, more: false });
+  });
 });
 
 describe('scheduling (BullMQ)', () => {
@@ -129,13 +151,14 @@ describe('scheduling (BullMQ)', () => {
       connection,
       jobs,
       capturedLogger().logger,
-      { escalate: 200, cleanup: 60_000, reconcile: 60_000 },
+      { escalate: 200, cleanup: 60_000, reconcile: 60_000, analytics: 60_000 },
       queueName,
     );
     try {
       await scheduler.start();
       const schedulers = await scheduler.maintenanceQueue.getJobSchedulers();
       expect(schedulers.map((entry) => [entry.key, Number(entry.every)]).sort()).toEqual([
+        ['analytics', 60_000],
         ['cleanup', 60_000],
         ['escalate', 200],
         ['reconcile', 60_000],
@@ -147,7 +170,7 @@ describe('scheduling (BullMQ)', () => {
       );
       // Declaring again (another instance, a restart) does not add schedules.
       await scheduler.start();
-      expect(await scheduler.maintenanceQueue.getJobSchedulersCount()).toBe(3);
+      expect(await scheduler.maintenanceQueue.getJobSchedulersCount()).toBe(4);
     } finally {
       await scheduler.stop();
       await scheduler.maintenanceQueue.obliterate({ force: true }).catch(() => undefined);
@@ -167,7 +190,7 @@ describe('scheduling (BullMQ)', () => {
       connection,
       jobs,
       log.logger,
-      { escalate: 60_000, cleanup: 3_600_000, reconcile: 3_600_000 },
+      { escalate: 60_000, cleanup: 3_600_000, reconcile: 3_600_000, analytics: 3_600_000 },
       queueName,
     );
     try {
@@ -188,10 +211,17 @@ describe('scheduling (BullMQ)', () => {
   }, 30_000);
 
   it('the schedule follows the environment', () => {
-    expect(scheduleOf({ escalationIntervalSeconds: 5, cleanupIntervalMinutes: 60 })).toEqual({
+    expect(
+      scheduleOf({
+        escalationIntervalSeconds: 5,
+        cleanupIntervalMinutes: 60,
+        analyticsIntervalSeconds: 120,
+      }),
+    ).toEqual({
       escalate: 5000,
       cleanup: 3_600_000,
       reconcile: 60_000,
+      analytics: 120_000,
     });
   });
 });

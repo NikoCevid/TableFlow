@@ -4,6 +4,7 @@ import {
   MONEY_MAX_MINOR_UNITS,
   MoneyError,
   add,
+  averageMinorUnits,
   equals,
   formatMoney,
   money,
@@ -280,5 +281,43 @@ describe('taxFromGross()', () => {
       ),
       { numRuns: 2000 },
     );
+  });
+});
+
+describe('averageMinorUnits', () => {
+  it('rounds half up to a whole cent; nothing to average is null', () => {
+    expect(averageMinorUnits(1000, 4)).toBe(250);
+    expect(averageMinorUnits(1001, 2)).toBe(501); // 500.5 -> 501
+    expect(averageMinorUnits(1001, 3)).toBe(334); // 333.67
+    expect(averageMinorUnits(1000, 3)).toBe(333); // 333.33
+    expect(averageMinorUnits(0, 5)).toBe(0);
+    expect(averageMinorUnits(0, 0)).toBeNull();
+  });
+
+  it('matches exact rational half-up rounding (BigInt reference)', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 2_000_000_000_000 }),
+        fc.integer({ min: 1, max: 1_000_000 }),
+        (total, count) => {
+          const t = BigInt(total);
+          const c = BigInt(count);
+          const expected = Number((2n * t + c) / (2n * c));
+          expect(averageMinorUnits(total, count)).toBe(expected);
+        },
+      ),
+    );
+  });
+
+  it('refuses what is not a non-negative safe integer', () => {
+    for (const [total, count] of [
+      [-1, 1],
+      [1.5, 1],
+      [1, -1],
+      [1, 0.5],
+      [Number.MAX_SAFE_INTEGER, 1],
+    ] as const) {
+      expect(() => averageMinorUnits(total, count)).toThrow(MoneyError);
+    }
   });
 });

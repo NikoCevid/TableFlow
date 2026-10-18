@@ -197,6 +197,9 @@ model Venue {
   orderNumberCounters OrderNumberCounter[]
   outboxEvents        OutboxEvent[]
   auditLogs           AuditLog[]
+  analyticsDirtyDays  AnalyticsDirtyDay[]
+  analyticsDaily      AnalyticsDaily[]
+  analyticsHourly     AnalyticsHourly[]
 
   @@map("venues")
 }
@@ -404,6 +407,7 @@ model Product {
   image          MediaAsset?            @relation(fields: [venueId, imageId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   modifierGroups ProductModifierGroup[]
   orderItems     OrderItem[]
+  analytics      AnalyticsProduct[]
 
   @@unique([venueId, id])
   @@index([venueId, active])
@@ -808,4 +812,78 @@ model PasswordResetToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("password_reset_tokens")
+}
+
+// ---- Analytics (phase 9) -------------------------------------------------------
+//
+// Aggregates per venue and BUSINESS DAY, computed by the worker
+// (worker_analytics_rollup) from the orders, never on the order path. A trigger
+// on orders only marks the day as changed (analytics_dirty_days). Amounts are
+// informative sums of order totals in minor units: not receipts, not revenue
+// for tax purposes. The API reads these tables; only the worker writes them.
+
+/// A business day whose aggregates must be computed again.
+model AnalyticsDirtyDay {
+  venueId      String   @map("venue_id") @db.Uuid
+  businessDate DateTime @map("business_date") @db.Date
+  /// Raised by every change of the day; the worker removes the mark only if it did not move meanwhile.
+  markedSeq    BigInt   @default(1) @map("marked_seq")
+  /// When the day was first marked (processing order).
+  markedAt     DateTime @default(now()) @map("marked_at") @db.Timestamptz(3)
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([venueId, businessDate])
+  @@index([markedAt])
+  @@map("analytics_dirty_days")
+}
+
+/// Orders of one business day.
+model AnalyticsDaily {
+  venueId         String   @map("venue_id") @db.Uuid
+  businessDate    DateTime @map("business_date") @db.Date
+  currency        String   @db.Char(3)
+  /// Every order placed that day.
+  ordersPlaced    Int      @map("orders_placed")
+  ordersCancelled Int      @map("orders_cancelled")
+  ordersDelivered Int      @map("orders_delivered")
+  /// Sum of the totals of the orders that were not cancelled (minor units, informative).
+  totalGross      BigInt   @map("total_gross")
+  computedAt      DateTime @map("computed_at") @db.Timestamptz(3)
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([venueId, businessDate])
+  @@map("analytics_daily")
+}
+
+/// Orders placed per local hour (venue time zone) of one business day.
+model AnalyticsHourly {
+  venueId      String   @map("venue_id") @db.Uuid
+  businessDate DateTime @map("business_date") @db.Date
+  hour         Int
+  orders       Int
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([venueId, businessDate, hour])
+  @@map("analytics_hourly")
+}
+
+/// What was ordered of each product on one business day (orders not cancelled).
+model AnalyticsProduct {
+  venueId      String   @map("venue_id") @db.Uuid
+  businessDate DateTime @map("business_date") @db.Date
+  productId    String   @map("product_id") @db.Uuid
+  /// The name in the latest order of that day (snapshot).
+  productName  String   @map("product_name")
+  quantity     Int
+  /// Sum of the line totals (minor units, informative).
+  totalGross   BigInt   @map("total_gross")
+
+  product Product @relation(fields: [venueId, productId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([venueId, businessDate, productId])
+  @@index([venueId, productId])
+  @@map("analytics_products")
 }

@@ -569,6 +569,7 @@ const workerSchema = z
     WORKER_RELAY_PER_VENUE: integer(1, 1000, 50),
     WORKER_ESCALATION_INTERVAL_SECONDS: integer(1, 60, 5),
     WORKER_CLEANUP_INTERVAL_MINUTES: integer(1, 1440, 60),
+    WORKER_ANALYTICS_INTERVAL_SECONDS: integer(10, 3600, 60),
     WORKER_OUTBOX_ALERT_SECONDS: integer(5, 3600, 30),
     GUEST_SESSION_RETENTION_DAYS: integer(1, 3650, 30),
     OUTBOX_RETENTION_HOURS: integer(1, 8760, 72),
@@ -600,6 +601,8 @@ export interface WorkerEnv {
   readonly relayPerVenue: number;
   readonly escalationIntervalSeconds: number;
   readonly cleanupIntervalMinutes: number;
+  /** How often changed business days are aggregated (analytics freshness). */
+  readonly analyticsIntervalSeconds: number;
   /** The reconciler alerts when the oldest unpublished event is older than this. */
   readonly outboxAlertSeconds: number;
   /** EXTERNAL VALIDATION REQUIRED: the legal retention period of guest session data. */
@@ -633,6 +636,7 @@ export function loadWorkerEnv(
     relayPerVenue: env.WORKER_RELAY_PER_VENUE,
     escalationIntervalSeconds: env.WORKER_ESCALATION_INTERVAL_SECONDS,
     cleanupIntervalMinutes: env.WORKER_CLEANUP_INTERVAL_MINUTES,
+    analyticsIntervalSeconds: env.WORKER_ANALYTICS_INTERVAL_SECONDS,
     outboxAlertSeconds: env.WORKER_OUTBOX_ALERT_SECONDS,
     guestSessionRetentionDays: env.GUEST_SESSION_RETENTION_DAYS,
     outboxRetentionHours: env.OUTBOX_RETENTION_HOURS,

@@ -75,6 +75,9 @@ import { EventsService } from './modules/events/events.service.ts';
 import { OrdersController } from './modules/orders/orders.controller.ts';
 import { OrdersService } from './modules/orders/orders.service.ts';
 import { RealtimeService } from './modules/realtime/realtime.service.ts';
+import { AnalyticsService } from './modules/reports/analytics.service.ts';
+import { AuditLogService } from './modules/reports/audit-log.service.ts';
+import { AnalyticsController, AuditLogController } from './modules/reports/reports.controller.ts';
 import { TablesController } from './modules/tables/tables.controller.ts';
 import { TablesService } from './modules/tables/tables.service.ts';
 import { PlatformVenuesController, VenuesController } from './modules/venues/venues.controller.ts';
@@ -267,6 +270,8 @@ export class AppModule {
         ModifierGroupsController,
         OrdersController,
         EventsController,
+        AnalyticsController,
+        AuditLogController,
         GuestController,
         GuestOrdersController,
       ],
@@ -286,6 +291,8 @@ export class AppModule {
         GuestOrdersService,
         OrdersService,
         EventsService,
+        AnalyticsService,
+        AuditLogService,
         RealtimeService,
         GuestSessionService,
         { provide: APP_FILTER, useClass: AllExceptionsFilter },

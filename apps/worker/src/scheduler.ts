@@ -10,12 +10,16 @@ export const MAINTENANCE_QUEUE = 'tableflow-maintenance';
 const ATTEMPTS = 3;
 
 export function scheduleOf(
-  env: Pick<WorkerEnv, 'escalationIntervalSeconds' | 'cleanupIntervalMinutes'>,
+  env: Pick<
+    WorkerEnv,
+    'escalationIntervalSeconds' | 'cleanupIntervalMinutes' | 'analyticsIntervalSeconds'
+  >,
 ): Readonly<Record<JobName, number>> {
   return {
     escalate: env.escalationIntervalSeconds * 1000,
     cleanup: env.cleanupIntervalMinutes * 60_000,
     reconcile: 60_000,
+    analytics: env.analyticsIntervalSeconds * 1000,
   };
 }
 

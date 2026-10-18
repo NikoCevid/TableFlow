@@ -1,0 +1,82 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { AuditEntry, AuditPage, AuditQuery } from '@tableflow/validation';
+import type { StaffPrincipal } from '../../common/http/request-context.ts';
+import { Db } from '../../infra/db/db.service.ts';
+
+/**
+ * The venue's audit log, newest first. Never returns the IP hash, the user
+ * agent or a guest session id: who did what, to what, and the before/after
+ * the audit entry recorded (which never holds secrets).
+ */
+@Injectable()
+export class AuditLogService {
+  constructor(@Inject(Db) private readonly db: Db) {}
+
+  list(principal: StaffPrincipal, query: AuditQuery): Promise<AuditPage> {
+    const venueId = principal.venueId;
+    return this.db.snapshot({ venueId, userId: principal.userId }, async (tx) => {
+      // Local days of the venue, converted by the database (time zones, DST).
+      let createdAt: { gte?: Date; lt?: Date } | undefined;
+      if (query.from !== undefined || query.to !== undefined) {
+        const venue = await tx.venue.findUniqueOrThrow({
+          where: { id: venueId },
+          select: { timezone: true },
+        });
+        const [bounds] = await tx.$queryRaw<{ start: Date | null; end: Date | null }[]>`
+          SELECT (${query.from ?? null}::date)::timestamp AT TIME ZONE ${venue.timezone} AS start,
+                 ((${query.to ?? null}::date) + 1)::timestamp AT TIME ZONE ${venue.timezone} AS end`;
+        const start = bounds?.start ?? null;
+        const end = bounds?.end ?? null;
+        createdAt = {
+          ...(start === null ? {} : { gte: start }),
+          ...(end === null ? {} : { lt: end }),
+        };
+      }
+      const action = query.action;
+      const rows = await tx.auditLog.findMany({
+        where: {
+          venueId,
+          ...(action === undefined
+            ? {}
+            : action.includes('.')
+              ? { action }
+              : { action: { startsWith: `${action}.` } }),
+          ...(query.entityType === undefined ? {} : { entityType: query.entityType }),
+          ...(createdAt === undefined ? {} : { createdAt }),
+          ...(query.cursor === undefined ? {} : { id: { lt: query.cursor } }),
+        },
+        // UUIDv7: newest first.
+        orderBy: { id: 'desc' },
+        take: query.limit + 1,
+        select: {
+          id: true,
+          createdAt: true,
+          action: true,
+          entityType: true,
+          entityId: true,
+          actorType: true,
+          before: true,
+          after: true,
+          requestId: true,
+          actorUser: { select: { id: true, name: true } },
+        },
+      });
+      const items = rows.slice(0, query.limit);
+      return {
+        items: items.map((row): AuditEntry => ({
+          id: row.id,
+          createdAt: row.createdAt.toISOString(),
+          action: row.action,
+          entityType: row.entityType,
+          entityId: row.entityId,
+          actorType: row.actorType,
+          actor: row.actorUser === null ? null : { id: row.actorUser.id, name: row.actorUser.name },
+          before: row.before ?? null,
+          after: row.after ?? null,
+          requestId: row.requestId,
+        })),
+        nextCursor: rows.length > query.limit ? (items.at(-1)?.id ?? null) : null,
+      };
+    });
+  }
+}

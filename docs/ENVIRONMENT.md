@@ -56,6 +56,7 @@ Empty values (`COOKIE_DOMAIN=`) are treated as unset.
 | `WORKER_RELAY_PER_VENUE`             |          | `50`    | Events per venue per batch (1-1000).                                                                                        |
 | `WORKER_ESCALATION_INTERVAL_SECONDS` |          | `5`     | How often unacknowledged orders are checked (1-60).                                                                         |
 | `WORKER_CLEANUP_INTERVAL_MINUTES`    |          | `60`    | Retention job interval (1-1440).                                                                                            |
+| `WORKER_ANALYTICS_INTERVAL_SECONDS`  |          | `60`    | How often changed business days are aggregated for analytics (10-3600).                                                     |
 | `WORKER_OUTBOX_ALERT_SECONDS`        |          | `30`    | Alert when the oldest pending event is older (5-3600).                                                                      |
 | `GUEST_SESSION_RETENTION_DAYS`       |          | `30`    | Retention of ended guest sessions (1-3650). **EXTERNAL VALIDATION REQUIRED.**                                               |
 | `OUTBOX_RETENTION_HOURS`             |          | `72`    | How long published events stay available for catch-up (1-8760).                                                             |

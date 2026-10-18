@@ -124,6 +124,8 @@ describe('policy coverage (deny by default)', () => {
           "GET /ready": "public",
           "GET /venues": "authenticated",
           "GET /venues/:venueId": "permission(venue.read)",
+          "GET /venues/:venueId/analytics": "permission(analytics.read)",
+          "GET /venues/:venueId/audit": "permission(audit.read)",
           "GET /venues/:venueId/categories": "permission(menu.read)",
           "GET /venues/:venueId/categories/:categoryId": "permission(menu.read)",
           "GET /venues/:venueId/events": "permission(order.read)",

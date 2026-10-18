@@ -6,3 +6,4 @@ export * from './primitives.ts';
 export * from './responses.ts';
 export * from './table.ts';
 export * from './venue.ts';
+export * from './reports.ts';

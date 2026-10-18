@@ -120,3 +120,14 @@ export const cursorPaginationSchema = z
   })
   .strict();
 export type CursorPagination = z.infer<typeof cursorPaginationSchema>;
+
+/** A calendar date `YYYY-MM-DD` that exists (no 2026-02-30). */
+export const calendarDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'invalid_date')
+  .refine(
+    (value) =>
+      !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+      new Date(`${value}T00:00:00Z`).toISOString().startsWith(value),
+    'invalid_date',
+  );

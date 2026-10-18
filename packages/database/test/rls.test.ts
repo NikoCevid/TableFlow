@@ -52,6 +52,10 @@ const TENANT_TABLES = [
   'outbox_events',
   'audit_logs',
   'order_escalations',
+  'analytics_dirty_days',
+  'analytics_daily',
+  'analytics_hourly',
+  'analytics_products',
 ] as const;
 
 /** Belong to a user, not to a venue: scoped with user_id = app_user_id(). */
@@ -150,6 +154,15 @@ beforeAll(async () => {
   b = await createVenueFixture(db.owner, 'B');
   orderA = await populate(a);
   orderB = await populate(b);
+  // The analytics of both venues (the worker's function, called as owner)...
+  await db.owner.query('SELECT worker_analytics_rollup(100)');
+  // ...and one day of each still marked.
+  for (const venueId of [a.venueId, b.venueId]) {
+    await db.owner.query(
+      `INSERT INTO analytics_dirty_days (venue_id, business_date) VALUES ($1, '2026-10-07')`,
+      [venueId],
+    );
+  }
   await createAuthFixture(db.owner, a.ownerUserId);
   await createAuthFixture(db.owner, b.ownerUserId);
   platformAdminId = uuidv7();
@@ -677,6 +690,10 @@ describe('least privilege of the runtime role', () => {
     expect(Object.fromEntries(result.rows.map((row) => [row.table_name, row.privileges])))
       .toMatchInlineSnapshot(`
         {
+          "analytics_daily": "SELECT",
+          "analytics_dirty_days": "SELECT",
+          "analytics_hourly": "SELECT",
+          "analytics_products": "SELECT",
           "audit_logs": "INSERT SELECT",
           "categories": "INSERT SELECT UPDATE",
           "guest_sessions": "DELETE INSERT SELECT UPDATE",
@@ -758,6 +775,9 @@ describe('least privilege of the runtime role', () => {
       { name: 'resolve_invitation', ...A },
       { name: 'resolve_qr_token', ...A },
       { name: 'tf_is_platform_admin', app: false, worker: false, public: false, definer: true },
+      // A trigger function: runs on writes of orders, never called by anyone.
+      { name: 'tf_mark_analytics_day', app: false, worker: false, public: false, definer: true },
+      { name: 'worker_analytics_rollup', ...W },
       { name: 'worker_cleanup_guest_sessions', ...W },
       { name: 'worker_cleanup_idempotency_keys', ...W },
       { name: 'worker_cleanup_outbox', ...W },
@@ -799,6 +819,10 @@ describe('least privilege of the runtime role', () => {
     'venue_event_counters',
     'order_number_counters',
     'order_escalations',
+    'analytics_dirty_days',
+    'analytics_daily',
+    'analytics_hourly',
+    'analytics_products',
     ...AUTH_TABLES,
   ])('cannot DELETE from %s', async (table) => {
     expect(await asA(`DELETE FROM ${table}`)).toBe(PERMISSION_DENIED);

@@ -66,8 +66,12 @@ function defaultMatches(expectedDefault: ExpectedDefault, actual: string | null)
 }
 
 describe('parser sanity', () => {
-  it('found every model and enum of the Lite schema (28 tables)', () => {
+  it('found every model and enum of the Lite schema (32 tables)', () => {
     expect(expected.tables.map((table) => table.name).sort()).toEqual([
+      'analytics_daily',
+      'analytics_dirty_days',
+      'analytics_hourly',
+      'analytics_products',
       'audit_logs',
       'categories',
       'guest_sessions',
@@ -177,16 +181,19 @@ describe('schema.prisma conventions', () => {
       'order_items.modifiers_total_gross:integer',
       'order_items.line_total_gross:integer',
       'order_item_modifiers.price_delta_gross:integer',
+      // Sums over many orders (analytics): still integer minor units, wider.
+      'analytics_daily.total_gross:bigint',
+      'analytics_products.total_gross:bigint',
     ]);
   });
 
-  it('there is no per-product currency: only venues and the order snapshot carry one', () => {
+  it('there is no per-product currency: only venues, the order snapshot and its daily sums carry one', () => {
     const currency = expected.tables.flatMap((table) =>
       table.columns
         .filter((column) => column.name.includes('currency'))
         .map((column) => `${table.name}.${column.name}`),
     );
-    expect(currency).toEqual(['venues.currency', 'orders.currency']);
+    expect(currency).toEqual(['venues.currency', 'orders.currency', 'analytics_daily.currency']);
   });
 
   it('every foreign key is RESTRICT / RESTRICT', () => {
@@ -409,7 +416,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.indexes.map((index) => `${table.name}: ${describeIndex(index)}`))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(70);
+    expect(actual.length).toBe(72);
   });
 
   it('has exactly the modelled foreign keys: name, columns, target, actions', async () => {
@@ -475,7 +482,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.foreignKeys.map((key) => format(table.name, key)))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(41);
+    expect(actual.length).toBe(45);
   });
 
   it('there are no sequences: numbering uses counter tables, ids come from the application', async () => {
@@ -490,7 +497,7 @@ describe('the migrated database matches schema.prisma', () => {
     const tenantTables = expected.tables
       .filter((table) => table.columns.some((column) => column.name === 'venue_id'))
       .map((table) => table.name);
-    expect(tenantTables).toHaveLength(21);
+    expect(tenantTables).toHaveLength(25);
     const result = await db.owner.query<{ name: string }>(
       `SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity
