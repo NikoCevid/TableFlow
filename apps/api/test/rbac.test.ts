@@ -105,14 +105,14 @@ describe('policy coverage (deny by default)', () => {
       .toMatchInlineSnapshot(`
         {
           "DELETE /venues/:venueId/categories/:categoryId": "permission(menu.write) limits[menuWritePerUser/user]",
-          "DELETE /venues/:venueId/invitations/:invitationId": "permission(member.invite)",
+          "DELETE /venues/:venueId/invitations/:invitationId": "permission(member.invite) limits[staffWritePerUser/user]",
           "DELETE /venues/:venueId/media/:mediaId": "permission(menu.write) limits[mediaWritePerUser/user]",
-          "DELETE /venues/:venueId/members/:memberId": "permission(member.disable)",
+          "DELETE /venues/:venueId/members/:memberId": "permission(member.disable) limits[staffWritePerUser/user]",
           "DELETE /venues/:venueId/modifier-groups/:groupId": "permission(menu.write) limits[menuWritePerUser/user]",
           "DELETE /venues/:venueId/modifier-groups/:groupId/modifiers/:modifierId": "permission(menu.write) limits[menuWritePerUser/user]",
           "DELETE /venues/:venueId/products/:productId": "permission(menu.write) limits[menuWritePerUser/user]",
-          "DELETE /venues/:venueId/tables/:tableId": "permission(table.write)",
-          "DELETE /venues/:venueId/tables/:tableId/qr": "permission(qr.manage)",
+          "DELETE /venues/:venueId/tables/:tableId": "permission(table.write) limits[staffWritePerUser/user]",
+          "DELETE /venues/:venueId/tables/:tableId/qr": "permission(qr.manage) limits[staffWritePerUser/user]",
           "GET /auth/me": "authenticated pending-mfa-ok",
           "GET /guest/media/:mediaId": "guest limits[guestMediaPerSession/guest!,guestMediaPerIp/ip!]",
           "GET /guest/menu": "guest limits[guestReadPerSession/guest!,guestReadPerIp/ip!]",
@@ -124,8 +124,8 @@ describe('policy coverage (deny by default)', () => {
           "GET /ready": "public",
           "GET /venues": "authenticated",
           "GET /venues/:venueId": "permission(venue.read)",
-          "GET /venues/:venueId/analytics": "permission(analytics.read)",
-          "GET /venues/:venueId/audit": "permission(audit.read)",
+          "GET /venues/:venueId/analytics": "permission(analytics.read) limits[reportReadPerUser/user]",
+          "GET /venues/:venueId/audit": "permission(audit.read) limits[reportReadPerUser/user]",
           "GET /venues/:venueId/categories": "permission(menu.read)",
           "GET /venues/:venueId/categories/:categoryId": "permission(menu.read)",
           "GET /venues/:venueId/events": "permission(order.read)",
@@ -146,13 +146,13 @@ describe('policy coverage (deny by default)', () => {
           "GET /venues/:venueId/tables/:tableId": "permission(table.read)",
           "GET /venues/:venueId/tables/:tableId/qr": "permission(qr.manage)",
           "GET /venues/:venueId/tables/:tableId/qr/image": "permission(qr.manage)",
-          "PATCH /venues/:venueId": "permission(venue.update)",
+          "PATCH /venues/:venueId": "permission(venue.update) limits[staffWritePerUser/user]",
           "PATCH /venues/:venueId/categories/:categoryId": "permission(menu.write) limits[menuWritePerUser/user]",
-          "PATCH /venues/:venueId/members/:memberId": "permission(member.disable)",
+          "PATCH /venues/:venueId/members/:memberId": "permission(member.disable) limits[staffWritePerUser/user]",
           "PATCH /venues/:venueId/modifier-groups/:groupId": "permission(menu.write) limits[menuWritePerUser/user]",
           "PATCH /venues/:venueId/modifier-groups/:groupId/modifiers/:modifierId": "permission(menu.write) limits[menuWritePerUser/user]",
           "PATCH /venues/:venueId/products/:productId": "permission(menu.write) limits[menuWritePerUser/user]",
-          "PATCH /venues/:venueId/tables/:tableId": "permission(table.write)",
+          "PATCH /venues/:venueId/tables/:tableId": "permission(table.write) limits[staffWritePerUser/user]",
           "POST /auth/invitations/accept": "public limits[acceptInvitationPerIp/ip]",
           "POST /auth/invitations/accept-existing": "authenticated limits[acceptInvitationPerIp/ip]",
           "POST /auth/login": "public limits[loginPerIp/ip,loginPerEmail/email]",
@@ -165,7 +165,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /auth/password/reset": "public limits[resetPasswordPerIp/ip]",
           "POST /guest/orders": "guest limits[guestOrderCreatePerSession/guest!,guestOrderCreatePerIp/ip!]",
           "POST /guest/sessions": "public limits[guestSessionCreatePerCodeAndIp/qrTokenAndIp!,guestSessionCreatePerIp/ip!,guestSessionCreatePerCode/qrToken!]",
-          "POST /platform/venues": "platform_admin",
+          "POST /platform/venues": "platform_admin limits[platformWritePerUser/user]",
           "POST /venues/:venueId/categories": "permission(menu.write) limits[menuWritePerUser/user]",
           "POST /venues/:venueId/invitations": "permission(member.invite) limits[invitePerUser/user]",
           "POST /venues/:venueId/media": "permission(menu.write) limits[mediaWritePerUser/user]",
@@ -195,6 +195,27 @@ describe('policy coverage (deny by default)', () => {
     expect(venueRoutes.filter((route) => route.policy?.kind !== 'permission').map(label)).toEqual(
       [],
     );
+  });
+
+  it('every route that changes something is rate limited (phase 10 review)', () => {
+    // Exceptions, reviewed: ending one's own session, and starting the MFA
+    // enrolment (it only draws a secret for the current session).
+    const exempt = new Set(['POST /auth/logout', 'POST /auth/mfa/enroll/start']);
+    const unlimited = routes.filter(
+      (route) =>
+        route.method !== 'GET' && route.rateLimits.length === 0 && !exempt.has(label(route)),
+    );
+    expect(unlimited.map(label)).toEqual([]);
+  });
+
+  it('reads that aggregate many rows are rate limited', () => {
+    for (const path of ['/venues/:venueId/analytics', '/venues/:venueId/audit']) {
+      const route = routes.find((candidate) => candidate.path === path);
+      expect(
+        route?.rateLimits.map((limit) => limit.rule),
+        path,
+      ).toEqual(['reportReadPerUser']);
+    }
   });
 
   it('every platform route is restricted to platform administrators', () => {

@@ -100,6 +100,7 @@ export class TablesController {
 
   @Patch(':tableId')
   @RequirePermission('table.write')
+  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     ifMatch: true,
     tag: 'tables',
@@ -131,6 +132,7 @@ export class TablesController {
   @Delete(':tableId')
   @HttpCode(204)
   @RequirePermission('table.write')
+  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     ifMatch: true,
     tag: 'tables',
@@ -205,6 +207,7 @@ export class TablesController {
   @Delete(':tableId/qr')
   @HttpCode(204)
   @RequirePermission('qr.manage')
+  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     ifMatch: true,
     tag: 'qr',

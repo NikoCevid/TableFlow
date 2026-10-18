@@ -1,6 +1,7 @@
 import { Writable } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app.factory.ts';
+import type { Server } from 'node:http';
+import { HTTP_TIMEOUTS, createApp } from '../src/app.factory.ts';
 import { createLogger } from '../src/infra/logging/logger.ts';
 import { InMemoryEmailProvider } from '../src/infra/email/in-memory-email-provider.ts';
 import { MemoryRateLimiter } from '../src/infra/rate-limit/memory-rate-limiter.ts';
@@ -150,7 +151,7 @@ describe('security headers', () => {
         "default-src 'none';frame-ancestors 'none';base-uri 'none';form-action 'none'",
       );
       expect(response.headers['x-content-type-options']).toBe('nosniff');
-      expect(response.headers['x-frame-options']).toBe('SAMEORIGIN');
+      expect(response.headers['x-frame-options']).toBe('DENY');
       expect(response.headers['referrer-policy']).toBe('no-referrer');
       expect(response.headers['cross-origin-resource-policy']).toBe('same-site');
       expect(response.headers['cache-control']).toBe('no-store');
@@ -158,6 +159,16 @@ describe('security headers', () => {
       // Not over HTTPS in this environment: HSTS is sent only in staging and production.
       expect(response.headers['strict-transport-security']).toBeUndefined();
     }
+  });
+
+  it('slow clients cannot hold connections forever (server timeouts)', () => {
+    const server = t.app.getHttpServer() as Server;
+    expect(server.headersTimeout).toBe(HTTP_TIMEOUTS.headersMs);
+    expect(server.requestTimeout).toBe(HTTP_TIMEOUTS.requestMs);
+    expect(server.keepAliveTimeout).toBe(HTTP_TIMEOUTS.keepAliveMs);
+    expect(HTTP_TIMEOUTS.headersMs).toBeLessThan(HTTP_TIMEOUTS.requestMs);
+    // Longer than a load balancer's usual idle timeout (60 s): the balancer closes first.
+    expect(HTTP_TIMEOUTS.keepAliveMs).toBeGreaterThan(60_000);
   });
 
   it('responses that carry a session are never cacheable', async () => {

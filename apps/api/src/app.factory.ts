@@ -28,6 +28,9 @@ const CONDITIONAL_GET_PATHS: ReadonlySet<string> = new Set([apiPath('/guest/menu
  * this function, so tests exercise exactly the production middleware, guards,
  * filters and headers.
  */
+/** HTTP server timeouts (milliseconds); see createApp. */
+export const HTTP_TIMEOUTS = { headersMs: 20_000, requestMs: 60_000, keepAliveMs: 65_000 } as const;
+
 export async function createApp(deps: AppDependencies): Promise<INestApplication> {
   const { env } = deps;
   const app = await NestFactory.create<NestExpressApplication>(AppModule.register(deps), {
@@ -60,6 +63,7 @@ export async function createApp(deps: AppDependencies): Promise<INestApplication
       },
     },
     crossOriginResourcePolicy: { policy: 'same-site' },
+    xFrameOptions: { action: 'deny' },
     referrerPolicy: { policy: 'no-referrer' },
     // HSTS only where HTTPS is guaranteed (staging and production).
     strictTransportSecurity: env.secureCookies
@@ -97,6 +101,16 @@ export async function createApp(deps: AppDependencies): Promise<INestApplication
   if (env.appEnv !== 'production') mountOpenApi(app);
 
   await app.init();
+
+  // Slow clients must not hold connections forever (slowloris): headers within
+  // HTTP_TIMEOUTS.headersMs, a whole request (an image upload through the API
+  // included) within requestMs. Idle keep-alive connections are kept a little
+  // longer than a load balancer's usual idle timeout (60 s), so the balancer,
+  // not the API, closes them.
+  const server = app.getHttpServer();
+  server.headersTimeout = HTTP_TIMEOUTS.headersMs;
+  server.requestTimeout = HTTP_TIMEOUTS.requestMs;
+  server.keepAliveTimeout = HTTP_TIMEOUTS.keepAliveMs;
 
   // Realtime (Socket.IO) shares the HTTP server, under REALTIME.path.
   app.get(RealtimeService).attach(app.getHttpServer());

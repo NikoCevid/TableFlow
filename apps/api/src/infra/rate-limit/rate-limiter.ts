@@ -47,6 +47,12 @@ export interface RateLimits {
   readonly orderWritePerUser: RateLimitRule;
   /** Announcing, uploading and processing an image (three calls per image). */
   readonly mediaWritePerUser: RateLimitRule;
+  /** Every other change by staff (venue settings, tables, QR codes, members, invitations). */
+  readonly staffWritePerUser: RateLimitRule;
+  /** Analytics and the audit log: reads that aggregate many rows. */
+  readonly reportReadPerUser: RateLimitRule;
+  /** Opening venues (platform administrators). */
+  readonly platformWritePerUser: RateLimitRule;
   // Guest endpoints. These FAIL CLOSED when the limiter is unavailable. Per-IP
   // limits are generous on purpose: every guest of a venue on its Wi-Fi shares
   // one public address.
@@ -87,6 +93,9 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   menuWritePerUser: { limit: 600, windowSeconds: 10 * MINUTE },
   mediaWritePerUser: { limit: 300, windowSeconds: 10 * MINUTE },
   orderWritePerUser: { limit: 1200, windowSeconds: 10 * MINUTE },
+  staffWritePerUser: { limit: 300, windowSeconds: 10 * MINUTE },
+  reportReadPerUser: { limit: 120, windowSeconds: 10 * MINUTE },
+  platformWritePerUser: { limit: 30, windowSeconds: 60 * MINUTE },
   guestSessionCreatePerIp: { limit: 60, windowSeconds: 5 * MINUTE },
   guestSessionCreatePerCodeAndIp: { limit: 10, windowSeconds: 5 * MINUTE },
   guestSessionCreatePerCode: { limit: 60, windowSeconds: 5 * MINUTE },

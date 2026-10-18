@@ -11,6 +11,7 @@ import {
 } from '@tableflow/validation';
 import type { StaffPrincipal } from '../../common/http/request-context.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
+import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
 import { CurrentPrincipal, RequirePermission } from '../../common/security/policies.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import { AnalyticsService } from './analytics.service.ts';
@@ -22,6 +23,7 @@ export class AnalyticsController {
 
   @Get()
   @RequirePermission('analytics.read')
+  @RateLimit({ rule: 'reportReadPerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     tag: 'reports',
     summary:
@@ -44,6 +46,7 @@ export class AuditLogController {
 
   @Get()
   @RequirePermission('audit.read')
+  @RateLimit({ rule: 'reportReadPerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     tag: 'reports',
     summary:

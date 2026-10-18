@@ -39,6 +39,7 @@ import {
   PlatformAdminOnly,
   RequirePermission,
 } from '../../common/security/policies.ts';
+import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import { AuthService, type MembershipView } from '../auth/auth.service.ts';
 import { VenuesService } from './venues.service.ts';
@@ -80,6 +81,7 @@ export class VenuesController {
 
   @Patch(':venueId')
   @RequirePermission('venue.update')
+  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     ifMatch: true,
     tag: 'venues',
@@ -109,6 +111,7 @@ export class PlatformVenuesController {
   @Post()
   @HttpCode(201)
   @PlatformAdminOnly()
+  @RateLimit({ rule: 'platformWritePerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     tag: 'platform',
     summary: 'Create a venue and invite its first owner',

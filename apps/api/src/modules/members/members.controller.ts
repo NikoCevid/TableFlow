@@ -45,6 +45,7 @@ export class MembersController {
 
   @Patch('members/:memberId')
   @RequirePermission('member.disable')
+  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     tag: 'members',
     summary: "Change a member's status (and, as owner, role)",
@@ -64,6 +65,7 @@ export class MembersController {
   @Delete('members/:memberId')
   @HttpCode(204)
   @RequirePermission('member.disable')
+  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     tag: 'members',
     summary: 'Remove a member (soft delete)',
@@ -113,6 +115,7 @@ export class MembersController {
   @Delete('invitations/:invitationId')
   @HttpCode(204)
   @RequirePermission('member.invite')
+  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     tag: 'members',
     summary: 'Revoke a pending invitation',
