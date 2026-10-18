@@ -645,6 +645,40 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   API; the overview shows only current counts (active, waiting, ready
   orders; tables; products).
 
+### Phase 9: analytics and the audit log
+
+- **A-145 Analytics are aggregates kept by the worker**, per venue and
+  business day (four new tables; additive migration). The order path only
+  marks the day (one upsert in its transaction); reports never compute from
+  the orders. Freshness: within `WORKER_ANALYTICS_INTERVAL_SECONDS`
+  (default 60 s); the answer says `pending` while a day of the period waits.
+- **A-146 One day per worker transaction** (`worker_analytics_rollup_day`).
+  The first version computed a batch in one transaction, which made order
+  writes of a marked day wait for the whole batch (found in review); now an
+  order write waits at most for one day's commit. A mark is removed only if
+  it did not move during the computation (no lost change); a failing day goes
+  to the back of the queue and raises an alarm in the log.
+- **A-147 Definitions** (displayed, documented): "orders" = every order
+  placed that business day; cancelled and delivered by current status;
+  "value" and "average" = sum of order totals without cancelled orders
+  (still-open orders count); average rounded half up to a cent
+  (`averageMinorUnits`); busiest hours = orders placed per local hour (venue
+  time zone, wall clock: on the autumn change both 02:xx hours fall into one
+  bucket); top products by quantity, then amount, with the name of their
+  latest day. **EXTERNAL VALIDATION REQUIRED** only if these figures are ever
+  used for anything official: they are not receipts and not turnover for tax
+  purposes; the venue's cash register is the official record.
+- **A-148 Periods are business days**: presets (today, yesterday, 7 and 30
+  days) use the venue's time zone and cut-off at the moment they are chosen;
+  at most 92 days per request; dates in 2000-2099 (PostgreSQL has no year 0).
+- **A-149 The audit log** is read-only, newest first, filtered by action or
+  family (`product`), entity type and **calendar** days of the venue (converted
+  by the database, DST-safe). It never returns the IP hash, user agent or guest
+  session id. A staff member no longer visible is shown as "former member".
+- **A-150 The hour chart** is one series in the brand accent (non-text
+  contrast ≥ 3:1 in both themes), hidden from screen readers, with the same
+  numbers in a table below it.
+
 ### Configuration
 
 - **A-16 Production has no valid `EMAIL_PROVIDER` yet.** `console` is forbidden

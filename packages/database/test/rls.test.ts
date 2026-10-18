@@ -155,7 +155,12 @@ beforeAll(async () => {
   orderA = await populate(a);
   orderB = await populate(b);
   // The analytics of both venues (the worker's function, called as owner)...
-  await db.owner.query('SELECT worker_analytics_rollup(100)');
+  for (;;) {
+    const result = await db.owner.query<{ outcome: string }>(
+      'SELECT worker_analytics_rollup_day() AS outcome',
+    );
+    if (result.rows[0]?.outcome !== 'computed') break;
+  }
   // ...and one day of each still marked.
   for (const venueId of [a.venueId, b.venueId]) {
     await db.owner.query(
@@ -777,7 +782,7 @@ describe('least privilege of the runtime role', () => {
       { name: 'tf_is_platform_admin', app: false, worker: false, public: false, definer: true },
       // A trigger function: runs on writes of orders, never called by anyone.
       { name: 'tf_mark_analytics_day', app: false, worker: false, public: false, definer: true },
-      { name: 'worker_analytics_rollup', ...W },
+      { name: 'worker_analytics_rollup_day', ...W },
       { name: 'worker_cleanup_guest_sessions', ...W },
       { name: 'worker_cleanup_idempotency_keys', ...W },
       { name: 'worker_cleanup_outbox', ...W },

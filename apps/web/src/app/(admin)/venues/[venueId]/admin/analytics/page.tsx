@@ -53,9 +53,10 @@ function Report({ venue }: { readonly venue: Venue }) {
   const errorText = useErrorText();
   const { venueId } = useAdmin();
   // Business days of the venue: its zone and its cut-off decide what "today" is.
-  const [opened] = useState(() => new Date());
+  // Read the clock when a preset is chosen: a page left open past the cut-off
+  // must not call yesterday "today".
   const periodOf = (preset: PeriodPreset) =>
-    presetPeriod(preset, opened, venue.timezone, venue.businessDayCutoffMinutes);
+    presetPeriod(preset, new Date(), venue.timezone, venue.businessDayCutoffMinutes);
   const [preset, setPreset] = useState<PeriodPreset | null>('today');
   const [period, setPeriod] = useState<Period>(() => periodOf('today'));
   const [periodError, setPeriodError] = useState(false);

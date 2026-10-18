@@ -231,7 +231,7 @@ API transaction ──> outbox_events (seq per venue) ──> worker relay ─�
 
 `apps/worker` is a separate process with its own environment
 (`WORKER_DATABASE_URL`, worker role): the relay loop, BullMQ job schedulers
-(escalation, retention, reconciler) with retries and a dead-letter set, a
+(escalation, retention, reconciler, analytics) with retries and a dead-letter set, a
 health endpoint (`/health`, `/ready` on `WORKER_HEALTH_PORT`) and graceful
 shutdown. It can do nothing in the database except call the `worker_*`
 functions (A-106); every time is the database's (A-107).

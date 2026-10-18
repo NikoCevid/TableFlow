@@ -16,6 +16,9 @@ export interface Escalation {
   readonly seq: number;
 }
 
+/** What one call of worker_analytics_rollup_day() did. */
+export type AnalyticsOutcome = 'computed' | 'none' | 'busy' | 'failed';
+
 export interface Backlog {
   readonly unpublished: number;
   readonly oldestAgeSeconds: number;
@@ -152,12 +155,21 @@ export class WorkerDb {
     };
   }
 
-  /** Aggregates up to `limit` changed business days; answers how many it did. */
-  async analyticsRollup(limit: number): Promise<number> {
-    const result = await this.pool.query<{ n: number }>('SELECT worker_analytics_rollup($1) AS n', [
-      limit,
-    ]);
-    return result.rows[0]?.n ?? 0;
+  /** Aggregates ONE changed business day (its own transaction); answers what happened. */
+  async analyticsRollupDay(): Promise<AnalyticsOutcome> {
+    const result = await this.pool.query<{ outcome: string }>(
+      'SELECT worker_analytics_rollup_day() AS outcome',
+    );
+    const outcome = result.rows[0]?.outcome;
+    if (
+      outcome === 'computed' ||
+      outcome === 'none' ||
+      outcome === 'busy' ||
+      outcome === 'failed'
+    ) {
+      return outcome;
+    }
+    throw new Error('worker_analytics_rollup_day: unexpected answer');
   }
 
   async ping(): Promise<void> {

@@ -30,10 +30,10 @@ afterAll(async () => {
 /** What the worker does on its schedule. */
 const rollup = async () => {
   for (;;) {
-    const result = await t.db.worker.query<{ n: number }>(
-      'SELECT worker_analytics_rollup(50) AS n',
+    const result = await t.db.worker.query<{ outcome: string }>(
+      'SELECT worker_analytics_rollup_day() AS outcome',
     );
-    if (Number(result.rows[0]?.n) < 50) return;
+    if (result.rows[0]?.outcome !== 'computed') return;
   }
 };
 

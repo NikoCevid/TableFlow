@@ -8,11 +8,12 @@
 --      A trigger on orders marks the day (insert, or a change of status). That
 --      one small upsert is all the order path pays: no aggregate is computed
 --      while an order is placed or moved.
---   3. worker_analytics_rollup(): the worker computes the marked days again
---      from the orders (idempotent: the day's rows are replaced). A mark is
---      removed only if it did not move while the day was being computed, so a
---      change that commits meanwhile is never lost: the day stays marked and
---      is computed again on the next run.
+--   3. worker_analytics_rollup_day(): the worker computes the marked days
+--      again from the orders, one day per call (idempotent: the day's rows are
+--      replaced). A mark is removed only if it did not move while the day was
+--      being computed, so a change that commits meanwhile is never lost: the
+--      day stays marked and is computed again. One day per transaction keeps
+--      the order path from waiting on the worker.
 --   4. Every day that already has orders is marked once (backfill).
 --
 -- Amounts are informative sums of order totals in minor units. They are not
@@ -185,43 +186,54 @@ $$;
 
 REVOKE ALL ON FUNCTION tf_analytics_compute_day(uuid, date) FROM PUBLIC;
 
--- The worker's call: computes up to p_limit marked days, oldest mark first,
--- and answers how many it computed. One rollup at a time (a second caller
--- gets 0 at once). A mark that moved during the computation stays.
-CREATE FUNCTION worker_analytics_rollup(p_limit integer)
-RETURNS integer
+-- The worker's call: computes ONE marked day (the oldest mark) and answers
+--   'computed' - a day was computed (call again),
+--   'none'     - nothing is marked,
+--   'busy'     - another rollup is running right now,
+--   'failed'   - the day could not be computed; its mark was moved to the
+--                back of the queue so the other days go on (the worker logs it).
+-- One day per call, so per transaction: the order path upserts the same mark
+-- row and must never wait for more than the commit of one day's computation.
+-- The mark is removed only if it did not move meanwhile (marked_seq): a change
+-- that commits during the computation keeps the day marked for the next call.
+CREATE FUNCTION worker_analytics_rollup_day()
+RETURNS text
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
   r record;
-  v_done integer := 0;
 BEGIN
-  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 500 THEN
-    RAISE EXCEPTION 'worker_analytics_rollup: a limit of 1..500' USING ERRCODE = '22023';
-  END IF;
   IF NOT pg_try_advisory_xact_lock(hashtext('tableflow.worker_analytics_rollup')) THEN
-    RETURN 0;
+    RETURN 'busy';
   END IF;
 
-  FOR r IN
-    SELECT d.venue_id, d.business_date, d.marked_seq
-      FROM analytics_dirty_days AS d
-     ORDER BY d.marked_at, d.venue_id, d.business_date
-     LIMIT p_limit
-  LOOP
+  SELECT d.venue_id, d.business_date, d.marked_seq INTO r
+    FROM analytics_dirty_days AS d
+   ORDER BY d.marked_at, d.venue_id, d.business_date
+   LIMIT 1;
+  IF NOT FOUND THEN
+    RETURN 'none';
+  END IF;
+
+  BEGIN
     PERFORM tf_analytics_compute_day(r.venue_id, r.business_date);
-    DELETE FROM analytics_dirty_days AS d
-     WHERE d.venue_id = r.venue_id AND d.business_date = r.business_date
-       AND d.marked_seq = r.marked_seq;
-    v_done := v_done + 1;
-  END LOOP;
-  RETURN v_done;
+  EXCEPTION WHEN OTHERS THEN
+    -- The computation is rolled back (subtransaction); the day waits at the back.
+    UPDATE analytics_dirty_days AS d SET marked_at = now()
+     WHERE d.venue_id = r.venue_id AND d.business_date = r.business_date;
+    RETURN 'failed';
+  END;
+
+  DELETE FROM analytics_dirty_days AS d
+   WHERE d.venue_id = r.venue_id AND d.business_date = r.business_date
+     AND d.marked_seq = r.marked_seq;
+  RETURN 'computed';
 END
 $$;
 
-REVOKE ALL ON FUNCTION worker_analytics_rollup(integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION worker_analytics_rollup(integer) TO tableflow_worker;
+REVOKE ALL ON FUNCTION worker_analytics_rollup_day() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION worker_analytics_rollup_day() TO tableflow_worker;
 
 -- -----------------------------------------------------------------------------
 -- 4. Backfill: every day that already has orders.

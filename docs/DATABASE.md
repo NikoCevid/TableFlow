@@ -40,7 +40,7 @@ Roles are **infrastructure**, created by `infrastructure/postgres/init/01-roles.
 The migrations grant privileges to both roles by name, so they must exist
 before migrating.
 
-## Tables (28)
+## Tables (33)
 
 Four migrations:
 
@@ -51,14 +51,16 @@ Four migrations:
 | `20261006200000_guest_access`   | no new table: a guest session's code must belong to its table (composite foreign key); `resolve_guest_session` follows the QR code; triggers on `qr_codes` and `guest_sessions` |
 | `20261006230000_menu_integrity` | no new table: the life of a media asset, its derived storage key, the image a product may show, modifiers that stay in their group                                              |
 
-| Group  | Tables                                                                                              |
-| ------ | --------------------------------------------------------------------------------------------------- |
-| Core   | `users`, `venues`, `venue_members`, `venue_invitations`                                             |
-| Space  | `tables`, `qr_codes`, `guest_sessions`                                                              |
-| Menu   | `categories`, `media_assets`, `products`, `modifier_groups`, `modifiers`, `product_modifier_groups` |
-| Orders | `orders`, `order_items`, `order_item_modifiers`, `order_status_history`                             |
-| System | `idempotency_keys`, `venue_event_counters`, `order_number_counters`, `outbox_events`, `audit_logs`  |
-| Auth   | `user_credentials`, `user_sessions`, `mfa_factors`, `mfa_recovery_codes`, `password_reset_tokens`   |
+| Group     | Tables                                                                                                |
+| --------- | ----------------------------------------------------------------------------------------------------- |
+| Core      | `users`, `venues`, `venue_members`, `venue_invitations`                                               |
+| Space     | `tables`, `qr_codes`, `guest_sessions`                                                                |
+| Menu      | `categories`, `media_assets`, `products`, `modifier_groups`, `modifiers`, `product_modifier_groups`   |
+| Orders    | `orders`, `order_items`, `order_item_modifiers`, `order_status_history`                               |
+| System    | `idempotency_keys`, `venue_event_counters`, `order_number_counters`, `outbox_events`, `audit_logs`    |
+| Auth      | `user_credentials`, `user_sessions`, `mfa_factors`, `mfa_recovery_codes`, `password_reset_tokens`     |
+| Worker    | `order_escalations` (fifth migration)                                                                 |
+| Analytics | `analytics_daily`, `analytics_hourly`, `analytics_products`, `analytics_dirty_days` (sixth migration) |
 
 `users` and `venues` are global tables; the other twenty of the first five
 groups carry `venue_id` (`audit_logs.venue_id` is nullable for authentication
@@ -206,6 +208,28 @@ to read the code from a `pg` or Prisma error.
 | `worker_cleanup_idempotency_keys(batch)`       | deletes expired keys                                                                                                                    |
 | `worker_cleanup_outbox(hours, batch)`          | deletes published events older than the window, oldest first per venue (no holes)                                                       |
 | `worker_outbox_backlog()`                      | count and age of pending events (reconciler)                                                                                            |
+
+### Analytics (sixth migration)
+
+`20261018120000_analytics` (phase 9):
+
+- `analytics_daily`, `analytics_hourly`, `analytics_products`: aggregates per
+  venue and **business day** (counts; sums of order totals in minor units,
+  `BIGINT`, informative only; orders per local hour of the venue's time zone;
+  quantity and amount per product, without cancelled orders). Tenant tables,
+  RLS, the API may only read them.
+- `analytics_dirty_days`: the days to compute again. The trigger
+  `orders_mark_analytics_day` (AFTER INSERT OR UPDATE OF status, SECURITY
+  DEFINER function `tf_mark_analytics_day`) upserts the order's day and raises
+  `marked_seq`. That single upsert is all the order path pays.
+- `worker_analytics_rollup_day()` (worker role only): one day per call, so per
+  transaction (the order path never waits on more than one day's commit); one
+  rollup at a time (advisory lock, `busy`); replaces the day's rows
+  (idempotent); removes the mark only if `marked_seq` did not move, so a
+  change committed during the computation is never lost; a day that fails is
+  moved to the back (`failed`) and the others go on. Answers
+  `computed | none | busy | failed`.
+- Existing days with orders are marked by the migration (backfill).
 
 ## Row Level Security
 

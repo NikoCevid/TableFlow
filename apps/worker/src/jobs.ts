@@ -7,10 +7,10 @@ const CLEANUP_BATCH = 5000;
 /** Upper bound of loops per cleanup run, so one run cannot go on forever. */
 const MAX_CLEANUP_ROUNDS = 200;
 const ESCALATION_BATCH = 500;
-/** Business days aggregated per call (one short transaction each). */
-const ANALYTICS_BATCH = 50;
-/** Upper bound of calls per run; what is left waits for the next run. */
-const MAX_ANALYTICS_ROUNDS = 100;
+/** Upper bound of days per run (one short transaction each); the rest waits for the next run. */
+const MAX_ANALYTICS_DAYS = 2000;
+/** Failures in a row after which a run stops (only failing days are left). */
+const MAX_FAILED_IN_A_ROW = 5;
 
 export type JobName = 'escalate' | 'cleanup' | 'reconcile' | 'analytics';
 
@@ -110,15 +110,35 @@ export class MaintenanceJobs {
    */
   async analytics(): Promise<JobResult> {
     let days = 0;
-    let more = false;
-    for (let round = 0; round < MAX_ANALYTICS_ROUNDS; round += 1) {
-      const done = await this.db.analyticsRollup(ANALYTICS_BATCH);
-      days += done;
-      more = done >= ANALYTICS_BATCH;
-      if (!more) break;
+    let failed = 0;
+    let failedInARow = 0;
+    let more = true;
+    for (let call = 0; call < MAX_ANALYTICS_DAYS; call += 1) {
+      const outcome = await this.db.analyticsRollupDay();
+      if (outcome === 'none' || outcome === 'busy') {
+        // All done, or another worker instance is on it.
+        more = false;
+        break;
+      }
+      if (outcome === 'computed') {
+        days += 1;
+        failedInARow = 0;
+        continue;
+      }
+      // A failing day moves to the back of the queue. Failures in a row mean
+      // only failing days are left: stop, and try them again next run.
+      failed += 1;
+      failedInARow += 1;
+      if (failedInARow >= MAX_FAILED_IN_A_ROW) break;
+    }
+    if (failed > 0) {
+      this.logger.error(
+        { metric: 'analytics_rollup_failed', failed, alert: 'analytics_day_failed' },
+        'analytics: a business day could not be computed',
+      );
     }
     if (days > 0) this.logger.info({ metric: 'analytics_rollup', days }, 'analytics updated');
-    return { days, more };
+    return { days, failed, more };
   }
 
   /**

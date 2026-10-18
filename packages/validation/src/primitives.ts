@@ -121,10 +121,13 @@ export const cursorPaginationSchema = z
   .strict();
 export type CursorPagination = z.infer<typeof cursorPaginationSchema>;
 
-/** A calendar date `YYYY-MM-DD` that exists (no 2026-02-30). */
+/**
+ * A calendar date `YYYY-MM-DD` that exists (no 2026-02-30), in the years
+ * 2000-2099: anything else is a mistake, and PostgreSQL has no year 0.
+ */
 export const calendarDateSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'invalid_date')
+  .regex(/^20\d{2}-\d{2}-\d{2}$/, 'invalid_date')
   .refine(
     (value) =>
       !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&

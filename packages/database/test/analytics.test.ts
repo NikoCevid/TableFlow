@@ -13,13 +13,12 @@ import {
 
 /**
  * Analytics (migration 20261018120000_analytics): the trigger that marks a
- * business day, and worker_analytics_rollup() run as the REAL worker role.
+ * business day, and worker_analytics_rollup_day() run as the REAL worker role.
  */
 
 let db: TestDatabase;
 
 const PERMISSION_DENIED = '42501';
-const INVALID_PARAMETER = '22023';
 
 beforeAll(async () => {
   db = await createTestDatabase('analytics');
@@ -35,14 +34,22 @@ const venue = async (): Promise<VenueFixture> => {
   return createVenueFixture(db.owner, `N${String(fixtureCounter)}`);
 };
 
+const rollupDay = async (): Promise<string> => {
+  const result = await db.worker.query<{ outcome: string }>(
+    'SELECT worker_analytics_rollup_day() AS outcome',
+  );
+  return result.rows[0]?.outcome ?? '';
+};
+
+/** Computes every marked day, as the worker's job does; answers how many. */
 const rollupAll = async (): Promise<number> => {
-  let total = 0;
-  for (;;) {
-    const result = await db.worker.query<{ n: number }>('SELECT worker_analytics_rollup(50) AS n');
-    const done = Number(result.rows[0]?.n);
-    total += done;
-    if (done < 50) return total;
+  let computed = 0;
+  for (let call = 0; call < 10_000; call += 1) {
+    const outcome = await rollupDay();
+    if (outcome !== 'computed') return computed;
+    computed += 1;
   }
+  throw new Error('rollupAll: did not finish');
 };
 
 const mark = async (venueId: string, date: string) => {
@@ -116,7 +123,7 @@ describe('marking the business day', () => {
   });
 });
 
-describe('worker_analytics_rollup()', () => {
+describe('worker_analytics_rollup_day()', () => {
   it('computes a day: counts, the total without cancelled orders, products, local hours', async () => {
     const f = await venue();
     const date = '2026-09-10';
@@ -196,6 +203,7 @@ describe('worker_analytics_rollup()', () => {
   it('a change that commits while the day is computed keeps the mark; the next run sees it', async () => {
     const f = await venue();
     const date = '2026-09-13';
+    await rollupAll(); // only this day is marked below
     const order = await insertOrder(db.owner, f, { businessDate: date });
 
     const change = await db.owner.connect();
@@ -203,10 +211,10 @@ describe('worker_analytics_rollup()', () => {
       await change.query('BEGIN');
       // Uncommitted: the rollup cannot see the cancellation, and the mark is locked.
       expect(await transitionOrder(change, order.orderId, 'PENDING', 'CANCELLED', 0)).toBe(1);
-      const rollup = db.worker.query<{ n: number }>('SELECT worker_analytics_rollup(50) AS n');
+      const rollup = rollupDay();
       await new Promise((resolve) => setTimeout(resolve, 300));
       await change.query('COMMIT');
-      await rollup;
+      expect(await rollup).toBe('computed');
     } finally {
       change.release();
     }
@@ -221,24 +229,74 @@ describe('worker_analytics_rollup()', () => {
     expect(await mark(f.venueId, date)).toBeNull();
   });
 
-  it('one rollup at a time: a second caller gets 0 while the first transaction is open', async () => {
+  it('one rollup at a time: a second caller is told "busy" while the first transaction is open', async () => {
     const f = await venue();
     await insertOrder(db.owner, f, { businessDate: '2026-09-14' });
     await insertOrder(db.owner, f, { businessDate: '2026-09-15' });
     const first = await db.worker.connect();
     try {
       await first.query('BEGIN');
-      const own = await first.query<{ n: number }>('SELECT worker_analytics_rollup(1) AS n');
-      expect(Number(own.rows[0]?.n)).toBe(1);
-      const second = await db.worker.query<{ n: number }>(
-        'SELECT worker_analytics_rollup(50) AS n',
+      const own = await first.query<{ outcome: string }>(
+        'SELECT worker_analytics_rollup_day() AS outcome',
       );
-      expect(Number(second.rows[0]?.n)).toBe(0);
+      expect(own.rows[0]?.outcome).toBe('computed');
+      expect(await rollupDay()).toBe('busy');
       await first.query('COMMIT');
     } finally {
       first.release();
     }
     expect(await rollupAll()).toBeGreaterThanOrEqual(1);
+  });
+
+  it('one transaction per day: an order write waits at most for one day, never a batch', async () => {
+    await rollupAll();
+    const f = await venue();
+    // Two marked days; the worker's transaction computes only one of them.
+    await insertOrder(db.owner, f, { businessDate: '2026-09-16' });
+    await insertOrder(db.owner, f, { businessDate: '2026-09-17' });
+    const worker = await db.worker.connect();
+    const writer = await db.owner.connect();
+    try {
+      await worker.query('BEGIN');
+      await worker.query('SELECT worker_analytics_rollup_day()');
+      // The other day's mark is free: an order of that day is not held up.
+      await writer.query("SET lock_timeout = '1s'");
+      await insertOrder(writer, f, { businessDate: '2026-09-17' });
+      await worker.query('COMMIT');
+    } finally {
+      worker.release();
+      await writer.query('RESET lock_timeout');
+      writer.release();
+    }
+    expect(await rollupAll()).toBe(1);
+    expect(await daily(f.venueId, '2026-09-17')).toMatchObject({ orders_placed: 2 });
+  });
+
+  it('a day that cannot be computed goes to the back of the queue; the others go on', async () => {
+    await rollupAll();
+    const broken = await venue();
+    const fine = await venue();
+    await insertOrder(db.owner, broken, { businessDate: '2026-09-18' });
+    await insertOrder(db.owner, fine, { businessDate: '2026-09-18' });
+    // A time zone PostgreSQL does not know (only possible by going around the check).
+    await db.owner.query('ALTER TABLE venues DISABLE TRIGGER venues_validate_timezone');
+    await db.owner.query(`UPDATE venues SET timezone = 'Nowhere/Zone' WHERE id = $1`, [
+      broken.venueId,
+    ]);
+    try {
+      expect(await rollupDay()).toBe('failed');
+      expect(await rollupDay()).toBe('computed');
+      expect(await daily(fine.venueId, '2026-09-18')).toMatchObject({ orders_placed: 1 });
+      expect(await mark(broken.venueId, '2026-09-18')).toBe(1);
+      expect(await daily(broken.venueId, '2026-09-18')).toBeNull();
+    } finally {
+      await db.owner.query(`UPDATE venues SET timezone = 'Europe/Zagreb' WHERE id = $1`, [
+        broken.venueId,
+      ]);
+      await db.owner.query('ALTER TABLE venues ENABLE TRIGGER venues_validate_timezone');
+    }
+    expect(await rollupAll()).toBe(1);
+    expect(await mark(broken.venueId, '2026-09-18')).toBeNull();
   });
 
   it('a day whose orders are all gone from the count has no figures (and no mark)', async () => {
@@ -271,18 +329,9 @@ describe('privileges', () => {
         PERMISSION_DENIED,
       );
     }
-    expect(await sqlStateOfRejection(db.app.query('SELECT worker_analytics_rollup(10)'))).toBe(
+    expect(await sqlStateOfRejection(db.app.query('SELECT worker_analytics_rollup_day()'))).toBe(
       PERMISSION_DENIED,
     );
-    for (const statement of [
-      'SELECT worker_analytics_rollup(0)',
-      'SELECT worker_analytics_rollup(501)',
-      'SELECT worker_analytics_rollup(NULL)',
-    ]) {
-      expect(await sqlStateOfRejection(db.worker.query(statement)), statement).toBe(
-        INVALID_PARAMETER,
-      );
-    }
 
     await inContext(db.app, { venueId: f.venueId }, async (client) => {
       const rows = await client.query<{ venue_id: string }>('SELECT venue_id FROM analytics_daily');

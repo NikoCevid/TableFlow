@@ -121,6 +121,7 @@ describe('maintenance jobs', () => {
     const result = await jobs.run('analytics');
     expect(result.days).toBeGreaterThanOrEqual(2);
     expect(result.more).toBe(false);
+    expect(result.failed).toBe(0);
     expect(log.lines.find((line) => line.metric === 'analytics_rollup')).toBeDefined();
     const rows = await db.owner.query<{ business_date: string; orders_placed: number }>(
       `SELECT to_char(business_date, 'YYYY-MM-DD') AS business_date, orders_placed
@@ -131,7 +132,7 @@ describe('maintenance jobs', () => {
       { business_date: '2026-08-01', orders_placed: 1 },
       { business_date: '2026-08-02', orders_placed: 1 },
     ]);
-    expect(await jobs.run('analytics')).toEqual({ days: 0, more: false });
+    expect(await jobs.run('analytics')).toEqual({ days: 0, failed: 0, more: false });
   });
 });
 

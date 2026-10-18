@@ -295,6 +295,31 @@ confirmation opened (A-142). Unit mutants (cookie sent to storage,
 changed-field comparison by reference, token format, price formatting) are
 all caught.
 
+## Phase 9: analytics and the audit log
+
+- `packages/database/test/analytics.test.ts` (real PostgreSQL, worker role):
+  marking (insert, status change, not other changes; also through the API
+  role, which cannot write the table), the computation (counts, totals
+  without cancelled orders, products, local hours checked against the
+  database's own conversion), idempotence, a change committed during the
+  computation keeps the mark, one rollup at a time, an order write is not
+  held up by the worker's transaction, a failing day goes to the back,
+  privileges and RLS. RLS, grants and drift tests cover the new tables.
+- `packages/validation/src/reports.test.ts`, `packages/shared/src/money.test.ts`
+  (average: property test against BigInt rational rounding).
+- `apps/worker/test/jobs.test.ts`: the analytics job and its schedule.
+- `apps/api/test/reports.test.ts`: analytics before and after the worker ran,
+  empty days, 92-day limit and validation, permissions; the audit log (actor,
+  no IP hash/user agent/guest session, filters, cursor, local days, other
+  venue).
+- `apps/web/src/lib/admin/analytics.test.ts`: periods in business days, hours,
+  labels for every audit action.
+- `apps/web/e2e/admin.spec.ts`: analytics after the worker aggregated today's
+  orders (axe), a refused period; the audit log with filter and before/after.
+
+Mutants of the migration (no `marked_seq` check, cancelled orders counted,
+no mark on status change) are all caught.
+
 ## Later phases
 
 - k6 load test and chaos tests: phase 10.

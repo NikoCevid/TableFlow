@@ -555,6 +555,20 @@ Query: `limit`, `cursor`, `status=PENDING,CONFIRMED`, `active=true|false`
 | `GET /health`   | public | 200 `{ "status": "ok" }` while the process runs (liveness)                                        |
 | `GET /ready`    | public | 200 or **503** `{ "status": "ok" \| "unavailable", "checks": { "postgres": ..., "redis": ... } }` |
 
+## Reports (`/venues/:venueId`, phase 9)
+
+| Route            | Permission       | Query                                                                                       | Answer                                                                                                                                                                                         |
+| ---------------- | ---------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /analytics` | `analytics.read` | `from`, `to`: business dates, inclusive, at most 92 days                                    | counts (placed, cancelled, delivered), `totalGross` and `averageGross` without cancelled orders, top 10 products, orders per local hour (24), every day of the period, `computedAt`, `pending` |
+| `GET /audit`     | `audit.read`     | `limit`, `cursor`, `action` (an action or a family), `entityType`, `from`/`to` (local days) | `{ items: [{ id, createdAt, action, entityType, entityId, actorType, actor, before, after, requestId }], nextCursor }`, newest first                                                           |
+
+Analytics are read from the worker's aggregates, never computed from the
+orders on request; `pending: true` means a day of the period changed and is
+computed within a minute. Amounts are informative sums of order totals: not
+receipts and not turnover for tax purposes. The audit log never returns the
+IP hash, the user agent or a guest session id. Dates are `YYYY-MM-DD` in the
+years 2000-2099.
+
 ## Roles and permissions
 
 | Permission                                                                                                                                                         | OWNER | MANAGER | WAITER | KITCHEN |
@@ -570,4 +584,4 @@ The source of truth is `packages/shared/src/permissions.ts`.
 The guest UI (phase 7) and the admin UI (phase 8) use these same endpoints.
 Since phase 8 every administration answer has a documented response schema
 in OpenAPI (and the typed client), checked by `apps/api/test/contract.test.ts`.
-Audit browsing and analytics endpoints arrive with phase 9.
+Audit browsing and analytics: see Reports (phase 9).

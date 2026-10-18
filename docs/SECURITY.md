@@ -390,6 +390,15 @@ so the bucket must expire `uploads/` by a lifecycle rule
   lock on the venue row (shared; membership changes take it exclusively) and
   re-checks the permission. Lock order everywhere: venue row, then table row.
 
+## Reports (phase 9)
+
+- Analytics and the audit log are for `analytics.read` / `audit.read` (owners
+  and managers); RLS keeps every query inside the venue.
+- The audit log answer never carries the IP hash, the user agent or a guest
+  session id; before/after are shown as text, never as HTML.
+- Aggregates are written only by the worker function; the API role may only
+  read them, the worker role can only call the function.
+
 ## Errors, logs and audit
 
 - Every error has the envelope

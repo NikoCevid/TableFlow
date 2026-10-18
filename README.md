@@ -24,8 +24,9 @@ only fiscal system and the guest pays the waiter.
 | 6     | Waiter dashboard, realtime, worker              | done    |
 | 7     | Guest UI                                        | done    |
 | 8     | Admin UI                                        | done    |
-| 9     | Audit browsing, basic analytics                 | next    |
-| 10-13 | Hardening, e2e/failure tests, deploy            | planned |
+| 9     | Audit browsing, basic analytics                 | done    |
+| 10    | Security hardening, load and chaos tests        | next    |
+| 11-13 | E2E/failure tests, staging, production          | planned |
 
 ## Requirements
 
