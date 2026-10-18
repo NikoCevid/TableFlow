@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "e2e": "tsx e2e/prepare.ts && playwright test"
+    "e2e": "tsx e2e/prepare.ts && playwright test",
+    "check:bundle": "tsx scripts/check-bundle.ts"
   },
   "dependencies": {
     "@tableflow/api-client": "workspace:*",

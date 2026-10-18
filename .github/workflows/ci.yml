@@ -175,6 +175,10 @@ jobs:
           APP_ENV: development
         run: pnpm --filter @tableflow/web e2e
 
+      # No server secret of the build environment may end up in the browser bundle.
+      - name: Check the browser bundle for secrets
+        run: pnpm --filter @tableflow/web check:bundle
+
       # The same against `next dev`: React StrictMode mounts every effect twice,
       # which once left the board without a live sync.
       - name: End-to-end tests (next dev, StrictMode)

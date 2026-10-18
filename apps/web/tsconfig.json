@@ -6,6 +6,6 @@
     "types": ["node"],
     "plugins": [{ "name": "next" }]
   },
-  "include": ["next.config.ts", "playwright.config.ts", "src", "e2e", ".next/types/**/*.ts"],
+  "include": ["next.config.ts", "playwright.config.ts", "src", "e2e", "scripts", ".next/types/**/*.ts"],
   "exclude": ["node_modules", ".next"]
 }
