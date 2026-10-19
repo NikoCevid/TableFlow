@@ -1,5 +1,15 @@
 import { expect, test } from '@playwright/test';
-import { Guest, alert, card, column, expectAccessible, openBoardAsWaiter, sql } from './support.ts';
+import {
+  Guest,
+  alert,
+  card,
+  column,
+  cuttableNetwork,
+  expectAccessible,
+  openBoardAsWaiter,
+  query,
+  sql,
+} from './support.ts';
 
 test.describe('waiter board', () => {
   test('a guest order appears live; the waiter accepts it; the guest sees it', async ({ page }) => {
@@ -105,14 +115,28 @@ test.describe('waiter board', () => {
     page,
     context,
   }) => {
+    const network = await cuttableNetwork(context);
     await openBoardAsWaiter(page);
     const guest = await Guest.seat(0);
     try {
-      await context.setOffline(true);
+      await network.cut();
       await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'offline');
       await expect(page.getByText('Nema mreže: prikaz možda nije ažuran').first()).toBeVisible();
       const missed = await guest.order();
-      await context.setOffline(false);
+      // Published, and not heard: the board has no way to know yet.
+      await expect
+        .poll(
+          async () =>
+            (
+              await query<{ published_at: Date | null }>(
+                'SELECT published_at FROM outbox_events WHERE aggregate_id = $1',
+                [missed.id],
+              )
+            )[0]?.published_at ?? null,
+        )
+        .not.toBeNull();
+      await expect(card(page, missed.number)).toHaveCount(0);
+      await network.restore();
       await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'connected', {
         timeout: 30_000,
       });

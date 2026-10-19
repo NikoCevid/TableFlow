@@ -14,20 +14,20 @@ only fiscal system and the guest pays the waiter.
 
 ## Status
 
-| Phase | Content                                         | State   |
-| ----- | ----------------------------------------------- | ------- |
-| 1     | Monorepo, tooling, database, migrations, config | done    |
-| 2     | Auth, users, venues, memberships, RBAC (API)    | done    |
-| 3     | Tables, QR codes, guest sessions                | done    |
-| 4     | Categories, products, modifiers, image upload   | done    |
-| 5     | Orders, state machine, pricing, idempotency     | done    |
-| 6     | Waiter dashboard, realtime, worker              | done    |
-| 7     | Guest UI                                        | done    |
-| 8     | Admin UI                                        | done    |
-| 9     | Audit browsing, basic analytics                 | done    |
-| 10    | Security hardening, load and chaos tests        | done    |
-| 11    | E2E and failure tests                           | next    |
-| 12-13 | Staging, production readiness                   | planned |
+| Phase | Content                                         | State |
+| ----- | ----------------------------------------------- | ----- |
+| 1     | Monorepo, tooling, database, migrations, config | done  |
+| 2     | Auth, users, venues, memberships, RBAC (API)    | done  |
+| 3     | Tables, QR codes, guest sessions                | done  |
+| 4     | Categories, products, modifiers, image upload   | done  |
+| 5     | Orders, state machine, pricing, idempotency     | done  |
+| 6     | Waiter dashboard, realtime, worker              | done  |
+| 7     | Guest UI                                        | done  |
+| 8     | Admin UI                                        | done  |
+| 9     | Audit browsing, basic analytics                 | done  |
+| 10    | Security hardening, load and chaos tests        | done  |
+| 11    | E2E and failure tests                           | done  |
+| 12-13 | Staging, production readiness                   | next  |
 
 ## Requirements
 

@@ -343,7 +343,31 @@ no mark on status change) are all caught.
   the build environment in the browser bundle (CI, after the e2e build).
 - Secret scan: `gitleaks git .` over the whole history (CI: gitleaks action).
 
-## Later phases
+## Phase 11: end-to-end and failure tests
 
-- k6 load test and chaos tests: phase 10.
-- Failure end-to-end tests across the whole flow: phase 11.
+`apps/web/e2e/failure.spec.ts` (tablet project; guests on a Pixel 7 context)
+adds the failure scenarios the flow specs did not cover. Every scenario of the
+specification, and where it is tested end to end (real web, API, worker,
+PostgreSQL, Redis; nothing mocked):
+
+| Scenario                                                      | End-to-end test                                                                                                                                                                                                                                   | Lower levels                                        |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| QR -> menu -> basket -> order -> waiter accepts -> guest live | `guest.spec` "scan, choose, order..."; `board.spec` "a guest order appears live..."                                                                                                                                                               | `realtime.test`, `guest-orders.test`, `orders.test` |
+| Two guests at table 7, separate orders                        | `guest.spec` "two guests at table 7..."                                                                                                                                                                                                           | `guest-orders.test`                                 |
+| Double tap on "send order"                                    | `guest.spec` "a double tap sends one order"                                                                                                                                                                                                       | idempotency in `guest-orders.test`                  |
+| Waiter double tap                                             | `failure.spec` "a waiter double-tapping..." (one request sent; two tablets at once: one transition, one event)                                                                                                                                    | `orders.test`; CAS in database `concurrency.test`   |
+| Price changed during checkout                                 | `guest.spec` "a price that changes during checkout..."                                                                                                                                                                                            | `PRICE_CHANGED` in `guest-orders.test`              |
+| Product becomes unavailable                                   | `guest.spec` "a product that sells out..."                                                                                                                                                                                                        | `PRODUCT_UNAVAILABLE` in `guest-orders.test`        |
+| Expired session (guest)                                       | `failure.spec` "an expired guest session..." (phone stops before sending, server refuses a stale cookie, nothing stored, scanning again works)                                                                                                    | `guest-sessions.test`, `guest-orders.test`          |
+| Expired/revoked session (staff)                               | `failure.spec` "a session revoked mid-shift..."; `sign-in.spec` "a staff page without a session..."                                                                                                                                               | `auth-login.test`                                   |
+| Unauthorised access to another venue                          | `failure.spec` "another venue..." (board and admin refuse; API gives the same 404 as for a missing venue); "a guest cannot read another guest's order"; "a waiter disabled mid-shift"; `admin.spec` "a waiter is not let into the administration" | generated tenant tests in `rbac.test`               |
+| Expired/rotated QR                                            | `failure.spec` "a replaced code stops working at once..." (without grace; with grace until it runs out); `guest.spec` "an unknown or replaced code..."; `admin.spec` "tables: ... replace the QR code"                                            | `qr.test`, `tables.test`, `guest-sessions.test`     |
+| Network interruption                                          | `board.spec` "offline..."; `failure.spec` "realtime blocked..." (15 s polling), "the guest phone loses the network..."; `guest.spec` "a lost answer..."; `sign-in.spec` "signing out without a network..."                                        | `chaos.test` (Redis down)                           |
+| Duplicate order                                               | `guest.spec` "a lost answer: ... never sent twice", "a lost answer, then the basket changed..."                                                                                                                                                   | `IDEMPOTENCY_CONFLICT` in `guest-orders.test`       |
+| Two waiters, stale action                                     | `board.spec` "two waiters: a stale action is refused..."                                                                                                                                                                                          | `VERSION_CONFLICT` in `orders.test`                 |
+
+Run: `pnpm e2e` (production build) and `E2E_NEXT_DEV=1 pnpm e2e` (React
+StrictMode, development checks). The failure spec can be repeated on the same
+data (`pnpm exec playwright test failure.spec.ts --repeat-each=3`); the flow
+specs use the seeded tables and need `e2e/prepare.ts` before each run (as
+`pnpm e2e` does). Offline tests use `cuttableNetwork()` (A-159).

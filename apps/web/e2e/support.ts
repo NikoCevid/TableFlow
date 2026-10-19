@@ -1,7 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { TOTP } from 'otpauth';
 import AxeBuilder from '@axe-core/playwright';
-import { type APIRequestContext, type Page, expect, request } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+  type WebSocketRoute,
+  expect,
+  request,
+} from '@playwright/test';
 import pg from 'pg';
 import { API, WEB_ORIGIN, e2eEnv } from './env.ts';
 import { seedState } from './state.ts';
@@ -39,11 +46,16 @@ export class Guest {
   private constructor(readonly api: APIRequestContext) {}
 
   static async seat(tableIndex = 0): Promise<Guest> {
+    const token = seed.tokens[tableIndex]?.token;
+    if (token === undefined) throw new Error('no such seeded table');
+    return Guest.seatAt(token);
+  }
+
+  /** At the table of this code. */
+  static async seatAt(token: string): Promise<Guest> {
     const context = await request.newContext({
       extraHTTPHeaders: { Origin: WEB_ORIGIN },
     });
-    const token = seed.tokens[tableIndex]?.token;
-    if (token === undefined) throw new Error('no such seeded table');
     const response = await context.post(`${API}/guest/sessions`, { data: { token } });
     expect([200, 201]).toContain(response.status());
     return new Guest(context);
@@ -150,4 +162,195 @@ export async function watchCsp(page: Page): Promise<string[]> {
     });
   });
   return violations;
+}
+
+/** A read in the e2e database (owner role): test assertions only. */
+export async function query<T extends Record<string, unknown>>(
+  text: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  const client = new pg.Client({ connectionString: e2eEnv().DATABASE_MIGRATION_URL });
+  await client.connect();
+  try {
+    return (await client.query<T>(text, params)).rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** The demo venue's id. */
+export async function demoVenueId(): Promise<string> {
+  const rows = await query<{ id: string }>(`SELECT id FROM venues WHERE name = 'Kafić Demo'`);
+  const id = rows[0]?.id;
+  if (id === undefined) throw new Error('no demo venue');
+  return id;
+}
+
+/**
+ * A new table of a venue with an active code whose token the test knows
+ * (written directly: the e2e specs must not share tables, or the open-order
+ * caps of one table would mix them up).
+ */
+export async function tableWithCode(
+  venueId: string,
+  number: string,
+): Promise<{ tableId: string; token: string }> {
+  const token = randomToken();
+  const rows = await query<{ id: string }>(
+    `INSERT INTO tables (id, venue_id, number) VALUES (tf_uuidv7(), $1, $2) RETURNING id`,
+    [venueId, number],
+  );
+  const tableId = rows[0]?.id ?? '';
+  await sql(
+    `INSERT INTO qr_codes (id, venue_id, table_id, token_hash, token_prefix)
+     VALUES (tf_uuidv7(), $1, $2, $3, $4)`,
+    [venueId, tableId, sha256Hex(token), token.slice(0, 8)],
+  );
+  return { tableId, token };
+}
+
+/**
+ * Another waiter of the demo venue, with the seed password: for tests that
+ * end a member's access (the seeded waiter is shared by other specs).
+ */
+export async function extraWaiter(label: string): Promise<{ userId: string; email: string }> {
+  const venueId = await demoVenueId();
+  const email = `waiter-${label}@kafic-demo.test`;
+  const rows = await query<{ id: string }>(
+    `INSERT INTO users (id, email, name) VALUES (tf_uuidv7(), $1, $2) RETURNING id`,
+    [email, `Konobar ${label}`],
+  );
+  const userId = rows[0]?.id ?? '';
+  const copied = await query<{ user_id: string }>(
+    `INSERT INTO user_credentials (user_id, password_hash)
+     SELECT $1, c.password_hash FROM user_credentials c JOIN users u ON u.id = c.user_id
+      WHERE u.email = $2
+     RETURNING user_id`,
+    [userId, seed.waiter],
+  );
+  if (copied.length !== 1) throw new Error('the seeded waiter has no password to copy');
+  await sql(
+    `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES (tf_uuidv7(), $1, $2, 'WAITER')`,
+    [venueId, userId],
+  );
+  return { userId, email };
+}
+
+/**
+ * Replaces the active code of a table with the same row changes the API's
+ * rotation makes, in one transaction: the old code ROTATED (still valid until
+ * the grace period ends, if one is given; without one, older codes still in a
+ * grace period end too), a new one ACTIVE. Answers the new token.
+ */
+export async function rotateCode(
+  venueId: string,
+  tableId: string,
+  graceMinutes: number | null = null,
+): Promise<string> {
+  const token = randomToken();
+  const client = new pg.Client({ connectionString: e2eEnv().DATABASE_MIGRATION_URL });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    if (graceMinutes === null) {
+      await client.query(
+        `UPDATE qr_codes SET status = 'REVOKED', grace_until = NULL
+          WHERE table_id = $1 AND status = 'ROTATED' AND grace_until > now()`,
+        [tableId],
+      );
+    }
+    await client.query(
+      `UPDATE qr_codes
+          SET status = 'ROTATED', rotated_at = now(),
+              grace_until = CASE WHEN $2::int IS NULL THEN NULL
+                                 ELSE now() + make_interval(mins => $2::int) END
+        WHERE table_id = $1 AND status = 'ACTIVE'`,
+      [tableId, graceMinutes],
+    );
+    await client.query(
+      `INSERT INTO qr_codes (id, venue_id, table_id, token_hash, token_prefix)
+       VALUES (tf_uuidv7(), $1, $2, $3, $4)`,
+      [venueId, tableId, sha256Hex(token), token.slice(0, 8)],
+    );
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+  return token;
+}
+
+/** A staff member talking to the API directly (no second factor: waiters only). */
+export async function staffApi(email: string): Promise<{
+  api: APIRequestContext;
+  transition: (venueId: string, orderId: string, version: number, to: string) => Promise<number>;
+  settle: (venueId: string, orderId: string) => Promise<void>;
+}> {
+  const api = await request.newContext({ extraHTTPHeaders: { Origin: WEB_ORIGIN } });
+  const login = await api.post(`${API}/auth/login`, {
+    data: { email, password: seed.password },
+  });
+  expect(login.status(), await login.text()).toBe(200);
+  const transition = async (venueId: string, orderId: string, version: number, to: string) => {
+    const response = await api.post(`${API}/venues/${venueId}/orders/${orderId}/transitions`, {
+      headers: { 'If-Match': `"${String(version)}"` },
+      data: { to },
+    });
+    return response.status();
+  };
+  return {
+    api,
+    transition,
+    /** Takes an order a test left open to DELIVERED, so no later board sees it waiting. */
+    async settle(venueId, orderId) {
+      const path = ['PENDING', 'CONFIRMED', 'IN_PREPARATION', 'READY', 'DELIVERED'];
+      const rows = await query<{ status: string; version: number }>(
+        'SELECT status, version FROM orders WHERE id = $1',
+        [orderId],
+      );
+      let { status, version } = rows[0] ?? { status: 'DELIVERED', version: 0 };
+      for (let step = path.indexOf(status); step >= 0 && step < path.length - 1; step += 1) {
+        status = path[step + 1] ?? 'DELIVERED';
+        expect(await transition(venueId, orderId, version, status)).toBe(200);
+        version += 1;
+      }
+    },
+  };
+}
+
+/**
+ * A network that can be cut for real. `setOffline` blocks new requests but a
+ * WebSocket that is already open keeps working in Chromium, so a page could
+ * still hear events "offline". Call before the page opens its socket: the
+ * sockets are relayed to the server, and `cut()` closes them and refuses new
+ * ones until `restore()`.
+ */
+export async function cuttableNetwork(
+  context: BrowserContext,
+): Promise<{ cut: () => Promise<void>; restore: () => Promise<void> }> {
+  let down = false;
+  const open = new Set<WebSocketRoute>();
+  await context.routeWebSocket('**/api/v1/realtime/**', (ws) => {
+    if (down) {
+      void ws.close();
+      return;
+    }
+    ws.connectToServer();
+    open.add(ws);
+    ws.onClose(() => open.delete(ws));
+  });
+  return {
+    async cut() {
+      down = true;
+      await context.setOffline(true);
+      await Promise.all([...open].map((ws) => ws.close()));
+      open.clear();
+    },
+    async restore() {
+      down = false;
+      await context.setOffline(false);
+    },
+  };
 }

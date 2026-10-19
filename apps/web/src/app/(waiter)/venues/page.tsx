@@ -2,18 +2,35 @@
 
 import { Alert, Badge } from '@tableflow/ui';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { Suspense } from 'react';
 import { StaffShell } from '../../../components/staff-shell.tsx';
 import { ADMIN_ROUTES } from '../../../components/admin/admin-context.tsx';
 import { canAdminister } from '../../../lib/admin/permissions.ts';
 import { ROUTES } from '../../../lib/navigation.ts';
 
 export default function VenuesPage() {
+  return (
+    <Suspense>
+      <Venues />
+    </Suspense>
+  );
+}
+
+function Venues() {
   const t = useTranslations();
+  // The board sends here when access to its venue ended (or never existed).
+  const accessEnded = useSearchParams().get('access') === 'ended';
   return (
     <StaffShell title={t('venues.title')} showVenuesLink={false}>
       {(me) => (
         <div className="tf-stack">
+          {accessEnded ? (
+            <Alert tone="warning" live="alert">
+              {t('venues.accessEnded')}
+            </Alert>
+          ) : null}
           {me.memberships.length === 0 ? (
             <Alert>{t('venues.none')}</Alert>
           ) : (

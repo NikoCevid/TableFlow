@@ -48,7 +48,8 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
         // The verify page sends on to enrolment when that is what is missing.
         router.replace(withNext(ROUTES.mfaVerify, here));
       } else if (code === 'FORBIDDEN' || code === 'NOT_FOUND') {
-        router.replace(ROUTES.venues);
+        // Not (or no longer) a member, or no such venue: say so on the list.
+        router.replace(ROUTES.venuesAccessEnded);
       }
     },
     [router, venueId],

@@ -58,10 +58,12 @@ export function e2eEnv() {
     EMAIL_PROVIDER: 'console',
     STORAGE_PROVIDER: 'local',
     STORAGE_LOCAL_DIR: '.data/e2e-storage',
-    // Every test signs in from the same address.
+    // Every test signs in and scans from the same address (the limits
+    // themselves are tested by the API tests).
     RATE_LIMIT_OVERRIDES: JSON.stringify({
       loginPerIp: { limit: 1000, windowSeconds: 60 },
       loginPerEmail: { limit: 1000, windowSeconds: 60 },
+      guestSessionCreatePerIp: { limit: 1000, windowSeconds: 60 },
     }),
     WORKER_RELAY_INTERVAL_MS: '100',
     WORKER_ESCALATION_INTERVAL_SECONDS: '2',

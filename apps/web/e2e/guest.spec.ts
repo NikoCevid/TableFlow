@@ -105,8 +105,8 @@ test.describe('guest', () => {
     await expect(page.getByTestId('guest-order')).toHaveCount(1);
   });
 
-  test('two guests at the same table each see only their own orders', async ({ page, browser }) => {
-    await scan(page, 5);
+  test('two guests at table 7 each see only their own orders', async ({ page, browser }) => {
+    await scan(page, 6);
     await addToCart(page, 'Espresso');
     await page.getByRole('link', { name: /^Košarica/ }).click();
     await orderButton(page).click();
@@ -115,7 +115,8 @@ test.describe('guest', () => {
     const otherContext = await browser.newContext();
     const other = await otherContext.newPage();
     try {
-      await scan(other, 5);
+      await scan(other, 6);
+      await expect(other.getByText('Stol 7')).toBeVisible();
       await other.getByRole('link', { name: 'Moje narudžbe', exact: true }).click();
       await expect(other.getByText('Još niste naručili.')).toBeVisible();
       await other.getByRole('link', { name: 'Meni', exact: true }).click();

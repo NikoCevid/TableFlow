@@ -20,6 +20,8 @@ export const ROUTES = {
   mfaVerify: '/login/mfa',
   mfaSetup: '/mfa/setup',
   venues: '/venues',
+  /** The list, saying that access to the venue just opened has ended. */
+  venuesAccessEnded: '/venues?access=ended',
   account: '/account',
   platform: '/platform',
   forgotPassword: '/forgot-password',

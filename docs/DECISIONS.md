@@ -721,6 +721,33 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   per-request RSC payloads (a secret passed as a prop from a server component);
   that is prevented by keeping the web app free of secrets altogether (it has
   none: A-114) and by review.
+- **A-156 End-to-end failure scenarios** (`apps/web/e2e/failure.spec.ts`) use
+  their own tables and extra waiters with a random suffix, and take every order
+  they leave open to DELIVERED, so they leave nothing waiting on other boards
+  and can be run again on the same data. Test set-up writes directly to the
+  e2e database as the owner role; everything under test goes through the real
+  web app, API, worker and Redis. The two-guests scenario runs at the seeded
+  table 7 as the specification names it (shared with two other guest tests;
+  four orders against a cap of ten). Guest session creation per address is
+  raised in the e2e environment only (every test scans from 127.0.0.1); the
+  limit itself is covered by the API tests.
+- **A-157 Lost access on the board.** A board whose REST or socket answer turns
+  FORBIDDEN or NOT_FOUND (membership disabled or removed, venue suspended)
+  sends to `/venues?access=ended`, which says so; it no longer drops the
+  waiter on the list silently. Opening the board of a venue the user was never
+  a member of shows the same "does not exist or is not available" answer as a
+  venue that does not exist, without opening a socket (no probing, A-57).
+- **A-158 QR rotation in the e2e** is emulated with the same row changes the
+  API makes (old code ROTATED with an optional grace, new ACTIVE), because the
+  API's rotation needs a manager with a second factor and returns the token
+  only inside the QR image. The API rotation itself is covered by the phase 3
+  API tests and by the admin e2e (UI, confirmation, image).
+- **A-159 A network cut in the e2e is real.** Chromium's `setOffline` blocks
+  new requests but leaves an open WebSocket working, so a page could still
+  hear events "offline". `cuttableNetwork()` relays the sockets and closes
+  them on `cut()`, refusing new ones until `restore()`; the board and guest
+  offline tests also check the event was published and not heard before the
+  network returns.
 
 ### Configuration
 

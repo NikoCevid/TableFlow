@@ -72,7 +72,8 @@
     },
     "inactive": "Lokal nije aktivan",
     "open": "Otvori narudžbe",
-    "admin": "Administracija"
+    "admin": "Administracija",
+    "accessEnded": "Pristup tom lokalu nemate (više). Ako mislite da je to greška, javite se voditelju."
   },
   "nav": {
     "venues": "Lokali",
