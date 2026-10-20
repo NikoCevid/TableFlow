@@ -1,0 +1,187 @@
+name: Images
+
+# Container images (phase 12): build every target of the Dockerfile, scan
+# them, boot them against throwaway PostgreSQL/Redis and run the smoke test.
+# On main, the environment-independent images (api, worker, ops) are pushed to
+# GHCR, tagged with the commit; the web image is built per environment by the
+# deployment (its API origin is compiled in, A-160).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    name: Build, scan, boot, smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build images
+        run: |
+          for target in api worker ops; do
+            docker buildx build --load --target "$target" -t "tableflow-$target:ci" .
+          done
+          # A web image for this CI run only (development origin on localhost).
+          docker buildx build --load --target web \
+            --build-arg NEXT_PUBLIC_API_ORIGIN=http://localhost:3001 -t tableflow-web:ci .
+
+      # Fails on HIGH or CRITICAL vulnerabilities that have a fix.
+      # Pinned to the commit of v0.36.0. The action's tags were tampered with in
+      # 2026: check a new pin against the project's advisory before updating it.
+      - name: Scan images (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: tableflow-api:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: tableflow-worker:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: tableflow-web:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: tableflow-ops:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      # Throwaway development credentials of the service containers above.
+      - name: Create database roles
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: bash infrastructure/postgres/init/01-roles.sh
+
+      - name: Migrate with the ops image (prisma migrate deploy), then verify
+        run: |
+          docker run --rm --network host -e APP_ENV=development \
+            -e DATABASE_MIGRATION_URL=postgresql://tableflow:tableflow@localhost:5432/tableflow \
+            tableflow-ops:ci migrate
+
+      - name: Boot api, worker and web
+        run: |
+          common=(--network host -e APP_ENV=development -e LOG_LEVEL=warn
+            -e DATABASE_URL=postgresql://tableflow_app:tableflow_app@localhost:5432/tableflow
+            -e REDIS_URL=redis://localhost:6379)
+          docker run -d --name api "${common[@]}" -e API_PORT=3001 -e WEB_ORIGIN=http://localhost:3000 \
+            -e IP_HASH_SECRET=ci-only-ip-hash-secret-0000000000000000 \
+            -e MFA_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)" \
+            -e EMAIL_PROVIDER=console -e STORAGE_PROVIDER=local -e STORAGE_LOCAL_DIR=/tmp/storage \
+            tableflow-api:ci
+          docker run -d --name worker --network host -e APP_ENV=development -e LOG_LEVEL=warn \
+            -e WORKER_DATABASE_URL=postgresql://tableflow_worker:tableflow_worker@localhost:5432/tableflow \
+            -e REDIS_URL=redis://localhost:6379 -e WORKER_HEALTH_PORT=3002 tableflow-worker:ci
+          docker run -d --name web --network host -e PORT=3000 tableflow-web:ci
+          for url in http://localhost:3001/api/v1/ready http://localhost:3002/ready http://localhost:3000/login; do
+            for attempt in $(seq 1 30); do
+              curl -fsS -o /dev/null "$url" && break
+              [ "$attempt" = 30 ] && { echo "$url did not come up" >&2; docker logs api; docker logs worker; docker logs web; exit 1; }
+              sleep 2
+            done
+          done
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Smoke test against the containers
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm smoke --api http://localhost:3001 --web http://localhost:3000 --allow-http
+
+      - name: Container logs
+        if: always()
+        run: for c in api worker web; do echo "== $c"; docker logs "$c" 2>&1 | tail -50 || true; done
+
+  # Only main can publish, and only after the checks above passed: pull
+  # requests never get a token that can write packages.
+  publish:
+    name: Push api, worker, ops to GHCR
+    needs: images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push (tagged with the commit)
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for target in api worker ops; do
+            docker buildx build --push --target "$target" -t "$repo/$target:${GITHUB_SHA}" .
+          done

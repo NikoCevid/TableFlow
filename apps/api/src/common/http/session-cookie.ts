@@ -12,6 +12,20 @@ function baseOptions(env: Env): CookieOptions {
   };
 }
 
+/**
+ * Name of the staff session cookie in this deployment (Q-09): like the guest
+ * cookie, `__Host-tf_session` wherever the browser can enforce the prefix
+ * (Secure cookies and no cookie domain), plain `tf_session` otherwise. The
+ * prefix makes the browser refuse a cookie of that name set without Secure,
+ * with a Domain or for another path, so a sibling subdomain cannot plant or
+ * shadow it. Only this one name is read.
+ */
+export function sessionCookieName(env: Env): string {
+  return env.secureCookies && env.cookieDomain === undefined
+    ? `${HOST_COOKIE_PREFIX}${SESSION_COOKIE_NAME}`
+    : SESSION_COOKIE_NAME;
+}
+
 /** Sets the session cookie. It expires with the session's absolute limit. */
 export function setSessionCookie(
   res: Response,
@@ -19,11 +33,11 @@ export function setSessionCookie(
   token: string,
   absoluteExpiresAt: Date,
 ): void {
-  res.cookie(SESSION_COOKIE_NAME, token, { ...baseOptions(env), expires: absoluteExpiresAt });
+  res.cookie(sessionCookieName(env), token, { ...baseOptions(env), expires: absoluteExpiresAt });
 }
 
 export function clearSessionCookie(res: Response, env: Env): void {
-  res.clearCookie(SESSION_COOKIE_NAME, baseOptions(env));
+  res.clearCookie(sessionCookieName(env), baseOptions(env));
 }
 
 /**

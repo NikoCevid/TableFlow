@@ -25,6 +25,7 @@ export default tseslint.config(
       '**/next-env.d.ts',
       '**/playwright-report/**',
       '**/test-results/**',
+      '.artifacts/**',
       'packages/database/src/generated/**',
       // Generated from the API's OpenAPI document (pnpm api-client:generate).
       'packages/api-client/src/schema.ts',

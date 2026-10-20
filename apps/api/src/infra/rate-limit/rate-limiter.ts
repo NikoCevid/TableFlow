@@ -96,7 +96,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   staffWritePerUser: { limit: 300, windowSeconds: 10 * MINUTE },
   reportReadPerUser: { limit: 120, windowSeconds: 10 * MINUTE },
   platformWritePerUser: { limit: 30, windowSeconds: 60 * MINUTE },
-  guestSessionCreatePerIp: { limit: 60, windowSeconds: 5 * MINUTE },
+  guestSessionCreatePerIp: { limit: 300, windowSeconds: 5 * MINUTE },
   guestSessionCreatePerCodeAndIp: { limit: 10, windowSeconds: 5 * MINUTE },
   guestSessionCreatePerCode: { limit: 60, windowSeconds: 5 * MINUTE },
   guestReadPerSession: { limit: 120, windowSeconds: MINUTE },
@@ -104,6 +104,6 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   guestMediaPerSession: { limit: 600, windowSeconds: MINUTE },
   guestMediaPerIp: { limit: 6000, windowSeconds: MINUTE },
   guestOrderCreatePerSession: { limit: 10, windowSeconds: 10 * MINUTE },
-  guestOrderCreatePerIp: { limit: 200, windowSeconds: 10 * MINUTE },
+  guestOrderCreatePerIp: { limit: 600, windowSeconds: 10 * MINUTE },
   realtimeConnectPerIp: { limit: 600, windowSeconds: MINUTE },
 };

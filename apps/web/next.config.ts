@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 import { parseApiOrigin, parseStorageUploadOrigin } from './src/lib/env.ts';
@@ -26,9 +27,19 @@ const securityHeaders = [
   },
 ];
 
+// Container images (Dockerfile) build a self-contained server: NEXT_OUTPUT=standalone.
+// The repository root is the tracing root, so workspace packages are included.
+const standalone = process.env.NEXT_OUTPUT === 'standalone';
+
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  ...(standalone
+    ? {
+        output: 'standalone' as const,
+        outputFileTracingRoot: fileURLToPath(new URL('../../', import.meta.url)),
+      }
+    : {}),
   // Workspace packages are TypeScript sources.
   transpilePackages: [
     '@tableflow/api-client',

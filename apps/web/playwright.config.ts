@@ -11,6 +11,11 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
 // E2E_NEXT_DEV=1 runs against `next dev` (React StrictMode double effects,
 // development checks) instead of the production build.
 const nextDev = process.env.E2E_NEXT_DEV === '1';
+// E2E_ARTIFACTS=1 runs the PACKAGED services instead (what the container
+// images ship: bundles, production node_modules, the standalone web server),
+// built beforehand by `pnpm e2e:artifacts` (scripts/package-service.sh).
+const artifacts = process.env.E2E_ARTIFACTS === '1';
+const artifact = (name: string) => `${REPOSITORY_ROOT}.artifacts/${name}`;
 
 export default defineConfig({
   testDir: './e2e',
@@ -62,9 +67,11 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'pnpm --filter @tableflow/api start',
-      cwd: REPOSITORY_ROOT,
-      env,
+      command: artifacts
+        ? 'node --enable-source-maps dist/main.mjs'
+        : 'pnpm --filter @tableflow/api start',
+      cwd: artifacts ? artifact('api') : REPOSITORY_ROOT,
+      env: artifacts ? { ...env, NODE_ENV: 'production' } : env,
       url: `${API}/health`,
       reuseExistingServer: false,
       timeout: 60_000,
@@ -72,9 +79,11 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
-      command: 'pnpm --filter @tableflow/worker start',
-      cwd: REPOSITORY_ROOT,
-      env,
+      command: artifacts
+        ? 'node --enable-source-maps dist/main.mjs'
+        : 'pnpm --filter @tableflow/worker start',
+      cwd: artifacts ? artifact('worker') : REPOSITORY_ROOT,
+      env: artifacts ? { ...env, NODE_ENV: 'production' } : env,
       url: `http://localhost:${String(PORTS.worker)}/ready`,
       reuseExistingServer: false,
       timeout: 60_000,
@@ -82,10 +91,15 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
-      command: nextDev
-        ? `pnpm exec next dev --port ${String(PORTS.web)}`
-        : `pnpm build && pnpm exec next start --port ${String(PORTS.web)}`,
-      env,
+      command: artifacts
+        ? 'node apps/web/server.js'
+        : nextDev
+          ? `pnpm exec next dev --port ${String(PORTS.web)}`
+          : `pnpm build && pnpm exec next start --port ${String(PORTS.web)}`,
+      ...(artifacts ? { cwd: artifact('web') } : {}),
+      env: artifacts
+        ? { ...env, NODE_ENV: 'production', PORT: String(PORTS.web), HOSTNAME: 'localhost' }
+        : env,
       url: `${WEB_ORIGIN}/login`,
       reuseExistingServer: false,
       timeout: 240_000,

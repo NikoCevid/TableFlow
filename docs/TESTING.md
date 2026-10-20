@@ -371,3 +371,29 @@ StrictMode, development checks). The failure spec can be repeated on the same
 data (`pnpm exec playwright test failure.spec.ts --repeat-each=3`); the flow
 specs use the seeded tables and need `e2e/prepare.ts` before each run (as
 `pnpm e2e` does). Offline tests use `cuttableNetwork()` (A-159).
+
+## Phase 12: deployment
+
+- `packages/database/test/ops.test.ts` (database project): `inspectDatabase()`
+  (no history, a complete release with real orders, a missing and an unknown
+  migration, RLS switched off, an order-number counter behind its orders,
+  snapshot comparison), `libpqEnvironment()` (no password on a command line),
+  `restoreDrill()` (dump, restore into a new database, verify, compare, drop;
+  needs `pg_dump` 16+, skipped locally without it, required in CI) and
+  `bootstrapPlatformAdmin()` (unusable password, hashed one-time token that the
+  database's reset function accepts once, audit row, refusals).
+- `apps/api/test/session-cookie.test.ts`: over HTTPS the staff cookie is
+  `__Host-tf_session` (Secure, `Path=/`, no Domain); only that name is read
+  by `/auth/me`, by the handler that resolves the session again and by the
+  realtime handshake; sign-out clears it; with `COOKIE_DOMAIN` the prefix is
+  not used.
+- `packages/config/src/env.test.ts`: TLS rules for database and Redis URLs in
+  staging and production (API, worker, tooling).
+- **E2E against the packaged services**: `pnpm --filter @tableflow/web
+e2e:artifacts` packages api, worker and web exactly like the images
+  (`scripts/package-service.sh`) and runs the whole Playwright suite against
+  them (`E2E_ARTIFACTS=1`). Also in CI.
+- **Images** (`.github/workflows/images.yml`, CI only): build, Trivy, boot,
+  migrate with the `ops` image, `pnpm smoke`.
+- **Smoke test of a deployment**: `pnpm smoke --api <origin> --web <origin>`
+  (DEPLOYMENT.md).

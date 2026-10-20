@@ -14,20 +14,21 @@ only fiscal system and the guest pays the waiter.
 
 ## Status
 
-| Phase | Content                                         | State |
-| ----- | ----------------------------------------------- | ----- |
-| 1     | Monorepo, tooling, database, migrations, config | done  |
-| 2     | Auth, users, venues, memberships, RBAC (API)    | done  |
-| 3     | Tables, QR codes, guest sessions                | done  |
-| 4     | Categories, products, modifiers, image upload   | done  |
-| 5     | Orders, state machine, pricing, idempotency     | done  |
-| 6     | Waiter dashboard, realtime, worker              | done  |
-| 7     | Guest UI                                        | done  |
-| 8     | Admin UI                                        | done  |
-| 9     | Audit browsing, basic analytics                 | done  |
-| 10    | Security hardening, load and chaos tests        | done  |
-| 11    | E2E and failure tests                           | done  |
-| 12-13 | Staging, production readiness                   | next  |
+| Phase | Content                                         | State                                                               |
+| ----- | ----------------------------------------------- | ------------------------------------------------------------------- |
+| 1     | Monorepo, tooling, database, migrations, config | done                                                                |
+| 2     | Auth, users, venues, memberships, RBAC (API)    | done                                                                |
+| 3     | Tables, QR codes, guest sessions                | done                                                                |
+| 4     | Categories, products, modifiers, image upload   | done                                                                |
+| 5     | Orders, state machine, pricing, idempotency     | done                                                                |
+| 6     | Waiter dashboard, realtime, worker              | done                                                                |
+| 7     | Guest UI                                        | done                                                                |
+| 8     | Admin UI                                        | done                                                                |
+| 9     | Audit browsing, basic analytics                 | done                                                                |
+| 10    | Security hardening, load and chaos tests        | done                                                                |
+| 11    | E2E and failure tests                           | done                                                                |
+| 12    | Deployment: images, ops tooling, TLS, runbooks  | done (provider-agnostic; real staging waits for the provider, Q-18) |
+| 13    | Production readiness                            | next                                                                |
 
 ## Requirements
 
@@ -80,6 +81,9 @@ see [docs/TESTING.md](docs/TESTING.md).
 | `pnpm db:migrate:offline`         | apply migrations without the Prisma engine (development only)         |
 | `pnpm db:seed`                    | seed the demo venue (development and test only)                       |
 | `pnpm roles:create`               | create the database roles on an existing PostgreSQL                   |
+| `pnpm build`                      | production builds of the API, the worker and the web app              |
+| `pnpm package <svc> <dir>`        | package api, worker, ops or web exactly as the container images do    |
+| `pnpm smoke --api .. --web ..`    | post-deployment smoke test of an environment                          |
 
 ## Layout
 
@@ -88,7 +92,7 @@ apps/api              NestJS REST API (auth, venues, members, tables, QR codes, 
                       menu, images, orders, events) and the Socket.IO realtime gateway
 apps/worker           outbox relay to Redis/Socket.IO, escalation, retention, reconciler
 apps/web              Next.js: guest UI (QR, menu, basket, live status), staff sign-in with MFA,
-                      waiter board (admin UI next)
+                      waiter board, administration
 packages/ui           design system (tokens and components, no business logic)
 packages/api-client   typed API client generated from the OpenAPI document
 packages/types        error codes, domain enums, realtime event shape
@@ -96,7 +100,9 @@ packages/shared       money, order state machine, RBAC, OIB, uuidv7, menu rules 
 packages/validation   shared Zod schemas
 packages/config       environment validation
 packages/database     Prisma schema, migrations, seed, tenant context, test helpers
-infrastructure/       database roles for local development
+infrastructure/       database roles (local development and managed PostgreSQL)
+scripts/              bundling, packaging, smoke test
+Dockerfile            images: api, worker, web, ops (migrations, verify, restore drill)
 docs/                 decisions, architecture, database, security, API, testing, environment
 ```
 
@@ -109,6 +115,8 @@ docs/                 decisions, architecture, database, security, API, testing,
 - [docs/API.md](docs/API.md): endpoints, conventions, error codes
 - [docs/TESTING.md](docs/TESTING.md): how to run and what each suite proves
 - [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md): every environment variable and its rules
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): images, provisioning, what a provider must offer;
+  runbooks in [docs/runbooks/](docs/runbooks/)
 
 ## Ground rules
 

@@ -57,6 +57,11 @@ export interface RequestState {
   meta?: RequestMeta;
   session?: SessionContext;
   sessionProblem?: SessionProblem;
+  /**
+   * The raw session cookie of this request (the deployment decides its name),
+   * for the rare handler that must resolve the session again. Never logged.
+   */
+  sessionToken?: unknown;
   principal?: StaffPrincipal;
   guest?: GuestPrincipal;
   guestProblem?: SessionProblem;

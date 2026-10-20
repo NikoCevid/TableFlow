@@ -1,0 +1,114 @@
+# syntax=docker/dockerfile:1.7
+#
+# TableFlow container images (phase 12). One Dockerfile, four targets:
+#
+#   docker build --target api    -t tableflow-api .
+#   docker build --target worker -t tableflow-worker .
+#   docker build --target ops    -t tableflow-ops .       # migrations, verify, restore drill, bootstrap
+#   docker build --target web    -t tableflow-web \
+#     --build-arg NEXT_PUBLIC_API_ORIGIN=https://api.staging.example.hr .
+#
+# api, worker and ops images are the same for every environment (all settings
+# come from the environment at run time). The web image is built PER
+# ENVIRONMENT: the API origin is compiled into the browser code (A-160).
+#
+# Every image runs as the unprivileged `node` user, holds no secret and no
+# .env file, and ships only what scripts/package-service.sh packages (the
+# same script the e2e run against packaged services uses: `pnpm e2e:artifacts`).
+
+# Base image: written out in every stage (not an ARG) so Dependabot can update
+# it. Pin it by digest as well (node:22.22.0-bookworm-slim@sha256:...) once the
+# first CI build has resolved it: the sandbox this was written in cannot reach
+# Docker Hub (A-168).
+
+# ---- build: the whole workspace, installed from the lockfile -------------------
+FROM node:22.22.0-bookworm-slim AS build
+ENV CI=1 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PNPM_HOME=/pnpm \
+    PATH=/pnpm:$PATH
+RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
+WORKDIR /repo
+# Manifests first: the dependency layer is cached until a manifest or the lockfile changes.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .nvmrc ./
+COPY apps/api/package.json apps/api/
+COPY apps/worker/package.json apps/worker/
+COPY apps/web/package.json apps/web/
+COPY packages/api-client/package.json packages/api-client/
+COPY packages/config/package.json packages/config/
+COPY packages/database/package.json packages/database/
+COPY packages/shared/package.json packages/shared/
+COPY packages/types/package.json packages/types/
+COPY packages/ui/package.json packages/ui/
+COPY packages/validation/package.json packages/validation/
+COPY load/package.json load/
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm config set store-dir /pnpm/store && pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm db:generate
+
+FROM build AS package-api
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store bash scripts/package-service.sh api /out
+
+FROM build AS package-worker
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store bash scripts/package-service.sh worker /out
+
+FROM build AS package-ops
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store bash scripts/package-service.sh ops /out
+
+FROM build AS package-web
+ARG NEXT_PUBLIC_API_ORIGIN
+ARG NEXT_PUBLIC_STORAGE_UPLOAD_ORIGIN=
+RUN test -n "${NEXT_PUBLIC_API_ORIGIN}" || { echo "--build-arg NEXT_PUBLIC_API_ORIGIN is required" >&2; exit 1; }
+RUN bash scripts/package-service.sh web /out \
+ && pnpm --filter @tableflow/web run check:bundle
+
+# ---- runtime base ----------------------------------------------------------------
+FROM node:22.22.0-bookworm-slim AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+# Files belong to root and are read-only for the process user.
+USER node
+STOPSIGNAL SIGTERM
+
+FROM runtime AS api
+COPY --from=package-api --chown=root:root /out /app
+EXPOSE 3001
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.API_PORT||3001)+'/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["node", "--enable-source-maps", "dist/main.mjs"]
+
+FROM runtime AS worker
+COPY --from=package-worker --chown=root:root /out /app
+EXPOSE 3002
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.WORKER_HEALTH_PORT||3002)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["node", "--enable-source-maps", "dist/main.mjs"]
+
+FROM runtime AS web
+COPY --from=package-web --chown=root:root /out /app
+ENV PORT=3000 \
+    HOSTNAME=0.0.0.0 \
+    NEXT_TELEMETRY_DISABLED=1
+EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["node", "apps/web/server.js"]
+
+# ops: PostgreSQL 16 client tools (pg_dump/pg_restore for the restore drill)
+# from the PostgreSQL project's repository (Debian bookworm ships 15).
+FROM node:22.22.0-bookworm-slim AS ops
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
+ && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+ && apt-get install -y --no-install-recommends postgresql-client-16 \
+ && rm -rf /var/lib/apt/lists/*
+ENV NODE_ENV=production \
+    PATH=/usr/lib/postgresql/16/bin:$PATH
+WORKDIR /app
+COPY --from=package-ops --chown=root:root /out /app
+# /app is read-only for the process; snapshots go to a mounted volume or /tmp.
+USER node
+ENTRYPOINT ["node", "--enable-source-maps", "dist/ops.mjs"]
+CMD ["verify"]

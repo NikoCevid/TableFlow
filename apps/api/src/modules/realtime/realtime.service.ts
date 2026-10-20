@@ -173,6 +173,7 @@ export class RealtimeService implements BeforeApplicationShutdown {
     const result = await authenticateStaff(socket.request, auth?.venueId, {
       sessions: this.sessions,
       db: this.db,
+      env: this.env,
     });
     if (!result.ok) throw new RefusedError(result.code);
     const connection = result.connection;
@@ -264,7 +265,7 @@ export class RealtimeService implements BeforeApplicationShutdown {
           ? await checkStaff(
               connection.tokenHash,
               connection.venueId,
-              { sessions: this.sessions, db: this.db },
+              { sessions: this.sessions, db: this.db, env: this.env },
               connection,
             )
           : await checkGuest(

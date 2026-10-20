@@ -1,5 +1,5 @@
 import { SetMetadata, createParamDecorator, type ExecutionContext } from '@nestjs/common';
-import { type Permission, SESSION_COOKIE_NAME } from '@tableflow/shared';
+import type { Permission } from '@tableflow/shared';
 import type { Request } from 'express';
 import { AppError } from '../errors/app-error.ts';
 import {
@@ -83,7 +83,7 @@ export const CurrentSession = createParamDecorator(
  */
 export const SessionToken = createParamDecorator(
   (_data: unknown, context: ExecutionContext): unknown =>
-    (request(context).cookies as Record<string, unknown> | undefined)?.[SESSION_COOKIE_NAME],
+    requestState(request(context)).sessionToken,
 );
 
 /** The staff principal inside :venueId. Only on @RequirePermission routes. */

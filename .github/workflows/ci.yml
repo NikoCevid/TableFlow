@@ -200,6 +200,14 @@ jobs:
           E2E_NEXT_DEV: '1'
         run: pnpm --filter @tableflow/web e2e
 
+      # The same against the PACKAGED services, exactly what the container
+      # images ship: esbuild bundles with production-only node_modules and the
+      # standalone Next.js server (scripts/package-service.sh).
+      - name: End-to-end tests (packaged services)
+        env:
+          APP_ENV: development
+        run: pnpm --filter @tableflow/web e2e:artifacts
+
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

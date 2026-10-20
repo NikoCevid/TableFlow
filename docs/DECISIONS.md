@@ -749,6 +749,94 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   offline tests also check the event was published and not heard before the
   network returns.
 
+### Phase 12: staging deployment (provider-agnostic)
+
+- **A-160 The web image is built per environment.** `NEXT_PUBLIC_API_ORIGIN`
+  (and `NEXT_PUBLIC_STORAGE_UPLOAD_ORIGIN`) are compiled into the browser code
+  and the CSP. Runtime injection would mean serving configuration to the
+  browser before the app starts; not worth it for two public, non-secret
+  values. `api`, `worker` and `ops` images are environment-independent and are
+  promoted unchanged from staging to production; the web image is rebuilt
+  from the same commit.
+- **A-161 Q-09 decided: `__Host-tf_session`.** Over HTTPS without a cookie
+  domain the staff session cookie is `__Host-tf_session` (like the guest
+  cookie, A-60): the browser then refuses a cookie of that name without
+  Secure, with a Domain or for another path, so a sibling subdomain cannot
+  plant or shadow a session. Only that one name is read (HTTP guard, the
+  handler that resolves the session again, the realtime handshake). Local
+  development over http keeps `tf_session`. The OpenAPI document keeps naming
+  the base name. An existing plain `tf_session` cookie from before the rename
+  is ignored (signed out) rather than migrated: there is no production yet.
+- **A-162 Per-address guest limits raised** (owner's decision): a whole café
+  often shares one public address (Wi-Fi/NAT). `guestSessionCreatePerIp`
+  60 -> 300 per 5 min, `guestOrderCreatePerIp` 200 -> 600 per 10 min. The
+  per-session, per-code and per-table limits stay as they were and remain the
+  main protection; `RATE_LIMIT_OVERRIDES` tunes a deployment.
+- **A-163 TLS to PostgreSQL and Redis is mandatory in staging and production.**
+  Database URLs need `sslmode=verify-full` (chain and host name checked, in
+  node-postgres and libpq alike); `require`/`verify-ca` are refused because
+  libpq, `uselibpqcompat` or a later driver read them as weaker, and
+  `uselibpqcompat` itself is refused. Redis must be `rediss://`. Private CAs
+  via `sslrootcert` or `NODE_EXTRA_CA_CERTS`. Applies to the API, the worker
+  and tooling; `ops` passes the same strictness to pg_dump/pg_restore
+  (`PGSSLMODE=verify-full`, system CAs by default) and to Prisma's schema
+  engine (`sslaccept=strict`).
+- **A-164 Packaging.** Services are esbuild bundles (workspace packages
+  compiled in, `dist/` at the same depth as `src/`) next to a production
+  `node_modules` from `pnpm deploy --prod` (honours the lockfile) with every
+  package hoisted to the top (`shamefully-hoist`: the bundle must resolve the
+  dependencies of the workspace packages compiled into it;
+  `node-linker=hoisted` was rejected because it also rewrote the workspace's
+  own `node_modules`); the web app is the Next.js standalone server.
+  `scripts/package-service.sh` is the only packaging path: the Dockerfile and
+  the e2e run against packaged services (`e2e:artifacts`, CI) both use it.
+- **A-165 `ops` tool** (`packages/database/scripts/ops.ts`, `ops` image):
+  `migrate` (prisma migrate deploy + verify; blocks on migration, role or RLS
+  findings, reports integrity findings), `verify` (migration history vs the
+  release, runtime role attributes, RLS on every tenant table, order
+  number/total/history/counter integrity, row-count snapshots and their
+  comparison), `restore-drill` (logical: dump, restore into a new database,
+  verify, compare, drop) and `bootstrap-platform-admin`. Always the owner
+  role; never a URL or password on a command line (libpq environment of the
+  child process). Reports name tables and migrations, never row contents;
+  pg_dump/pg_restore errors are reduced to their error lines (no CONTEXT or
+  DETAIL, which can quote rows). Unknown commands are refused before any
+  configuration is read.
+- **A-166 Role script for managed PostgreSQL.** With `APP_ENV=staging|production`
+  `01-roles.sh` refuses default or short passwords (< 24), sets passwords on
+  every run (rotation; passed to psql through its environment, never as
+  arguments), gives the owner NO CREATEDB, revokes CONNECT/TEMP on
+  the database from PUBLIC, and works without a superuser: attributes only a
+  superuser can change are checked instead (the script fails if a TableFlow
+  role has SUPERUSER or BYPASSRLS), and the administrator is made able to SET
+  ROLE tableflow to create the database (PostgreSQL 16 rule).
+- **A-167 First platform administrator.** No seed outside development, so
+  `ops bootstrap-platform-admin` creates one in one transaction: an unusable
+  random Argon2id password, a one-time 60-minute set-password token (only its
+  hash stored, as for a password reset), an audit row (`SYSTEM`,
+  `platform.admin_bootstrapped`). The link goes to the normal reset page; the
+  second factor is enforced at the first sign-in. Refused when an
+  administrator exists unless `--additional`; the table is locked so two
+  operators cannot both create the "first" one. The link is a credential for
+  60 minutes, so it is never printed by default: `--link-file` (written 0600,
+  never overwriting) or an explicit `--print-link` for an interactive
+  terminal whose output is not collected into logs.
+- **A-168 Images**: `node:22.22.0-bookworm-slim` (glibc: the prebuilt Argon2,
+  image and Prisma binaries), unprivileged `node` user, application files
+  owned by root, no `.env` or secret in any layer (`.dockerignore` excludes
+  every `.env*`), health checks, PostgreSQL 16 client tools
+  only in the `ops` image (from the PostgreSQL project's repository).
+  Trivy fails CI on fixable HIGH/CRITICAL findings. The Trivy action is
+  pinned to a commit; its tags were tampered with in 2026, so a new pin is
+  checked against the project's advisory first. The base image is written in
+  every stage (Dependabot can update it) and must also be pinned by digest
+  once CI has resolved it (the sandbox cannot reach Docker Hub). Only `main`
+  publishes images, from a job with package write access that pull requests
+  never get.
+- **A-169 Restore drill numbers (sandbox, not production):** the e2e
+  database (~400 rows): dump 0.5 s, restore 0.4 s, verify 0.04 s. Real
+  numbers come from the drill on the chosen provider (Q-05).
+
 ### Configuration
 
 - **A-16 Production has no valid `EMAIL_PROVIDER` yet.** `console` is forbidden
@@ -765,22 +853,24 @@ access: A-106, A-107).
 
 These do not block the current phase. Each needs a decision before the phase named.
 
-| ID   | Question                                                                                                                                                                                                                                                                                                                                                                   | Needed by |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| Q-01 | **Audit log retention.** `audit_logs` is append-only even for the owner role, but GDPR retention ("audit according to the rule") implies deleting old rows eventually. Needs a retention mechanism (e.g. time partitions dropped by a privileged job) and the retention period itself. **EXTERNAL VALIDATION REQUIRED** for the period.                                    | Phase 9   |
-| Q-04 | **Invitation route naming.** The specification lists `POST /auth/invitations/accept` and `POST /invitations/accept-existing`. **Implemented as `POST /auth/invitations/accept-existing`** so both live under `/auth`; awaiting confirmation (renaming is a one-line change plus the route snapshot).                                                                       | Phase 3   |
-| Q-06 | **`EMAIL_PROVIDER=console` in staging.** The specification forbids it only in production. In staging it writes live reset and invitation tokens to the process log. Proposal: forbid it in staging too once a real provider adapter exists.                                                                                                                                | Phase 12  |
-| Q-07 | **Lost second factor.** A user who loses both the authenticator and the recovery codes cannot sign in, and there is deliberately no self-service reset. Needs an audited procedure (who may reset whose factor: an owner for their staff? the platform for an owner?).                                                                                                     | Phase 8   |
-| Q-08 | **Failed logins for unknown e-mails are written to the append-only audit log.** This keeps the response time identical for existing and non-existing accounts and follows the specified event list, but lets unauthenticated traffic grow a table that cannot be purged (bounded only by the per-IP rate limit). Decide together with Q-01.                                | Phase 9   |
-| Q-09 | **`__Host-` prefix for the staff cookie.** The guest cookie uses it where possible; the staff cookie is named `tf_session` by the specification. Renaming it to `__Host-tf_session` over HTTPS would stop a sibling subdomain from planting a session cookie.                                                                                                              | Phase 10  |
-| Q-10 | **CAPTCHA / Turnstile for guests.** Optional in the specification; not built. Decide whether and which provider (a third party that sees guest traffic: **EXTERNAL VALIDATION REQUIRED** for GDPR).                                                                                                                                                                        | Phase 10  |
-| Q-11 | **Object storage.** Which EU provider and bucket; the bucket must be private, allow `PUT` from `WEB_ORIGIN` with `Content-Type` (CORS, for uploads from the browser), and expire `uploads/` after one day (lifecycle). Static keys or role credentials. One real upload must be run against the chosen service (section 4).                                                | Phase 12  |
-| Q-12 | **Files of deleted images.** The row is soft-deleted and the file removed at once, best effort. A failed removal leaves a file no one can reach until something sweeps it. Proposal: a worker job that removes files of deleted and rejected images and reports what it found. A product photo can show a person: **EXTERNAL VALIDATION REQUIRED** for the retention rule. | Phase 10  |
-| Q-13 | **Where images are served from.** The specification asks for a separate domain or a CDN. Images are private (cookie-authorised), so a CDN needs signed URLs or a public bucket for menu images. Today the API serves them itself with sandboxing headers.                                                                                                                  | Phase 12  |
-| Q-14 | **Escalation beyond the board.** Today an escalation is a badge and an event on every staff board (A-111). Push notifications or SMS to managers (post-Lite) need a provider (**EXTERNAL VALIDATION REQUIRED** for GDPR) and a decision on who is woken up at night.                                                                                                       | Post-Lite |
-| Q-15 | **Deployment topology of web and API.** They must be on the same site (A-114). Proposal: `app.<domain>` and `api.<domain>` behind one EU load balancer with TLS.                                                                                                                                                                                                           | Phase 12  |
-| Q-16 | **Order creation under a burst.** 50 orders of one venue at the same instant take up to ~1.6 s (A-154): every order holds the venue's order-number counter from the number to the commit (about ten statements). Possible later: fewer round trips while the counter is held (one statement for order, lines and history). Decide after production sizing.                 | Phase 12  |
-| Q-05 | **RPO/RTO.** Proposed RPO <= 5 min, RTO <= 1 h; to be confirmed.                                                                                                                                                                                                                                                                                                           | Phase 12  |
+| ID   | Question                                                                                                                                                                                                                                                                                                                                                                   | Needed by    |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Q-01 | **Audit log retention.** `audit_logs` is append-only even for the owner role, but GDPR retention ("audit according to the rule") implies deleting old rows eventually. Needs a retention mechanism (e.g. time partitions dropped by a privileged job) and the retention period itself. **EXTERNAL VALIDATION REQUIRED** for the period.                                    | Phase 9      |
+| Q-04 | **Invitation route naming.** The specification lists `POST /auth/invitations/accept` and `POST /invitations/accept-existing`. **Implemented as `POST /auth/invitations/accept-existing`** so both live under `/auth`; awaiting confirmation (renaming is a one-line change plus the route snapshot).                                                                       | Phase 3      |
+| Q-06 | **`EMAIL_PROVIDER=console` in staging.** The specification forbids it only in production. In staging it writes live reset and invitation tokens to the process log. Proposal: forbid it in staging too once a real provider adapter exists.                                                                                                                                | Phase 12     |
+| Q-07 | **Lost second factor.** A user who loses both the authenticator and the recovery codes cannot sign in, and there is deliberately no self-service reset. Needs an audited procedure (who may reset whose factor: an owner for their staff? the platform for an owner?).                                                                                                     | Phase 8      |
+| Q-08 | **Failed logins for unknown e-mails are written to the append-only audit log.** This keeps the response time identical for existing and non-existing accounts and follows the specified event list, but lets unauthenticated traffic grow a table that cannot be purged (bounded only by the per-IP rate limit). Decide together with Q-01.                                | Phase 9      |
+| Q-09 | **Decided (A-161):** the staff cookie is `__Host-tf_session` over HTTPS, like the guest cookie.                                                                                                                                                                                                                                                                            | --           |
+| Q-10 | **CAPTCHA / Turnstile for guests.** Optional in the specification; not built. Decide whether and which provider (a third party that sees guest traffic: **EXTERNAL VALIDATION REQUIRED** for GDPR).                                                                                                                                                                        | Phase 10     |
+| Q-11 | **Object storage.** Which EU provider and bucket; the bucket must be private, allow `PUT` from `WEB_ORIGIN` with `Content-Type` (CORS, for uploads from the browser), and expire `uploads/` after one day (lifecycle). Static keys or role credentials. One real upload must be run against the chosen service (section 4).                                                | Phase 12     |
+| Q-12 | **Files of deleted images.** The row is soft-deleted and the file removed at once, best effort. A failed removal leaves a file no one can reach until something sweeps it. Proposal: a worker job that removes files of deleted and rejected images and reports what it found. A product photo can show a person: **EXTERNAL VALIDATION REQUIRED** for the retention rule. | Phase 10     |
+| Q-13 | **Where images are served from.** The specification asks for a separate domain or a CDN. Images are private (cookie-authorised), so a CDN needs signed URLs or a public bucket for menu images. Today the API serves them itself with sandboxing headers.                                                                                                                  | Phase 12     |
+| Q-14 | **Escalation beyond the board.** Today an escalation is a badge and an event on every staff board (A-111). Push notifications or SMS to managers (post-Lite) need a provider (**EXTERNAL VALIDATION REQUIRED** for GDPR) and a decision on who is woken up at night.                                                                                                       | Post-Lite    |
+| Q-15 | **Deployment topology of web and API.** They must be on the same site (A-114). Proposal: `app.<domain>` and `api.<domain>` behind one EU load balancer with TLS.                                                                                                                                                                                                           | Phase 12     |
+| Q-16 | **Order creation under a burst.** 50 orders of one venue at the same instant take up to ~1.6 s (A-154): every order holds the venue's order-number counter from the number to the commit (about ten statements). Possible later: fewer round trips while the counter is held (one statement for order, lines and history). Decide after production sizing.                 | Phase 12     |
+| Q-17 | **Email provider for production** (A-16): production cannot start without one. Which provider (EU, DPA: **EXTERNAL VALIDATION REQUIRED**), and then Q-06 for staging.                                                                                                                                                                                                      | Phase 13     |
+| Q-18 | **Hosting provider.** Phase 12 is provider-agnostic (DEPLOYMENT.md lists what the provider must offer). Needs the choice, an account, and the provider's DPA (**EXTERNAL VALIDATION REQUIRED**).                                                                                                                                                                           | Real staging |
+| Q-05 | **RPO/RTO.** Proposed RPO <= 5 min, RTO <= 1 h; to be confirmed.                                                                                                                                                                                                                                                                                                           | Phase 12     |
 
 ## 4. EXTERNAL VALIDATION REQUIRED
 

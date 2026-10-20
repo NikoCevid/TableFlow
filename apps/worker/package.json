@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
+    "build": "tsx ../../scripts/bundle.ts worker",
+    "start:prod": "node --enable-source-maps dist/main.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

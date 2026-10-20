@@ -20,7 +20,7 @@ const SENSITIVE_MARKER = 'S3cr3t-Value-That-Must-Never-Be-Printed';
 
 const PROD: Source = {
   APP_ENV: 'production',
-  DATABASE_URL: `postgresql://tf_runtime:${SENSITIVE_MARKER}@db.internal:5432/tableflow`,
+  DATABASE_URL: `postgresql://tf_runtime:${SENSITIVE_MARKER}@db.internal:5432/tableflow?sslmode=verify-full`,
   REDIS_URL: 'rediss://cache.internal:6379',
   WEB_ORIGIN: 'https://app.tableflow.example',
   IP_HASH_SECRET: 'x'.repeat(48),
@@ -122,6 +122,7 @@ describe('loadEnv() in development', () => {
       'EMAIL_PROVIDER',
       'IP_HASH_SECRET',
       'MFA_ENCRYPTION_KEY',
+      'REDIS_URL',
       'STORAGE_LOCAL_DIR',
       'STORAGE_PROVIDER',
       'WEB_ORIGIN',
@@ -339,6 +340,71 @@ describe('loadEnv() in staging and production', () => {
     expect(env.databaseMigrationUrl).toBeUndefined();
   });
 
+  it.each([
+    ['no sslmode', `postgresql://tf_runtime:${SENSITIVE_MARKER}@db.internal:5432/tableflow`],
+    [
+      'sslmode=disable',
+      `postgresql://tf_runtime:${SENSITIVE_MARKER}@db.internal/tableflow?sslmode=disable`,
+    ],
+    [
+      'sslmode=prefer',
+      `postgresql://tf_runtime:${SENSITIVE_MARKER}@db.internal/tableflow?sslmode=prefer`,
+    ],
+    [
+      'sslmode=no-verify',
+      `postgresql://tf_runtime:${SENSITIVE_MARKER}@db.internal/tableflow?sslmode=no-verify`,
+    ],
+  ])('staging refuses a database connection without verified TLS (%s)', (_label, url) => {
+    const issues = issuesOf({ ...STAGING, DATABASE_URL: url });
+    expect(issues).toEqual({
+      DATABASE_URL: 'must set sslmode=verify-full (verified TLS) outside development',
+    });
+    expect(JSON.stringify(issues)).not.toContain(SENSITIVE_MARKER);
+  });
+
+  it('staging accepts only sslmode=verify-full, and refuses libpq compatibility mode', () => {
+    const url = (query: string) =>
+      `postgresql://tf_runtime:${SENSITIVE_MARKER}@db.internal/tableflow?${query}`;
+    expect(loadEnv({ ...STAGING, DATABASE_URL: url('sslmode=verify-full') }).appEnv).toBe(
+      'staging',
+    );
+    for (const mode of ['require', 'verify-ca']) {
+      expect(issuesOf({ ...STAGING, DATABASE_URL: url(`sslmode=${mode}`) })).toEqual({
+        DATABASE_URL: 'must set sslmode=verify-full (verified TLS) outside development',
+      });
+    }
+    expect(
+      issuesOf({ ...STAGING, DATABASE_URL: url('sslmode=verify-full&uselibpqcompat=true') }),
+    ).toEqual({
+      DATABASE_URL: 'must not set uselibpqcompat (it weakens sslmode) outside development',
+    });
+  });
+
+  it('staging refuses Redis without TLS and a migration URL without verified TLS', () => {
+    expect(
+      issuesOf({
+        ...STAGING,
+        REDIS_URL: 'redis://cache.internal:6379',
+        DATABASE_MIGRATION_URL: `postgresql://tf_owner:${SENSITIVE_MARKER}@db.internal/tableflow`,
+      }),
+    ).toEqual({
+      REDIS_URL: 'must use rediss:// (TLS) outside development',
+      DATABASE_MIGRATION_URL: 'must set sslmode=verify-full (verified TLS) outside development',
+    });
+    expect(() =>
+      loadToolingEnv({
+        APP_ENV: 'staging',
+        DATABASE_MIGRATION_URL: `postgresql://tf_owner:${SENSITIVE_MARKER}@db.internal/tableflow`,
+      }),
+    ).toThrow(EnvValidationError);
+    expect(
+      loadToolingEnv({
+        APP_ENV: 'staging',
+        DATABASE_MIGRATION_URL: `postgresql://tf_owner:${SENSITIVE_MARKER}@db.internal/tableflow?sslmode=verify-full`,
+      }).appEnv,
+    ).toBe('staging');
+  });
+
   it.each(['staging', 'production'])('%s requires an https origin', (appEnv) => {
     expect(
       issuesOf({ ...PROD, APP_ENV: appEnv, WEB_ORIGIN: 'http://app.tableflow.example' }),
@@ -540,7 +606,12 @@ describe('loadWorkerEnv()', () => {
   it('refuses development credentials in staging and production, without printing them', () => {
     for (const appEnv of ['staging', 'production']) {
       try {
-        loadWorkerEnv({ ...WORKER, APP_ENV: appEnv });
+        loadWorkerEnv({
+          ...WORKER,
+          APP_ENV: appEnv,
+          WORKER_DATABASE_URL: `${String(WORKER.WORKER_DATABASE_URL)}?sslmode=verify-full`,
+          REDIS_URL: 'rediss://cache.internal:6379',
+        });
       } catch (error) {
         expect((error as EnvValidationError).issues).toEqual([
           {
@@ -557,9 +628,34 @@ describe('loadWorkerEnv()', () => {
       loadWorkerEnv({
         ...WORKER,
         APP_ENV: 'production',
-        WORKER_DATABASE_URL: `postgresql://tf_worker:${SENSITIVE_MARKER}@db.internal/tableflow`,
+        WORKER_DATABASE_URL: `postgresql://tf_worker:${SENSITIVE_MARKER}@db.internal/tableflow?sslmode=verify-full`,
+        REDIS_URL: 'rediss://cache.internal:6379',
       }).appEnv,
     ).toBe('production');
+  });
+
+  it('staging and production connect to the database and Redis only over verified TLS', () => {
+    const secure = {
+      ...WORKER,
+      APP_ENV: 'staging',
+      WORKER_DATABASE_URL: `postgresql://tf_worker:${SENSITIVE_MARKER}@db.internal/tableflow?sslmode=verify-full`,
+      REDIS_URL: 'rediss://cache.internal:6379',
+    };
+    expect(loadWorkerEnv(secure).appEnv).toBe('staging');
+    try {
+      loadWorkerEnv({
+        ...secure,
+        WORKER_DATABASE_URL: `postgresql://tf_worker:${SENSITIVE_MARKER}@db.internal/tableflow?sslmode=no-verify`,
+        REDIS_URL: 'redis://cache.internal:6379',
+      });
+      throw new Error('Expected loadWorkerEnv to throw');
+    } catch (error) {
+      expect((error as EnvValidationError).issues.map((i) => i.variable)).toEqual([
+        'WORKER_DATABASE_URL',
+        'REDIS_URL',
+      ]);
+      expect((error as Error).message).not.toContain(SENSITIVE_MARKER);
+    }
   });
 
   it.each([

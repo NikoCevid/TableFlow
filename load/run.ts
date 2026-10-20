@@ -26,7 +26,7 @@ const PORTS = { api: 3201, worker: 3202 } as const;
 const ORIGIN = 'http://localhost:3200';
 const API = `http://localhost:${String(PORTS.api)}/api/v1`;
 // With the default limits (part of what is tested: one café's Wi-Fi), 50 guests
-// stay under the per-address order limit (200 / 10 min). A bigger GUESTS needs
+// stay under the per-address order limit (600 / 10 min). A bigger GUESTS needs
 // RATE_LIMIT_OVERRIDES in the environment, or it measures the limit instead.
 const GUESTS = process.env.GUESTS ?? '50';
 const SERVICE_DURATION = process.env.SERVICE_DURATION ?? '3m';

@@ -9,7 +9,8 @@
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "e2e": "tsx e2e/prepare.ts && playwright test",
-    "check:bundle": "tsx scripts/check-bundle.ts"
+    "check:bundle": "tsx scripts/check-bundle.ts",
+    "e2e:artifacts": "bash -c 'cd ../.. && for s in api worker; do bash scripts/package-service.sh $s .artifacts/$s; done && NEXT_PUBLIC_API_ORIGIN=http://localhost:3101 bash scripts/package-service.sh web .artifacts/web' && tsx e2e/prepare.ts && E2E_ARTIFACTS=1 playwright test"
   },
   "dependencies": {
     "@tableflow/api-client": "workspace:*",

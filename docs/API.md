@@ -15,17 +15,17 @@ contains every route of the router.
 
 ## Conventions
 
-| Topic          | Rule                                                                                                                                                                                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authentication | Staff: session cookie `tf_session` (HttpOnly). Guests: a separate cookie (`tf_guest`, or `__Host-tf_guest` over HTTPS), set by scanning a QR code. Browser clients send requests with credentials. There is no bearer token.                      |
-| CSRF           | POST/PUT/PATCH/DELETE must come from `WEB_ORIGIN` (`Origin` header). Other origins get 403 `ORIGIN_REJECTED`.                                                                                                                                     |
-| Bodies         | `Content-Type: application/json`, at most 100 kB. Unknown properties are rejected (422). One exception: an image upload through the API is a raw body (see Images).                                                                               |
-| Request id     | Send `X-Request-Id` (8-128 characters of `A-Z a-z 0-9 . _ -`) or one is generated. It is returned in the header and in every error.                                                                                                               |
-| Concurrency    | Admin changes use `ETag` / `If-Match`: read first, send the ETag back. Missing or malformed: 422. Stale: 409 `VERSION_CONFLICT`. A version ETag is not a cache validator: `If-None-Match` is honoured only by `GET /guest/menu`.                  |
-| Tenancy        | Staff routes are `/venues/:venueId/...`. The venue comes from the path, the role from the membership of the session's user. Guest routes are `/guest/...` and take no venue, table or session id at all: everything comes from the guest session. |
-| Money          | Every amount is an **integer in minor units** (cents) of the venue's currency: `350` is 3,50 EUR. Never a decimal, never text. The currency is stated once, at the top of the menu.                                                               |
-| Texts          | Names and descriptions are objects by language, `{ "hr": "Kava", "en": "Coffee" }`: `hr` is required, `en`, `de`, `it` are optional. They are **plain text**: the client must encode them when it displays them.                                  |
-| Caching        | Every response is `Cache-Control: no-store`, except images and the guest menu (both `private`, see there).                                                                                                                                        |
+| Topic          | Rule                                                                                                                                                                                                                                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication | Staff: session cookie `__Host-tf_session` over HTTPS (`tf_session` in local development; HttpOnly). Guests: a separate cookie (`tf_guest`, or `__Host-tf_guest` over HTTPS), set by scanning a QR code. Browser clients send requests with credentials. There is no bearer token. |
+| CSRF           | POST/PUT/PATCH/DELETE must come from `WEB_ORIGIN` (`Origin` header). Other origins get 403 `ORIGIN_REJECTED`.                                                                                                                                                                     |
+| Bodies         | `Content-Type: application/json`, at most 100 kB. Unknown properties are rejected (422). One exception: an image upload through the API is a raw body (see Images).                                                                                                               |
+| Request id     | Send `X-Request-Id` (8-128 characters of `A-Z a-z 0-9 . _ -`) or one is generated. It is returned in the header and in every error.                                                                                                                                               |
+| Concurrency    | Admin changes use `ETag` / `If-Match`: read first, send the ETag back. Missing or malformed: 422. Stale: 409 `VERSION_CONFLICT`. A version ETag is not a cache validator: `If-None-Match` is honoured only by `GET /guest/menu`.                                                  |
+| Tenancy        | Staff routes are `/venues/:venueId/...`. The venue comes from the path, the role from the membership of the session's user. Guest routes are `/guest/...` and take no venue, table or session id at all: everything comes from the guest session.                                 |
+| Money          | Every amount is an **integer in minor units** (cents) of the venue's currency: `350` is 3,50 EUR. Never a decimal, never text. The currency is stated once, at the top of the menu.                                                                                               |
+| Texts          | Names and descriptions are objects by language, `{ "hr": "Kava", "en": "Coffee" }`: `hr` is required, `en`, `de`, `it` are optional. They are **plain text**: the client must encode them when it displays them.                                                                  |
+| Caching        | Every response is `Cache-Control: no-store`, except images and the guest menu (both `private`, see there).                                                                                                                                                                        |
 
 ### Errors
 
@@ -469,7 +469,7 @@ product (`imageId`).
   reason**. Amounts are informative: this is **not a receipt**; the guest pays
   the waiter at the venue's own register.
 - Rate limits (fail closed): `guestOrderCreatePerSession` 10 / 10 min,
-  `guestOrderCreatePerIp` 200 / 10 min; reads use the guest read limits.
+  `guestOrderCreatePerIp` 600 / 10 min; reads use the guest read limits.
 
 ## Orders (`/venues/:venueId/orders`)
 

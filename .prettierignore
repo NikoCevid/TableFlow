@@ -7,3 +7,5 @@ pnpm-lock.yaml
 packages/database/src/generated
 packages/database/prisma/migrations/**/*.sql
 packages/api-client/openapi.json
+.artifacts
+load/results

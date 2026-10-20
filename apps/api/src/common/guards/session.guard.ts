@@ -1,12 +1,11 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Env } from '@tableflow/config';
-import { SESSION_COOKIE_NAME } from '@tableflow/shared';
 import type { Request } from 'express';
 import { SessionService } from '../../modules/auth/session.service.ts';
 import { GuestSessionService } from '../../modules/guest/guest-session.service.ts';
 import { requestState } from '../http/request-context.ts';
-import { guestCookieName } from '../http/session-cookie.ts';
+import { guestCookieName, sessionCookieName } from '../http/session-cookie.ts';
 import { OPTIONAL_GUEST_KEY, POLICY_KEY, type Policy } from '../security/policies.ts';
 import { ENV } from '../tokens.ts';
 
@@ -51,8 +50,9 @@ export class SessionGuard implements CanActivate {
       if (policy?.kind === 'guest') return true;
     }
 
-    const cookie = cookies?.[SESSION_COOKIE_NAME];
+    const cookie = cookies?.[sessionCookieName(this.env)];
     if (cookie === undefined) return true;
+    state.sessionToken = cookie;
 
     const resolution = await this.sessions.resolve(cookie);
     if (resolution.ok) state.session = resolution.session;

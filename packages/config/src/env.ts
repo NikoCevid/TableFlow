@@ -140,6 +140,35 @@ const redisUrl = z.string({ required_error: REQUIRED }).refine((value) => {
   );
 }, 'must be a redis:// or rediss:// URL');
 
+/**
+ * The one `sslmode` accepted where real data travels: `verify-full` encrypts
+ * AND checks the certificate chain and the host name, in node-postgres and in
+ * libpq alike. (`require` and `verify-ca` verify fully in today's
+ * node-postgres only; libpq, `uselibpqcompat=true` or a later driver treat
+ * them as weaker, so they are refused rather than relied on.)
+ */
+export const VERIFIED_SSL_MODE = 'verify-full';
+
+/**
+ * Why a connection URL is not acceptable where real data travels (staging,
+ * production): the database only with a verified TLS connection, Redis only
+ * over TLS (`rediss://`). A private CA is added with NODE_EXTRA_CA_CERTS or,
+ * for PostgreSQL, `sslrootcert=<file>` in the URL. Undefined: acceptable.
+ */
+export function transportProblem(kind: 'postgres' | 'redis', value: string): string | undefined {
+  const url = parseUrl(value);
+  if (url === undefined) return undefined; // the format rule reports it
+  if (kind === 'redis') {
+    return url.protocol === 'rediss:' ? undefined : 'must use rediss:// (TLS) outside development';
+  }
+  if (url.searchParams.has('uselibpqcompat')) {
+    return 'must not set uselibpqcompat (it weakens sslmode) outside development';
+  }
+  return url.searchParams.get('sslmode') === VERIFIED_SSL_MODE
+    ? undefined
+    : `must set sslmode=${VERIFIED_SSL_MODE} (verified TLS) outside development`;
+}
+
 const webOrigin = z.string({ required_error: REQUIRED }).refine((value) => {
   const url = parseUrl(value);
   return (
@@ -351,6 +380,13 @@ const schema = z
         );
       }
     }
+    for (const variable of ['DATABASE_URL', 'DATABASE_MIGRATION_URL'] as const) {
+      const value = env[variable];
+      const problem = value === undefined ? undefined : transportProblem('postgres', value);
+      if (problem !== undefined) issue(variable, problem);
+    }
+    const redisProblem = transportProblem('redis', env.REDIS_URL);
+    if (redisProblem !== undefined) issue('REDIS_URL', redisProblem);
     if (env.APP_ENV === 'production' && env.EMAIL_PROVIDER === 'console') {
       issue('EMAIL_PROVIDER', 'the "console" provider is not allowed when APP_ENV=production');
     }
@@ -516,11 +552,23 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>> = p
   });
 }
 
-const toolingSchema = z.object({
-  APP_ENV: oneOf(APP_ENVS, 'development'),
-  DATABASE_MIGRATION_URL: postgresUrl,
-  WEB_ORIGIN: webOrigin.optional(),
-});
+const toolingSchema = z
+  .object({
+    APP_ENV: oneOf(APP_ENVS, 'development'),
+    DATABASE_MIGRATION_URL: postgresUrl,
+    WEB_ORIGIN: webOrigin.optional(),
+  })
+  .superRefine((env, ctx) => {
+    if (!isProductionLike(env.APP_ENV)) return;
+    const problem = transportProblem('postgres', env.DATABASE_MIGRATION_URL);
+    if (problem !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['DATABASE_MIGRATION_URL'],
+        message: problem,
+      });
+    }
+  });
 
 export interface ToolingEnv {
   readonly appEnv: AppEnv;
@@ -576,6 +624,14 @@ const workerSchema = z
   })
   .superRefine((env, ctx) => {
     if (!isProductionLike(env.APP_ENV)) return;
+    for (const [variable, problem] of [
+      ['WORKER_DATABASE_URL', transportProblem('postgres', env.WORKER_DATABASE_URL)],
+      ['REDIS_URL', transportProblem('redis', env.REDIS_URL)],
+    ] as const) {
+      if (problem !== undefined) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [variable], message: problem });
+      }
+    }
     const url = parseUrl(env.WORKER_DATABASE_URL);
     if (url === undefined) return;
     const credentials = `${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`;

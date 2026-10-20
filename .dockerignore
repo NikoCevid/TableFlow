@@ -1,0 +1,24 @@
+# Only sources go into the build context: no dependencies, builds, secrets or test output.
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/test-results
+**/playwright-report
+**/e2e/.state
+**/*.log
+**/*.tsbuildinfo
+.artifacts
+.data
+.git
+.github
+load/results
+packages/database/src/generated
+apps/web/next-env.d.ts
+apps/web/AGENTS.md
+apps/web/CLAUDE.md
+# Never secrets: no .env file of any kind, anywhere (the image needs none;
+# .env.example stays out too, so nothing is ever loaded from a file).
+**/.env
+**/.env.*

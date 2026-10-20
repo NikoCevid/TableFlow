@@ -1,9 +1,9 @@
 import type { IncomingMessage } from 'node:http';
 import type { Env } from '@tableflow/config';
-import { SESSION_COOKIE_NAME, hasPermission } from '@tableflow/shared';
+import { hasPermission } from '@tableflow/shared';
 import type { ErrorCode, Role } from '@tableflow/types';
 import { parse as parseCookies } from 'cookie';
-import { guestCookieName } from '../../common/http/session-cookie.ts';
+import { guestCookieName, sessionCookieName } from '../../common/http/session-cookie.ts';
 import { isOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
 import type { Db } from '../../infra/db/db.service.ts';
 import type { SessionService } from '../auth/session.service.ts';
@@ -68,6 +68,7 @@ function cookiesOf(req: IncomingMessage): Record<string, string | undefined> {
 export interface StaffDeps {
   readonly sessions: SessionService;
   readonly db: Db;
+  readonly env: Env;
 }
 
 /**
@@ -82,7 +83,7 @@ export async function authenticateStaff(
   requestedVenueId: unknown,
   deps: StaffDeps,
 ): Promise<HandshakeResult<StaffConnection>> {
-  const token = cookiesOf(req)[SESSION_COOKIE_NAME];
+  const token = cookiesOf(req)[sessionCookieName(deps.env)];
   if (!isOpaqueToken(token)) return { ok: false, code: 'UNAUTHENTICATED' };
   if (typeof requestedVenueId !== 'string' || !UUID.test(requestedVenueId)) {
     return { ok: false, code: 'NOT_FOUND' };

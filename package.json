@@ -33,11 +33,15 @@
     "test:e2e": "pnpm --filter @tableflow/web run e2e",
     "test:worker": "vitest run --project worker",
     "load": "pnpm --filter @tableflow/load run load",
-    "api-client:generate": "pnpm --filter @tableflow/api run openapi:export && pnpm --filter @tableflow/api-client run generate"
+    "api-client:generate": "pnpm --filter @tableflow/api run openapi:export && pnpm --filter @tableflow/api-client run generate",
+    "build": "pnpm --filter @tableflow/api --filter @tableflow/worker --filter @tableflow/web run build",
+    "smoke": "tsx scripts/smoke.ts",
+    "package": "bash scripts/package-service.sh"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.5",
+    "esbuild": "0.28.2",
     "eslint": "^10.12.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react-hooks": "7.1.1",
