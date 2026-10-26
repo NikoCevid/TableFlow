@@ -8,7 +8,8 @@ import { Redis } from 'ioredis';
 import { type Namespace, Server, type Socket } from 'socket.io';
 import { clientAddressKey } from '../../common/security/client-address.ts';
 import { hashIp, sha256Hex } from '../../common/security/tokens.ts';
-import { ENV, LOGGER, RATE_LIMITER, RATE_LIMITS, REDIS } from '../../common/tokens.ts';
+import { ENV, LOGGER, METRICS, RATE_LIMITER, RATE_LIMITS, REDIS } from '../../common/tokens.ts';
+import type { ApiMetrics } from '../../infra/metrics/metrics.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import type { AppLogger } from '../../infra/logging/logger.ts';
 import type { RateLimiter, RateLimits } from '../../infra/rate-limit/rate-limiter.ts';
@@ -80,6 +81,7 @@ export class RealtimeService implements BeforeApplicationShutdown {
 
   constructor(
     @Inject(ENV) private readonly env: Env,
+    @Inject(METRICS) private readonly metrics: ApiMetrics,
     @Inject(LOGGER) private readonly logger: AppLogger,
     @Inject(REDIS) private readonly redis: Redis | undefined,
     @Inject(RATE_LIMITER) private readonly limiter: RateLimiter,
@@ -152,6 +154,10 @@ export class RealtimeService implements BeforeApplicationShutdown {
     guest.on('connection', (socket) => {
       this.onConnected(socket);
     });
+    this.metrics.countRealtimeWith(() => ({
+      staff: staff.sockets.size,
+      guest: guest.sockets.size,
+    }));
 
     // The main namespace is not used: nothing may connect there.
     io.of('/').use((_socket, next) => {
@@ -212,13 +218,18 @@ export class RealtimeService implements BeforeApplicationShutdown {
     } catch (error) {
       if (error instanceof RefusedError) throw error;
       this.logger.error({ err: error, rule: 'realtimeConnectPerIp' }, 'rate limiter unavailable');
+      this.metrics.rateLimiterErrors.inc({ mode: onLimiterFailure });
       if (onLimiterFailure === 'closed') throw new RefusedError('RATE_LIMITED');
     }
   }
 
   private refusal(error: unknown): RefusedError {
-    if (error instanceof RefusedError) return error;
+    if (error instanceof RefusedError) {
+      this.metrics.realtimeRefused.inc({ code: error.data.code });
+      return error;
+    }
     this.logger.error({ err: error }, 'realtime handshake failed');
+    this.metrics.realtimeRefused.inc({ code: 'INTERNAL_ERROR' });
     // Never the internal error itself: the client learns nothing about it.
     return new RefusedError('UNAUTHENTICATED');
   }

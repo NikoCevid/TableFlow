@@ -28,7 +28,7 @@ function venueSource(venueId: string): SyncSource {
     events: (after) =>
       call(
         api().GET('/api/v1/venues/{venueId}/events', {
-          params: { ...params, query: after === null ? {} : { after } },
+          params: { ...params, query: after === null ? {} : { after: String(after) } },
         }),
       ),
     async orders() {

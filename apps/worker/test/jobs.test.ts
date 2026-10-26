@@ -15,6 +15,7 @@ import { startHealthServer } from '../src/health.ts';
 import { type JobName, MaintenanceJobs } from '../src/jobs.ts';
 import { MaintenanceScheduler, scheduleOf } from '../src/scheduler.ts';
 import { capturedLogger, eventually, redisOrUndefined } from './support/index.ts';
+import { recordingReporter } from './support/errors.ts';
 
 let db: TestDatabase;
 let workerDb: WorkerDb;
@@ -186,6 +187,7 @@ describe('scheduling (BullMQ)', () => {
       run: () => Promise.reject(new Error('database unavailable')),
     } as unknown as MaintenanceJobs;
     const log = capturedLogger();
+    const errors = recordingReporter();
     const connection = redis.duplicate({ maxRetriesPerRequest: null });
     const scheduler = new MaintenanceScheduler(
       connection,
@@ -193,6 +195,8 @@ describe('scheduling (BullMQ)', () => {
       log.logger,
       { escalate: 60_000, cleanup: 3_600_000, reconcile: 3_600_000, analytics: 3_600_000 },
       queueName,
+      undefined,
+      errors.reporter,
     );
     try {
       await scheduler.start();
@@ -204,6 +208,10 @@ describe('scheduling (BullMQ)', () => {
       const retries = log.lines.filter((line) => line.msg === 'maintenance job failed; retrying');
       expect(retries.length).toBeGreaterThanOrEqual(2);
       expect(await scheduler.maintenanceQueue.getFailedCount()).toBeGreaterThanOrEqual(1);
+      // Only the dead letter is reported, never a retry.
+      const deadLetters = log.lines.filter((line) => line.alert === 'maintenance_job_dead_letter');
+      expect(errors.reports).toHaveLength(deadLetters.length);
+      expect(errors.reports[0]?.context).toMatchObject({ kind: 'job_dead_letter' });
     } finally {
       await scheduler.stop();
       await scheduler.maintenanceQueue.obliterate({ force: true }).catch(() => undefined);

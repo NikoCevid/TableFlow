@@ -30,15 +30,16 @@ Related: [ENVIRONMENT.md](ENVIRONMENT.md) (every variable),
                               cleanup, analytics (no inbound traffic)
 
    ops (one-off jobs): migrate | verify | restore-drill | bootstrap-platform-admin
+                       | reencrypt-mfa | pseudonymize-user | export-user
    object storage: S3-compatible EU bucket, private (Q-11)
 ```
 
-| Service | Image target                  | Listens on                                 | Liveness             | Readiness                                | Secrets it receives                                                        |
-| ------- | ----------------------------- | ------------------------------------------ | -------------------- | ---------------------------------------- | -------------------------------------------------------------------------- |
-| web     | `web` (built per environment) | `PORT` (3000)                              | `GET /login`         | same                                     | none                                                                       |
-| api     | `api`                         | `API_PORT` (3001)                          | `GET /api/v1/health` | `GET /api/v1/ready` (PostgreSQL + Redis) | runtime DB URL, Redis URL, `IP_HASH_SECRET`, `MFA_ENCRYPTION_KEY`, S3 keys |
-| worker  | `worker`                      | `WORKER_HEALTH_PORT` (3002), internal only | `GET /health`        | `GET /ready`                             | worker DB URL, Redis URL                                                   |
-| ops     | `ops`                         | nothing                                    | -                    | -                                        | owner DB URL (only while a job runs)                                       |
+| Service | Image target                  | Listens on                                                  | Liveness             | Readiness                                | Secrets it receives                                                                                                           |
+| ------- | ----------------------------- | ----------------------------------------------------------- | -------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| web     | `web` (built per environment) | `PORT` (3000)                                               | `GET /login`         | same                                     | none                                                                                                                          |
+| api     | `api`                         | `API_PORT` (3001); `METRICS_PORT` internal                  | `GET /api/v1/health` | `GET /api/v1/ready` (PostgreSQL + Redis) | runtime DB URL, Redis URL, `IP_HASH_SECRET`, `MFA_ENCRYPTION_KEY`, S3 keys, SMTP password, optional `SENTRY_DSN`/OTLP headers |
+| worker  | `worker`                      | `WORKER_HEALTH_PORT` (3002), internal only (`/metrics` too) | `GET /health`        | `GET /ready`                             | worker DB URL, Redis URL, optional `SENTRY_DSN`                                                                               |
+| ops     | `ops`                         | nothing                                                     | -                    | -                                        | owner DB URL (only while a job runs)                                                                                          |
 
 The owner role's URL is given to the `ops` job only, never to a long-running
 service. The API holds the runtime role (`tableflow_app`, under RLS), the worker
@@ -110,12 +111,13 @@ One `Dockerfile`, four targets (`api`, `worker`, `web`, `ops`), all on
    `REDIS_URL=rediss://:<password>@<host>:<port>`.
 4. **Secrets** (secret store, never in the image or the repository):
 
-   | Secret               | Generate                  | Note                                                                                      |
-   | -------------------- | ------------------------- | ----------------------------------------------------------------------------------------- |
-   | three role passwords | `openssl rand -hex 32`    | hex is safe inside a URL (base64's `/` and `+` would need percent-encoding)               |
-   | `IP_HASH_SECRET`     | `openssl rand -hex 32`    | rotating it only resets rate-limit counters and IP correlation in the audit log           |
-   | `MFA_ENCRYPTION_KEY` | `openssl rand -base64 32` | **never rotate** until key rotation exists (ENVIRONMENT.md); back it up with the database |
-   | S3 access key        | provider                  | a user limited to the one bucket                                                          |
+   | Secret               | Generate                  | Note                                                                                |
+   | -------------------- | ------------------------- | ----------------------------------------------------------------------------------- |
+   | three role passwords | `openssl rand -hex 32`    | hex is safe inside a URL (base64's `/` and `+` would need percent-encoding)         |
+   | `IP_HASH_SECRET`     | `openssl rand -hex 32`    | rotating it only resets rate-limit counters and IP correlation in the audit log     |
+   | `MFA_ENCRYPTION_KEY` | `openssl rand -base64 32` | rotate only as in runbooks/secrets-rotation.md; back up every key with the database |
+   | SMTP credentials     | provider                  | a submission user for the sender domain only (A-170)                                |
+   | S3 access key        | provider                  | a user limited to the one bucket                                                    |
 
 5. **Migrate** (one-off job, `ops` image, owner URL):
    `ops migrate` runs `prisma migrate deploy` and then `ops verify`; it fails
@@ -141,9 +143,24 @@ As in [ENVIRONMENT.md](ENVIRONMENT.md), with in staging/production:
 is used at all (in an image the "repository root" is `/`), `REDIS_URL=rediss://...`, `WEB_ORIGIN=https://app...`,
 `MFA_ENFORCEMENT=true`, `TRUST_PROXY_HOPS=<number of proxies in front of the
 API, usually 1>`, `COOKIE_DOMAIN` unset, `STORAGE_PROVIDER=s3` with
-`S3_*`. `LOG_LEVEL=info`. Staging may keep `EMAIL_PROVIDER=console` (tokens
-then appear in the API log: Q-06); production needs a real email provider
-(A-16, phase 13).
+`S3_*`. `LOG_LEVEL=info`. `EMAIL_PROVIDER=smtp` with `SMTP_*` and
+`EMAIL_FROM` (A-170; `console` is refused).
+
+### Observability (phase 13)
+
+- **Metrics**: scrape the API on `METRICS_PORT` (e.g. 9464) and the worker on
+  `WORKER_HEALTH_PORT` at `/metrics`, from the internal network only. Load
+  `infrastructure/observability/alerts.yml` into Prometheus (or any
+  compatible system: Grafana Cloud EU, VictoriaMetrics, ...); route
+  `severity=page` to whoever is on call during opening hours (Q-21) and
+  `severity=ticket` to e-mail. Every alert names its runbook.
+- **Tracing** (optional): the API image starts with
+  `node --import ./dist/telemetry.mjs`; set `OTEL_EXPORTER_OTLP_ENDPOINT`
+  (https) and `OTEL_EXPORTER_OTLP_HEADERS` for an EU backend. Unset = off.
+- **Error reports** (optional): `SENTRY_DSN` of an EU Sentry project on the
+  API and the worker. Unset = off.
+- **Routing**: decide whether the load balancer routes by `/health` or
+  `/ready` (Q-20, runbooks/redis-outage.md).
 
 ## Every deployment
 
@@ -197,6 +214,7 @@ provider-specific.
 ## Open before a real staging (decisions for the owner)
 
 - **Q-18** provider (the table above), **Q-15** host names, **Q-05** RPO/RTO,
-  **Q-11** object storage, **Q-06** email in staging.
+  **Q-11** object storage, **Q-17** SMTP provider, **Q-20** routing by
+  `/health` or `/ready`.
 - **EXTERNAL VALIDATION REQUIRED**: the provider's DPA and sub-processors,
   data residency of backups and logs.

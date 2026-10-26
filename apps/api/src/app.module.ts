@@ -12,6 +12,11 @@ import type { Env } from '@tableflow/config';
 import { type PrismaClient, createPrismaClient } from '@tableflow/database';
 import { Redis } from 'ioredis';
 import { type Clock, systemClock } from './common/clock.ts';
+import {
+  type ErrorReporter,
+  SentryErrorReporter,
+  noopErrorReporter,
+} from '@tableflow/shared/error-reporting';
 import { AllExceptionsFilter } from './common/errors/all-exceptions.filter.ts';
 import { OriginGuard } from './common/guards/origin.guard.ts';
 import { PolicyGuard } from './common/guards/policy.guard.ts';
@@ -21,7 +26,9 @@ import {
   CLOCK,
   EMAIL_PROVIDER,
   ENV,
+  ERROR_REPORTER,
   LOGGER,
+  METRICS,
   PRISMA,
   RATE_LIMITER,
   RATE_LIMITS,
@@ -32,6 +39,8 @@ import { AuditService } from './infra/audit/audit.service.ts';
 import { BackgroundTasks } from './infra/background-tasks.service.ts';
 import { Db } from './infra/db/db.service.ts';
 import { ConsoleEmailProvider } from './infra/email/console-email-provider.ts';
+import { SmtpEmailProvider } from './infra/email/smtp-email-provider.ts';
+import { ApiMetrics } from './infra/metrics/metrics.ts';
 import type { EmailProvider } from './infra/email/email-provider.ts';
 import { InMemoryEmailProvider } from './infra/email/in-memory-email-provider.ts';
 import { Mailer } from './infra/email/mailer.service.ts';
@@ -94,6 +103,10 @@ export interface AppDependencies {
   /** Pass `null` to run without Redis (tests); /ready then reports Redis as failed. */
   readonly redis?: Redis | null;
   readonly logger?: AppLogger;
+  /** Prometheus metrics of this app instance (a fresh registry per app). */
+  readonly metrics?: ApiMetrics;
+  /** Where unexpected errors are reported (Sentry when SENTRY_DSN is set; A-174). */
+  readonly errorReporter?: ErrorReporter;
   readonly clock?: Clock;
   readonly rateLimiter?: RateLimiter;
   readonly rateLimits?: RateLimits;
@@ -108,12 +121,27 @@ interface Owned {
 
 const OWNED = Symbol('OWNED');
 
+function errorReporterFor(env: Env, logger: AppLogger): ErrorReporter {
+  if (env.sentryDsn === undefined) return noopErrorReporter;
+  return new SentryErrorReporter({
+    dsn: env.sentryDsn,
+    service: 'tableflow-api',
+    environment: env.appEnv,
+    onDropped: (reason) => {
+      logger.warn({ reason }, 'error report not delivered');
+    },
+  });
+}
+
 function emailProviderFor(env: Env, logger: AppLogger): EmailProvider {
   switch (env.emailProvider) {
     case 'console':
       return new ConsoleEmailProvider(logger);
     case 'memory':
       return new InMemoryEmailProvider();
+    case 'smtp':
+      if (env.smtp === undefined) throw new Error('SMTP settings are missing');
+      return new SmtpEmailProvider(env.smtp, logger);
   }
 }
 
@@ -154,10 +182,12 @@ class ResourceCloser implements OnApplicationShutdown {
   constructor(
     @Inject(OWNED) private readonly owned: Owned,
     @Inject(BackgroundTasks) private readonly background: BackgroundTasks,
+    @Inject(ERROR_REPORTER) private readonly errors: ErrorReporter,
   ) {}
 
   async onApplicationShutdown(): Promise<void> {
     await this.background.drain();
+    await this.errors.flush();
     await this.owned.prisma?.$disconnect();
     this.owned.redis?.disconnect();
   }
@@ -211,6 +241,11 @@ class InfraModule {
       providers: [
         { provide: ENV, useValue: deps.env },
         { provide: LOGGER, useValue: logger },
+        { provide: METRICS, useValue: deps.metrics ?? new ApiMetrics() },
+        {
+          provide: ERROR_REPORTER,
+          useValue: deps.errorReporter ?? errorReporterFor(deps.env, logger),
+        },
         { provide: CLOCK, useValue: clock },
         { provide: PRISMA, useValue: prisma },
         { provide: REDIS, useValue: redis },
@@ -234,6 +269,8 @@ class InfraModule {
       exports: [
         ENV,
         LOGGER,
+        METRICS,
+        ERROR_REPORTER,
         CLOCK,
         PRISMA,
         REDIS,

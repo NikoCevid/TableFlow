@@ -54,6 +54,7 @@ interface VenueRow {
   timezone: string;
   business_day_cutoff_minutes: number;
   acceptance_mode: AcceptanceMode;
+  ordering_enabled: boolean;
 }
 
 interface TableRow {
@@ -105,7 +106,8 @@ export class GuestOrdersService {
         // a menu change (exclusive) waits for this order and the other way
         // round, so the prices read below are one consistent state of the menu.
         const venues = await tx.$queryRaw<VenueRow[]>`
-        SELECT status, currency, timezone, business_day_cutoff_minutes, acceptance_mode
+        SELECT status, currency, timezone, business_day_cutoff_minutes, acceptance_mode,
+               ordering_enabled
           FROM venues WHERE id = ${guest.venueId}::uuid FOR SHARE`;
         // Serialises orders of one table (the caps below are exact), and orders
         // with code rotation and session eviction (same lock).
@@ -138,7 +140,10 @@ export class GuestOrdersService {
           throw new AppError('SESSION_EXPIRED');
         }
         await this.assertSessionUsable(tx, guest, now);
-        if (!table.ordering_enabled) throw new AppError('ORDERING_PAUSED');
+        // The whole venue (operational fallback) or this table may be paused.
+        if (!venue.ordering_enabled || !table.ordering_enabled) {
+          throw new AppError('ORDERING_PAUSED');
+        }
         await this.assertOpenOrderCaps(tx, guest);
 
         const catalogue = await this.loadCatalogue(

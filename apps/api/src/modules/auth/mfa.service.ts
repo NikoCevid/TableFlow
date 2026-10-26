@@ -19,7 +19,12 @@ import { sha256Hex } from '../../common/security/tokens.ts';
 import { CLOCK, ENV } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
-import { decodeMfaKey, decryptMfaSecret, encryptMfaSecret } from './mfa-crypto.ts';
+import {
+  type MfaKeyring,
+  decryptMfaSecret,
+  encryptMfaSecret,
+  mfaKeyring,
+} from '@tableflow/database';
 import { SessionService } from './session.service.ts';
 
 export interface MfaEnrollment {
@@ -35,7 +40,7 @@ export interface MfaEnrollment {
  */
 @Injectable()
 export class MfaService {
-  private readonly key: Buffer;
+  private readonly key: MfaKeyring;
 
   constructor(
     @Inject(Db) private readonly db: Db,
@@ -44,7 +49,7 @@ export class MfaService {
     @Inject(ENV) env: Env,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {
-    this.key = decodeMfaKey(env.mfaEncryptionKey);
+    this.key = mfaKeyring(env.mfaEncryptionKey, env.mfaPreviousEncryptionKeys);
   }
 
   private totp(secret: Buffer, label: string): OTPAuth.TOTP {

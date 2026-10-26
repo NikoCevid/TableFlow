@@ -14,21 +14,21 @@ only fiscal system and the guest pays the waiter.
 
 ## Status
 
-| Phase | Content                                         | State                                                               |
-| ----- | ----------------------------------------------- | ------------------------------------------------------------------- |
-| 1     | Monorepo, tooling, database, migrations, config | done                                                                |
-| 2     | Auth, users, venues, memberships, RBAC (API)    | done                                                                |
-| 3     | Tables, QR codes, guest sessions                | done                                                                |
-| 4     | Categories, products, modifiers, image upload   | done                                                                |
-| 5     | Orders, state machine, pricing, idempotency     | done                                                                |
-| 6     | Waiter dashboard, realtime, worker              | done                                                                |
-| 7     | Guest UI                                        | done                                                                |
-| 8     | Admin UI                                        | done                                                                |
-| 9     | Audit browsing, basic analytics                 | done                                                                |
-| 10    | Security hardening, load and chaos tests        | done                                                                |
-| 11    | E2E and failure tests                           | done                                                                |
-| 12    | Deployment: images, ops tooling, TLS, runbooks  | done (provider-agnostic; real staging waits for the provider, Q-18) |
-| 13    | Production readiness                            | next                                                                |
+| Phase | Content                                         | State                                                                 |
+| ----- | ----------------------------------------------- | --------------------------------------------------------------------- |
+| 1     | Monorepo, tooling, database, migrations, config | done                                                                  |
+| 2     | Auth, users, venues, memberships, RBAC (API)    | done                                                                  |
+| 3     | Tables, QR codes, guest sessions                | done                                                                  |
+| 4     | Categories, products, modifiers, image upload   | done                                                                  |
+| 5     | Orders, state machine, pricing, idempotency     | done                                                                  |
+| 6     | Waiter dashboard, realtime, worker              | done                                                                  |
+| 7     | Guest UI                                        | done                                                                  |
+| 8     | Admin UI                                        | done                                                                  |
+| 9     | Audit browsing, basic analytics                 | done                                                                  |
+| 10    | Security hardening, load and chaos tests        | done                                                                  |
+| 11    | E2E and failure tests                           | done                                                                  |
+| 12    | Deployment: images, ops tooling, TLS, runbooks  | done (provider-agnostic; real staging waits for the provider, Q-18)   |
+| 13    | Production readiness                            | done (pilot waits for provider, venue and legal items, docs/PILOT.md) |
 
 ## Requirements
 
@@ -116,7 +116,10 @@ docs/                 decisions, architecture, database, security, API, testing,
 - [docs/TESTING.md](docs/TESTING.md): how to run and what each suite proves
 - [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md): every environment variable and its rules
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): images, provisioning, what a provider must offer;
-  runbooks in [docs/runbooks/](docs/runbooks/)
+  runbooks in [docs/runbooks/](docs/runbooks/) (deploy, restore, incident, PostgreSQL, Redis,
+  secrets rotation, and the venue fallback sheet in Croatian)
+- [docs/PRIVACY.md](docs/PRIVACY.md): what personal data is processed, retention, data subject requests
+- [docs/PILOT.md](docs/PILOT.md): go/no-go, onboarding a venue, running and stopping the pilot
 
 ## Ground rules
 

@@ -1,8 +1,10 @@
 import type { WorkerEnv } from '@tableflow/config';
+import type { ErrorReporter } from '@tableflow/shared/error-reporting';
 import { type Job, Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { JOB_NAMES, type JobName, type JobResult, type MaintenanceJobs } from './jobs.ts';
 import type { WorkerLogger } from './logger.ts';
+import type { WorkerMetrics } from './metrics.ts';
 
 export const MAINTENANCE_QUEUE = 'tableflow-maintenance';
 
@@ -49,6 +51,8 @@ export class MaintenanceScheduler {
     private readonly logger: WorkerLogger,
     private readonly intervals: Readonly<Record<JobName, number>>,
     private readonly queueName = MAINTENANCE_QUEUE,
+    private readonly metrics?: Pick<WorkerMetrics, 'jobFailures'>,
+    private readonly errors?: ErrorReporter,
   ) {
     this.queue = new Queue(queueName, { connection });
     this.queue.on('error', (error: Error) => {
@@ -83,6 +87,7 @@ export class MaintenanceScheduler {
     );
     worker.on('failed', (job, error) => {
       const exhausted = job !== undefined && job.attemptsMade >= (job.opts.attempts ?? 1);
+      this.metrics?.jobFailures.inc({ job: job?.name ?? 'unknown', exhausted: String(exhausted) });
       this.logger.error(
         {
           err: error,
@@ -94,6 +99,8 @@ export class MaintenanceScheduler {
           ? 'maintenance job failed for good (kept in the failed set)'
           : 'maintenance job failed; retrying',
       );
+      // Retries are expected; a dead letter is not.
+      if (exhausted) this.errors?.report(error, { kind: 'job_dead_letter', job: job.name });
     });
     worker.on('error', (error: Error) => {
       this.logger.warn({ err: error }, 'maintenance worker connection error');

@@ -1,4 +1,5 @@
 import { type Server, createServer } from 'node:http';
+import type { Registry } from '@prometheus-io/client';
 
 export interface HealthChecks {
   readonly postgres: () => Promise<void>;
@@ -7,9 +8,14 @@ export interface HealthChecks {
 
 /**
  * Liveness (`/health`: the process runs) and readiness (`/ready`: PostgreSQL
- * and Redis answer) for the container platform. Nothing else is served.
+ * and Redis answer) for the container platform, and the Prometheus metrics
+ * (`/metrics`). The port is internal only. Nothing else is served.
  */
-export function startHealthServer(port: number, checks: HealthChecks): Promise<Server> {
+export function startHealthServer(
+  port: number,
+  checks: HealthChecks,
+  registry?: Registry,
+): Promise<Server> {
   const server = createServer((req, res) => {
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -36,6 +42,18 @@ export function startHealthServer(port: number, checks: HealthChecks): Promise<S
         const ok = postgres === 'ok' && redis === 'ok';
         reply(ok ? 200 : 503, { status: ok ? 'ok' : 'unavailable', checks: { postgres, redis } });
       });
+      return;
+    }
+    if (req.url === '/metrics' && registry !== undefined) {
+      registry.metrics().then(
+        (body) => {
+          res.writeHead(200, { 'content-type': registry.contentType, 'cache-control': 'no-store' });
+          res.end(body);
+        },
+        () => {
+          reply(500, { status: 'failed' });
+        },
+      );
       return;
     }
     reply(404, { status: 'not_found' });

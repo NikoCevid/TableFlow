@@ -15,7 +15,8 @@ import {
   type RateLimitSubject,
 } from '../security/rate-limit.decorator.ts';
 import { isOpaqueToken, sha256Hex } from '../security/tokens.ts';
-import { LOGGER, RATE_LIMITER, RATE_LIMITS } from '../tokens.ts';
+import { LOGGER, METRICS, RATE_LIMITER, RATE_LIMITS } from '../tokens.ts';
+import type { ApiMetrics } from '../../infra/metrics/metrics.ts';
 
 /**
  * Applies the @RateLimit rules of the route (third guard, after the session is
@@ -35,6 +36,7 @@ export class RateLimitGuard implements CanActivate {
     @Inject(RATE_LIMITER) private readonly limiter: RateLimiter,
     @Inject(RATE_LIMITS) private readonly limits: RateLimits,
     @Inject(LOGGER) private readonly logger: AppLogger,
+    @Inject(METRICS) private readonly metrics: ApiMetrics,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -60,6 +62,7 @@ export class RateLimitGuard implements CanActivate {
           { rule: spec.rule, err: error, request_id: state.requestId },
           'rate limiter unavailable',
         );
+        this.metrics.rateLimiterErrors.inc({ mode: spec.onLimiterFailure });
         if (spec.onLimiterFailure === 'closed') {
           throw new AppError('RATE_LIMITED', { headers: { 'Retry-After': '30' } });
         }

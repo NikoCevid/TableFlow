@@ -71,6 +71,7 @@ beforeAll(async () => {
       outboxAlertSeconds: 30,
       guestSessionRetentionDays: 30,
       outboxRetentionHours: 72,
+      sentryDsn: undefined,
     },
     createWorkerLogger('silent'),
     {

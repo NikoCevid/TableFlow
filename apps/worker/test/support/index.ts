@@ -63,6 +63,7 @@ export function workerEnv(databaseUrl: string, overrides: Partial<WorkerEnv> = {
     databaseUrl,
     redisUrl: REDIS_URL,
     logLevel: 'silent',
+    sentryDsn: undefined,
     healthPort: 0,
     relayIntervalMs: 50,
     relayBatch: 200,

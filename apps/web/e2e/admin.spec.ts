@@ -1,8 +1,9 @@
 import { type BrowserContext, type Page, expect, test } from '@playwright/test';
-import { API } from './env.ts';
+import { API, WEB_ORIGIN } from './env.ts';
 import {
   Guest,
   alert,
+  demoVenueId,
   enrolMfa,
   expectAccessible,
   randomToken,
@@ -10,6 +11,7 @@ import {
   sha256Hex,
   signIn,
   sql,
+  tableWithCode,
   watchCsp,
 } from './support.ts';
 
@@ -335,6 +337,40 @@ test.describe.serial('venue administration (manager)', () => {
     await expect(detail).toContainText('orderingEnabled');
     await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Zatvori' }).click();
+  });
+
+  test('ordering: stopping it for the whole venue asks first, guests and the board are told', async ({
+    request,
+  }) => {
+    const { token } = await tableWithCode(await demoVenueId(), 'ADM-P');
+    const scan = () =>
+      request.post(`${API}/guest/sessions`, {
+        headers: { Origin: WEB_ORIGIN },
+        data: { token },
+      });
+    try {
+      await page.goto(adminUrl);
+      const panel = page.getByTestId('ordering-switch');
+      await expect(panel).toHaveAttribute('data-enabled', 'true');
+      await page.getByRole('button', { name: 'Zaustavi naručivanje preko QR koda' }).click();
+      await expect(dialog(page)).toContainText('Zaustaviti naručivanje za cijeli lokal?');
+      await expectAccessible(page);
+      await dialog(page).getByRole('button', { name: 'Da, zaustavi' }).click();
+      await expect(panel).toHaveAttribute('data-enabled', 'false');
+      await expect(panel).toContainText('zaustavljeno za cijeli lokal');
+      const refused = await scan();
+      expect(((await refused.json()) as { error: { code: string } }).error.code).toBe(
+        'ORDERING_PAUSED',
+      );
+
+      await page.getByRole('button', { name: 'Ponovno uključi naručivanje' }).click();
+      await dialog(page).getByRole('button', { name: 'Da, uključi' }).click();
+      await expect(panel).toHaveAttribute('data-enabled', 'true');
+      expect([200, 201]).toContain((await scan()).status());
+    } finally {
+      // Never leave the shared demo venue paused for the specs that follow.
+      await sql(`UPDATE venues SET ordering_enabled = true WHERE ordering_enabled = false`);
+    }
   });
 
   test('every administration page ran under the strict policy without a violation', () => {

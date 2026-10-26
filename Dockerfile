@@ -76,7 +76,9 @@ COPY --from=package-api --chown=root:root /out /app
 EXPOSE 3001
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.API_PORT||3001)+'/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-CMD ["node", "--enable-source-maps", "dist/main.mjs"]
+# telemetry.mjs is preloaded so tracing can wrap http/express/pg/ioredis; it is a
+# no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set.
+CMD ["node", "--import", "./dist/telemetry.mjs", "--enable-source-maps", "dist/main.mjs"]
 
 FROM runtime AS worker
 COPY --from=package-worker --chown=root:root /out /app

@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@tableflow/shared/error-reporting';
 import { createHmac } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { hash } from '@node-rs/argon2';
@@ -70,6 +71,8 @@ export interface TestAppOptions {
   readonly env?: Record<string, string>;
   /** Replaces the silent logger (e.g. one that writes to a buffer the test inspects). */
   readonly logger?: AppLogger;
+  /** Receives unexpected errors (default: none). */
+  readonly errorReporter?: ErrorReporter;
   /**
    * Use the real Redis at REDIS_URL (Socket.IO Redis adapter, as in
    * production). Default: no Redis (in-memory adapter).
@@ -144,6 +147,7 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
         : (options.rateLimiter ?? limiter),
     rateLimits: { ...RELAXED_LIMITS, ...options.rateLimits },
     logger: options.logger ?? createLogger('silent'),
+    ...(options.errorReporter === undefined ? {} : { errorReporter: options.errorReporter }),
   });
 
   // Listen once on an ephemeral loopback port; every agent talks to that URL.

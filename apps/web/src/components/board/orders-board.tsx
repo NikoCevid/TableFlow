@@ -192,6 +192,11 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
           <strong>{t('alarm', { count: alarmCount })}</strong>
         </Alert>
       )}
+      {venue?.orderingEnabled === false ? (
+        <Alert tone="warning" className="board-notice">
+          {t('orderingPaused')}
+        </Alert>
+      ) : null}
       {board.connection === 'connected' ? null : (
         <Alert tone="warning" className="board-notice">
           {t(`connection.${board.connection}`)}

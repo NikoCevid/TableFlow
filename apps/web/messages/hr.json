@@ -143,6 +143,7 @@
       "offline": "Nema mreže: prikaz možda nije ažuran"
     },
     "refresh": "Osvježi",
+    "orderingPaused": "Naručivanje preko QR koda je zaustavljeno za cijeli lokal: gosti naručuju kod vas.",
     "lastUpdate": "Zadnje osvježenje: {time}",
     "showDetails": "Detalji",
     "hideDetails": "Sakrij detalje"
@@ -320,7 +321,17 @@
       "tablesPaused": "s pauziranim naručivanjem",
       "products": "Proizvoda u meniju",
       "soldOut": "rasprodano",
-      "hint": "Brojevi za razdoblja, najprodavanije artikle i najprometnije sate vidite u Analitici."
+      "hint": "Brojevi za razdoblja, najprodavanije artikle i najprometnije sate vidite u Analitici.",
+      "pause": "Zaustavi naručivanje preko QR koda",
+      "resume": "Ponovno uključi naručivanje",
+      "pauseTitle": "Zaustaviti naručivanje za cijeli lokal?",
+      "pauseBody": "Gosti više neće moći slati narudžbe preko QR koda ni za jedan stol; vidjet će poruku da naruče kod konobara. Narudžbe koje su već poslane ostaju na ploči.",
+      "pauseConfirm": "Da, zaustavi",
+      "resumeTitle": "Ponovno uključiti naručivanje?",
+      "resumeBody": "Gosti ponovno mogu naručivati preko QR koda (osim za stolove koji su pauzirani pojedinačno).",
+      "resumeConfirm": "Da, uključi",
+      "pausedTitle": "Naručivanje preko QR koda je zaustavljeno za cijeli lokal.",
+      "pausedBody": "Gosti naručuju kod konobara dok ga ponovno ne uključite."
     },
     "menu": {
       "title": "Meni",

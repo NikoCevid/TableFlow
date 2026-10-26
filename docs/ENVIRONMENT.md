@@ -25,7 +25,18 @@ Copy `.env.example` to `.env` for local development. `.env` is git-ignored.
 | `SESSION_IDLE_MINUTES`               |           | `720`           | Sliding idle timeout (5-1440). Must not exceed the absolute limit.                                                                |
 | `SESSION_ABSOLUTE_HOURS`             |           | `168`           | Absolute session lifetime (1-720).                                                                                                |
 | `TRUST_PROXY_HOPS`                   |           | `0`             | Number of trusted reverse proxies (0-10). Must match the real topology (see below).                                               |
-| `EMAIL_PROVIDER`                     |           | `console`       | `console` (development) or `memory` (tests only).                                                                                 |
+| `EMAIL_PROVIDER`                     |           | `console`       | `smtp` (staging, production), `console` (development only) or `memory` (tests only).                                              |
+| `SMTP_HOST`                          | with smtp |                 | Host name of the provider's submission server.                                                                                    |
+| `SMTP_PORT`                          |           | `587`           | 1-65535 (465 with `SMTP_TLS=implicit`).                                                                                           |
+| `SMTP_TLS`                           |           | `starttls`      | `starttls` (STARTTLS required, never falls back to clear text) or `implicit` (TLS from the first byte). TLS 1.2+, verified.       |
+| `SMTP_USER`, `SMTP_PASSWORD`         | with smtp |                 | Submission credentials (password never logged).                                                                                   |
+| `EMAIL_FROM`                         | with smtp |                 | Sender: `no-reply@example.hr` or `TableFlow <no-reply@example.hr>`. The domain needs SPF/DKIM/DMARC at the provider.              |
+| `MFA_PREVIOUS_ENCRYPTION_KEYS`       |           | unset           | Comma-separated old MFA keys during a key rotation only (runbooks/secrets-rotation.md). Must not contain the current key.         |
+| `METRICS_PORT`                       |           | `0`             | Port of the Prometheus endpoint `/metrics` (0 = off). Internal network only: never expose it publicly.                            |
+| `SENTRY_DSN`                         |           | unset           | Error reports to Sentry (an EU region), `https://<key>@<host>/<project>`. Unset = no reports. A-174.                              |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`        |           | unset           | Tracing (OTLP/HTTP) to any collector; `https://` outside development. Unset = no tracing. Read by the preloaded `telemetry.mjs`.  |
+| `OTEL_EXPORTER_OTLP_HEADERS`         |           | unset           | Standard OpenTelemetry variable, e.g. the backend's API key (`key=value,...`).                                                    |
+| `OTEL_SERVICE_NAME`                  |           | `tableflow-api` | Service name on the spans. Other standard `OTEL_*` variables (sampler, batch delays) apply as documented by OpenTelemetry.        |
 | `STORAGE_PROVIDER`                   |           | `local`         | `local` (a directory; not allowed in production), `s3` (an S3-compatible bucket), or `memory` (tests only).                       |
 | `STORAGE_LOCAL_DIR`                  |           | `.data/storage` | Directory of the `local` provider. Relative paths are resolved against the repository root; must be absolute in staging.          |
 | `S3_BUCKET`                          | with `s3` |                 | Bucket name. Private: no public access.                                                                                           |
@@ -61,6 +72,7 @@ Empty values (`COOKIE_DOMAIN=`) are treated as unset.
 | `WORKER_OUTBOX_ALERT_SECONDS`        |          | `30`    | Alert when the oldest pending event is older (5-3600).                                                                      |
 | `GUEST_SESSION_RETENTION_DAYS`       |          | `30`    | Retention of ended guest sessions (1-3650). **EXTERNAL VALIDATION REQUIRED.**                                               |
 | `OUTBOX_RETENTION_HOURS`             |          | `72`    | How long published events stay available for catch-up (1-8760).                                                             |
+| `SENTRY_DSN`                         |          | unset   | As for the API (dead-lettered jobs, relay outages, undeliverable events).                                                   |
 
 ### Web (`apps/web`): build arguments
 
@@ -79,12 +91,13 @@ image from the same commit. At run time the standalone server reads only
 
 ### Operations (`ops` image, `packages/database/scripts/ops.ts`)
 
-| Variable                 |   Required    | Description                                                                                                                             |
-| ------------------------ | :-----------: | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`                |               | As above; staging/production apply the TLS rule to the URL below.                                                                       |
-| `DATABASE_MIGRATION_URL` |      yes      | The **owner role**. `ops` never uses a runtime role.                                                                                    |
-| `WEB_ORIGIN`             | for bootstrap | The set-password link of `bootstrap-platform-admin` points there.                                                                       |
-| `RESTORE_TARGET_URL`     |               | `restore-drill`: owner URL on the server that receives the copy (default: the source server). Must allow the role to create a database. |
+| Variable                                             |    Required     | Description                                                                                                                             |
+| ---------------------------------------------------- | :-------------: | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                                            |                 | As above; staging/production apply the TLS rule to the URL below.                                                                       |
+| `DATABASE_MIGRATION_URL`                             |       yes       | The **owner role**. `ops` never uses a runtime role.                                                                                    |
+| `WEB_ORIGIN`                                         |  for bootstrap  | The set-password link of `bootstrap-platform-admin` points there.                                                                       |
+| `MFA_ENCRYPTION_KEY`, `MFA_PREVIOUS_ENCRYPTION_KEYS` | `reencrypt-mfa` | The new key and the old ones (runbooks/secrets-rotation.md).                                                                            |
+| `RESTORE_TARGET_URL`                                 |                 | `restore-drill`: owner URL on the server that receives the copy (default: the source server). Must allow the role to create a database. |
 
 `ops` never takes a URL or a password as an argument (they would be visible in
 the process list); `pg_dump`/`pg_restore` receive them as libpq variables of
@@ -109,7 +122,9 @@ Playwright at an installed Chromium; `E2E_NEXT_DEV=1` runs against
 | A database URL without a password is accepted                              |        yes         |          **no**          |   **no**   |
 | `WEB_ORIGIN` may be `http://`                                              |        yes         |          **no**          |   **no**   |
 | `MFA_ENFORCEMENT=false`                                                    |        yes         |          **no**          |   **no**   |
-| `EMAIL_PROVIDER=console`                                                   |        yes         |           yes            |   **no**   |
+| `EMAIL_PROVIDER=console`                                                   |        yes         |          **no**          |   **no**   |
+| `EMAIL_PROVIDER=smtp` without `SMTP_HOST`/`USER`/`PASSWORD`/`EMAIL_FROM`   |       **no**       |          **no**          |   **no**   |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` over `http://` (tracing is then off)         |        yes         |          **no**          |   **no**   |
 | `EMAIL_PROVIDER=memory`                                                    |     test only      |          **no**          |   **no**   |
 | `STORAGE_PROVIDER=local`                                                   |        yes         | yes (absolute directory) |   **no**   |
 | `STORAGE_PROVIDER=memory`                                                  |     test only      |          **no**          |   **no**   |
@@ -125,10 +140,9 @@ Always enforced:
   application must use the runtime role and should not be given the owner URL at all.
 - `SESSION_IDLE_MINUTES` must not exceed `SESSION_ABSOLUTE_HOURS`.
 
-**Production cannot start yet**: there is no production-grade email provider
-adapter and no production-grade object storage adapter, and the existing ones
-are rejected there. This is intentional
-(fail closed) and is resolved in the deployment phase (DECISIONS.md A-16).
+Staging and production need `EMAIL_PROVIDER=smtp` (A-170) and
+`STORAGE_PROVIDER=s3` (staging may still use `local`); `console` would write
+live reset and invitation links to the log, so it is refused (Q-06).
 
 ## TLS to PostgreSQL and Redis
 
@@ -232,13 +246,12 @@ run one real upload against the chosen service** (DECISIONS.md, section 4).
 
 ## Rotating `MFA_ENCRYPTION_KEY`
 
-Not supported yet: the key encrypts every stored TOTP secret, and there is no
-key id in the stored envelope. Changing the key makes every enrolled factor
-undecryptable (verification then fails with an internal error and nothing is
-revealed). Key rotation with versioned envelopes is planned for production
-readiness (phase 13). Until then: generate the key once per environment and
-keep it in the secret store, backed up with the same care as the database: a
-database restored without its key leaves every second factor unusable.
+Supported since phase 13 (A-171): stored secrets carry the id of their key,
+`MFA_PREVIOUS_ENCRYPTION_KEYS` keeps old keys readable, and
+`ops reencrypt-mfa` rewrites everything under the current key. The
+procedure is in runbooks/secrets-rotation.md. Back every key up with the
+database: a database restored without the key its secrets were written
+with leaves those second factors unusable.
 
 ## Secrets
 

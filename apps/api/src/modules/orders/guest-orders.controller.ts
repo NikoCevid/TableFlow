@@ -13,6 +13,8 @@ import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
 import { CurrentGuest, GuestOnly, Meta } from '../../common/security/policies.ts';
 import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
+import { METRICS } from '../../common/tokens.ts';
+import type { ApiMetrics } from '../../infra/metrics/metrics.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import { GuestOrdersService } from './guest-orders.service.ts';
 import type { GuestOrderView } from './order-views.ts';
@@ -49,7 +51,10 @@ const READ_LIMITS = [
  */
 @Controller('guest/orders')
 export class GuestOrdersController {
-  constructor(@Inject(GuestOrdersService) private readonly orders: GuestOrdersService) {}
+  constructor(
+    @Inject(GuestOrdersService) private readonly orders: GuestOrdersService,
+    @Inject(METRICS) private readonly metrics: ApiMetrics,
+  ) {}
 
   @Post()
   @GuestOnly()
@@ -85,7 +90,16 @@ export class GuestOrdersController {
     @Res() res: Response,
   ): Promise<void> {
     const key = requireIdempotencyKey(idempotencyKey);
-    const placed = await this.orders.place(guest, body, key, meta);
+    let placed: Awaited<ReturnType<GuestOrdersService['place']>>;
+    try {
+      placed = await this.orders.place(guest, body, key, meta);
+    } catch (error) {
+      this.metrics.orderCreateFailures.inc({
+        code: error instanceof AppError ? error.code : 'INTERNAL_ERROR',
+      });
+      throw error;
+    }
+    if (!placed.replayed && placed.status === 201) this.metrics.ordersCreated.inc();
     if (placed.replayed) res.setHeader(IDEMPOTENT_REPLAY_HEADER, 'true');
     res.status(placed.status).json(placed.body);
   }

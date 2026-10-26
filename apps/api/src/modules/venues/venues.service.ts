@@ -37,6 +37,7 @@ const VENUE_SELECT = {
   businessDayCutoffMinutes: true,
   guestSessionTtlMinutes: true,
   unacknowledgedAlertSeconds: true,
+  orderingEnabled: true,
   version: true,
   createdAt: true,
   updatedAt: true,

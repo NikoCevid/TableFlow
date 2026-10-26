@@ -16,6 +16,13 @@ export interface Escalation {
   readonly seq: number;
 }
 
+export interface OperationalStats {
+  readonly unacknowledgedOverdue: number;
+  readonly unacknowledgedOldestAgeSeconds: number;
+  readonly analyticsDaysPending: number;
+  readonly venuesOrderingPaused: number;
+}
+
 /** What one call of worker_analytics_rollup_day() did. */
 export type AnalyticsOutcome = 'computed' | 'none' | 'busy' | 'failed';
 
@@ -170,6 +177,23 @@ export class WorkerDb {
       return outcome;
     }
     throw new Error('worker_analytics_rollup_day: unexpected answer');
+  }
+
+  /** Counts for the metrics endpoint (worker_operational_stats()). */
+  async operationalStats(): Promise<OperationalStats> {
+    const result = await this.pool.query<{
+      unacknowledged_overdue: string;
+      unacknowledged_oldest_age_seconds: number;
+      analytics_days_pending: string;
+      venues_ordering_paused: string;
+    }>('SELECT * FROM worker_operational_stats()');
+    const row = result.rows[0];
+    return {
+      unacknowledgedOverdue: Number(row?.unacknowledged_overdue ?? 0),
+      unacknowledgedOldestAgeSeconds: row?.unacknowledged_oldest_age_seconds ?? 0,
+      analyticsDaysPending: Number(row?.analytics_days_pending ?? 0),
+      venuesOrderingPaused: Number(row?.venues_ordering_paused ?? 0),
+    };
   }
 
   async ping(): Promise<void> {

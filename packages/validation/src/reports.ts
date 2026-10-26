@@ -1,6 +1,6 @@
 import { ACTOR_TYPES } from '@tableflow/types';
 import { z } from 'zod';
-import { calendarDateSchema, cursorPaginationSchema } from './primitives.ts';
+import { calendarDateSchema, cursorPaginationSchema, uuidSchema } from './primitives.ts';
 
 /**
  * Analytics and the audit log (phase 9): queries and answers.
@@ -52,8 +52,9 @@ export const auditQuerySchema = cursorPaginationSchema
     path: ['from'],
   });
 
-const isoDateTime = z.string().datetime();
-const uuid = z.string().uuid();
+const isoDateTime = z.iso.datetime();
+/** Any canonical UUID (the application issues v7; the seed and tests other versions). */
+const uuid = uuidSchema;
 const count = z.number().int().nonnegative();
 const amount = z.number().int().nonnegative();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);

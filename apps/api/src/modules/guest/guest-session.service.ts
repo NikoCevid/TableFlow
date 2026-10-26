@@ -178,7 +178,7 @@ export class GuestSessionService {
               active: true,
               orderingEnabled: true,
               deletedAt: true,
-              venue: { select: { status: true } },
+              venue: { select: { status: true, orderingEnabled: true } },
             },
           },
         },
@@ -190,7 +190,9 @@ export class GuestSessionService {
         fresh.table.deletedAt === null &&
         fresh.table.venue.status === 'ACTIVE';
       if (!stillUsable) throw new AppError('QR_INVALID');
-      if (!fresh.table.orderingEnabled) throw new AppError('ORDERING_PAUSED');
+      if (!fresh.table.orderingEnabled || !fresh.table.venue.orderingEnabled) {
+        throw new AppError('ORDERING_PAUSED');
+      }
 
       await this.makeRoom(tx, code, meta, now);
       await tx.guestSession.createMany({
@@ -309,7 +311,7 @@ export class GuestSessionService {
           number: true,
           name: true,
           orderingEnabled: true,
-          venue: { select: { name: true, currency: true } },
+          venue: { select: { name: true, currency: true, orderingEnabled: true } },
         },
       }),
     );
@@ -319,7 +321,8 @@ export class GuestSessionService {
       venue: { name: table.venue.name, currency: table.venue.currency },
       table: { number: table.number, name: table.name },
       expiresAt: guest.expiresAt,
-      orderingEnabled: table.orderingEnabled,
+      // Paused for this table, or for the whole venue (A-172).
+      orderingEnabled: table.orderingEnabled && table.venue.orderingEnabled,
     };
   }
 }

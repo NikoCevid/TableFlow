@@ -24,8 +24,11 @@ import {
   type InspectionReport,
   inspectDatabase,
 } from '../src/ops/inspect.ts';
+import { type MfaKeyring, mfaKeyring } from '../src/crypto/mfa-envelope.ts';
 import { bootstrapPlatformAdmin } from '../src/ops/bootstrap.ts';
+import { reencryptMfaSecrets } from '../src/ops/mfa-reencrypt.ts';
 import { prismaEngineUrl } from '../src/ops/prisma-url.ts';
+import { UserPrivacyError, exportUser, pseudonymiseUser } from '../src/ops/user-privacy.ts';
 import { restoreDrill } from '../src/ops/restore-drill.ts';
 
 /**
@@ -39,6 +42,16 @@ import { restoreDrill } from '../src/ops/restore-drill.ts';
  *   ops restore-drill --copy NAME [--keep]
  *                                     dump + restore into NAME on the server of
  *                                     RESTORE_TARGET_URL, verify, drop
+ *   ops reencrypt-mfa                 rewrites stored second factors with
+ *                                     MFA_ENCRYPTION_KEY (key rotation; the old
+ *                                     keys in MFA_PREVIOUS_ENCRYPTION_KEYS)
+ *   ops pseudonymize-user --user-id ID --confirm
+ *                                     GDPR: replaces a staff member's identity
+ *                                     with a pseudonym, removes credentials,
+ *                                     second factor, sessions, memberships
+ *   ops export-user --user-id ID --out FILE
+ *                                     GDPR: everything held about a staff
+ *                                     member, as JSON (personal data!)
  *   ops bootstrap-platform-admin --email E --name N [--additional]
  *                                (--link-file PATH | --print-link)
  *                                     first platform administrator: a one-time
@@ -51,7 +64,15 @@ import { restoreDrill } from '../src/ops/restore-drill.ts';
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 const rootEnv = fileURLToPath(new URL('../../../.env', import.meta.url));
 
-const COMMANDS = ['migrate', 'verify', 'restore-drill', 'bootstrap-platform-admin'] as const;
+const COMMANDS = [
+  'migrate',
+  'verify',
+  'restore-drill',
+  'bootstrap-platform-admin',
+  'reencrypt-mfa',
+  'pseudonymize-user',
+  'export-user',
+] as const;
 type Command = (typeof COMMANDS)[number];
 
 function print(value: unknown): void {
@@ -202,6 +223,89 @@ async function bootstrap(
   return 0;
 }
 
+async function reencrypt(url: string): Promise<number> {
+  const current = process.env.MFA_ENCRYPTION_KEY;
+  if (current === undefined || current === '') throw new Error('MFA_ENCRYPTION_KEY must be set');
+  const previous = (process.env.MFA_PREVIOUS_ENCRYPTION_KEYS ?? '')
+    .split(',')
+    .map((key) => key.trim())
+    .filter((key) => key !== '');
+  let ring: MfaKeyring;
+  try {
+    ring = mfaKeyring(current, previous);
+  } catch {
+    // Never echo a key.
+    throw new Error(
+      'MFA_ENCRYPTION_KEY and MFA_PREVIOUS_ENCRYPTION_KEYS must be base64 of 32 bytes',
+    );
+  }
+  const report = await withOwner(url, (client) => reencryptMfaSecrets(client, ring));
+  print(report);
+  // Previous keys may be removed from the configuration only after failed: 0.
+  return report.failed === 0 ? 0 : 1;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function userIdFrom(values: { 'user-id'?: string }): string | undefined {
+  const userId = values['user-id']?.toLowerCase();
+  if (userId === undefined || !UUID.test(userId)) {
+    process.stderr.write('--user-id must be the UUID of the user\n');
+    return undefined;
+  }
+  return userId;
+}
+
+/** Refusals are reported as JSON with a code (and venue ids), never with personal data. */
+function privacyRefusal(error: unknown): number {
+  if (!(error instanceof UserPrivacyError)) throw error;
+  print({ ok: false, code: error.code, message: error.message, venueIds: error.venueIds });
+  return 1;
+}
+
+async function pseudonymize(url: string, args: readonly string[]): Promise<number> {
+  const { values } = parseArgs({
+    args: [...args],
+    options: { 'user-id': { type: 'string' }, confirm: { type: 'boolean' } },
+  });
+  const userId = userIdFrom(values);
+  if (userId === undefined) return 2;
+  if (values.confirm !== true) {
+    process.stderr.write(
+      'pseudonymisation cannot be undone: run `ops export-user` first if the person asked for their data, then repeat with --confirm\n',
+    );
+    return 2;
+  }
+  try {
+    print({ ok: true, ...(await withOwner(url, (client) => pseudonymiseUser(client, userId))) });
+    return 0;
+  } catch (error) {
+    return privacyRefusal(error);
+  }
+}
+
+async function exportUserData(url: string, args: readonly string[]): Promise<number> {
+  const { values } = parseArgs({
+    args: [...args],
+    options: { 'user-id': { type: 'string' }, out: { type: 'string' } },
+  });
+  const userId = userIdFrom(values);
+  if (userId === undefined) return 2;
+  if (values.out === undefined) {
+    // Personal data never goes to stdout (job logs keep it).
+    process.stderr.write('--out FILE is required (the export is personal data)\n');
+    return 2;
+  }
+  try {
+    const data = await withOwner(url, (client) => exportUser(client, userId));
+    writeFileSync(values.out, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+    print({ ok: true, userId, out: values.out });
+    return 0;
+  } catch (error) {
+    return privacyRefusal(error);
+  }
+}
+
 async function main(): Promise<number> {
   if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
   const [command, ...args] = process.argv.slice(2);
@@ -223,6 +327,12 @@ async function main(): Promise<number> {
       return drill(env.databaseMigrationUrl, env.appEnv, args);
     case 'bootstrap-platform-admin':
       return bootstrap(env.databaseMigrationUrl, env.webOrigin, args);
+    case 'reencrypt-mfa':
+      return reencrypt(env.databaseMigrationUrl);
+    case 'pseudonymize-user':
+      return pseudonymize(env.databaseMigrationUrl, args);
+    case 'export-user':
+      return exportUserData(env.databaseMigrationUrl, args);
   }
 }
 

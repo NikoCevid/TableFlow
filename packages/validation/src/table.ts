@@ -1,6 +1,6 @@
 import { MAX_QR_GRACE_MINUTES } from '@tableflow/shared';
 import { z } from 'zod';
-import { opaqueTokenSchema, singleLineText } from './primitives.ts';
+import { opaqueTokenSchema, singleLineText, typeError } from './primitives.ts';
 
 /** Limits mirror the CHECK constraints on `tables`. */
 export const TABLE_LIMITS = {
@@ -11,12 +11,12 @@ export const TABLE_LIMITS = {
 } as const;
 
 const capacity = z
-  .number({ invalid_type_error: 'must_be_integer' })
+  .number(typeError('must_be_integer'))
   .int('must_be_integer')
   .min(TABLE_LIMITS.capacity.min, 'too_small')
   .max(TABLE_LIMITS.capacity.max, 'too_large');
 
-const flag = z.boolean({ invalid_type_error: 'must_be_boolean' });
+const flag = z.boolean(typeError('must_be_boolean'));
 
 const tableFields = {
   /** Free-form label printed on the table ("7", "T2", "Šank 1"). Unique among live tables of the venue. */
@@ -60,7 +60,7 @@ export const updateTableSchema = z
 export const rotateQrSchema = z
   .object({
     graceMinutes: z
-      .number({ invalid_type_error: 'must_be_integer' })
+      .number(typeError('must_be_integer'))
       .int('must_be_integer')
       .min(0, 'too_small')
       .max(MAX_QR_GRACE_MINUTES, 'too_large')

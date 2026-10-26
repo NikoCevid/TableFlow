@@ -952,7 +952,6 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
-          /** Format: email */
           email: string;
           password: string;
         };
@@ -967,7 +966,6 @@ export interface operations {
         content: {
           'application/json': {
             user: {
-              /** Format: uuid */
               id: string;
               email: string;
               name: string;
@@ -980,12 +978,10 @@ export interface operations {
               required: boolean;
             };
             memberships: {
-              /** Format: uuid */
               venueId: string;
               venueName: string;
               /** @enum {string} */
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
-              /** Format: uuid */
               memberId: string;
               /** @enum {string} */
               role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
@@ -1089,7 +1085,6 @@ export interface operations {
         content: {
           'application/json': {
             user: {
-              /** Format: uuid */
               id: string;
               email: string;
               name: string;
@@ -1102,12 +1097,10 @@ export interface operations {
               required: boolean;
             };
             memberships: {
-              /** Format: uuid */
               venueId: string;
               venueName: string;
               /** @enum {string} */
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
-              /** Format: uuid */
               memberId: string;
               /** @enum {string} */
               role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
@@ -1211,7 +1204,6 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
-          /** Format: email */
           email: string;
         };
       };
@@ -1495,7 +1487,6 @@ export interface operations {
         content: {
           'application/json': {
             user: {
-              /** Format: uuid */
               id: string;
               email: string;
               name: string;
@@ -1508,12 +1499,10 @@ export interface operations {
               required: boolean;
             };
             memberships: {
-              /** Format: uuid */
               venueId: string;
               venueName: string;
               /** @enum {string} */
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
-              /** Format: uuid */
               memberId: string;
               /** @enum {string} */
               role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
@@ -1625,7 +1614,6 @@ export interface operations {
         content: {
           'application/json': {
             user: {
-              /** Format: uuid */
               id: string;
               email: string;
               name: string;
@@ -1638,12 +1626,10 @@ export interface operations {
               required: boolean;
             };
             memberships: {
-              /** Format: uuid */
               venueId: string;
               venueName: string;
               /** @enum {string} */
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
-              /** Format: uuid */
               memberId: string;
               /** @enum {string} */
               role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
@@ -1728,12 +1714,10 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             venueId: string;
             venueName: string;
             /** @enum {string} */
             venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
-            /** Format: uuid */
             memberId: string;
             /** @enum {string} */
             role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
@@ -1779,7 +1763,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: string;
             legalName: string | null;
@@ -1799,6 +1782,7 @@ export interface operations {
             businessDayCutoffMinutes: number;
             guestSessionTtlMinutes: number;
             unacknowledgedAlertSeconds: number;
+            orderingEnabled: boolean;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -1868,7 +1852,6 @@ export interface operations {
           address?: string | null;
           city?: string | null;
           postalCode?: string | null;
-          /** Format: email */
           contactEmail?: string | null;
           contactPhone?: string | null;
           timezone?: string;
@@ -1877,6 +1860,7 @@ export interface operations {
           businessDayCutoffMinutes?: number;
           guestSessionTtlMinutes?: number;
           unacknowledgedAlertSeconds?: number;
+          orderingEnabled?: boolean;
           legalName?: string | null;
           oib?: string | null;
         };
@@ -1890,7 +1874,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: string;
             legalName: string | null;
@@ -1910,6 +1893,7 @@ export interface operations {
             businessDayCutoffMinutes: number;
             guestSessionTtlMinutes: number;
             unacknowledgedAlertSeconds: number;
+            orderingEnabled: boolean;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -2019,7 +2003,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: string;
             legalName: string | null;
@@ -2064,14 +2047,12 @@ export interface operations {
       content: {
         'application/json': {
           name: string;
-          /** Format: email */
           ownerEmail: string;
           legalName?: string;
           oib?: string;
           address?: string;
           city?: string;
           postalCode?: string;
-          /** Format: email */
           contactEmail?: string;
           contactPhone?: string;
         };
@@ -2085,11 +2066,9 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: string;
             ownerInvitation: {
-              /** Format: uuid */
               id: string;
               email: string;
               /** Format: date-time */
@@ -2138,9 +2117,7 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
-            /** Format: uuid */
             userId: string;
             name: string;
             email: string;
@@ -2304,7 +2281,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             /** @enum {string} */
             role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
@@ -2393,7 +2369,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             email: string;
             /** @enum {string} */
@@ -2460,7 +2435,6 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
-          /** Format: email */
           email: string;
           /** @enum {string} */
           role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
@@ -2475,7 +2449,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             email: string;
             /** @enum {string} */
@@ -2669,7 +2642,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             number: string;
             name: string | null;
@@ -2758,7 +2730,6 @@ export interface operations {
         content: {
           'application/json': {
             table: {
-              /** Format: uuid */
               id: string;
               number: string;
               name: string | null;
@@ -2774,7 +2745,6 @@ export interface operations {
               hasActiveQrCode: boolean;
             };
             qrCode: {
-              /** Format: uuid */
               id: string;
               tokenPrefix: string;
               /** @enum {string} */
@@ -2892,7 +2862,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             number: string;
             name: string | null;
@@ -3088,7 +3057,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             number: string;
             name: string | null;
@@ -3207,7 +3175,6 @@ export interface operations {
         content: {
           'application/json': {
             active: {
-              /** Format: uuid */
               id: string;
               tokenPrefix: string;
               /** @enum {string} */
@@ -3221,7 +3188,6 @@ export interface operations {
               hasImage: boolean;
             } | null;
             inGrace: {
-              /** Format: uuid */
               id: string;
               tokenPrefix: string;
               /** @enum {string} */
@@ -3412,7 +3378,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             tokenPrefix: string;
             /** @enum {string} */
@@ -3613,7 +3578,6 @@ export interface operations {
         content: {
           'application/json': {
             items: {
-              /** Format: uuid */
               id: string;
               /** @enum {string} */
               status: 'PENDING' | 'READY' | 'REJECTED';
@@ -3625,7 +3589,6 @@ export interface operations {
               createdAt: string;
               contentPath: string | null;
             }[];
-            /** Format: uuid */
             nextCursor: string | null;
           };
         };
@@ -3719,7 +3682,6 @@ export interface operations {
         content: {
           'application/json': {
             media: {
-              /** Format: uuid */
               id: string;
               /** @enum {string} */
               status: 'PENDING' | 'READY' | 'REJECTED';
@@ -3867,7 +3829,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             /** @enum {string} */
             status: 'PENDING' | 'READY' | 'REJECTED';
@@ -4225,7 +4186,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             /** @enum {string} */
             status: 'PENDING' | 'READY' | 'REJECTED';
@@ -4361,7 +4321,6 @@ export interface operations {
           'application/json': {
             currency: string;
             categories: {
-              /** Format: uuid */
               id: string;
               name: {
                 hr: string;
@@ -4378,9 +4337,7 @@ export interface operations {
               updatedAt: string;
             }[];
             products: {
-              /** Format: uuid */
               id: string;
-              /** Format: uuid */
               categoryId: string;
               name: {
                 hr: string;
@@ -4394,7 +4351,6 @@ export interface operations {
                 de?: string;
                 it?: string;
               } | null;
-              /** Format: uuid */
               imageId: string | null;
               imagePath: string | null;
               priceGross: number;
@@ -4409,7 +4365,6 @@ export interface operations {
               updatedAt: string;
             }[];
             modifierGroups: {
-              /** Format: uuid */
               id: string;
               name: {
                 hr: string;
@@ -4422,9 +4377,7 @@ export interface operations {
               sortOrder: number;
               active: boolean;
               modifiers: {
-                /** Format: uuid */
                 id: string;
-                /** Format: uuid */
                 groupId: string;
                 name: {
                   hr: string;
@@ -4511,7 +4464,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: {
               hr: string;
@@ -4602,7 +4554,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: {
               hr: string;
@@ -4741,7 +4692,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: {
               hr: string;
@@ -4960,7 +4910,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: {
               hr: string;
@@ -5100,9 +5049,7 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
-            /** Format: uuid */
             categoryId: string;
             name: {
               hr: string;
@@ -5116,7 +5063,6 @@ export interface operations {
               de?: string;
               it?: string;
             } | null;
-            /** Format: uuid */
             imageId: string | null;
             imagePath: string | null;
             priceGross: number;
@@ -5236,9 +5182,7 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
-            /** Format: uuid */
             categoryId: string;
             name: {
               hr: string;
@@ -5252,7 +5196,6 @@ export interface operations {
               de?: string;
               it?: string;
             } | null;
-            /** Format: uuid */
             imageId: string | null;
             imagePath: string | null;
             priceGross: number;
@@ -5389,9 +5332,7 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
-            /** Format: uuid */
             categoryId: string;
             name: {
               hr: string;
@@ -5405,7 +5346,6 @@ export interface operations {
               de?: string;
               it?: string;
             } | null;
-            /** Format: uuid */
             imageId: string | null;
             imagePath: string | null;
             priceGross: number;
@@ -5633,9 +5573,7 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
-            /** Format: uuid */
             categoryId: string;
             name: {
               hr: string;
@@ -5649,7 +5587,6 @@ export interface operations {
               de?: string;
               it?: string;
             } | null;
-            /** Format: uuid */
             imageId: string | null;
             imagePath: string | null;
             priceGross: number;
@@ -5785,7 +5722,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: {
               hr: string;
@@ -5798,9 +5734,7 @@ export interface operations {
             sortOrder: number;
             active: boolean;
             modifiers: {
-              /** Format: uuid */
               id: string;
-              /** Format: uuid */
               groupId: string;
               name: {
                 hr: string;
@@ -5901,7 +5835,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: {
               hr: string;
@@ -5914,9 +5847,7 @@ export interface operations {
             sortOrder: number;
             active: boolean;
             modifiers: {
-              /** Format: uuid */
               id: string;
-              /** Format: uuid */
               groupId: string;
               name: {
                 hr: string;
@@ -6063,7 +5994,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: {
               hr: string;
@@ -6076,9 +6006,7 @@ export interface operations {
             sortOrder: number;
             active: boolean;
             modifiers: {
-              /** Format: uuid */
               id: string;
-              /** Format: uuid */
               groupId: string;
               name: {
                 hr: string;
@@ -6307,7 +6235,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             name: {
               hr: string;
@@ -6320,9 +6247,7 @@ export interface operations {
             sortOrder: number;
             active: boolean;
             modifiers: {
-              /** Format: uuid */
               id: string;
-              /** Format: uuid */
               groupId: string;
               name: {
                 hr: string;
@@ -6484,9 +6409,7 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
-            /** Format: uuid */
             groupId: string;
             name: {
               hr: string;
@@ -6628,9 +6551,7 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
-            /** Format: uuid */
             groupId: string;
             name: {
               hr: string;
@@ -6855,9 +6776,7 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
-            /** Format: uuid */
             groupId: string;
             name: {
               hr: string;
@@ -6984,7 +6903,7 @@ export interface operations {
       query?: {
         limit?: number;
         cursor?: string;
-        status?: unknown;
+        status?: string;
         active?: 'true' | 'false';
         businessDate?: string;
         tableId?: string;
@@ -7005,7 +6924,6 @@ export interface operations {
         content: {
           'application/json': {
             items: {
-              /** Format: uuid */
               id: string;
               number: number;
               businessDate: string;
@@ -7014,7 +6932,6 @@ export interface operations {
                 'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
               version: number;
               table: {
-                /** Format: uuid */
                 id: string;
                 number: string;
                 name: string | null;
@@ -7026,7 +6943,6 @@ export interface operations {
               /** Format: date-time */
               acknowledgedAt: string | null;
               acknowledgedBy: {
-                /** Format: uuid */
                 id: string;
                 name: string;
               } | null;
@@ -7037,9 +6953,7 @@ export interface operations {
               /** Format: date-time */
               updatedAt: string;
               items: {
-                /** Format: uuid */
                 id: string;
-                /** Format: uuid */
                 productId: string;
                 productName: string;
                 quantity: number;
@@ -7047,7 +6961,6 @@ export interface operations {
                 modifiersTotalGross: number;
                 lineTotalGross: number;
                 modifiers: {
-                  /** Format: uuid */
                   modifierId: string;
                   name: string;
                   groupName: string | null;
@@ -7073,7 +6986,6 @@ export interface operations {
                 /** @enum {string} */
                 actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
                 actor: {
-                  /** Format: uuid */
                   id: string;
                   name: string;
                 } | null;
@@ -7082,7 +6994,6 @@ export interface operations {
                 createdAt: string;
               }[];
             }[];
-            /** Format: uuid */
             nextCursor: string | null;
           };
         };
@@ -7168,7 +7079,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             number: number;
             businessDate: string;
@@ -7177,7 +7087,6 @@ export interface operations {
               'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
             version: number;
             table: {
-              /** Format: uuid */
               id: string;
               number: string;
               name: string | null;
@@ -7189,7 +7098,6 @@ export interface operations {
             /** Format: date-time */
             acknowledgedAt: string | null;
             acknowledgedBy: {
-              /** Format: uuid */
               id: string;
               name: string;
             } | null;
@@ -7200,9 +7108,7 @@ export interface operations {
             /** Format: date-time */
             updatedAt: string;
             items: {
-              /** Format: uuid */
               id: string;
-              /** Format: uuid */
               productId: string;
               productName: string;
               quantity: number;
@@ -7210,7 +7116,6 @@ export interface operations {
               modifiersTotalGross: number;
               lineTotalGross: number;
               modifiers: {
-                /** Format: uuid */
                 modifierId: string;
                 name: string;
                 groupName: string | null;
@@ -7236,7 +7141,6 @@ export interface operations {
               /** @enum {string} */
               actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
               actor: {
-                /** Format: uuid */
                 id: string;
                 name: string;
               } | null;
@@ -7321,7 +7225,6 @@ export interface operations {
           'application/json': {
             changed: boolean;
             order: {
-              /** Format: uuid */
               id: string;
               number: number;
               businessDate: string;
@@ -7330,7 +7233,6 @@ export interface operations {
                 'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
               version: number;
               table: {
-                /** Format: uuid */
                 id: string;
                 number: string;
                 name: string | null;
@@ -7342,7 +7244,6 @@ export interface operations {
               /** Format: date-time */
               acknowledgedAt: string | null;
               acknowledgedBy: {
-                /** Format: uuid */
                 id: string;
                 name: string;
               } | null;
@@ -7353,9 +7254,7 @@ export interface operations {
               /** Format: date-time */
               updatedAt: string;
               items: {
-                /** Format: uuid */
                 id: string;
-                /** Format: uuid */
                 productId: string;
                 productName: string;
                 quantity: number;
@@ -7363,7 +7262,6 @@ export interface operations {
                 modifiersTotalGross: number;
                 lineTotalGross: number;
                 modifiers: {
-                  /** Format: uuid */
                   modifierId: string;
                   name: string;
                   groupName: string | null;
@@ -7389,7 +7287,6 @@ export interface operations {
                 /** @enum {string} */
                 actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
                 actor: {
-                  /** Format: uuid */
                   id: string;
                   name: string;
                 } | null;
@@ -7527,7 +7424,6 @@ export interface operations {
           'application/json': {
             changed: boolean;
             order: {
-              /** Format: uuid */
               id: string;
               number: number;
               businessDate: string;
@@ -7536,7 +7432,6 @@ export interface operations {
                 'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
               version: number;
               table: {
-                /** Format: uuid */
                 id: string;
                 number: string;
                 name: string | null;
@@ -7548,7 +7443,6 @@ export interface operations {
               /** Format: date-time */
               acknowledgedAt: string | null;
               acknowledgedBy: {
-                /** Format: uuid */
                 id: string;
                 name: string;
               } | null;
@@ -7559,9 +7453,7 @@ export interface operations {
               /** Format: date-time */
               updatedAt: string;
               items: {
-                /** Format: uuid */
                 id: string;
-                /** Format: uuid */
                 productId: string;
                 productName: string;
                 quantity: number;
@@ -7569,7 +7461,6 @@ export interface operations {
                 modifiersTotalGross: number;
                 lineTotalGross: number;
                 modifiers: {
-                  /** Format: uuid */
                   modifierId: string;
                   name: string;
                   groupName: string | null;
@@ -7595,7 +7486,6 @@ export interface operations {
                 /** @enum {string} */
                 actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
                 actor: {
-                  /** Format: uuid */
                   id: string;
                   name: string;
                 } | null;
@@ -7712,7 +7602,7 @@ export interface operations {
   EventsController_list: {
     parameters: {
       query?: {
-        after?: unknown;
+        after?: string;
         limit?: number;
       };
       header?: never;
@@ -7741,7 +7631,6 @@ export interface operations {
                 | 'order.cancelled'
                 | 'order.acknowledged'
                 | 'order.escalated';
-              /** Format: uuid */
               id: string;
               version: number;
               seq: number;
@@ -7844,7 +7733,6 @@ export interface operations {
             totalGross: number;
             averageGross: number | null;
             topProducts: {
-              /** Format: uuid */
               productId: string;
               name: string;
               quantity: number;
@@ -7954,18 +7842,15 @@ export interface operations {
         content: {
           'application/json': {
             items: {
-              /** Format: uuid */
               id: string;
               /** Format: date-time */
               createdAt: string;
               action: string;
               entityType: string;
-              /** Format: uuid */
               entityId: string | null;
               /** @enum {string} */
               actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
               actor: {
-                /** Format: uuid */
                 id: string;
                 name: string;
               } | null;
@@ -7973,7 +7858,6 @@ export interface operations {
               after: unknown;
               requestId: string | null;
             }[];
-            /** Format: uuid */
             nextCursor: string | null;
           };
         };
@@ -8229,7 +8113,6 @@ export interface operations {
           'application/json': {
             currency: string;
             categories: {
-              /** Format: uuid */
               id: string;
               name: {
                 hr: string;
@@ -8238,7 +8121,6 @@ export interface operations {
                 it?: string;
               };
               products: {
-                /** Format: uuid */
                 id: string;
                 name: {
                   hr: string;
@@ -8256,7 +8138,6 @@ export interface operations {
                 imagePath: string | null;
                 available: boolean;
                 modifierGroups: {
-                  /** Format: uuid */
                   id: string;
                   name: {
                     hr: string;
@@ -8267,7 +8148,6 @@ export interface operations {
                   minSelect: number;
                   maxSelect: number;
                   modifiers: {
-                    /** Format: uuid */
                     id: string;
                     name: {
                       hr: string;
@@ -8422,7 +8302,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             number: number;
             /** @enum {string} */
@@ -8523,7 +8402,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             number: number;
             /** @enum {string} */
@@ -8650,7 +8528,6 @@ export interface operations {
         };
         content: {
           'application/json': {
-            /** Format: uuid */
             id: string;
             number: number;
             /** @enum {string} */

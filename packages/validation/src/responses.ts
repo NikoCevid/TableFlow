@@ -13,6 +13,7 @@ import {
   VENUE_STATUSES,
 } from '@tableflow/types';
 import { z } from 'zod';
+import { uuidSchema } from './primitives.ts';
 
 /**
  * Response schemas of the routes the web app uses. They document the API
@@ -23,8 +24,9 @@ import { z } from 'zod';
  * Amounts are integers in minor units (cents). An order is NOT a receipt.
  */
 
-const isoDateTime = z.string().datetime();
-const uuid = z.string().uuid();
+const isoDateTime = z.iso.datetime();
+/** Any canonical UUID (the application issues v7; the seed and tests other versions). */
+const uuid = uuidSchema;
 const money = z.number().int();
 
 // ---- auth ------------------------------------------------------------------
@@ -91,6 +93,7 @@ export const venueViewSchema = z
     businessDayCutoffMinutes: z.number().int(),
     guestSessionTtlMinutes: z.number().int(),
     unacknowledgedAlertSeconds: z.number().int(),
+    orderingEnabled: z.boolean(),
     version: z.number().int(),
     createdAt: isoDateTime,
     updatedAt: isoDateTime,
@@ -376,7 +379,7 @@ export const announcedUploadSchema = z
         via: z.enum(['storage', 'api']),
         url: z.string(),
         method: z.literal('PUT'),
-        headers: z.record(z.string()),
+        headers: z.record(z.string(), z.string()),
         expiresAt: isoDateTime,
       })
       .strict(),

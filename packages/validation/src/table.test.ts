@@ -35,7 +35,7 @@ describe('createTableSchema', () => {
   });
 
   it.each([
-    [{}, 'Required'],
+    [{}, 'Invalid input: expected string, received undefined'],
     [{ number: '' }, 'too_short'],
     [{ number: '   ' }, 'too_short'],
     [{ number: 'x'.repeat(17) }, 'too_long'],
@@ -48,7 +48,7 @@ describe('createTableSchema', () => {
     [{ number: '1', capacity: 2.5 }, 'must_be_integer'],
     [{ number: '1', capacity: '4' }, 'must_be_integer'],
     [{ number: '1', active: 'yes' }, 'must_be_boolean'],
-    [{ number: 7 }, 'Expected string, received number'],
+    [{ number: 7 }, 'Invalid input: expected string, received number'],
   ])('rejects %j (%s)', (input, message) => {
     expect(keys(createTableSchema.safeParse(input))).toContain(message);
   });

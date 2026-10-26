@@ -33,7 +33,7 @@ export const createOrderSchema = z
     guestNote: guestNoteSchema.optional(),
     /** The total the guest was shown, in minor units. Not a price: a consent check. */
     expectedTotal: z
-      .number({ invalid_type_error: 'must_be_integer', required_error: 'required' })
+      .number({ error: (issue) => (issue.input === undefined ? 'required' : 'must_be_integer') })
       .int('must_be_integer')
       .min(0, 'must_not_be_negative')
       .max(MONEY_MAX_MINOR_UNITS, 'too_large'),
@@ -55,7 +55,7 @@ const TARGET_STATUSES = ORDER_STATUSES.filter((status) => status !== 'PENDING') 
 /** POST /venues/:venueId/orders/:orderId/transitions */
 export const transitionOrderSchema = z
   .object({
-    to: z.enum(TARGET_STATUSES, { errorMap: () => ({ message: 'invalid_status' }) }),
+    to: z.enum(TARGET_STATUSES, { error: 'invalid_status' }),
     /** Required when cancelling an order the venue has already accepted. */
     reason: cancelReasonSchema.optional(),
   })
@@ -66,7 +66,7 @@ const statusList = z
   .transform((value) => value.split(','))
   .pipe(
     z
-      .array(z.enum(ORDER_STATUSES, { errorMap: () => ({ message: 'invalid_status' }) }))
+      .array(z.enum(ORDER_STATUSES, { error: 'invalid_status' }))
       .min(1)
       .max(6),
   );

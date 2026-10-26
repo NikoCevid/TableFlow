@@ -59,6 +59,10 @@ case "${service}" in
     deploy_package "@tableflow/${service}" --prod
     mkdir -p "${out}/dist"
     cp "apps/${service}/dist/main.mjs" "apps/${service}/dist/main.mjs.map" "${out}/dist/"
+    if [[ "${service}" == api ]]; then
+      pnpm exec tsx scripts/bundle.ts api-telemetry
+      cp apps/api/dist/telemetry.mjs apps/api/dist/telemetry.mjs.map "${out}/dist/"
+    fi
     printf '{ "name": "tableflow-%s", "private": true, "type": "module" }\n' "${service}" \
       > "${out}/package.json"
     ;;

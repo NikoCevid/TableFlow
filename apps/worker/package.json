@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@prometheus-io/client": "0.16.1",
     "@socket.io/redis-emitter": "5.1.0",
     "@tableflow/config": "workspace:*",
     "@tableflow/shared": "workspace:*",

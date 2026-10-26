@@ -18,13 +18,13 @@
     "@tableflow/types": "workspace:*",
     "@tableflow/ui": "workspace:*",
     "@tableflow/validation": "workspace:*",
-    "next": "16.3.8",
+    "next": "16.4.2",
     "next-intl": "4.14.8",
     "qrcode": "1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "socket.io-client": "4.8.4",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",

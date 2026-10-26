@@ -29,10 +29,10 @@ describe('names and descriptions', () => {
   });
 
   it.each([
-    [{}, 'Required'],
-    [{ name: 'Kava' }, 'Expected object, received string'],
-    [{ name: {} }, 'Required'],
-    [{ name: { en: 'Coffee' } }, 'Required'],
+    [{}, 'Invalid input: expected object, received undefined'],
+    [{ name: 'Kava' }, 'Invalid input: expected object, received string'],
+    [{ name: {} }, 'Invalid input: expected string, received undefined'],
+    [{ name: { en: 'Coffee' } }, 'Invalid input: expected string, received undefined'],
     [{ name: { hr: '' } }, 'too_short'],
     [{ name: { hr: '   ' } }, 'too_short'],
     [{ name: { hr: 'x'.repeat(121) } }, 'too_long'],

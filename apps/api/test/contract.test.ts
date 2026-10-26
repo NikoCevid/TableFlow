@@ -31,8 +31,7 @@ import {
   venueViewSchema,
 } from '@tableflow/validation';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { ZodTypeAny } from 'zod';
-import { z } from 'zod';
+import { type ZodType, z } from 'zod';
 import {
   API,
   PASSWORD,
@@ -69,7 +68,7 @@ afterAll(async () => {
   await t.close();
 });
 
-function conforms(schema: ZodTypeAny, body: unknown): void {
+function conforms(schema: ZodType, body: unknown): void {
   const result = schema.safeParse(body);
   if (!result.success) {
     throw new Error(

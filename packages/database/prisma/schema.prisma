@@ -184,6 +184,9 @@ model Venue {
   version                    Int            @default(0)
   createdAt                  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                  DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Stops QR ordering for the whole venue (operational fallback); tables have their own switch.
+  /// Last column: added by migration 20261025130000 (column order follows the migrations).
+  orderingEnabled            Boolean        @default(true) @map("ordering_enabled")
 
   members             VenueMember[]
   invitations         VenueInvitation[]
@@ -768,7 +771,7 @@ model MfaFactor {
   id              String        @id @default(uuid(7)) @db.Uuid
   userId          String        @unique @map("user_id") @db.Uuid
   type            MfaFactorType @default(TOTP)
-  /// AES-256-GCM ciphertext (iv.ciphertext.tag, base64url), AAD = user id.
+  /// AES-256-GCM envelope (v2.<key id>.iv.ciphertext.tag, or v1 iv.ciphertext.tag), AAD = user id.
   secretEncrypted String        @map("secret_encrypted")
   confirmedAt     DateTime?     @map("confirmed_at") @db.Timestamptz(3)
   /// Last accepted TOTP time step: a code can never be replayed.

@@ -12,6 +12,8 @@ const REDACTED_PATHS = [
   'redisUrl',
   'env.databaseUrl',
   'env.redisUrl',
+  'sentryDsn',
+  'env.sentryDsn',
   'connectionString',
   '*.connectionString',
   'password',

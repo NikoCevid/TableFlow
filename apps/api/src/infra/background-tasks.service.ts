@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { LOGGER } from '../common/tokens.ts';
+import { LOGGER, METRICS } from '../common/tokens.ts';
+import type { ApiMetrics } from './metrics/metrics.ts';
 import type { AppLogger } from './logging/logger.ts';
 
 /**
@@ -15,7 +16,10 @@ import type { AppLogger } from './logging/logger.ts';
 export class BackgroundTasks {
   private readonly pending = new Set<Promise<void>>();
 
-  constructor(@Inject(LOGGER) private readonly logger: AppLogger) {}
+  constructor(
+    @Inject(LOGGER) private readonly logger: AppLogger,
+    @Inject(METRICS) private readonly metrics: ApiMetrics,
+  ) {}
 
   run(name: string, task: () => Promise<void>): void {
     const promise = (async () => {
@@ -23,6 +27,7 @@ export class BackgroundTasks {
         await task();
       } catch (error) {
         this.logger.error({ task: name, err: error }, 'background task failed');
+        this.metrics.backgroundFailures.inc({ task: name });
       }
     })();
     this.pending.add(promise);

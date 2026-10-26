@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeError } from './primitives.ts';
 
 /** Largest seq a venue can reach in practice; also keeps the value a safe integer. */
 const MAX_SEQ = Number.MAX_SAFE_INTEGER;
@@ -17,7 +18,7 @@ export const listEventsQuerySchema = z
       .pipe(z.number().int().min(0).max(MAX_SEQ, 'too_large'))
       .optional(),
     limit: z.coerce
-      .number({ invalid_type_error: 'must_be_integer' })
+      .number(typeError('must_be_integer'))
       .int('must_be_integer')
       .min(1, 'too_small')
       .max(500, 'too_large')

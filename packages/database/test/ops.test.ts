@@ -1,8 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createCipheriv, createHash, randomBytes } from 'node:crypto';
+import { uuidv7 } from '@tableflow/shared';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  decryptMfaSecret,
+  encryptMfaSecret,
+  mfaKeyId,
+  mfaKeyring,
+} from '../src/crypto/mfa-envelope.ts';
 import { readMigrations } from '../src/migrations.ts';
+import { reencryptMfaSecrets } from '../src/ops/mfa-reencrypt.ts';
 import { BOOTSTRAP_LINK_MINUTES, bootstrapPlatformAdmin } from '../src/ops/bootstrap.ts';
 import { compareSnapshots, inspectDatabase } from '../src/ops/inspect.ts';
 import { prismaEngineUrl } from '../src/ops/prisma-url.ts';
@@ -320,5 +328,107 @@ describe('bootstrapPlatformAdmin()', () => {
     await expect(
       bootstrapPlatformAdmin(client, { email: 'ok@example.test', name: ' ' }),
     ).rejects.toThrow('--name');
+  });
+});
+
+describe('MFA key rotation in the database (A-171)', () => {
+  const oldKey = randomBytes(32);
+  const newKey = randomBytes(32);
+  const strayKey = randomBytes(32);
+  const secret = Buffer.from('a-totp-secret-20byte');
+
+  /** v1, exactly as written before phase 13. */
+  const legacy = (userId: string, key: Buffer) => {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
+    cipher.setAAD(Buffer.from(userId, 'utf8'));
+    const ciphertext = Buffer.concat([cipher.update(secret), cipher.final()]);
+    return [iv, ciphertext, cipher.getAuthTag()].map((p) => p.toString('base64url')).join('.');
+  };
+
+  async function factor(envelope: (userId: string) => string): Promise<string> {
+    const userId = uuidv7();
+    await db.owner.query(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'MFA')`, [
+      userId,
+      `mfa-${userId}@example.test`,
+    ]);
+    await db.owner.query(
+      `INSERT INTO mfa_factors (id, user_id, secret_encrypted, confirmed_at)
+       VALUES (tf_uuidv7(), $1, $2, now())`,
+      [userId, envelope(userId)],
+    );
+    return userId;
+  }
+
+  const stored = async (userId: string) =>
+    (
+      await db.owner.query<{ secret_encrypted: string }>(
+        `SELECT secret_encrypted FROM mfa_factors WHERE user_id = $1`,
+        [userId],
+      )
+    ).rows[0]?.secret_encrypted ?? '';
+
+  it('the runtime role still cannot replace a confirmed secret; the database accepts both formats', async () => {
+    const userId = await factor((id) => legacy(id, oldKey));
+    const fresh = encryptMfaSecret(secret, newKey, userId);
+    const client = await db.app.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.user_id', $1, true)`, [userId]);
+      await expect(
+        client.query(`UPDATE mfa_factors SET secret_encrypted = $1 WHERE user_id = $2`, [
+          fresh,
+          userId,
+        ]),
+      ).rejects.toThrow('a confirmed MFA factor cannot be replaced');
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+    // A malformed envelope is refused even for the owner.
+    await expect(
+      db.owner.query(`UPDATE mfa_factors SET secret_encrypted = 'v3.x.y' WHERE user_id = $1`, [
+        userId,
+      ]),
+    ).rejects.toThrow(/mfa_factors_secret_encrypted_format/);
+  });
+
+  it('rewrites v1 and old-key envelopes with the current key, leaves current ones, reports undecryptable ones', async () => {
+    await db.owner.query(`DELETE FROM mfa_factors`);
+    const v1 = await factor((id) => legacy(id, oldKey));
+    const old = await factor((id) => encryptMfaSecret(secret, oldKey, id));
+    const current = await factor((id) => encryptMfaSecret(secret, newKey, id));
+    const stray = await factor((id) => encryptMfaSecret(secret, strayKey, id));
+    const before = { current: await stored(current), stray: await stored(stray) };
+    const ring = mfaKeyring(newKey.toString('base64'), [oldKey.toString('base64')]);
+
+    const client = await db.owner.connect();
+    try {
+      const report = await reencryptMfaSecrets(client, ring);
+      expect(report).toEqual({ total: 4, alreadyCurrent: 1, rewritten: 2, skipped: 0, failed: 1 });
+      // A second run has nothing left to do (except the one it cannot open).
+      expect(await reencryptMfaSecrets(client, ring)).toMatchObject({ rewritten: 0, failed: 1 });
+    } finally {
+      client.release();
+    }
+    for (const userId of [v1, old]) {
+      const envelope = await stored(userId);
+      expect(envelope.split('.')[1]).toBe(mfaKeyId(newKey));
+      // The new key alone opens it now: the old one can be retired.
+      expect(decryptMfaSecret(envelope, newKey, userId).equals(secret)).toBe(true);
+    }
+    expect(await stored(current)).toBe(before.current);
+    expect(await stored(stray)).toBe(before.stray);
+    const audit = await db.owner.query<{ after: unknown }>(
+      `SELECT after FROM audit_logs WHERE action = 'mfa.keys_rotated' ORDER BY created_at, id`,
+    );
+    expect(audit.rows[0]?.after).toEqual({
+      total: 4,
+      alreadyCurrent: 1,
+      rewritten: 2,
+      skipped: 0,
+      failed: 1,
+    });
+    expect(JSON.stringify(audit.rows)).not.toContain(secret.toString());
   });
 });

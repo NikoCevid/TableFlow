@@ -495,25 +495,41 @@ not mounted in production.
 - **`ops verify`** after every migration and restore: migrations, role
   attributes, RLS on every tenant table, integrity (A-165).
 
+## Phase 13: production readiness
+
+- **E-mail** over SMTP with mandatory TLS (A-170); `console` refused in
+  staging and production. The SMTP password is redacted in logs.
+- **MFA key rotation** (A-171): envelopes name their key; old keys only in
+  `MFA_PREVIOUS_ENCRYPTION_KEYS` during a rotation; only the owner role may
+  rewrite a confirmed factor's secret (database trigger).
+- **Observability without data leaks** (A-173, A-174): metrics labels carry
+  no ids or input; the metrics endpoint is a separate internal listener;
+  traces drop URLs, query strings, client addresses and user agents before
+  export; error reports carry no request data and scrubbed messages, rate
+  capped. All three are tested for leaks.
+- **GDPR operations** (A-175): pseudonymisation and export of staff through
+  `ops` only (owner role), audited, refusing the last owner and the last
+  platform administrator; the export excludes secrets and never goes to a log.
+- **Venue pause** (A-172): one audited switch stops QR ordering for a venue.
+
 ## Known gaps (tracked, not hidden)
 
 | Gap                                                                                                                                                                           | Where         |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| No production e-mail provider; `console` prints tokens to the log and is still allowed in staging                                                                             | A-16, Q-06    |
+| The SMTP adapter has run against a local TLS test server only; one real delivery through the chosen provider is needed before staging                                         | A-170, Q-17   |
 | No procedure for a lost second factor                                                                                                                                         | Q-07          |
 | Failed logins of unknown e-mails grow the append-only audit table                                                                                                             | Q-08, Q-01    |
 | Mail is sent from an in-process queue until the worker and outbox exist                                                                                                       | A-48          |
 | No break-glass access for platform administrators (by design, later as an audited feature)                                                                                    | spec 8.2      |
 | No account-level notification e-mail on password change, new sign-in or MFA lock                                                                                              | not specified |
 | Container images are built and scanned in CI only (the sandbox cannot pull base images); an external penetration test                                                         | phase 13      |
-| `MFA_ENCRYPTION_KEY` cannot be rotated (no key id in the envelope)                                                                                                            | phase 13      |
 | The S3 adapter has only run against an in-process fake; one real upload against the chosen service is needed before staging                                                   | A-92, Q-11    |
 | A file whose deletion from storage failed stays in the bucket (unreachable through the API) until a sweep exists; objects can appear under `uploads/` that no row refers to   | Q-12, A-76    |
 | Images are served from the API origin, not from a separate domain or CDN                                                                                                      | Q-13          |
 | The guest menu is built from the database on every request (rate-limited, no server cache; ~150 menus/s on the 2-core test machine with everything on it)                     | A-89, A-154   |
 | Someone inside a venue (on its Wi-Fi) can use up that address's scan budget and delay new scans from the same network for a few minutes; guests on mobile data are unaffected | A-57          |
 | A `/t/<token>` link sent to a seated guest moves them to another table when opened; the web app must ask before switching                                                     | phase 7       |
-| Expired guest sessions are not purged yet (worker, phase 6)                                                                                                                   | Q-02          |
+| Orders and the audit log have no retention yet; pseudonymised staff stay referenced by id, with past user agents and IP HMACs in the audit log                                | Q-01, Q-19    |
 
 | The outbox claim ranks every pending event on each call: fine for normal traffic and after the outages tested (chaos test); not measured after an outage of hours | A-108 |
 | A socket opened at the very moment its session is revoked can stay open until the next re-check (at most 30 s); it carries no data | A-109 |

@@ -1,0 +1,135 @@
+# Prometheus alerting rules for TableFlow (phase 13, A-173).
+#
+# Scrape targets (internal network only, never through the public LB):
+#   job="tableflow-api"     each API instance, METRICS_PORT, path /metrics
+#   job="tableflow-worker"  each worker instance, WORKER_HEALTH_PORT, path /metrics
+#
+# Every alert names its runbook. Thresholds are starting points for the pilot;
+# tune them with real traffic. A test (apps/api/test/alerts.test.ts) checks that
+# every metric used here exists and every runbook file is there.
+#
+# Severities: page = wake someone during service hours (venues are losing
+# orders now); ticket = look at it the same day.
+
+groups:
+  - name: tableflow-availability
+    rules:
+      - alert: TableflowApiDown
+        expr: up{job="tableflow-api"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: 'An API instance is not answering its metrics endpoint.'
+          runbook: docs/runbooks/incident.md
+      - alert: TableflowWorkerDown
+        expr: absent(up{job="tableflow-worker"} == 1)
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: 'No worker is running: realtime events and escalations stop.'
+          runbook: docs/runbooks/incident.md
+      - alert: TableflowDatabaseUnreachable
+        expr: tableflow_worker_dependency_up{dependency="postgres"} == 0
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "The worker cannot read PostgreSQL (the API's /ready fails too)."
+          runbook: docs/runbooks/postgres-outage.md
+      - alert: TableflowRedisUnreachable
+        expr: tableflow_worker_dependency_up{dependency="redis"} == 0
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: 'Redis is unreachable. Guests are refused (rate limits fail closed); staff keep working.'
+          runbook: docs/runbooks/redis-outage.md
+
+  - name: tableflow-orders
+    rules:
+      - alert: TableflowRateLimiterFailing
+        expr: sum(increase(tableflow_rate_limiter_errors_total{mode="closed"}[5m])) > 0
+        labels: { severity: page }
+        annotations:
+          summary: 'Guest requests are refused because the rate limiter (Redis) fails.'
+          runbook: docs/runbooks/redis-outage.md
+      - alert: TableflowOrderCreationErrors
+        expr: sum(increase(tableflow_order_create_failures_total{code="INTERNAL_ERROR"}[5m])) > 0
+        labels: { severity: page }
+        annotations:
+          summary: 'Guest orders fail with an internal error.'
+          runbook: docs/runbooks/incident.md
+      - alert: TableflowOrdersNotAccepted
+        expr: max(tableflow_orders_unacknowledged_overdue) > 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "Orders wait longer than their venue's alarm threshold (a tablet may be off)."
+          runbook: docs/runbooks/venue-fallback.md
+      - alert: TableflowOrderWaitingVeryLong
+        expr: max(tableflow_orders_unacknowledged_oldest_age_seconds) > 900
+        labels: { severity: page }
+        annotations:
+          summary: 'An order has waited more than 15 minutes for anyone to accept it.'
+          runbook: docs/runbooks/venue-fallback.md
+      - alert: TableflowVenueOrderingPaused
+        expr: max(tableflow_venues_ordering_paused) > 0
+        for: 12h
+        labels: { severity: ticket }
+        annotations:
+          summary: 'A venue has had QR ordering switched off for over 12 hours (forgotten after a fallback?).'
+          runbook: docs/runbooks/venue-fallback.md
+
+  - name: tableflow-realtime
+    rules:
+      - alert: TableflowOutboxBacklog
+        expr: max(tableflow_outbox_oldest_age_seconds) > 60
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: 'Realtime events are not being published (boards fall back to 15 s polling).'
+          runbook: docs/runbooks/incident.md
+      - alert: TableflowOutboxRelayFailing
+        expr: sum(increase(tableflow_outbox_relay_failures_total[5m])) > 10
+        labels: { severity: ticket }
+        annotations:
+          summary: 'The outbox relay keeps failing (events stay pending and are retried).'
+          runbook: docs/runbooks/redis-outage.md
+      - alert: TableflowMaintenanceDeadLetters
+        expr: max(tableflow_queue_jobs{state="failed"}) > 0
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: 'A maintenance job failed for good (cleanup, analytics or escalation).'
+          runbook: docs/runbooks/incident.md
+
+  - name: tableflow-api-quality
+    rules:
+      - alert: TableflowApiErrorRate
+        expr: |
+          sum(rate(tableflow_http_request_duration_seconds_count{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(tableflow_http_request_duration_seconds_count[5m])), 1e-9) > 0.02
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: 'More than 2 % of API requests fail with a server error.'
+          runbook: docs/runbooks/incident.md
+      - alert: TableflowApiSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(tableflow_http_request_duration_seconds_bucket[10m]))) > 1
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: '95 % of API requests take longer than 1 s.'
+          runbook: docs/runbooks/incident.md
+      - alert: TableflowSignInFailures
+        expr: sum(increase(tableflow_security_events_total{action="auth.login_failed"}[15m])) > 100
+        labels: { severity: ticket }
+        annotations:
+          summary: 'Unusually many failed sign-ins (password guessing?).'
+          runbook: docs/runbooks/incident.md
+      - alert: TableflowMailNotDelivered
+        expr: sum(increase(tableflow_background_task_failures_total[30m])) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: 'Background tasks (mail delivery) fail.'
+          runbook: docs/runbooks/incident.md

@@ -214,7 +214,7 @@ describe('integrity', () => {
     ).toBe(E.UNIQUE_VIOLATION);
   });
 
-  it('a pending factor can be replaced, a confirmed one cannot', async () => {
+  it('a pending factor can be replaced; a confirmed one only by the owner role', async () => {
     const userId = await newUser('factor');
     const factorId = uuidv7();
     await db.owner.query(
@@ -235,12 +235,12 @@ describe('integrity', () => {
       `UPDATE mfa_factors SET confirmed_at = now(), last_used_step = 100 WHERE id = $1`,
       [factorId],
     );
-    expect(
-      await rejected(`UPDATE mfa_factors SET secret_encrypted = $2 WHERE id = $1`, [
-        factorId,
-        FAKE_ENCRYPTED_SECRET,
-      ]),
-    ).toBe(E.IMMUTABLE_COLUMN);
+    // Since A-171 the table owner (only the `ops reencrypt-mfa` job) may rewrite
+    // a confirmed secret under a new key; the API role still cannot (ops.test.ts).
+    await db.owner.query(`UPDATE mfa_factors SET secret_encrypted = $2 WHERE id = $1`, [
+      factorId,
+      FAKE_ENCRYPTED_SECRET,
+    ]);
     expect(
       await rejected(
         `UPDATE mfa_factors SET confirmed_at = NULL, last_used_step = NULL WHERE id = $1`,

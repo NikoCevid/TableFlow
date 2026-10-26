@@ -202,7 +202,8 @@ describe('enrolment', () => {
     );
     expect(stored.rows[0]?.confirmed_at).toBeNull();
     expect(stored.rows[0]?.secret_encrypted).toMatch(
-      /^[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{22}$/,
+      // v2 envelope (A-171): key id, IV, ciphertext, tag.
+      /^v2\.[0-9a-f]{16}\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{22}$/,
     );
     expect(stored.rows[0]?.secret_encrypted).not.toContain(secret);
     // Still pending: nothing is unlocked yet.

@@ -12,7 +12,8 @@ import { jsonBodyMiddleware } from './common/http/json-body.middleware.ts';
 import { requestIdMiddleware } from './common/http/request-id.middleware.ts';
 import { requestMetaMiddleware } from './common/http/request-meta.middleware.ts';
 import { listRoutes } from './common/security/route-catalog.ts';
-import { LOGGER } from './common/tokens.ts';
+import { LOGGER, METRICS } from './common/tokens.ts';
+import type { ApiMetrics } from './infra/metrics/metrics.ts';
 import type { AppLogger } from './infra/logging/logger.ts';
 import { requestLoggerMiddleware } from './infra/logging/request-logger.middleware.ts';
 import { RealtimeService } from './modules/realtime/realtime.service.ts';
@@ -42,6 +43,7 @@ export async function createApp(deps: AppDependencies): Promise<INestApplication
     bodyParser: false, // replaced by jsonBodyMiddleware (JSON only, enveloped errors)
   });
   const logger = app.get<AppLogger>(LOGGER);
+  const metrics = app.get<ApiMetrics>(METRICS);
 
   app.disable('x-powered-by');
   // Client IP behind reverse proxies. MUST equal the real number of proxies:
@@ -51,7 +53,7 @@ export async function createApp(deps: AppDependencies): Promise<INestApplication
   // Order matters: the request id first (every later error body carries it),
   // CORS before anything that can answer, the body parser after the headers.
   app.use(requestIdMiddleware);
-  app.use(requestLoggerMiddleware(logger));
+  app.use(requestLoggerMiddleware(logger, metrics));
   app.use(requestMetaMiddleware(env));
   app.use(corsMiddleware(env));
 

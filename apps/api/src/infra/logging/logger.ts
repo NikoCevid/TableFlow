@@ -50,6 +50,10 @@ export const REDACTED_PATHS = [
   'env.databaseUrl',
   'env.databaseMigrationUrl',
   'env.redisUrl',
+  'env.mfaPreviousEncryptionKeys',
+  'env.smtp.password',
+  'env.s3.secretAccessKey',
+  'env.sentryDsn',
 ] as const;
 
 export function createLogger(level: LogLevel, destination?: DestinationStream): AppLogger {

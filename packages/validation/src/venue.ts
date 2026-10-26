@@ -1,6 +1,6 @@
 import { ACCEPTANCE_MODES } from '@tableflow/types';
 import { z } from 'zod';
-import { emailSchema, oibSchema, singleLineText, timeZoneSchema } from './primitives.ts';
+import { emailSchema, oibSchema, singleLineText, timeZoneSchema, typeError } from './primitives.ts';
 
 /** Limits mirror the CHECK constraints on `venues`. */
 export const VENUE_LIMITS = {
@@ -11,7 +11,7 @@ export const VENUE_LIMITS = {
 
 function bounded(limits: { readonly min: number; readonly max: number }) {
   return z
-    .number({ invalid_type_error: 'must_be_integer' })
+    .number(typeError('must_be_integer'))
     .int('must_be_integer')
     .min(limits.min, 'too_small')
     .max(limits.max, 'too_large');
@@ -31,6 +31,8 @@ export const venueSettingsSchema = z
     businessDayCutoffMinutes: bounded(VENUE_LIMITS.businessDayCutoffMinutes),
     guestSessionTtlMinutes: bounded(VENUE_LIMITS.guestSessionTtlMinutes),
     unacknowledgedAlertSeconds: bounded(VENUE_LIMITS.unacknowledgedAlertSeconds),
+    /** Off: no QR order is accepted anywhere in the venue (operational fallback). */
+    orderingEnabled: z.boolean(typeError('must_be_boolean')),
   })
   .strict();
 
@@ -49,7 +51,7 @@ export const venueLegalSchema = z
  */
 export const updateVenueSchema = venueSettingsSchema
   .partial()
-  .merge(venueLegalSchema.partial())
+  .extend(venueLegalSchema.partial().shape)
   .strict()
   .refine(
     // A key that is present but undefined (not reachable from JSON) is not a change.

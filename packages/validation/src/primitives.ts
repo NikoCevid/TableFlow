@@ -3,12 +3,32 @@ import { SUPPORTED_LOCALES, type Currency, type Locale } from '@tableflow/types'
 import { z } from 'zod';
 
 /**
+ * No code generation (A-176). Zod 4 compiles object parsers with
+ * `new Function` and probes for it on first use; the web app's strict CSP
+ * (no 'unsafe-eval') reports that probe as a violation even though Zod
+ * catches it. `jitless` skips both the probe and the compiled path, in the
+ * browser and on the server alike. Every schema imports this module, so the
+ * setting is in place before anything is parsed.
+ */
+z.config({ jitless: true });
+
+/**
  * Shared Zod primitives. Limits here mirror the CHECK constraints in the
  * database (packages/database/prisma/migrations); change them together.
  *
  * Messages are stable machine-readable keys, never user-facing text: the API
  * returns error codes and the client translates them.
  */
+
+/**
+ * The message key for a value of the wrong type. A missing value keeps Zod's
+ * own issue (the API answers it as `invalid`), as before Zod 4.
+ */
+export function typeError(key: string): {
+  error: (issue: { input?: unknown }) => string | undefined;
+} {
+  return { error: (issue) => (issue.input === undefined ? undefined : key) };
+}
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -17,14 +37,14 @@ export const uuidSchema = z.string().regex(UUID_PATTERN, 'invalid_uuid');
 
 /** Non-negative integer amount in minor units (cents). Never a float, never a string. */
 export const minorUnitsSchema = z
-  .number({ invalid_type_error: 'must_be_integer' })
+  .number(typeError('must_be_integer'))
   .int('must_be_integer')
   .min(0, 'must_not_be_negative')
   .max(PRICE_MAX_MINOR_UNITS, 'too_large');
 
 /** Quantity of one order line. */
 export const quantitySchema = z
-  .number({ invalid_type_error: 'must_be_integer' })
+  .number(typeError('must_be_integer'))
   .int('must_be_integer')
   .min(1, 'too_small')
   .max(99, 'too_large');
@@ -39,7 +59,7 @@ export const emailSchema = z
   .trim()
   .min(3, 'invalid_email')
   .max(254, 'invalid_email')
-  .email('invalid_email')
+  .pipe(z.email('invalid_email'))
   .transform((value) => value.toLowerCase());
 
 export const oibSchema = z.string().refine(isValidOib, 'invalid_oib');
@@ -111,7 +131,7 @@ export const opaqueTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'invali
 export const cursorPaginationSchema = z
   .object({
     limit: z.coerce
-      .number({ invalid_type_error: 'must_be_integer' })
+      .number(typeError('must_be_integer'))
       .int('must_be_integer')
       .min(1, 'too_small')
       .max(100, 'too_large')

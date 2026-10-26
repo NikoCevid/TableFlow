@@ -6,7 +6,7 @@ import {
   SORT_ORDER_LIMITS,
 } from '@tableflow/shared';
 import { z } from 'zod';
-import { i18nTextSchema, minorUnitsSchema, uuidSchema } from './primitives.ts';
+import { i18nTextSchema, minorUnitsSchema, uuidSchema, typeError } from './primitives.ts';
 
 /**
  * Request bodies of the menu administration endpoints.
@@ -21,9 +21,9 @@ import { i18nTextSchema, minorUnitsSchema, uuidSchema } from './primitives.ts';
 
 const name = i18nTextSchema(MENU_TEXT_LIMITS.name);
 const description = i18nTextSchema(MENU_TEXT_LIMITS.description, true);
-const flag = z.boolean({ invalid_type_error: 'must_be_boolean' });
+const flag = z.boolean(typeError('must_be_boolean'));
 const sortOrder = z
-  .number({ invalid_type_error: 'must_be_integer' })
+  .number(typeError('must_be_integer'))
   .int('must_be_integer')
   .min(SORT_ORDER_LIMITS.min, 'too_small')
   .max(SORT_ORDER_LIMITS.max, 'too_large');
@@ -101,7 +101,7 @@ export const listProductsQuerySchema = z.object({ categoryId: uuidSchema.optiona
 
 const selectCount = (min: number) =>
   z
-    .number({ invalid_type_error: 'must_be_integer' })
+    .number(typeError('must_be_integer'))
     .int('must_be_integer')
     .min(min, 'too_small')
     .max(MODIFIER_SELECTION_LIMITS.maxSelect, 'too_large');
@@ -178,11 +178,9 @@ export const updateModifierSchema = z
  */
 export const createMediaUploadSchema = z
   .object({
-    contentType: z.enum(IMAGE_UPLOAD.contentTypes, {
-      errorMap: () => ({ message: 'unsupported_image_type' }),
-    }),
+    contentType: z.enum(IMAGE_UPLOAD.contentTypes, { error: 'unsupported_image_type' }),
     sizeBytes: z
-      .number({ invalid_type_error: 'must_be_integer' })
+      .number(typeError('must_be_integer'))
       .int('must_be_integer')
       .min(1, 'too_small')
       .max(IMAGE_UPLOAD.maxBytes, 'too_large'),

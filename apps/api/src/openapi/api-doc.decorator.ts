@@ -10,16 +10,15 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { ERROR_HTTP_STATUS, type ErrorCode } from '@tableflow/types';
-import { zodV3ToOpenAPI } from 'nestjs-zod';
-import type { ZodTypeAny } from 'zod';
+import { type ZodType, z } from 'zod';
 
 export interface ApiDocOptions {
   readonly tag: string;
   readonly summary: string;
   /** Request body schema: the SAME Zod schema the ZodPipe validates with. */
-  readonly body?: ZodTypeAny;
+  readonly body?: ZodType;
   /** Query parameters schema (a Zod object). */
-  readonly query?: ZodTypeAny;
+  readonly query?: ZodType;
   /** Success status. Default 200. */
   readonly status?: number;
   /** Error codes this route can answer with, besides the universal ones. */
@@ -29,11 +28,28 @@ export interface ApiDocOptions {
    * against real responses by the contract test; the web app's client types
    * are generated from it.
    */
-  readonly response?: ZodTypeAny;
+  readonly response?: ZodType;
   /** The route requires `If-Match: "<version>"` (optimistic concurrency). */
   readonly ifMatch?: boolean;
   /** The route requires an `Idempotency-Key` (UUID) header. */
   readonly idempotencyKey?: boolean;
+}
+
+type OpenApiSchema = Record<string, unknown>;
+
+/**
+ * OpenAPI 3.0 schema of a Zod schema, from Zod's own converter. Requests are
+ * described by what the client sends (`input`), responses by what the server
+ * returns (`output`); a part JSON Schema cannot express (a custom check)
+ * becomes "any", the server still enforces it.
+ */
+export function toOpenApi(schema: ZodType, io: 'input' | 'output'): OpenApiSchema {
+  const { $schema: _dialect, ...rest } = z.toJSONSchema(schema, {
+    target: 'openapi-3.0',
+    io,
+    unrepresentable: 'any',
+  }) as OpenApiSchema;
+  return rest;
 }
 
 export const ERROR_ENVELOPE_SCHEMA: ApiResponseSchemaHost['schema'] = {
@@ -68,14 +84,11 @@ export function ApiDoc(options: ApiDocOptions): MethodDecorator {
     ApiCookieAuth(),
   ];
 
-  // zodV3ToOpenAPI is the converter for Zod 3, which the stack pins; its
-  // replacement only exists for Zod 4.
-  /* eslint-disable @typescript-eslint/no-deprecated */
   decorators.push(
     ApiResponse({
       status: options.status ?? 200,
       description: 'Success',
-      ...(options.response === undefined ? {} : { schema: zodV3ToOpenAPI(options.response) }),
+      ...(options.response === undefined ? {} : { schema: toOpenApi(options.response, 'output') }),
     }),
   );
   if (options.ifMatch === true) {
@@ -97,10 +110,10 @@ export function ApiDoc(options: ApiDocOptions): MethodDecorator {
     );
   }
   if (options.body !== undefined) {
-    decorators.push(ApiBody({ schema: zodV3ToOpenAPI(options.body) as Record<string, unknown> }));
+    decorators.push(ApiBody({ schema: toOpenApi(options.body, 'input') }));
   }
   if (options.query !== undefined) {
-    const schema = zodV3ToOpenAPI(options.query) as {
+    const schema = toOpenApi(options.query, 'input') as {
       properties?: Record<string, Record<string, unknown>>;
       required?: string[];
     };
@@ -110,7 +123,6 @@ export function ApiDoc(options: ApiDocOptions): MethodDecorator {
       );
     }
   }
-  /* eslint-enable @typescript-eslint/no-deprecated */
 
   const byStatus = new Map<number, ErrorCode[]>();
   for (const code of options.errors ?? []) {

@@ -6,12 +6,13 @@ import {
   Inject,
 } from '@nestjs/common';
 import { sqlStateOf } from '@tableflow/database';
+import type { ErrorReporter } from '@tableflow/shared/error-reporting';
 import type { ApiErrorBody, ErrorCode } from '@tableflow/types';
 import type { Request, Response } from 'express';
 import { ZodError } from 'zod';
 import type { AppLogger } from '../../infra/logging/logger.ts';
 import { requestState } from '../http/request-context.ts';
-import { LOGGER } from '../tokens.ts';
+import { ERROR_REPORTER, LOGGER } from '../tokens.ts';
 import { AppError, defaultMessage } from './app-error.ts';
 
 /** Framework HTTP errors (unknown route, malformed JSON, payload too large) mapped to catalogue codes. */
@@ -63,7 +64,10 @@ interface Resolved {
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
-  constructor(@Inject(LOGGER) private readonly logger: AppLogger) {}
+  constructor(
+    @Inject(LOGGER) private readonly logger: AppLogger,
+    @Inject(ERROR_REPORTER) private readonly errors: ErrorReporter,
+  ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
@@ -71,7 +75,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const res = http.getResponse<Response>();
     const requestId = requestState(req).requestId;
 
-    const resolved = this.resolve(exception, requestId);
+    const resolved = this.resolve(exception, requestId, req);
     const body: ApiErrorBody = {
       error: {
         code: resolved.code,
@@ -86,7 +90,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     res.status(resolved.status).json(body);
   }
 
-  private resolve(exception: unknown, requestId: string): Resolved {
+  private resolve(exception: unknown, requestId: string, req: Request): Resolved {
     if (exception instanceof AppError) {
       return {
         status: exception.status,
@@ -147,6 +151,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     // Unexpected: full detail goes to the log (redaction applies), nothing to the client.
     this.logger.error({ request_id: requestId, err: exception }, 'unhandled error');
+    const route = req.route as { path?: unknown } | undefined;
+    this.errors.report(exception, {
+      kind: 'unhandled_error',
+      requestId,
+      route: typeof route?.path === 'string' ? `${req.baseUrl}${route.path}` : '(unmatched)',
+    });
     return {
       status: 500,
       code: 'INTERNAL_ERROR',

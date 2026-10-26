@@ -25,10 +25,12 @@ const PROD: Source = {
   WEB_ORIGIN: 'https://app.tableflow.example',
   IP_HASH_SECRET: 'x'.repeat(48),
   MFA_ENCRYPTION_KEY: REAL_MFA_KEY,
-  // There is no production-grade email adapter yet, so production cannot be
-  // configured validly. Tests that need a passing hardened env use staging.
-  EMAIL_PROVIDER: 'console',
-  // Likewise there is no production-grade object storage adapter yet.
+  EMAIL_PROVIDER: 'smtp',
+  SMTP_HOST: 'smtp.mail.example',
+  SMTP_USER: 'tableflow',
+  SMTP_PASSWORD: SENSITIVE_MARKER,
+  EMAIL_FROM: 'TableFlow <no-reply@tableflow.example>',
+  // Production stores objects only in S3 (S3 below); staging may use a directory.
   STORAGE_PROVIDER: 'local',
   STORAGE_LOCAL_DIR: '/var/lib/tableflow/storage',
 };
@@ -263,7 +265,15 @@ describe('loadEnv() validation', () => {
     ['SESSION_ABSOLUTE_HOURS', '0'],
     ['TRUST_PROXY_HOPS', '-1'],
     ['TRUST_PROXY_HOPS', '11'],
-    ['EMAIL_PROVIDER', 'smtp'],
+    ['EMAIL_PROVIDER', 'sendmail'],
+    ['SMTP_TLS', 'none'],
+    ['SMTP_PORT', '0'],
+    ['EMAIL_FROM', 'not an address'],
+    ['EMAIL_FROM', 'Evil\r\nBcc: x@y.z <a@b.c>'],
+    ['MFA_PREVIOUS_ENCRYPTION_KEYS', 'short'],
+    ['METRICS_PORT', '70000'],
+    ['SENTRY_DSN', 'http://key@sentry.example/1'],
+    ['SENTRY_DSN', 'https://sentry.example/1'],
     ['COOKIE_DOMAIN', 'Not A Domain'],
     ['COOKIE_DOMAIN', 'https://example.com'],
   ])('rejects %s=%j', (variable, value) => {
@@ -443,21 +453,69 @@ describe('loadEnv() in staging and production', () => {
     ).toHaveProperty('DATABASE_MIGRATION_URL');
   });
 
-  it('production forbids the console email provider; staging allows it', () => {
-    expect(issuesOf(PROD)).toEqual({
-      EMAIL_PROVIDER: 'the "console" provider is not allowed when APP_ENV=production',
-      STORAGE_PROVIDER: 'the "local" provider is not allowed when APP_ENV=production',
+  it.each(['staging', 'production'])(
+    '%s forbids the console email provider (it would log live links)',
+    (appEnv) => {
+      expect(issuesOf({ ...STAGING, ...S3, APP_ENV: appEnv, EMAIL_PROVIDER: 'console' })).toEqual({
+        EMAIL_PROVIDER: `the "console" provider is not allowed when APP_ENV=${appEnv}`,
+      });
+      expect(loadEnv(STAGING).emailProvider).toBe('smtp');
+    },
+  );
+
+  it('smtp needs host, user, password and sender; the password is never printed', () => {
+    const issues = issuesOf({
+      ...STAGING,
+      SMTP_HOST: undefined,
+      SMTP_USER: undefined,
+      SMTP_PASSWORD: undefined,
+      EMAIL_FROM: undefined,
     });
-    expect(loadEnv(STAGING).emailProvider).toBe('console');
+    expect(issues).toEqual({
+      SMTP_HOST: 'is required when EMAIL_PROVIDER=smtp',
+      SMTP_USER: 'is required when EMAIL_PROVIDER=smtp',
+      SMTP_PASSWORD: 'is required when EMAIL_PROVIDER=smtp',
+      EMAIL_FROM: 'is required when EMAIL_PROVIDER=smtp',
+    });
+    const env = loadEnv(STAGING);
+    expect(env.smtp).toEqual({
+      host: 'smtp.mail.example',
+      port: 587,
+      tls: 'starttls',
+      user: 'tableflow',
+      password: SENSITIVE_MARKER,
+      from: 'TableFlow <no-reply@tableflow.example>',
+    });
+    expect(loadEnv({ ...DEV }).smtp).toBeUndefined();
+  });
+
+  it('a production environment with smtp and s3 is valid', () => {
+    const env = loadEnv({ ...PROD, ...S3 });
+    expect(env).toMatchObject({
+      appEnv: 'production',
+      emailProvider: 'smtp',
+      storageProvider: 's3',
+    });
+  });
+
+  it('MFA key rotation: previous keys decrypt only, and must differ from the current key', () => {
+    const previous = Buffer.alloc(32, 9).toString('base64');
+    expect(
+      loadEnv({ ...STAGING, MFA_PREVIOUS_ENCRYPTION_KEYS: ` ${previous} ` })
+        .mfaPreviousEncryptionKeys,
+    ).toEqual([previous]);
+    expect(issuesOf({ ...STAGING, MFA_PREVIOUS_ENCRYPTION_KEYS: REAL_MFA_KEY })).toEqual({
+      MFA_PREVIOUS_ENCRYPTION_KEYS: 'must not contain the current MFA_ENCRYPTION_KEY',
+    });
+    expect(loadEnv(STAGING).mfaPreviousEncryptionKeys).toEqual([]);
   });
 
   it('production accepts only s3 storage', () => {
     for (const provider of ['local', 'memory', undefined]) {
       expect(issuesOf({ ...PROD, STORAGE_PROVIDER: provider })).toHaveProperty('STORAGE_PROVIDER');
     }
-    // With s3 configured, the e-mail provider is the only thing still missing.
-    expect(issuesOf({ ...PROD, ...S3 })).toEqual({
-      EMAIL_PROVIDER: 'the "console" provider is not allowed when APP_ENV=production',
+    expect(issuesOf(PROD)).toEqual({
+      STORAGE_PROVIDER: 'the "local" provider is not allowed when APP_ENV=production',
     });
   });
 
@@ -535,9 +593,11 @@ describe('loadEnv() in staging and production', () => {
     }
   });
 
-  it('production has no valid email provider until a real adapter exists', () => {
+  it('production accepts only smtp for e-mail', () => {
     for (const provider of ['console', 'memory', undefined]) {
-      expect(issuesOf({ ...PROD, EMAIL_PROVIDER: provider })).toHaveProperty('EMAIL_PROVIDER');
+      expect(issuesOf({ ...PROD, ...S3, EMAIL_PROVIDER: provider })).toHaveProperty(
+        'EMAIL_PROVIDER',
+      );
     }
   });
 
@@ -596,6 +656,7 @@ describe('loadWorkerEnv()', () => {
       outboxAlertSeconds: 30,
       guestSessionRetentionDays: 30,
       outboxRetentionHours: 72,
+      sentryDsn: undefined,
     });
   });
 

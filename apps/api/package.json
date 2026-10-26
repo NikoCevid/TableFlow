@@ -20,6 +20,19 @@
     "@nestjs/platform-express": "^11.2.7",
     "@nestjs/swagger": "^11.4.7",
     "@node-rs/argon2": "^2.2.2",
+    "@opentelemetry/api": "1.9.1",
+    "@opentelemetry/context-async-hooks": "2.12.0",
+    "@opentelemetry/core": "2.12.0",
+    "@opentelemetry/exporter-trace-otlp-http": "0.223.0",
+    "@opentelemetry/instrumentation": "0.223.0",
+    "@opentelemetry/instrumentation-express": "0.71.0",
+    "@opentelemetry/instrumentation-http": "0.223.0",
+    "@opentelemetry/instrumentation-ioredis": "0.71.0",
+    "@opentelemetry/instrumentation-pg": "0.75.0",
+    "@opentelemetry/resources": "2.12.0",
+    "@opentelemetry/sdk-trace": "2.12.0",
+    "@opentelemetry/semantic-conventions": "1.43.0",
+    "@prometheus-io/client": "0.16.1",
     "@socket.io/redis-adapter": "8.3.0",
     "@tableflow/config": "workspace:*",
     "@tableflow/database": "workspace:*",
@@ -32,6 +45,7 @@
     "helmet": "^8.3.0",
     "ioredis": "^5.11.1",
     "nestjs-zod": "^5.5.0",
+    "nodemailer": "10.1.7",
     "otpauth": "^9.5.2",
     "pino": "^10.4.0",
     "qrcode": "^1.5.4",
@@ -39,16 +53,20 @@
     "rxjs": "^7.8.2",
     "sharp": "^0.35.5",
     "socket.io": "4.8.4",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
+    "@types/nodemailer": "8.0.2",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
+    "@types/smtp-server": "3.5.13",
     "@types/supertest": "^7.2.1",
     "pg": "^8.23.1",
+    "smtp-server": "3.19.21",
     "socket.io-client": "4.8.4",
-    "supertest": "^7.3.1"
+    "supertest": "^7.3.1",
+    "yaml": "2.9.1"
   }
 }

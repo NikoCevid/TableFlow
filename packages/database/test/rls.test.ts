@@ -742,7 +742,7 @@ describe('least privilege of the runtime role', () => {
       .toMatchInlineSnapshot(`
         {
           "users": "name updated_at",
-          "venues": "acceptance_mode address business_day_cutoff_minutes city contact_email contact_phone guest_session_ttl_minutes legal_name name oib postal_code timezone unacknowledged_alert_seconds updated_at version",
+          "venues": "acceptance_mode address business_day_cutoff_minutes city contact_email contact_phone guest_session_ttl_minutes legal_name name oib ordering_enabled postal_code timezone unacknowledged_alert_seconds updated_at version",
         }
       `);
   });
@@ -787,6 +787,8 @@ describe('least privilege of the runtime role', () => {
       { name: 'worker_cleanup_idempotency_keys', ...W },
       { name: 'worker_cleanup_outbox', ...W },
       { name: 'worker_escalate_unacknowledged_orders', ...W },
+      // Phase 13 (A-173): counts for the metrics endpoint, no row data.
+      { name: 'worker_operational_stats', ...W },
       { name: 'worker_outbox_backlog', ...W },
       { name: 'worker_outbox_claim', ...W },
       { name: 'worker_outbox_mark_published', ...W },

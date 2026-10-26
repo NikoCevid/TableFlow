@@ -24,6 +24,7 @@ import {
   publishingRedis,
   redisOrUndefined,
 } from './support/index.ts';
+import { recordingReporter } from './support/errors.ts';
 
 /**
  * The relay against a real PostgreSQL (as the worker role) and a real Redis,
@@ -134,8 +135,13 @@ const pending = async (venueId: string): Promise<number> =>
     ).rows[0]?.n,
   );
 
-const relayWith = (client: Redis, logger = capturedLogger().logger) =>
+const relayWith = (
+  client: Redis,
+  logger = capturedLogger().logger,
+  errors = recordingReporter().reporter,
+) =>
   new OutboxRelay(workerDb, new RealtimePublisher(client), logger, {
+    errors,
     batch: 200,
     perVenue: 50,
     idleMs: 20,
@@ -224,7 +230,8 @@ describe('outbox relay', () => {
     await appendEvent(a.venueId, 'order.created', { version: 0 });
     const dead = publishingRedis(DEAD_REDIS_URL);
     const log = capturedLogger();
-    const relay = relayWith(dead, log.logger);
+    const errors = recordingReporter();
+    const relay = relayWith(dead, log.logger, errors.reporter);
     try {
       relay.start();
       await eventually(
@@ -242,6 +249,8 @@ describe('outbox relay', () => {
     expect(await pending(a.venueId)).toBe(1);
     const failure = log.lines.find((line) => line.consecutive_failures === 2);
     expect(failure).toBeDefined();
+    // One error report for the outage, not one per retry.
+    expect(errors.reports.map((report) => report.context?.kind)).toEqual(['outbox_relay_failed']);
   });
 
   it('an event nobody can understand is logged and set aside, not retried forever', async (context) => {
@@ -251,7 +260,12 @@ describe('outbox relay', () => {
     await appendEvent(a.venueId, 'order.exploded', { version: 0 });
     await appendEvent(a.venueId, 'order.created', { status: 'PENDING' });
     const log = capturedLogger();
-    expect(await relayWith(publishing, log.logger).runOnce()).toBe(2);
+    const errors = recordingReporter();
+    expect(await relayWith(publishing, log.logger, errors.reporter).runOnce()).toBe(2);
+    expect(errors.reports.map((report) => report.context?.kind)).toEqual([
+      'outbox_undeliverable',
+      'outbox_undeliverable',
+    ]);
     expect(await pending(a.venueId)).toBe(0);
     expect(
       log.lines.filter((line) => String(line.msg).startsWith('outbox event cannot be delivered')),

@@ -199,6 +199,7 @@ describe('venue schemas', () => {
     businessDayCutoffMinutes: 300,
     guestSessionTtlMinutes: 180,
     unacknowledgedAlertSeconds: 60,
+    orderingEnabled: true,
   };
 
   it('accepts valid settings and normalises the email', () => {
@@ -232,5 +233,12 @@ describe('venue schemas', () => {
     expect(ok(venueLegalSchema, { legalName: 'Demo d.o.o.', oib: '18683136487' })).toBe(true);
     expect(ok(venueLegalSchema, { legalName: null, oib: null })).toBe(true);
     expect(ok(venueLegalSchema, { legalName: 'Demo d.o.o.', oib: '12345678901' })).toBe(false);
+  });
+});
+
+describe('zod configuration', () => {
+  it('never generates code (strict CSP without unsafe-eval, A-176)', async () => {
+    const { globalConfig } = await import('zod/v4/core');
+    expect(globalConfig.jitless).toBe(true);
   });
 });

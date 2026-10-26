@@ -26,6 +26,8 @@ import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
 import { CurrentPrincipal, Meta, RequirePermission } from '../../common/security/policies.ts';
 import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
+import { METRICS } from '../../common/tokens.ts';
+import type { ApiMetrics } from '../../infra/metrics/metrics.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import type { StaffOrderView } from './order-views.ts';
 import { type OrderChange, type OrderPage, OrdersService } from './orders.service.ts';
@@ -39,7 +41,10 @@ const WRITE_LIMIT = { rule: 'orderWritePerUser', by: 'user', onLimiterFailure: '
  */
 @Controller('venues/:venueId/orders')
 export class OrdersController {
-  constructor(@Inject(OrdersService) private readonly orders: OrdersService) {}
+  constructor(
+    @Inject(OrdersService) private readonly orders: OrdersService,
+    @Inject(METRICS) private readonly metrics: ApiMetrics,
+  ) {}
 
   @Get()
   @RequirePermission('order.read')
@@ -112,6 +117,7 @@ export class OrdersController {
       meta,
     );
     res.setHeader('ETag', versionEtag(change.order.version));
+    if (change.changed) this.metrics.orderTransitions.inc({ to: body.to });
     return change;
   }
 

@@ -1,11 +1,13 @@
 'use client';
 
-import { Alert } from '@tableflow/ui';
+import { Alert, Button } from '@tableflow/ui';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { useState } from 'react';
 import { ADMIN_ROUTES, useAdmin } from '../../../../../components/admin/admin-context.tsx';
+import { ConfirmDialog } from '../../../../../components/admin/confirm-dialog.tsx';
 import { useErrorText } from '../../../../../components/error-text.tsx';
-import { api, call } from '../../../../../lib/api.ts';
+import { type Venue, api, call, ifMatch } from '../../../../../lib/api.ts';
 import { useResource } from '../../../../../lib/admin/use-resource.ts';
 
 /** Active orders counted on the overview; more than this shows as "100+". */
@@ -43,6 +45,7 @@ export default function AdminOverviewPage() {
 
   return (
     <section>
+      <OrderingSwitch />
       <div className="admin-section__head">
         <h2>{to('title')}</h2>
         <Link className="tf-button tf-button--secondary" href={ADMIN_ROUTES.orders(venueId)}>
@@ -101,6 +104,91 @@ function Stat({
       <dt>{label}</dt>
       <dd className="stat">{value}</dd>
       {note === undefined ? null : <dd className="muted">{note}</dd>}
+    </div>
+  );
+}
+
+/**
+ * Stops (or resumes) QR ordering for the whole venue: the operational fallback
+ * when nobody can watch the board (A-172). Always asks first; the server
+ * decides whether the user may (venue.update).
+ */
+function OrderingSwitch() {
+  const to = useTranslations('admin.overview');
+  const t = useTranslations();
+  const errorText = useErrorText();
+  const { venueId, membership } = useAdmin();
+  const venue = useResource(
+    () => call(api().GET('/api/v1/venues/{venueId}', { params: { path: { venueId } } })),
+    [venueId],
+  );
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  if (venue.state.status === 'error') {
+    return (
+      <Alert tone="danger" live="alert">
+        {errorText(venue.state.error)}
+      </Alert>
+    );
+  }
+  if (venue.state.status !== 'ready') return null;
+  const current: Venue = venue.state.value;
+  const enabled = current.orderingEnabled;
+
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await call(
+        api().PATCH('/api/v1/venues/{venueId}', {
+          params: { path: { venueId }, header: { 'If-Match': ifMatch(current.version) } },
+          body: { orderingEnabled: !enabled },
+        }),
+      );
+      setAsking(false);
+      venue.reload();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="tf-stack" data-testid="ordering-switch" data-enabled={String(enabled)}>
+      {enabled ? null : (
+        <Alert tone="warning" live="status">
+          <strong>{to('pausedTitle')}</strong> {to('pausedBody')}
+        </Alert>
+      )}
+      {membership.permissions.includes('venue.update') ? (
+        <div className="row-actions">
+          <Button
+            variant={enabled ? 'danger' : 'primary'}
+            onClick={() => {
+              setError(null);
+              setAsking(true);
+            }}
+          >
+            {enabled ? to('pause') : to('resume')}
+          </Button>
+        </div>
+      ) : null}
+      <ConfirmDialog
+        open={asking}
+        title={enabled ? to('pauseTitle') : to('resumeTitle')}
+        body={enabled ? to('pauseBody') : to('resumeBody')}
+        confirmLabel={enabled ? to('pauseConfirm') : to('resumeConfirm')}
+        busy={busy}
+        error={error}
+        onConfirm={() => void confirm()}
+        onClose={() => {
+          if (!busy) setAsking(false);
+        }}
+      />
+      {busy ? <span className="tf-visually-hidden">{t('common.loading')}</span> : null}
     </div>
   );
 }

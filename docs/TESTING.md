@@ -397,3 +397,37 @@ e2e:artifacts` packages api, worker and web exactly like the images
   migrate with the `ops` image, `pnpm smoke`.
 - **Smoke test of a deployment**: `pnpm smoke --api <origin> --web <origin>`
   (DEPLOYMENT.md).
+
+## Phase 13: production readiness
+
+- `apps/api/test/email-smtp.test.ts`: the SMTP adapter against a local
+  `smtp-server` with a throwaway CA (generated with `openssl` at run time):
+  STARTTLS required, implicit TLS, certificate verification, authentication,
+  retries on 4xx and connection loss, no retry on 5xx, errors without the
+  recipient or the server's text.
+- `packages/database/src/crypto/mfa-envelope.test.ts` and the rotation block
+  of `packages/database/test/ops.test.ts`: v1 and v2 envelopes, wrong key,
+  tampering, `ops reencrypt-mfa` (rewritten, already current, unreadable,
+  the API role still cannot swap a confirmed secret).
+- `apps/api/test/venue-pause.test.ts`: the venue switch (ORDERING_PAUSED on
+  scan and order, audit, roles, per-venue, table pause survives); e2e
+  "ordering: stopping it for the whole venue" in `apps/web/e2e/admin.spec.ts`.
+- `apps/api/test/metrics.test.ts`, `apps/worker/test/metrics.test.ts`:
+  metrics move with real traffic, labels carry no ids or addresses, the
+  endpoints. `apps/api/test/alerts.test.ts`: every metric an alert rule uses
+  exists, every runbook it names exists.
+- `apps/api/test/unit/telemetry.test.ts`: tracing off without an endpoint,
+  refused over http outside development, spans scrubbed. The export path
+  was verified by hand against a local OTLP collector on the packaged API
+  (spans arrived with route patterns, SQL placeholders and Redis command
+  names only; no URL, address, user agent or secret).
+- `packages/shared/src/error-reporting.test.ts`: DSN parsing, scrubbing,
+  stack frames, the envelope (no request data), the per-minute cap, delivery
+  failures and timeouts never throw. `apps/api/test/error-reporting.test.ts`:
+  an unhandled error is reported once with route pattern and request id;
+  expected outcomes are not. Worker: dead letters and relay outages are
+  reported once (`jobs.test.ts`, `relay.test.ts`).
+- `packages/database/test/user-privacy.test.ts`: pseudonymisation (identity,
+  credentials, factor, sessions, memberships removed; history kept;
+  invitations; idempotent; last owner and last platform administrator
+  refused) and the export (no secrets).

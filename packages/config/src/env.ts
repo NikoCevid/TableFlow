@@ -12,11 +12,16 @@ export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', '
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
 /**
- * `console` prints mail to stdout (development); `memory` keeps it in process
- * (tests). Neither delivers anything, so neither is allowed in production. Real
- * provider adapters are added behind the EmailProvider port in a later phase.
+ * `console` prints mail to stdout (development only: it would put live reset
+ * and invitation links into the log); `memory` keeps it in process (tests);
+ * `smtp` delivers through any SMTP relay over verified TLS (staging,
+ * production; A-170).
  */
-export const EMAIL_PROVIDERS = ['console', 'memory'] as const;
+export const EMAIL_PROVIDERS = ['console', 'memory', 'smtp'] as const;
+
+/** How the SMTP connection is encrypted. There is no unencrypted option. */
+export const SMTP_TLS_MODES = ['starttls', 'implicit'] as const;
+export type SmtpTlsMode = (typeof SMTP_TLS_MODES)[number];
 export type EmailProviderName = (typeof EMAIL_PROVIDERS)[number];
 
 /**
@@ -67,7 +72,7 @@ const rateLimitOverrides = z
   .transform((value, ctx): Readonly<Record<string, RateLimitOverride>> => {
     if (value === undefined) return {};
     const fail = (message: string) => {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+      ctx.addIssue({ code: 'custom', message });
       return z.NEVER;
     };
     let parsed: unknown;
@@ -111,6 +116,10 @@ const rateLimitOverrides = z
 export const DEFAULT_STORAGE_LOCAL_DIR = '.data/storage';
 
 const REQUIRED = 'is required';
+/** A missing variable says so; any other type problem stays generic (values are never echoed). */
+const REQUIRED_PARAMS = {
+  error: (issue: z.core.$ZodRawIssue) => (issue.input === undefined ? REQUIRED : undefined),
+};
 
 function parseUrl(value: string): URL | undefined {
   try {
@@ -120,7 +129,17 @@ function parseUrl(value: string): URL | undefined {
   }
 }
 
-const postgresUrl = z.string({ required_error: REQUIRED }).refine((value) => {
+/** An https Sentry DSN (https://<key>@<host>/<project id>); optional. */
+const sentryDsn = z
+  .string()
+  .optional()
+  .refine((value) => {
+    if (value === undefined) return true;
+    const url = parseUrl(value);
+    return url?.protocol === 'https:' && url.username !== '' && /^\/\d+$/.test(url.pathname);
+  }, 'must be an https Sentry DSN (https://<key>@<host>/<project id>)');
+
+const postgresUrl = z.string(REQUIRED_PARAMS).refine((value) => {
   const url = parseUrl(value);
   return (
     url !== undefined &&
@@ -131,7 +150,7 @@ const postgresUrl = z.string({ required_error: REQUIRED }).refine((value) => {
   );
 }, 'must be a postgresql:// URL with a user, host and database name');
 
-const redisUrl = z.string({ required_error: REQUIRED }).refine((value) => {
+const redisUrl = z.string(REQUIRED_PARAMS).refine((value) => {
   const url = parseUrl(value);
   return (
     url !== undefined &&
@@ -169,7 +188,7 @@ export function transportProblem(kind: 'postgres' | 'redis', value: string): str
     : `must set sslmode=${VERIFIED_SSL_MODE} (verified TLS) outside development`;
 }
 
-const webOrigin = z.string({ required_error: REQUIRED }).refine((value) => {
+const webOrigin = z.string(REQUIRED_PARAMS).refine((value) => {
   const url = parseUrl(value);
   return (
     url !== undefined &&
@@ -187,7 +206,7 @@ function integer(min: number, max: number, fallback: number) {
       const parsed = /^\d{1,9}$/.test(value) ? Number.parseInt(value, 10) : Number.NaN;
       if (Number.isNaN(parsed) || parsed < min || parsed > max) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `must be an integer between ${min} and ${max}`,
         });
         return z.NEVER;
@@ -204,7 +223,7 @@ function oneOf<const T extends readonly [string, ...string[]]>(values: T, fallba
       if (value === undefined) return fallback;
       if (!values.includes(value)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `must be one of: ${values.join(', ')}`,
         });
         return z.NEVER;
@@ -221,7 +240,7 @@ function boolean(fallback: boolean) {
       if (value === undefined) return fallback;
       if (value === 'true') return true;
       if (value === 'false') return false;
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'must be "true" or "false"' });
+      ctx.addIssue({ code: 'custom', message: 'must be "true" or "false"' });
       return z.NEVER;
     });
 }
@@ -246,16 +265,51 @@ const schema = z
     WEB_ORIGIN: webOrigin,
     LOG_LEVEL: oneOf(LOG_LEVELS, 'info'),
     IP_HASH_SECRET: z
-      .string({ required_error: REQUIRED })
+      .string(REQUIRED_PARAMS)
       .refine((value) => value.length >= 32, 'must be at least 32 characters long'),
     MFA_ENCRYPTION_KEY: z
-      .string({ required_error: REQUIRED })
+      .string(REQUIRED_PARAMS)
       .refine(isBase64Of32Bytes, 'must be the base64 encoding of exactly 32 bytes'),
     MFA_ENFORCEMENT: boolean(true),
     SESSION_IDLE_MINUTES: integer(5, 1440, 720),
     SESSION_ABSOLUTE_HOURS: integer(1, 720, 168),
     TRUST_PROXY_HOPS: integer(0, 10, 0),
     EMAIL_PROVIDER: oneOf(EMAIL_PROVIDERS, 'console'),
+    SMTP_HOST: z
+      .string()
+      .optional()
+      .refine(
+        (value) => value === undefined || /^[A-Za-z0-9.-]{1,253}$/.test(value),
+        'must be a host name',
+      ),
+    SMTP_PORT: integer(1, 65_535, 587),
+    SMTP_TLS: oneOf(SMTP_TLS_MODES, 'starttls'),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASSWORD: z.string().optional(),
+    EMAIL_FROM: z
+      .string()
+      .optional()
+      .refine(
+        (value) =>
+          value === undefined ||
+          /^([^<>\r\n"]{1,100} )?<[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>$|^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(
+            value,
+          ),
+        'must be an address, optionally with a display name ("TableFlow <no-reply@example.hr>")',
+      ),
+    /** Old keys still able to decrypt stored second factors during a key rotation (A-171). */
+    MFA_PREVIOUS_ENCRYPTION_KEYS: z
+      .string()
+      .optional()
+      .refine(
+        (value) =>
+          value === undefined || value.split(',').every((key) => isBase64Of32Bytes(key.trim())),
+        'must be a comma-separated list of base64 keys of exactly 32 bytes',
+      ),
+    /** Port of the Prometheus metrics endpoint (internal network only); 0 = off. */
+    METRICS_PORT: integer(0, 65_535, 0),
+    /** Error reports to Sentry (EU region); unset = off. A-174. */
+    SENTRY_DSN: sentryDsn,
     STORAGE_PROVIDER: oneOf(STORAGE_PROVIDERS, 'local'),
     STORAGE_LOCAL_DIR: z
       .string()
@@ -312,7 +366,7 @@ const schema = z
   })
   .superRefine((env, ctx) => {
     const issue = (variable: string, message: string) => {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [variable], message });
+      ctx.addIssue({ code: 'custom', path: [variable], message });
     };
 
     if (env.SESSION_IDLE_MINUTES > env.SESSION_ABSOLUTE_HOURS * 60) {
@@ -335,6 +389,18 @@ const schema = z
     }
     if (env.EMAIL_PROVIDER === 'memory' && env.APP_ENV !== 'test') {
       issue('EMAIL_PROVIDER', 'the "memory" provider is only allowed when APP_ENV=test');
+    }
+    if (env.EMAIL_PROVIDER === 'smtp') {
+      for (const variable of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASSWORD', 'EMAIL_FROM'] as const) {
+        if (env[variable] === undefined) issue(variable, 'is required when EMAIL_PROVIDER=smtp');
+      }
+    }
+    if (
+      env.MFA_PREVIOUS_ENCRYPTION_KEYS?.split(',').some(
+        (key) => key.trim() === env.MFA_ENCRYPTION_KEY,
+      ) === true
+    ) {
+      issue('MFA_PREVIOUS_ENCRYPTION_KEYS', 'must not contain the current MFA_ENCRYPTION_KEY');
     }
     if (env.STORAGE_PROVIDER === 'memory' && env.APP_ENV !== 'test') {
       issue('STORAGE_PROVIDER', 'the "memory" provider is only allowed when APP_ENV=test');
@@ -387,8 +453,9 @@ const schema = z
     }
     const redisProblem = transportProblem('redis', env.REDIS_URL);
     if (redisProblem !== undefined) issue('REDIS_URL', redisProblem);
-    if (env.APP_ENV === 'production' && env.EMAIL_PROVIDER === 'console') {
-      issue('EMAIL_PROVIDER', 'the "console" provider is not allowed when APP_ENV=production');
+    if (env.EMAIL_PROVIDER === 'console') {
+      // Q-06 decided: it would write live reset and invitation links to the log.
+      issue('EMAIL_PROVIDER', `the "console" provider is not allowed when APP_ENV=${env.APP_ENV}`);
     }
     if (env.APP_ENV === 'production' && env.STORAGE_PROVIDER === 'local') {
       issue('STORAGE_PROVIDER', 'the "local" provider is not allowed when APP_ENV=production');
@@ -412,6 +479,16 @@ export interface S3Settings {
   readonly forcePathStyle: boolean;
 }
 
+export interface SmtpSettings {
+  readonly host: string;
+  readonly port: number;
+  /** `starttls`: STARTTLS is required (usually port 587); `implicit`: TLS from the first byte (465). */
+  readonly tls: SmtpTlsMode;
+  readonly user: string;
+  readonly password: string;
+  readonly from: string;
+}
+
 export interface Env {
   readonly appEnv: AppEnv;
   /** Runtime role connection (subject to Row Level Security). */
@@ -430,6 +507,14 @@ export interface Env {
   readonly sessionAbsoluteHours: number;
   readonly trustProxyHops: number;
   readonly emailProvider: EmailProviderName;
+  /** Present exactly when emailProvider is `smtp`. The password is never logged or printed. */
+  readonly smtp: SmtpSettings | undefined;
+  /** base64 keys that may still decrypt second factors during a rotation; never used to encrypt. */
+  readonly mfaPreviousEncryptionKeys: readonly string[];
+  /** Prometheus endpoint port of the API; 0 = off. */
+  readonly metricsPort: number;
+  /** Sentry DSN; undefined = error reports off. */
+  readonly sentryDsn: string | undefined;
   readonly storageProvider: StorageProviderName;
   /** Directory of the `local` storage provider. Relative paths are resolved by the API against the repository root. */
   readonly storageLocalDir: string;
@@ -484,9 +569,9 @@ export class EnvValidationError extends Error {
  * Only messages authored in this file (custom issues) are passed through; any
  * built-in Zod message is replaced by a generic one.
  */
-function describe(issue: z.ZodIssue): string {
-  if (issue.code === z.ZodIssueCode.custom) return issue.message;
-  if (issue.code === z.ZodIssueCode.invalid_type && issue.received === 'undefined') return REQUIRED;
+function describe(issue: z.core.$ZodIssue): string {
+  if (issue.code === 'custom') return issue.message;
+  if (issue.code === 'invalid_type' && issue.message === REQUIRED) return REQUIRED;
   return 'has an invalid value';
 }
 
@@ -527,6 +612,25 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>> = p
     sessionAbsoluteHours: env.SESSION_ABSOLUTE_HOURS,
     trustProxyHops: env.TRUST_PROXY_HOPS,
     emailProvider: env.EMAIL_PROVIDER,
+    smtp:
+      env.EMAIL_PROVIDER === 'smtp'
+        ? Object.freeze({
+            // Presence is guaranteed by the validation above.
+            host: env.SMTP_HOST ?? '',
+            port: env.SMTP_PORT,
+            tls: env.SMTP_TLS,
+            user: env.SMTP_USER ?? '',
+            password: env.SMTP_PASSWORD ?? '',
+            from: env.EMAIL_FROM ?? '',
+          })
+        : undefined,
+    mfaPreviousEncryptionKeys: Object.freeze(
+      env.MFA_PREVIOUS_ENCRYPTION_KEYS === undefined
+        ? []
+        : env.MFA_PREVIOUS_ENCRYPTION_KEYS.split(',').map((key) => key.trim()),
+    ),
+    metricsPort: env.METRICS_PORT,
+    sentryDsn: env.SENTRY_DSN,
     storageProvider: env.STORAGE_PROVIDER,
     storageLocalDir: env.STORAGE_LOCAL_DIR ?? DEFAULT_STORAGE_LOCAL_DIR,
     s3:
@@ -563,7 +667,7 @@ const toolingSchema = z
     const problem = transportProblem('postgres', env.DATABASE_MIGRATION_URL);
     if (problem !== undefined) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['DATABASE_MIGRATION_URL'],
         message: problem,
       });
@@ -621,6 +725,7 @@ const workerSchema = z
     WORKER_OUTBOX_ALERT_SECONDS: integer(5, 3600, 30),
     GUEST_SESSION_RETENTION_DAYS: integer(1, 3650, 30),
     OUTBOX_RETENTION_HOURS: integer(1, 8760, 72),
+    SENTRY_DSN: sentryDsn,
   })
   .superRefine((env, ctx) => {
     if (!isProductionLike(env.APP_ENV)) return;
@@ -629,7 +734,7 @@ const workerSchema = z
       ['REDIS_URL', transportProblem('redis', env.REDIS_URL)],
     ] as const) {
       if (problem !== undefined) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [variable], message: problem });
+        ctx.addIssue({ code: 'custom', path: [variable], message: problem });
       }
     }
     const url = parseUrl(env.WORKER_DATABASE_URL);
@@ -637,7 +742,7 @@ const workerSchema = z
     const credentials = `${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`;
     if (url.password === '' || DEV_ONLY.databaseCredentials.includes(credentials)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['WORKER_DATABASE_URL'],
         message: `must not use empty or development credentials when APP_ENV=${env.APP_ENV}`,
       });
@@ -665,6 +770,8 @@ export interface WorkerEnv {
   readonly guestSessionRetentionDays: number;
   /** How long published events stay available for catch-up. */
   readonly outboxRetentionHours: number;
+  /** Error reports to Sentry (EU region); undefined = off. A-174. */
+  readonly sentryDsn: string | undefined;
 }
 
 /** Environment of the worker process. Fails fast, never prints a value. */
@@ -696,5 +803,6 @@ export function loadWorkerEnv(
     outboxAlertSeconds: env.WORKER_OUTBOX_ALERT_SECONDS,
     guestSessionRetentionDays: env.GUEST_SESSION_RETENTION_DAYS,
     outboxRetentionHours: env.OUTBOX_RETENTION_HOURS,
+    sentryDsn: env.SENTRY_DSN,
   });
 }

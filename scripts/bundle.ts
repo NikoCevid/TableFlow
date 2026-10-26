@@ -6,6 +6,7 @@ import { build } from 'esbuild';
  * Production bundle of a Node.js service:
  *
  *   pnpm exec tsx scripts/bundle.ts api      -> apps/api/dist/main.mjs
+ *   pnpm exec tsx scripts/bundle.ts api-telemetry -> apps/api/dist/telemetry.mjs
  *   pnpm exec tsx scripts/bundle.ts worker   -> apps/worker/dist/main.mjs
  *   pnpm exec tsx scripts/bundle.ts ops      -> packages/database/dist/ops.mjs
  *
@@ -20,6 +21,8 @@ import { build } from 'esbuild';
  */
 const TARGETS = {
   api: { dir: 'apps/api', entry: 'src/main.ts', out: 'dist/main.mjs' },
+  // Loaded before the API with `node --import` (tracing, A-174).
+  'api-telemetry': { dir: 'apps/api', entry: 'src/telemetry.ts', out: 'dist/telemetry.mjs' },
   worker: { dir: 'apps/worker', entry: 'src/main.ts', out: 'dist/main.mjs' },
   ops: { dir: 'packages/database', entry: 'scripts/ops.ts', out: 'dist/ops.mjs' },
 } as const;
@@ -34,7 +37,9 @@ const target = TARGETS[app as Target];
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const appDir = `${root}${target.dir}`;
-rmSync(`${appDir}/dist`, { recursive: true, force: true });
+for (const suffix of ['', '.map']) {
+  rmSync(`${appDir}/${target.out}${suffix}`, { force: true });
+}
 
 const result = await build({
   entryPoints: [`${appDir}/${target.entry}`],

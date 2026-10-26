@@ -1,6 +1,8 @@
 import { routeOutboxEvent } from '@tableflow/shared';
+import type { ErrorReporter } from '@tableflow/shared/error-reporting';
 import type { ClaimedEvent, WorkerDb } from './db.ts';
 import type { WorkerLogger } from './logger.ts';
+import type { WorkerMetrics } from './metrics.ts';
 import type { RealtimePublisher } from './publisher.ts';
 
 export interface RelayOptions {
@@ -10,6 +12,10 @@ export interface RelayOptions {
   readonly idleMs: number;
   /** Longest pause after repeated failures (exponential backoff up to this). */
   readonly maxBackoffMs?: number;
+  /** Counters of published events and failed batches. */
+  readonly metrics?: Pick<WorkerMetrics, 'published' | 'relayFailures'>;
+  /** Unexpected failures: the first of a streak, and undeliverable events. */
+  readonly errors?: ErrorReporter;
 }
 
 /**
@@ -53,6 +59,9 @@ export class OutboxRelay {
         { outbox_event_id: event.id, type: event.type, venueId: event.venueId },
         'outbox event cannot be delivered (unknown type or malformed payload); marking it published',
       );
+      this.options.errors?.report(new Error('outbox event cannot be delivered'), {
+        kind: 'outbox_undeliverable',
+      });
     }
     return deliveries;
   }
@@ -79,6 +88,7 @@ export class OutboxRelay {
       let pauseMs: number;
       try {
         const published = await this.runOnce();
+        if (published > 0) this.options.metrics?.published.inc(published);
         if (this.failures > 0)
           this.logger.info({ after_failures: this.failures }, 'outbox relay recovered');
         this.failures = 0;
@@ -87,12 +97,16 @@ export class OutboxRelay {
         pauseMs = published >= this.options.batch ? 0 : this.options.idleMs;
       } catch (error) {
         this.failures += 1;
+        this.options.metrics?.relayFailures.inc();
         const maxBackoff = this.options.maxBackoffMs ?? 5000;
         pauseMs = Math.min(maxBackoff, this.options.idleMs * 2 ** Math.min(this.failures, 10));
         this.logger.error(
           { err: error, consecutive_failures: this.failures, retry_in_ms: pauseMs },
           'outbox relay failed; events stay pending and will be retried',
         );
+        // One report per outage, not one per retry.
+        if (this.failures === 1)
+          this.options.errors?.report(error, { kind: 'outbox_relay_failed' });
       }
       // stop() may have been called while the batch ran.
       if (pauseMs > 0 && this.isRunning()) {
