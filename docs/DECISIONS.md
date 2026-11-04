@@ -929,6 +929,13 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   in the demo database (as its superuser; lockouts used to be cleared by the
   full seed on every start). Double-click scripts in `scripts/demo/`,
   `pnpm demo:up|down|reset|unlock|logs`.
+- **A-179 Forms that carry a secret are `method="post"`** (sign-in, second
+  factor, enrolment, password change, invitation, reset). They are submitted
+  by script; when the scripts did not load (seen with `next dev` opened on
+  `127.0.0.1`, whose dev resources Next.js refuses), the browser submitted
+  them itself as GET and put the e-mail and password into the URL (history,
+  logs). With POST nothing reaches the URL; an e2e test signs in without
+  JavaScript and checks it.
 
 ### Configuration
 

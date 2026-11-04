@@ -104,7 +104,7 @@ function NewAccount({ token }: { readonly token: string }) {
 
   const exists = error instanceof ApiError && error.code === 'USER_EXISTS';
   return (
-    <form className="tf-stack" onSubmit={(e) => void submit(e)} noValidate>
+    <form method="post" className="tf-stack" onSubmit={(e) => void submit(e)} noValidate>
       <p>{t('inviteIntro')}</p>
       {error === null ? null : (
         <Alert tone="danger" live="alert">

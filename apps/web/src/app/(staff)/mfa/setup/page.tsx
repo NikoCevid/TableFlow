@@ -98,7 +98,7 @@ function MfaSetup() {
           </>
         ) : null}
         {stage.kind === 'scan' ? (
-          <form className="tf-stack" onSubmit={(e) => void confirm(e)} noValidate>
+          <form method="post" className="tf-stack" onSubmit={(e) => void confirm(e)} noValidate>
             <p>{t('mfa.scan')}</p>
             <div className="qr-box">
               {/* A data: URL made in the browser; nothing is sent anywhere. */}

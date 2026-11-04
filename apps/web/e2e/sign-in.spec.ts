@@ -14,6 +14,25 @@ test('the sign-in page is accessible and refuses a wrong password without saying
   await expect(page).toHaveURL(/\/login$/);
 });
 
+test('without JavaScript the sign-in form never puts the password into the URL', async ({
+  browser,
+}) => {
+  // E.g. a page whose scripts did not load: the browser submits the form itself.
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  try {
+    await page.goto('/login');
+    await page.getByLabel('E-mail').fill(seed.waiter);
+    await page.getByLabel('Lozinka').fill(seed.password);
+    await page.getByRole('button', { name: 'Prijava' }).click();
+    await page.waitForLoadState();
+    expect(page.url()).not.toContain('password');
+    expect(page.url()).not.toContain(encodeURIComponent(seed.waiter));
+  } finally {
+    await context.close();
+  }
+});
+
 test('a staff page without a session sends to sign-in and back', async ({ page }) => {
   await page.goto('/venues');
   await expect(page).toHaveURL(/\/login\?next=%2Fvenues$/);
@@ -64,6 +83,12 @@ test('an owner must set up the second factor first; the codes are shown once', a
   await proceed.click();
   await expect(page).toHaveURL(/\/venues$/);
   await expectAccessible(page);
+
+  // The owner opens the administration of the demo venue.
+  await page.getByRole('link', { name: 'Administracija' }).click();
+  await expect(page).toHaveURL(/\/venues\/[0-9a-f-]{36}\/admin$/);
+  await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
+  await page.goto('/venues');
 
   // Signing out ends the session for the server, not only for the page.
   await page.getByRole('button', { name: 'Odjava' }).click();

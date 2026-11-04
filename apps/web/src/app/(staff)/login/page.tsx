@@ -46,7 +46,12 @@ function LoginForm() {
 
   return (
     <main id="content" className="auth-page">
-      <form className="tf-card auth-card tf-stack" onSubmit={(e) => void submit(e)} noValidate>
+      <form
+        method="post"
+        className="tf-card auth-card tf-stack"
+        onSubmit={(e) => void submit(e)}
+        noValidate
+      >
         <h1>{t('login.title')}</h1>
         {error === null ? null : (
           <Alert tone="danger" live="alert">

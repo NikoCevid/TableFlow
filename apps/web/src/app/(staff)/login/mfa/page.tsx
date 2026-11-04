@@ -76,6 +76,7 @@ function MfaVerifyForm() {
   return (
     <main id="content" className="auth-page">
       <form
+        method="post"
         className="tf-card auth-card tf-stack"
         onSubmit={(e) => void submit(e)}
         noValidate
