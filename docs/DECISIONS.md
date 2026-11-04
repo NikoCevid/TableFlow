@@ -896,6 +896,16 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   OpenAPI document now comes from `z.toJSONSchema`); Zod runs `jitless` (no `new Function`: the
   web CSP has no `unsafe-eval`, and the e2e CSP check caught Zod 4's probe), nodemailer 10.1.7, and
   overrides for transitive `body-parser`, `multer`, `fast-uri`. Vitest 4.1.12.
+- **A-177 Bundle check in the web image build.** `check:bundle` looks for the
+  VALUES of the build environment's secrets, but an image build has none
+  (`.dockerignore` keeps every `.env*` out, A-168), so
+  `docker build --target web` always failed. `check:bundle --image` (or
+  `CHECK_BUNDLE_MODE=image`), used by the Dockerfile, searches `.next/static`
+  for what a secret looks like instead: `postgresql://`, `postgres://`,
+  `redis://`, `rediss://`, `-----BEGIN` and the server variable names
+  followed by `=`. It prints pattern names and files only. The default mode
+  (CI) is unchanged and still fails when there is no value to look for. Pure
+  scan functions in `apps/web/src/lib/bundle-check.ts`, tested for both modes.
 
 ### Configuration
 

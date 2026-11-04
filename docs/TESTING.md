@@ -341,6 +341,8 @@ no mark on status change) are all caught.
   (`.github/workflows/load.yml`). Results: A-154.
 - `pnpm --filter @tableflow/web check:bundle` after a build: no server secret of
   the build environment in the browser bundle (CI, after the e2e build).
+  `check:bundle --image` (web image build, A-177): no connection URL, private
+  key or assigned server variable in it.
 - Secret scan: `gitleaks git .` over the whole history (CI: gitleaks action).
 
 ## Phase 11: end-to-end and failure tests

@@ -61,7 +61,7 @@ ARG NEXT_PUBLIC_API_ORIGIN
 ARG NEXT_PUBLIC_STORAGE_UPLOAD_ORIGIN=
 RUN test -n "${NEXT_PUBLIC_API_ORIGIN}" || { echo "--build-arg NEXT_PUBLIC_API_ORIGIN is required" >&2; exit 1; }
 RUN bash scripts/package-service.sh web /out \
- && pnpm --filter @tableflow/web run check:bundle
+ && pnpm --filter @tableflow/web run check:bundle --image
 
 # ---- runtime base ----------------------------------------------------------------
 FROM node:22.22.0-bookworm-slim AS runtime
