@@ -822,7 +822,9 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   60 minutes, so it is never printed by default: `--link-file` (written 0600,
   never overwriting) or an explicit `--print-link` for an interactive
   terminal whose output is not collected into logs.
-- **A-168 Images**: `node:22.22.0-bookworm-slim` (glibc: the prebuilt Argon2,
+- **A-168 Images**: `node:22.23.3-bookworm-slim` (22.22.0 until the first CI
+  run on GitHub, where Trivy found fixed HIGH/CRITICAL Debian packages in it:
+  gnutls, perl, libcap, pcre2) (glibc: the prebuilt Argon2,
   image and Prisma binaries), unprivileged `node` user, application files
   owned by root, no `.env` or secret in any layer (`.dockerignore` excludes
   every `.env*`), health checks, PostgreSQL 16 client tools

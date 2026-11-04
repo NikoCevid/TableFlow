@@ -48,7 +48,7 @@ the worker role (`tableflow_worker`, functions only).
 ## Images
 
 One `Dockerfile`, four targets (`api`, `worker`, `web`, `ops`), all on
-`node:22.22.0-bookworm-slim`:
+`node:22.23.3-bookworm-slim`:
 
 - Built from the lockfile (`pnpm install --frozen-lockfile`), then packaged by
   `scripts/package-service.sh`: an esbuild bundle of the service with the
