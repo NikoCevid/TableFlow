@@ -22,7 +22,7 @@
 # Docker Hub (A-168).
 
 # ---- build: the whole workspace, installed from the lockfile -------------------
-FROM node:22.22.0-bookworm-slim AS build
+FROM node:26.13.0-bookworm-slim AS build
 ENV CI=1 \
     NEXT_TELEMETRY_DISABLED=1 \
     PNPM_HOME=/pnpm \
@@ -64,7 +64,7 @@ RUN bash scripts/package-service.sh web /out \
  && pnpm --filter @tableflow/web run check:bundle --image
 
 # ---- runtime base ----------------------------------------------------------------
-FROM node:22.22.0-bookworm-slim AS runtime
+FROM node:26.13.0-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # Files belong to root and are read-only for the process user.
@@ -99,7 +99,7 @@ CMD ["node", "apps/web/server.js"]
 
 # ops: PostgreSQL 16 client tools (pg_dump/pg_restore for the restore drill)
 # from the PostgreSQL project's repository (Debian bookworm ships 15).
-FROM node:22.22.0-bookworm-slim AS ops
+FROM node:26.13.0-bookworm-slim AS ops
 USER root
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
