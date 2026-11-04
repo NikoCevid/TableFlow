@@ -412,9 +412,52 @@ describe('sending the bytes through the API', () => {
 
   it('refuses a body over the size limit without storing anything', async () => {
     const { media } = await announced(owner, await sampleImage());
-    const response = await put(owner, media.id, Buffer.alloc(IMAGE_UPLOAD.maxBytes + 1, 1));
-    expect(response.status).toBe(422);
-    expect(response.body.error.details).toEqual({ reason: 'body_too_large' });
+    const login = await t
+      .request()
+      .post(`${API}/auth/login`)
+      .set(browser)
+      .send({ email: a.owner.email, password: PASSWORD });
+    // The declared length is refused up front, before a byte of the body is
+    // read. Only the head is sent: a client still sending megabytes when the
+    // server answers and closes gets a connection reset on Windows, which
+    // discards the answer before it can be read.
+    const { hostname, port } = new URL(t.baseUrl);
+    const answer = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+      let received = Buffer.alloc(0);
+      const socket = connect(Number(port), hostname, () => {
+        socket.write(
+          [
+            `PUT ${mediaUrl()}/${media.id}/content HTTP/1.1`,
+            `Host: ${hostname}:${port}`,
+            `Origin: ${browser.Origin}`,
+            `Cookie: ${SESSION_COOKIE_NAME}=${sessionCookieOf(login) ?? ''}`,
+            `Content-Type: ${IMAGE_TYPE.jpeg}`,
+            `Content-Length: ${String(IMAGE_UPLOAD.maxBytes + 1)}`,
+            '',
+            '',
+          ].join('\r\n'),
+        );
+      });
+      socket.on('data', (chunk: Buffer) => {
+        received = Buffer.concat([received, chunk]);
+        const end = received.indexOf('\r\n\r\n');
+        if (end === -1) return;
+        const head = received.subarray(0, end).toString('latin1');
+        const length = Number(/^content-length:\s*(\d+)$/im.exec(head)?.[1] ?? 0);
+        const body = received.subarray(end + 4);
+        if (body.length < length) return;
+        socket.destroy();
+        resolve({
+          status: Number(/^HTTP\/1\.1 (\d{3})/.exec(head)?.[1]),
+          body: body.subarray(0, length).toString('utf8'),
+        });
+      });
+      socket.on('error', reject);
+    });
+    expect(answer.status).toBe(422);
+    expect((JSON.parse(answer.body) as { error: { details: unknown } }).error.details).toEqual({
+      reason: 'body_too_large',
+    });
     expect(t.storage.objects.has(pendingUploadKey(a.venueId, media.id))).toBe(false);
   });
 

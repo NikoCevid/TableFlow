@@ -179,8 +179,12 @@ describe('LocalStorageProvider on disk', () => {
     await storage.put(key, Buffer.from('png'), { contentType: 'image/png' });
     const directory = join(root, 'venues', VENUE, 'qr');
     expect((await readdir(directory)).sort()).toEqual([`${CODE}.png`, `${CODE}.png.meta.json`]);
-    expect((await stat(join(directory, `${CODE}.png`))).mode & 0o777).toBe(0o600);
-    expect((await stat(directory)).mode & 0o777).toBe(0o700);
+    // Windows has no POSIX permission bits (Node reports 0o666 / 0o777 there);
+    // the servers this runs on are Linux, where the modes are what protects.
+    if (process.platform !== 'win32') {
+      expect((await stat(join(directory, `${CODE}.png`))).mode & 0o777).toBe(0o600);
+      expect((await stat(directory)).mode & 0o777).toBe(0o700);
+    }
   });
 
   it('the metadata sidecar of one object cannot be read or overwritten as another object', async () => {
