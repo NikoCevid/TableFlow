@@ -20,3 +20,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # The project pins Node 22 (engines); major upgrades are planned separately.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
