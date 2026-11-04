@@ -38,6 +38,8 @@ async function main(): Promise<void> {
       env: { ...process.env, ...env },
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'inherit'],
+      // Windows: pnpm is pnpm.cmd, which only a shell runs (the script names are fixed).
+      shell: process.platform === 'win32',
     });
   run('db:migrate:offline');
   const seeded = run('db:seed');
