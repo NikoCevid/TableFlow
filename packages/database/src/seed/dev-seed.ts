@@ -146,6 +146,19 @@ const MILK_MODIFIERS = [
   { index: 3, hr: 'Mlijeko bez laktoze', en: 'Lactose-free milk', priceDeltaGross: 40 },
 ] as const;
 
+/**
+ * Whether the demo venue exists already. `seed --if-empty` (the demo stack,
+ * A-178) seeds only a fresh database, so a restart never reverts what was
+ * changed in the admin console; a full re-seed is `pnpm db:seed`.
+ */
+export async function isDevelopmentDataSeeded(prisma: PrismaClient): Promise<boolean> {
+  const venue = await prisma.venue.findUnique({
+    where: { id: SEED_IDS.venue },
+    select: { id: true },
+  });
+  return venue !== null;
+}
+
 export interface SeedResult {
   readonly venueId: string;
   readonly qrTokens: readonly { readonly tableNumber: number; readonly token: string }[];

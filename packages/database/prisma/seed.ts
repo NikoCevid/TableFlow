@@ -6,11 +6,13 @@ import {
   SEED_DEV_PASSWORD,
   SEED_EMAILS,
   assertSeedAllowed,
+  isDevelopmentDataSeeded,
   seedDevelopmentData,
 } from '../src/seed/dev-seed.ts';
 
 /**
  * `pnpm db:seed` - seeds the demo venue for local development.
+ * `--if-empty`: only when it does not exist yet (the demo stack's start).
  * Runs as the OWNER role (DATABASE_MIGRATION_URL). Refuses to run unless
  * APP_ENV is development or test.
  */
@@ -26,6 +28,10 @@ async function main(): Promise<void> {
     maxConnections: 2,
   });
   try {
+    if (process.argv.includes('--if-empty') && (await isDevelopmentDataSeeded(prisma))) {
+      console.log('Already seeded: nothing changed (--if-empty). A full re-seed: pnpm db:seed');
+      return;
+    }
     const result = await seedDevelopmentData(prisma, env.appEnv);
     const origin = env.webOrigin ?? 'http://localhost:3000';
 

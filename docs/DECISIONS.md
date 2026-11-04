@@ -906,6 +906,29 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   followed by `=`. It prints pattern names and files only. The default mode
   (CI) is unchanged and still fails when there is no value to look for. Pure
   scan functions in `apps/web/src/lib/bundle-check.ts`, tested for both modes.
+- **A-178 Local demo stack** (owner asked to open the app on
+  http://localhost:3000 without starting services in a terminal; manual
+  testing only). `docker-compose.demo.yml` extends `docker-compose.yml` with
+  the api, worker and web images of the Dockerfile (web built with
+  `NEXT_PUBLIC_API_ORIGIN=http://localhost:3001`) and a one-shot `setup`
+  (`prisma migrate deploy` + `seed --if-empty`) that api and worker wait for
+  (`service_completed_successfully`). `--if-empty` seeds only a database
+  without the demo venue: the full seed restores every seeded row (prices,
+  names, roles, passwords), which on every start reverted what was changed
+  in the admin console. Only `demo:reset` deletes data. `setup` runs in the
+  `build` stage: the ops image deliberately ships without the seed. It runs
+  with `restart: on-failure` rather than `unless-stopped`, which would re-run
+  a finished job forever; every other service is `unless-stopped`, so the
+  stack comes back with Docker Desktop. Own Compose project
+  (`tableflow-demo`), own volumes (uploads in `demo-storage`); the database
+  is published on `127.0.0.1:5434` only (to look at it), Redis not at all.
+  `APP_ENV=development` with the `.env.example` values and service host
+  names; `MFA_ENFORCEMENT=false` is set in the demo file only (`.env.example`
+  and the validation rules are unchanged: staging and production still
+  refuse it). `pnpm demo:unlock` clears password and second-factor lockouts
+  in the demo database (as its superuser; lockouts used to be cleared by the
+  full seed on every start). Double-click scripts in `scripts/demo/`,
+  `pnpm demo:up|down|reset|unlock|logs`.
 
 ### Configuration
 

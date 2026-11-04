@@ -1,0 +1,161 @@
+# Local DEMO stack: the whole of TableFlow in Docker, for manual testing only.
+#
+#   pnpm demo:up      (or scripts/demo/start.bat / start.command by double-click)
+#
+# Extends docker-compose.yml (PostgreSQL, Redis) with the api, worker and web
+# images of the Dockerfile and a one-shot `setup` (migrations + seed). Runs as
+# its own Compose project (tableflow-demo): its volumes are separate from the
+# `docker compose up -d` used with `pnpm dev:*`, Redis is not published and
+# the database only on 127.0.0.1:5434, so both can exist side by side (but
+# not run at the same time: the demo also takes ports 3000 and 3001).
+#
+# Every value is the public development default of .env.example, except the
+# host names (Compose service names) and MFA_ENFORCEMENT=false (demo only, so
+# every seeded user can sign in without a second factor). APP_ENV is
+# development: packages/config would refuse all of this in staging/production.
+name: tableflow-demo
+
+x-demo-env: &demo-env
+  APP_ENV: development
+  DATABASE_URL: postgresql://tableflow_app:tableflow_app@postgres:5432/tableflow
+  DATABASE_MIGRATION_URL: postgresql://tableflow:tableflow@postgres:5432/tableflow
+  WORKER_DATABASE_URL: postgresql://tableflow_worker:tableflow_worker@postgres:5432/tableflow
+  REDIS_URL: redis://redis:6379
+  API_PORT: '3001'
+  WEB_ORIGIN: http://localhost:3000
+  LOG_LEVEL: info
+  IP_HASH_SECRET: dev-only-ip-hash-secret-change-me-0000000000
+  MFA_ENCRYPTION_KEY: dGFibGVmbG93LWRldi1vbmx5LW1mYS1rZXktMDAwMDA=
+  MFA_ENFORCEMENT: 'false'
+  TRUST_PROXY_HOPS: '0'
+  EMAIL_PROVIDER: console
+  STORAGE_PROVIDER: local
+  STORAGE_LOCAL_DIR: /data/storage
+  WORKER_HEALTH_PORT: '3002'
+  TZ: UTC
+
+services:
+  postgres:
+    # Loopback only, on its own port (the dev database keeps POSTGRES_PORT):
+    # for looking at the demo data with DBeaver or Prisma Studio (README).
+    ports: !override
+      - '127.0.0.1:${DEMO_POSTGRES_PORT:-5434}:5432'
+
+  redis:
+    ports: !reset []
+
+  # Migrations and seed, then exits, on every `demo:up`. prisma migrate deploy
+  # skips applied migrations; `seed --if-empty` seeds a fresh database only,
+  # so a restart never reverts changes made in the admin console (a full
+  # seed would restore every seeded row). Only `demo:reset` deletes data.
+  # Runs in the build stage (it has tsx and the seed, which
+  # the ops image deliberately leaves out) as root, to hand the storage volume
+  # to the `node` user of the api image.
+  setup:
+    build:
+      context: .
+      target: build
+    image: tableflow-demo-setup
+    user: root
+    environment: *demo-env
+    command:
+      - sh
+      - -c
+      - >-
+        pnpm db:migrate && pnpm --filter @tableflow/database run seed --if-empty &&
+        mkdir -p /data/storage && chown node:node /data/storage
+    volumes:
+      - demo-storage:/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # A one-shot job: `unless-stopped` would run it again and again after it
+    # exits successfully. It is only retried when it fails.
+    restart: on-failure:5
+    healthcheck:
+      disable: true
+
+  api:
+    build:
+      context: .
+      target: api
+    image: tableflow-demo-api
+    restart: unless-stopped
+    environment: *demo-env
+    ports:
+      - '127.0.0.1:3001:3001'
+    volumes:
+      - demo-storage:/data/storage
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      target: worker
+    image: tableflow-demo-worker
+    restart: unless-stopped
+    environment: *demo-env
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3002/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      target: web
+      args:
+        # Compiled into the browser code (A-160): the browser calls the API here.
+        NEXT_PUBLIC_API_ORIGIN: http://localhost:3001
+    image: tableflow-demo-web
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 5
+
+volumes:
+  # Uploaded menu images and QR images (STORAGE_PROVIDER=local).
+  demo-storage:

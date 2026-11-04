@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { verify } from '@node-rs/argon2';
 import { ARGON2ID_PARAMS, checkPasswordPolicy, isValidOib } from '@tableflow/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -10,6 +12,7 @@ import {
   SeedNotAllowedError,
   assertSeedAllowed,
   devQrToken,
+  isDevelopmentDataSeeded,
   seedDevelopmentData,
   tokenHash,
 } from '../src/seed/dev-seed.ts';
@@ -80,6 +83,7 @@ describe('development seed', () => {
       assertSeedAllowed('development');
       assertSeedAllowed('test');
     }).not.toThrow();
+    expect(await isDevelopmentDataSeeded(prisma)).toBe(false);
   });
 
   it('creates the demo venue described in the specification', async () => {
@@ -229,6 +233,31 @@ describe('development seed', () => {
     );
     expect(table.rows[0]?.ordering_enabled).toBe(true);
     expect((await rowCounts()).products).toBe(9);
+  });
+
+  it('seed --if-empty (the demo stack) leaves a seeded database as it is', async () => {
+    expect(await isDevelopmentDataSeeded(prisma)).toBe(true);
+    await db.owner.query(`UPDATE products SET price_gross = 999 WHERE id = $1`, [
+      SEED_IDS.product(1),
+    ]);
+    const before = await rowCounts();
+    const output = execFileSync(
+      process.execPath,
+      ['--import', 'tsx', 'prisma/seed.ts', '--if-empty'],
+      {
+        cwd: fileURLToPath(new URL('../', import.meta.url)),
+        env: { ...process.env, APP_ENV: 'test', DATABASE_MIGRATION_URL: db.ownerUrl },
+        encoding: 'utf8',
+      },
+    );
+    expect(output).toContain('Already seeded');
+    expect(await rowCounts()).toEqual(before);
+    const product = await db.owner.query<{ price_gross: number }>(
+      `SELECT price_gross FROM products WHERE id = $1`,
+      [SEED_IDS.product(1)],
+    );
+    expect(product.rows[0]?.price_gross).toBe(999);
+    await seedDevelopmentData(prisma, 'test'); // back to the seeded menu for the tests below
   });
 
   it('development QR tokens are deterministic, well-formed and resolvable by the runtime role', async () => {

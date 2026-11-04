@@ -63,6 +63,84 @@ Uploaded images are kept in `.data/storage` in development.
 Without Docker, or on a network where the Prisma engine cannot be downloaded,
 see [docs/TESTING.md](docs/TESTING.md).
 
+## Demo bez terminala
+
+The whole app in Docker on http://localhost:3000, for **local manual testing
+only** (A-178). Needs only Docker Desktop; no Node.js, pnpm or `.env`.
+
+> **MFA is not enforced in the demo** (`MFA_ENFORCEMENT=false`, set only in
+> `docker-compose.demo.yml`), so owner, manager and platform admin sign in
+> with the password alone. Never use this setup for anything but local testing.
+
+- **Windows:** double-click `scripts/demo/start.bat` (stop: `scripts/demo/stop.bat`).
+- **macOS:** double-click `scripts/demo/start.command` (stop: `stop.command`).
+  If macOS blocks it the first time: right-click, Open.
+
+The start script checks that Docker is running, builds and starts the stack
+(the first start takes several minutes), waits for
+http://localhost:3000/login, opens it and prints the demo users, the password
+(`tableflow-dev-password`) and guest QR links. After that the stack starts by
+itself whenever Docker Desktop runs, until it is stopped.
+
+| Script             | What it does                                                                      |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `pnpm demo:up`     | build and start the demo stack (migrations; the seed only into an empty database) |
+| `pnpm demo:down`   | stop it and remove the containers; data is kept                                   |
+| `pnpm demo:reset`  | delete the demo database, Redis and images volumes, then start fresh              |
+| `pnpm demo:unlock` | unlock accounts locked by wrong passwords or codes; nothing else changes          |
+| `pnpm demo:logs`   | follow the logs of every demo service                                             |
+
+Open the demo at **http://localhost:3000**, not `127.0.0.1` or the machine's
+network address: the API accepts requests only from `WEB_ORIGIN`
+(`http://localhost:3000`), so from any other address signing in fails with
+"Nema veze s poslužiteljem".
+
+Ten wrong passwords in a row lock an account for 15 minutes; after that even
+the right password is answered "Pogrešan e-mail ili lozinka". Wait, or run
+`pnpm demo:unlock`.
+
+The demo is a separate Compose project (`tableflow-demo`) with its own volumes,
+so it does not touch the database of `pnpm dev:*`. It uses ports 3000 and 3001:
+stop it before running `pnpm dev:api` / `dev:web`, and vice versa.
+
+### Where the data is
+
+Everything the demo stores stays in Docker volumes until `pnpm demo:reset`
+(`demo:up`, `demo:down`, a restart of Docker or of the computer keep it):
+
+| Volume                         | Content                            |
+| ------------------------------ | ---------------------------------- |
+| `tableflow-demo_postgres-data` | the database (orders, menu, staff) |
+| `tableflow-demo_demo-storage`  | uploaded images                    |
+| `tableflow-demo_redis-data`    | queues and counters (rebuildable)  |
+
+`pnpm dev:*` uses `tableflow_postgres-data` (from `docker compose up -d`).
+
+To look at the demo data (local development only; the demo database listens on
+`127.0.0.1:5434`, owner role, development password):
+
+- **Prisma Studio** (in the browser, from the repository root):
+
+  ```bash
+  # PowerShell
+  $env:DATABASE_MIGRATION_URL="postgresql://tableflow:tableflow@localhost:5434/tableflow"
+  pnpm --filter @tableflow/database exec prisma studio
+  # bash
+  DATABASE_MIGRATION_URL=postgresql://tableflow:tableflow@localhost:5434/tableflow \
+    pnpm --filter @tableflow/database exec prisma studio
+  ```
+
+  It opens http://localhost:5555. For the `pnpm dev:*` database use the
+  `DATABASE_MIGRATION_URL` of your `.env` instead.
+
+- **DBeaver**: New connection, PostgreSQL, host `localhost`, port `5434`,
+  database `tableflow`, user `tableflow`, password `tableflow`. Tables are in
+  the schema `public`.
+
+- **psql**: `docker compose -p tableflow-demo exec postgres psql -U postgres -d tableflow`.
+
+The owner role sees every venue's rows and can change them: edit with care.
+
 ## Scripts
 
 | Script                            | What it does                                                          |
