@@ -70,6 +70,14 @@ case "${service}" in
     pnpm exec tsx scripts/bundle.ts ops
     # Not --prod: the Prisma CLI (a devDependency of the package) runs the migrations.
     deploy_package "@tableflow/database"
+    # The package's test tools came along. Never used by ops; vite's own esbuild
+    # (an old Go standard library) fails the image scan (A-180).
+    (
+      cd "${out}/node_modules"
+      rm -rf vite vitest @vitest .bin/vite .bin/vitest \
+        .pnpm/vite@* .pnpm/vitest@* .pnpm/@vitest+* \
+        .pnpm/esbuild@0.25.12 .pnpm/@esbuild+*@0.25.12
+    )
     mkdir -p "${out}/dist"
     cp packages/database/dist/ops.mjs packages/database/dist/ops.mjs.map "${out}/dist/"
     cp -R packages/database/prisma "${out}/prisma"

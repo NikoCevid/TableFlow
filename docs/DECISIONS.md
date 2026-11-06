@@ -938,6 +938,19 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   them itself as GET and put the e-mail and password into the URL (history,
   logs). With POST nothing reaches the URL; an e2e test signs in without
   JavaScript and checks it.
+- **A-180 No package manager in the runtime images.** The `runtime` (api,
+  worker, web) and `ops` stages remove npm, npx and corepack of the base
+  image before `USER node`. Every service runs `node` only, and ops runs the
+  Prisma CLI as `node prisma/build/index.js`; the package managers were never
+  used at run time, but Trivy failed the images on HIGH findings in npm's own
+  dependencies (brace-expansion, ip-address, pacote, picomatch, sigstore).
+  Removing them fixes that without an ignore rule or a lower threshold and
+  leaves less to attack. Both stages stay on the same base image (A-168).
+  For the same reason `apt` and `libapt-pkg6.0` are brought to the Debian
+  security update (CVE-2026-109518, not yet in the base image), and the ops
+  package drops vitest, vite and vite's esbuild 0.25.12 (built with an old Go
+  standard library), which `pnpm deploy` carried along with the Prisma CLI:
+  ops never runs them.
 
 ### Configuration
 

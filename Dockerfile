@@ -27,6 +27,13 @@ ENV CI=1 \
     NEXT_TELEMETRY_DISABLED=1 \
     PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH
+# Prisma picks its engine by the OpenSSL it detects at install: without openssl
+# here it fetched the openssl-1.1.x engine, the ops image (OpenSSL 3) wanted
+# the 3.0.x one, and `ops migrate` failed trying to download it into the
+# read-only /app.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl \
+ && rm -rf /var/lib/apt/lists/*
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 WORKDIR /repo
 # Manifests first: the dependency layer is cached until a manifest or the lockfile changes.
@@ -67,6 +74,15 @@ RUN bash scripts/package-service.sh web /out \
 FROM node:22.23.3-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
+# The services run `node` only: the package managers of the base image are
+# never used at run time, and their own dependencies carry vulnerabilities
+# (Trivy, A-180). Removed, not patched. apt stays (Debian marks it required), at
+# the security update the base image does not have yet.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0 \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 # Files belong to root and are read-only for the process user.
 USER node
 STOPSIGNAL SIGTERM
@@ -102,10 +118,17 @@ CMD ["node", "apps/web/server.js"]
 FROM node:22.23.3-bookworm-slim AS ops
 USER root
 RUN apt-get update \
+ && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0 \
  && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
  && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
  && apt-get install -y --no-install-recommends postgresql-client-16 \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ # ssl-cert (a dependency of postgresql-common) generates a snakeoil key pair
+ # at install; nothing here serves TLS, so no private key stays in the image.
+ && rm -f /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem
+# As in `runtime`: ops runs `node` and the Prisma CLI under node, never npm (A-180).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 ENV NODE_ENV=production \
     PATH=/usr/lib/postgresql/16/bin:$PATH
 WORKDIR /app
