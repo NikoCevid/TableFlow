@@ -950,7 +950,10 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   security update (CVE-2026-109518, not yet in the base image), and the ops
   package drops vitest, vite and vite's esbuild 0.25.12 (built with an old Go
   standard library), which `pnpm deploy` carried along with the Prisma CLI:
-  ops never runs them.
+  ops never runs them. The image scan fails on HIGH and CRITICAL findings
+  that have a fix (`--ignore-unfixed`). Findings without a fix, all in Debian
+  packages of the base image (for example zlib1g CVE-2023-45853, marked
+  will_not_fix), are known and accepted until the base image changes.
 
 ### Configuration
 
