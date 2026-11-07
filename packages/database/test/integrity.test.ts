@@ -344,6 +344,7 @@ describe('partial unique constraints', () => {
     // (venue_id, id) keys back the composite foreign keys; storage keys are never reused.
     expect(nonPartial).toEqual([
       'categories_venue_id_id_key',
+      'floor_plans_venue_id_id_key',
       'media_assets_storage_key_key',
       'media_assets_venue_id_id_key',
       'modifier_groups_venue_id_id_key',
@@ -353,6 +354,7 @@ describe('partial unique constraints', () => {
       'venue_members_venue_id_id_key',
     ]);
     expect(result.rows.filter((row) => row.partial).map((row) => row.index_name)).toEqual([
+      'floor_plans_venue_id_name_key',
       'tables_venue_id_number_key',
       'users_email_key',
       'venue_members_venue_id_user_id_key',

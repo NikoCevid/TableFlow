@@ -56,6 +56,9 @@ const TENANT_TABLES = [
   'analytics_daily',
   'analytics_hourly',
   'analytics_products',
+  'floor_plans',
+  'floor_plan_revisions',
+  'floor_plan_revision_tables',
 ] as const;
 
 /** Belong to a user, not to a venue: scoped with user_id = app_user_id(). */
@@ -126,6 +129,22 @@ async function populate(f: VenueFixture): Promise<string> {
       `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
        VALUES ($1, $2, $3, 'WAITER', $4, $5, now() + interval '7 days')`,
       [uuidv7(), f.venueId, `invite-${uuidv7()}@example.test`, randomTokenHash(), f.ownerUserId],
+    );
+    const floorPlanId = uuidv7();
+    const revisionId = uuidv7();
+    await client.query(`INSERT INTO floor_plans (id, venue_id, name) VALUES ($1, $2, 'Unutra')`, [
+      floorPlanId,
+      f.venueId,
+    ]);
+    await client.query(
+      `INSERT INTO floor_plan_revisions (id, venue_id, floor_plan_id, kind, document, created_by_user_id)
+       VALUES ($1, $2, $3, 'DRAFT', '{}', $4)`,
+      [revisionId, f.venueId, floorPlanId, f.ownerUserId],
+    );
+    await client.query(
+      `INSERT INTO floor_plan_revision_tables (venue_id, revision_id, table_id, element_id)
+       VALUES ($1, $2, $3, $4)`,
+      [f.venueId, revisionId, f.tableId, uuidv7()],
     );
     await client.query('COMMIT');
     return orderId;
@@ -508,6 +527,13 @@ describe('writes cannot cross the tenant boundary', () => {
       ],
     ],
     [
+      'floor_plans',
+      () => [
+        `INSERT INTO floor_plans (id, venue_id, name) VALUES ($1, $2, 'Tuđi')`,
+        [uuidv7(), b.venueId],
+      ],
+    ],
+    [
       'audit_logs',
       () => [
         `INSERT INTO audit_logs (id, venue_id, actor_type, action, entity_type) VALUES ($1, $2, 'SYSTEM', 'venue.updated', 'venue')`,
@@ -579,6 +605,8 @@ describe('writes cannot cross the tenant boundary', () => {
     ['guest_sessions', `status = 'REVOKED'`],
     ['orders', `status = 'CANCELLED', version = version + 1`],
     ['outbox_events', `published_at = now()`],
+    ['floor_plans', `name = 'Hacked'`],
+    ['floor_plan_revisions', `document = '{}'`],
     ['venues', `name = 'Hacked'`],
   ])('context A UPDATE on %s touches no row of venue B', async (table, assignment) => {
     const key = table === 'venues' ? 'id' : 'venue_id';
@@ -710,6 +738,9 @@ describe('least privilege of the runtime role', () => {
           "analytics_products": "SELECT",
           "audit_logs": "INSERT SELECT",
           "categories": "INSERT SELECT UPDATE",
+          "floor_plan_revision_tables": "DELETE INSERT SELECT",
+          "floor_plan_revisions": "DELETE INSERT SELECT UPDATE",
+          "floor_plans": "INSERT SELECT UPDATE",
           "guest_sessions": "DELETE INSERT SELECT UPDATE",
           "idempotency_keys": "DELETE INSERT SELECT UPDATE",
           "media_assets": "INSERT SELECT UPDATE",
@@ -839,6 +870,7 @@ describe('least privilege of the runtime role', () => {
     'analytics_daily',
     'analytics_hourly',
     'analytics_products',
+    'floor_plans',
     ...AUTH_TABLES,
   ])('cannot DELETE from %s', async (table) => {
     expect(await asA(`DELETE FROM ${table}`)).toBe(PERMISSION_DENIED);

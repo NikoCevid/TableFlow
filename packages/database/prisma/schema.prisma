@@ -123,6 +123,20 @@ enum MfaFactorType {
   @@map("mfa_factor_type")
 }
 
+enum FloorPlanState {
+  LOCKED
+  UNLOCKED
+
+  @@map("floor_plan_state")
+}
+
+enum FloorPlanRevisionKind {
+  DRAFT
+  PUBLISHED
+
+  @@map("floor_plan_revision_kind")
+}
+
 // ---------------------------------------------------------------------------
 // Core: users, venues, memberships, invitations
 // ---------------------------------------------------------------------------
@@ -153,6 +167,7 @@ model User {
   mfaFactor           MfaFactor?
   mfaRecoveryCodes    MfaRecoveryCode[]
   passwordResetTokens PasswordResetToken[]
+  floorPlanRevisions  FloorPlanRevision[]
 
   @@unique([email], where: raw("deleted_at IS NULL"))
   @@map("users")
@@ -203,6 +218,7 @@ model Venue {
   analyticsDirtyDays  AnalyticsDirtyDay[]
   analyticsDaily      AnalyticsDaily[]
   analyticsHourly     AnalyticsHourly[]
+  floorPlans          FloorPlan[]
 
   @@map("venues")
 }
@@ -277,10 +293,78 @@ model Table {
   qrCodes       QrCode[]
   guestSessions GuestSession[]
   orders        Order[]
+  placements    FloorPlanRevisionTable[]
 
   @@unique([venueId, id])
   @@unique([venueId, number], where: raw("deleted_at IS NULL"))
   @@map("tables")
+}
+
+/// One space of a venue ("Unutra", "Terasa") with its layout (A-183).
+model FloorPlan {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  venueId         String         @map("venue_id") @db.Uuid
+  name            String
+  sortOrder       Int            @default(0) @map("sort_order")
+  state           FloorPlanState @default(UNLOCKED)
+  /// The revision staff see. Null until the first publication.
+  publishedNumber Int?           @map("published_number")
+  /// Optimistic concurrency token (If-Match / ETag).
+  version         Int            @default(0)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime?      @map("deleted_at") @db.Timestamptz(3)
+
+  venue     Venue               @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revisions FloorPlanRevision[]
+
+  @@unique([venueId, id])
+  @@unique([venueId, name], where: raw("deleted_at IS NULL"))
+  @@map("floor_plans")
+}
+
+/// A layout as a validated JSON document: one draft at most, and the published
+/// versions, which never change (trigger).
+model FloorPlanRevision {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  venueId         String                @map("venue_id") @db.Uuid
+  floorPlanId     String                @map("floor_plan_id") @db.Uuid
+  kind            FloorPlanRevisionKind
+  /// 1, 2, 3... for published versions; null for the draft.
+  number          Int?
+  document        Json
+  createdByUserId String                @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  floorPlan FloorPlan                @relation(fields: [venueId, floorPlanId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy User                     @relation(fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tables    FloorPlanRevisionTable[]
+
+  @@unique([venueId, id])
+  @@unique([floorPlanId, number])
+  /// At most one draft per floor plan.
+  @@unique([floorPlanId], where: raw("kind = 'DRAFT'::floor_plan_revision_kind"))
+  @@index([venueId, floorPlanId])
+  @@index([createdByUserId])
+  @@map("floor_plan_revisions")
+}
+
+/// The real tables a revision places: the foreign key the JSON document cannot give.
+model FloorPlanRevisionTable {
+  venueId    String @map("venue_id") @db.Uuid
+  revisionId String @map("revision_id") @db.Uuid
+  tableId    String @map("table_id") @db.Uuid
+  /// The element of the document that draws this table.
+  elementId  String @map("element_id") @db.Uuid
+
+  revision FloorPlanRevision @relation(fields: [venueId, revisionId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
+  table    Table             @relation(fields: [venueId, tableId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([revisionId, tableId])
+  @@index([venueId, revisionId])
+  @@index([venueId, tableId])
+  @@map("floor_plan_revision_tables")
 }
 
 /// A printed QR code. The token itself is never stored: only its SHA-256 hash

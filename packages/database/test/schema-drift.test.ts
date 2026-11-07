@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import {
   ACCEPTANCE_MODES,
   ACTOR_TYPES,
+  FLOOR_PLAN_REVISION_KINDS,
+  FLOOR_PLAN_STATES,
   GUEST_SESSION_STATUSES,
   MEDIA_STATUSES,
   MEMBER_STATUSES,
@@ -66,7 +68,7 @@ function defaultMatches(expectedDefault: ExpectedDefault, actual: string | null)
 }
 
 describe('parser sanity', () => {
-  it('found every model and enum of the Lite schema (32 tables)', () => {
+  it('found every model and enum of the Lite schema (35 tables)', () => {
     expect(expected.tables.map((table) => table.name).sort()).toEqual([
       'analytics_daily',
       'analytics_dirty_days',
@@ -74,6 +76,9 @@ describe('parser sanity', () => {
       'analytics_products',
       'audit_logs',
       'categories',
+      'floor_plan_revision_tables',
+      'floor_plan_revisions',
+      'floor_plans',
       'guest_sessions',
       'idempotency_keys',
       'media_assets',
@@ -101,7 +106,7 @@ describe('parser sanity', () => {
       'venue_members',
       'venues',
     ]);
-    expect(expected.enums).toHaveLength(11);
+    expect(expected.enums).toHaveLength(13);
     expect(expected.previewFeatures).toContain('partialIndexes');
   });
 
@@ -233,6 +238,7 @@ describe('schema.prisma conventions', () => {
       .sort();
     expect(softDeleted).toEqual([
       'categories',
+      'floor_plans',
       'media_assets',
       'modifier_groups',
       'modifiers',
@@ -258,6 +264,8 @@ describe('schema.prisma conventions', () => {
       order_status: [...ORDER_STATUSES],
       actor_type: [...ACTOR_TYPES],
       mfa_factor_type: [...MFA_FACTOR_TYPES],
+      floor_plan_state: [...FLOOR_PLAN_STATES],
+      floor_plan_revision_kind: [...FLOOR_PLAN_REVISION_KINDS],
     });
   });
 });
@@ -416,7 +424,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.indexes.map((index) => `${table.name}: ${describeIndex(index)}`))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(74);
+    expect(actual.length).toBe(83);
   });
 
   it('has exactly the modelled foreign keys: name, columns, target, actions', async () => {
@@ -482,7 +490,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.foreignKeys.map((key) => format(table.name, key)))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(45);
+    expect(actual.length).toBe(50);
   });
 
   it('there are no sequences: numbering uses counter tables, ids come from the application', async () => {
@@ -497,7 +505,7 @@ describe('the migrated database matches schema.prisma', () => {
     const tenantTables = expected.tables
       .filter((table) => table.columns.some((column) => column.name === 'venue_id'))
       .map((table) => table.name);
-    expect(tenantTables).toHaveLength(25);
+    expect(tenantTables).toHaveLength(28);
     const result = await db.owner.query<{ name: string }>(
       `SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity

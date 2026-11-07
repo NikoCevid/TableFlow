@@ -15,6 +15,8 @@ export const DOMAIN_EVENT_TYPES = [
    * only; the order itself does not change (version stays).
    */
   'order.escalated',
+  /** What staff see of a floor plan changed (published, renamed, removed). Staff only. */
+  'floor_plan.changed',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
@@ -35,7 +37,7 @@ export const ORDER_STATUS_EVENT: Readonly<Record<OrderStatus, DomainEventType>> 
  */
 export interface RealtimeEvent {
   readonly type: DomainEventType;
-  /** Aggregate id (order id). */
+  /** Aggregate id: the order, or the floor plan for `floor_plan.changed`. */
   readonly id: string;
   /** Aggregate version after the change. */
   readonly version: number;
@@ -61,5 +63,5 @@ export const REALTIME = {
   endedEventName: 'ended',
 } as const;
 
-export const OUTBOX_AGGREGATES = ['order'] as const;
+export const OUTBOX_AGGREGATES = ['order', 'floor_plan'] as const;
 export type OutboxAggregate = (typeof OUTBOX_AGGREGATES)[number];

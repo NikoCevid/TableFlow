@@ -8,6 +8,13 @@
 export const ROLES = ['OWNER', 'MANAGER', 'WAITER', 'KITCHEN'] as const;
 export type Role = (typeof ROLES)[number];
 
+/** LOCKED: the published layout is fixed. UNLOCKED: a draft is being edited (A-183). */
+export const FLOOR_PLAN_STATES = ['LOCKED', 'UNLOCKED'] as const;
+export type FloorPlanState = (typeof FLOOR_PLAN_STATES)[number];
+
+export const FLOOR_PLAN_REVISION_KINDS = ['DRAFT', 'PUBLISHED'] as const;
+export type FloorPlanRevisionKind = (typeof FLOOR_PLAN_REVISION_KINDS)[number];
+
 export const MEMBER_STATUSES = ['ACTIVE', 'DISABLED'] as const;
 export type MemberStatus = (typeof MEMBER_STATUSES)[number];
 
