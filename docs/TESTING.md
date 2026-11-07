@@ -327,7 +327,12 @@ no mark on status change) are all caught.
 - `apps/web/e2e/security.spec.ts` (and a check in `admin.spec.ts`): a fresh
   nonce per response on every script tag, page and API headers, no stack in
   errors, and zero CSP violations on staff, guest and admin pages.
-- `apps/api/test/rbac.test.ts`: every change is rate limited; report reads are.
+- `apps/api/test/rbac.test.ts`: every change is rate limited; report reads are;
+  a platform route names a venue only for its floor plans (A-183).
+- `apps/api/test/floor-plans.test.ts`: the life of a floor plan, who may do what,
+  and that the module touches nothing else of a venue.
+  `packages/database/test/floor-plans.test.ts`: what the database guarantees by
+  itself (foreign keys across venues, immutable published versions).
 - `apps/api/test/http.test.ts`: `X-Frame-Options: DENY`, server timeouts.
 - `apps/api/test/chaos.test.ts`: starts its own `redis-server`, kills it in the
   middle of the service, checks orders are still taken, events wait and are

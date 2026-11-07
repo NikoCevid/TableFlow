@@ -44,7 +44,10 @@ Every route carries exactly one of:
   session. Nothing in the request body, query or headers can supply a role, a
   venue or a user.
 - A platform administrator has no membership and therefore no access to venue
-  routes.
+  routes. The one exception (A-183): `/platform/venues/:venueId/floor-plans...`,
+  a venue's floor plans and tables and nothing else, audited as PLATFORM. RLS
+  does not narrow it further: the API and the module boundary do, each held by a
+  test.
 - While a second factor is pending, every route answers 403 `MFA_REQUIRED`
   except the MFA endpoints, `GET /auth/me` (which then lists no memberships) and
   logout. This list is pinned by a test generated from the route table.
@@ -160,7 +163,8 @@ Rule names (for `RATE_LIMIT_OVERRIDES`, see [ENVIRONMENT.md](./ENVIRONMENT.md)):
 `guestSessionCreatePerCode`, `guestReadPerSession`, `guestReadPerIp`,
 `guestMediaPerSession`, `guestMediaPerIp`, `guestOrderCreatePerSession`,
 `guestOrderCreatePerIp`, `orderWritePerUser`, `staffWritePerUser`,
-`reportReadPerUser`, `platformWritePerUser`, `realtimeConnectPerIp`.
+`reportReadPerUser`, `platformWritePerUser`, `floorPlanWritePerUser`,
+`realtimeConnectPerIp`.
 
 When Redis is unavailable (or does not answer within a second):
 

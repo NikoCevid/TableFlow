@@ -40,7 +40,7 @@ Roles are **infrastructure**, created by `infrastructure/postgres/init/01-roles.
 The migrations grant privileges to both roles by name, so they must exist
 before migrating.
 
-## Tables (33)
+## Tables (35)
 
 Four migrations:
 
@@ -51,16 +51,17 @@ Four migrations:
 | `20261006200000_guest_access`   | no new table: a guest session's code must belong to its table (composite foreign key); `resolve_guest_session` follows the QR code; triggers on `qr_codes` and `guest_sessions` |
 | `20261006230000_menu_integrity` | no new table: the life of a media asset, its derived storage key, the image a product may show, modifiers that stay in their group                                              |
 
-| Group     | Tables                                                                                                |
-| --------- | ----------------------------------------------------------------------------------------------------- |
-| Core      | `users`, `venues`, `venue_members`, `venue_invitations`                                               |
-| Space     | `tables`, `qr_codes`, `guest_sessions`                                                                |
-| Menu      | `categories`, `media_assets`, `products`, `modifier_groups`, `modifiers`, `product_modifier_groups`   |
-| Orders    | `orders`, `order_items`, `order_item_modifiers`, `order_status_history`                               |
-| System    | `idempotency_keys`, `venue_event_counters`, `order_number_counters`, `outbox_events`, `audit_logs`    |
-| Auth      | `user_credentials`, `user_sessions`, `mfa_factors`, `mfa_recovery_codes`, `password_reset_tokens`     |
-| Worker    | `order_escalations` (fifth migration)                                                                 |
-| Analytics | `analytics_daily`, `analytics_hourly`, `analytics_products`, `analytics_dirty_days` (sixth migration) |
+| Group       | Tables                                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------------- |
+| Core        | `users`, `venues`, `venue_members`, `venue_invitations`                                               |
+| Space       | `tables`, `qr_codes`, `guest_sessions`                                                                |
+| Menu        | `categories`, `media_assets`, `products`, `modifier_groups`, `modifiers`, `product_modifier_groups`   |
+| Orders      | `orders`, `order_items`, `order_item_modifiers`, `order_status_history`                               |
+| System      | `idempotency_keys`, `venue_event_counters`, `order_number_counters`, `outbox_events`, `audit_logs`    |
+| Auth        | `user_credentials`, `user_sessions`, `mfa_factors`, `mfa_recovery_codes`, `password_reset_tokens`     |
+| Worker      | `order_escalations` (fifth migration)                                                                 |
+| Analytics   | `analytics_daily`, `analytics_hourly`, `analytics_products`, `analytics_dirty_days` (sixth migration) |
+| Floor plans | `floor_plans`, `floor_plan_revisions`, `floor_plan_revision_tables` (`20261107120000_floor_plans`)    |
 
 `users` and `venues` are global tables; the other twenty of the first five
 groups carry `venue_id` (`audit_logs.venue_id` is nullable for authentication
@@ -230,6 +231,29 @@ to read the code from a `pg` or Prisma error.
   moved to the back (`failed`) and the others go on. Answers
   `computed | none | busy | failed`.
 - Existing days with orders are marked by the migration (backfill).
+
+### Floor plans
+
+`20261107120000_floor_plans` (A-183). Additive; a venue without a plan works as
+before.
+
+- `floor_plans`: one space of a venue. `state` LOCKED or UNLOCKED (a locked plan
+  must have a `published_number`, CHECK), `version` for If-Match, soft delete, name
+  unique among live plans of the venue.
+- `floor_plan_revisions`: a layout as one JSON `document` (the API validates it;
+  the database checks it is an object of at most 200 KB). At most one DRAFT per
+  plan (partial unique index); PUBLISHED versions are numbered and immutable
+  (trigger, `TF001`, also for the owner role). A draft never turns into a published
+  version: publishing inserts a new row and deletes the draft.
+- `floor_plan_revision_tables`: the real tables a revision places, with composite
+  foreign keys to `floor_plan_revisions` and `tables`, so a revision cannot place a
+  table of another venue. Rows are never updated, and those of a published version
+  never deleted (trigger). Tables are soft-deleted, so the foreign key always holds.
+
+All three have `venue_id`, the `tenant_isolation` policy and the immutability
+trigger where they can be updated. Runtime role: `floor_plans` no DELETE (soft
+delete); `floor_plan_revisions` everything but TRUNCATE; `floor_plan_revision_tables`
+no UPDATE.
 
 ## Row Level Security
 

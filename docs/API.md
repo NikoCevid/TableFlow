@@ -223,6 +223,80 @@ All need `qr.manage` (OWNER, MANAGER).
 - The image is 404 for a table without an active code. Tables created by the
   development seed have codes but no stored image; rotate to get one.
 
+## Floor plans (A-183)
+
+Staff read what is published:
+
+| Method and path                    | Permission   | Success                                                                                                                        |
+| ---------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /venues/:venueId/floor-plans` | `table.read` | 200 `{ plans: [{ id, name, sortOrder, publishedNumber, document }], tables: [{ id, number, name, capacity }] }`; never a draft |
+
+`tables` lists the live tables the plans place: an element whose table is not
+listed was deleted after the publication and is not drawn. `floor_plan.changed`
+in the venue's events says to read again. A venue without a plan gets empty lists.
+
+Only a platform administrator changes anything, under
+`/platform/venues/:venueId/floor-plans`. Any venue member gets 403; an unknown
+venue 404; a venue that is not active 403. Every change is audited as
+`actor_type = PLATFORM`.
+
+| Method and path                 | Headers    | Body                      | Success                                                                                                   |
+| ------------------------------- | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `GET /`                         |            |                           | 200 summaries: `{ id, name, sortOrder, state, publishedNumber, hasDraft, version, createdAt, updatedAt }` |
+| `POST /`                        |            | `{ name, sortOrder? }`    | 201 detail (summary + `draft`, `published`): UNLOCKED, with an empty draft                                |
+| `GET /:planId`                  |            |                           | 200 detail, `ETag: "<version>"`                                                                           |
+| `PATCH /:planId`                | `If-Match` | `{ name?, sortOrder? }`   | 200 detail                                                                                                |
+| `DELETE /:planId`               | `If-Match` |                           | 204 (soft); its tables stay                                                                               |
+| `POST /:planId/unlock`          | `If-Match` |                           | 200 `{ changed, plan }`: a draft starts from the published version                                        |
+| `PUT /:planId/draft`            | `If-Match` | the document              | 200 `{ changed, version }`; the same document again: `changed: false`                                     |
+| `POST /:planId/publish`         | `If-Match` |                           | 200 `{ changed, plan }`: the draft becomes the published version, LOCKED                                  |
+| `POST /:planId/discard-draft`   | `If-Match` |                           | 200 `{ changed, plan }`: back to the published version, LOCKED                                            |
+| `GET /tables`                   |            |                           | 200 the venue's tables                                                                                    |
+| `POST /tables`                  |            | as `POST .../tables`      | 201 `{ table, qrCode }` (the URL is shown once)                                                           |
+| `PATCH /tables/:tableId`        | `If-Match` | as `PATCH .../tables/:id` | 200 the table                                                                                             |
+| `DELETE /tables/:tableId`       | `If-Match` |                           | 204 (soft); 409 `table_has_open_orders` while orders are in play                                          |
+| `GET /tables/:tableId/qr/image` |            |                           | 200 `image/png` as an attachment                                                                          |
+
+The document:
+
+```json
+{
+  "schemaVersion": 1,
+  "width": 2000,
+  "height": 1200,
+  "elements": [
+    {
+      "id": "<uuid>",
+      "type": "table",
+      "shape": "round",
+      "tableId": "<uuid>",
+      "x": 100,
+      "y": 100,
+      "w": 80,
+      "h": 80,
+      "rotation": 0
+    }
+  ]
+}
+```
+
+- Units are centimetres. `width`/`height` 100-20000; `x`, `y` from 0, and an
+  element stays inside the plan; `w`, `h` 10-20000; `rotation` 0-359; integers
+  only. At most 400 elements, drawn in array order.
+- Types: `table` (`shape`: `round`, `square`, `rectangle`; `tableId`; round and
+  square are as wide as high), `zone` (`material`: `wood`, `tile`, `terrace`,
+  `carpet`), `label` (`text`, 1-60 characters of plain text, `<` and `>` refused),
+  and `wall`, `door`, `window`, `bar`, `bar_stool`, `wc`, `kitchen`, `plant`,
+  `pillar` with no further fields. Unknown fields and types: 422.
+- Errors: 409 `VERSION_CONFLICT`; 409 `CONFLICT` with `reason` `floor_plan_locked`,
+  `floor_plan_never_published`, `floor_plan_name_taken`, `too_many_floor_plans`, or
+  `table_on_another_floor_plan` with `table_ids`; 422 `unknown_table` with
+  `table_ids`: a table that is not a live table of this venue.
+- `unlock` and `discard-draft` when it is already so: 200 `changed: false`,
+  whatever version was sent.
+- Rate limit `floorPlanWritePerUser` 600 / 10 min (fails open); creating a table
+  `qrGeneratePerUser`.
+
 ## Menu administration (`/venues/:venueId`)
 
 Reading needs `menu.read` (every role), changing needs `menu.write` (owner,
@@ -506,7 +580,8 @@ accepted in the last 15 minutes (A-182).
   `{ reason: "accept_or_reject_instead" }` — accept or reject it. Already
   acknowledged or finished: 200 `changed: false`.
 - Each change writes the status history, an outbox event (`order.confirmed`,
-  `order.cancelled`, `order.acknowledged`; payload `{ version, status }`) and, for a
+  `order.cancelled`, `order.acknowledged`; payload `{ version, status }`; a floor
+  plan writes `floor_plan.changed`, staff only, A-183) and, for a
   cancellation, an audit entry, all in one transaction.
 - Rate limit `orderWritePerUser` 1200 / 10 min (fails open).
 

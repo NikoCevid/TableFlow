@@ -981,6 +981,41 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   ended to make room, and when a table may be deleted. The board's list
   (`board=true`) takes one indexed branch per reason: as a single OR the planner
   walked the venue's orders by id, 3.5 s at 1.4 million orders.
+- **A-183 Floor plans, and a narrow exception for the platform administrator**
+  (changes the approved rule "a platform administrator has no access to venue
+  data"). The operator of the platform lays out a venue's floor plan on site, so
+  `/platform/venues/:venueId/floor-plans...` lets a platform administrator read
+  and change that venue's floor plans and tables, including creating a table with
+  its QR code and downloading its image. Nothing else: no orders, guests, staff,
+  settings or analytics. Every change goes to the venue's own `audit_logs` as
+  `actor_type = PLATFORM` with their user id, so the owner can read it. OWNER,
+  MANAGER, WAITER and KITCHEN only read what is published (`table.read`).
+  **Limit of this exception:** RLS scopes by venue, not by table, so a transaction
+  of this path could technically read the venue's other rows. What holds it are
+  the API and the module boundary: a route test allows `:venueId` on a platform
+  route only under this path, and another fails if the module touches orders,
+  guests, members, menu or reports. **Model:** a layout is one validated JSON
+  document per revision (one draft at most; published versions are immutable, by
+  trigger), plus `floor_plan_revision_tables`, the real foreign key to `tables`
+  the document cannot give. Rows per element would make every publication copy
+  hundreds of rows and every drag a write, for queries nobody runs. **Tables stay
+  live:** number, name and places are read from `tables`, never copied. A table
+  soft-deleted after publication stays in the immutable document and staff simply
+  get no such table, and the next draft drops it. **Locking:** LOCKED shows the
+  published version, which cannot change; UNLOCKED edits a draft while staff go on
+  seeing the published one. `floor_plan.changed` (staff only) tells boards to read
+  again. A table is on one space: a draft cannot take a table another plan holds,
+  and publishing is refused while another plan's published version still shows it,
+  so a table moves by publishing the plan it leaves first. **Audit of a draft:**
+  it saves itself every few seconds, so one row per save holds only the elements
+  that changed; the same document again writes nothing. Publication records the
+  numbers, and the document stays in its immutable revision. **Limits:** 400
+  elements (a plan that size stays under the 100 KB body limit, which is not
+  raised), 20 plans per venue, `floorPlanWritePerUser` 600 / 10 min. A new table
+  exists at once, also before publication: its QR code works, and its orders show
+  among the tables outside the plan. The board's table states come from the
+  orders it already holds (`tableStates`): no new query or index, and the plan and
+  the list cannot disagree.
 
 ### Configuration
 
