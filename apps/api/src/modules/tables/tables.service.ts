@@ -6,8 +6,12 @@ import type { QrStatus } from '@tableflow/types';
 import type { CreateTableInput, UpdateTableInput } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
-import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
-import { assertStillPermitted } from '../../common/security/staff-access.ts';
+import type { RequestMeta } from '../../common/http/request-context.ts';
+import {
+  type VenueActor,
+  actorTypeOf,
+  assertActorStillPermitted,
+} from '../../common/security/staff-access.ts';
 import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
 import { CLOCK, ENV, LOGGER, STORAGE_PROVIDER } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
@@ -134,7 +138,7 @@ export class TablesService {
     @Inject(RealtimeService) private readonly realtime: RealtimeService,
   ) {}
 
-  private context(principal: StaffPrincipal) {
+  private context(principal: VenueActor) {
     return { venueId: principal.venueId, userId: principal.userId };
   }
 
@@ -174,7 +178,7 @@ export class TablesService {
    * image is kept: an orphaned image of an unregistered token opens nothing.
    */
   private async discardUnlessRegistered(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     code: PreparedCode,
     requestId: string,
   ): Promise<void> {
@@ -250,7 +254,7 @@ export class TablesService {
    */
   private async lockTable(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     tableId: string,
   ): Promise<void> {
     const rows = await tx.$queryRaw<{ id: string }[]>`
@@ -267,7 +271,7 @@ export class TablesService {
    */
   private async assertActiveCode(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     tableId: string,
     expectedActiveId: string | null,
   ): Promise<void> {
@@ -288,7 +292,7 @@ export class TablesService {
    */
   private async retireCodes(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     tableId: string,
     options: {
       readonly as: 'ROTATED' | 'REVOKED';
@@ -344,7 +348,7 @@ export class TablesService {
   // Tables
   // ---------------------------------------------------------------------------
 
-  async list(principal: StaffPrincipal): Promise<TableView[]> {
+  async list(principal: VenueActor): Promise<TableView[]> {
     const rows = await this.db.run(this.context(principal), (tx) =>
       tx.table.findMany({
         where: { venueId: principal.venueId, deletedAt: null },
@@ -356,7 +360,7 @@ export class TablesService {
     return rows.map(({ qrCodes, ...table }) => ({ ...table, hasActiveQrCode: qrCodes.length > 0 }));
   }
 
-  async get(principal: StaffPrincipal, tableId: string): Promise<TableView> {
+  async get(principal: VenueActor, tableId: string): Promise<TableView> {
     const row = await this.db.run(this.context(principal), (tx) =>
       tx.table.findFirst({
         where: { id: tableId, venueId: principal.venueId, deletedAt: null },
@@ -370,7 +374,7 @@ export class TablesService {
 
   /** Creates a table together with its first QR code. */
   async create(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     input: CreateTableInput,
     meta: RequestMeta,
   ): Promise<{ table: TableView; qrCode: NewQrCodeView }> {
@@ -381,7 +385,7 @@ export class TablesService {
     try {
       const table = await this.db.run(this.context(principal), async (tx) => {
         // Exclusive: also serialises table creation of the venue, so the limit below is exact.
-        await assertStillPermitted(tx, principal, 'table.write', 'exclusive');
+        await assertActorStillPermitted(tx, principal, 'table.write', 'exclusive');
         const count = await tx.table.count({
           where: { venueId: principal.venueId, deletedAt: null },
         });
@@ -416,7 +420,7 @@ export class TablesService {
 
         await this.audit.record(tx, {
           venueId: principal.venueId,
-          actorType: 'STAFF',
+          actorType: actorTypeOf(principal),
           actorUserId: principal.userId,
           action: 'table.created',
           entityType: 'table',
@@ -433,7 +437,7 @@ export class TablesService {
         });
         await this.audit.record(tx, {
           venueId: principal.venueId,
-          actorType: 'STAFF',
+          actorType: actorTypeOf(principal),
           actorUserId: principal.userId,
           action: 'qr.created',
           entityType: 'qr_code',
@@ -461,7 +465,7 @@ export class TablesService {
    * (If-Match); a stale one changes nothing.
    */
   async update(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     tableId: string,
     input: UpdateTableInput,
     expectedVersion: number,
@@ -469,7 +473,7 @@ export class TablesService {
   ): Promise<TableView> {
     try {
       const view = await this.db.run(this.context(principal), async (tx) => {
-        await assertStillPermitted(tx, principal, 'table.write');
+        await assertActorStillPermitted(tx, principal, 'table.write');
         await this.lockTable(tx, principal, tableId);
         const before = await tx.table.findFirst({
           where: { id: tableId, venueId: principal.venueId, deletedAt: null },
@@ -505,7 +509,7 @@ export class TablesService {
 
         await this.audit.record(tx, {
           venueId: principal.venueId,
-          actorType: 'STAFF',
+          actorType: actorTypeOf(principal),
           actorUserId: principal.userId,
           action: 'table.updated',
           entityType: 'table',
@@ -536,14 +540,14 @@ export class TablesService {
    * the table changed since the editor read it (`expectedVersion`, If-Match).
    */
   async remove(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     tableId: string,
     expectedVersion: number,
     meta: RequestMeta,
   ): Promise<void> {
     const now = this.clock.now();
     const imageKeys = await this.db.run(this.context(principal), async (tx) => {
-      await assertStillPermitted(tx, principal, 'table.write');
+      await assertActorStillPermitted(tx, principal, 'table.write');
       await this.lockTable(tx, principal, tableId);
       const before = await tx.table.findFirst({
         where: { id: tableId, venueId: principal.venueId, deletedAt: null },
@@ -578,7 +582,7 @@ export class TablesService {
 
       await this.audit.record(tx, {
         venueId: principal.venueId,
-        actorType: 'STAFF',
+        actorType: actorTypeOf(principal),
         actorUserId: principal.userId,
         action: 'table.deleted',
         entityType: 'table',
@@ -589,7 +593,7 @@ export class TablesService {
       for (const code of retired.ended) {
         await this.audit.record(tx, {
           venueId: principal.venueId,
-          actorType: 'STAFF',
+          actorType: actorTypeOf(principal),
           actorUserId: principal.userId,
           action: 'qr.revoked',
           entityType: 'qr_code',
@@ -609,7 +613,7 @@ export class TablesService {
   // QR codes
   // ---------------------------------------------------------------------------
 
-  async qrCodes(principal: StaffPrincipal, tableId: string): Promise<TableQrView> {
+  async qrCodes(principal: VenueActor, tableId: string): Promise<TableQrView> {
     const now = this.clock.now();
     const codes = await this.db.run(this.context(principal), async (tx) => {
       const table = await tx.table.findFirst({
@@ -643,7 +647,7 @@ export class TablesService {
    * Also the way to give a code to a table that has none (after a revocation).
    */
   async rotate(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     tableId: string,
     graceMinutes: number,
     expectedActiveId: string | null,
@@ -658,7 +662,7 @@ export class TablesService {
       imageKeys = await this.db.run(this.context(principal), async (tx) => {
         // Serialises rotations of one table: two at once produce two codes in
         // sequence, never two ACTIVE codes.
-        await assertStillPermitted(tx, principal, 'qr.manage');
+        await assertActorStillPermitted(tx, principal, 'qr.manage');
         await this.lockTable(tx, principal, tableId);
         await this.assertActiveCode(tx, principal, tableId, expectedActiveId);
         const retired = await this.retireCodes(
@@ -672,7 +676,7 @@ export class TablesService {
 
         await this.audit.record(tx, {
           venueId: principal.venueId,
-          actorType: 'STAFF',
+          actorType: actorTypeOf(principal),
           actorUserId: principal.userId,
           action: 'qr.rotated',
           entityType: 'qr_code',
@@ -709,14 +713,14 @@ export class TablesService {
    * cannot scan in and existing guest sessions end. `rotate` issues a new code.
    */
   async revoke(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     tableId: string,
     expectedActiveId: string | null,
     meta: RequestMeta,
   ): Promise<void> {
     const now = this.clock.now();
     const imageKeys = await this.db.run(this.context(principal), async (tx) => {
-      await assertStillPermitted(tx, principal, 'qr.manage');
+      await assertActorStillPermitted(tx, principal, 'qr.manage');
       await this.lockTable(tx, principal, tableId);
       await this.assertActiveCode(tx, principal, tableId, expectedActiveId);
       const retired = await this.retireCodes(
@@ -732,7 +736,7 @@ export class TablesService {
       for (const code of retired.ended) {
         await this.audit.record(tx, {
           venueId: principal.venueId,
-          actorType: 'STAFF',
+          actorType: actorTypeOf(principal),
           actorUserId: principal.userId,
           action: 'qr.revoked',
           entityType: 'qr_code',
@@ -749,7 +753,7 @@ export class TablesService {
 
   /** The image of the table's ACTIVE code, with a file name for printing. */
   async qrImage(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     tableId: string,
   ): Promise<StoredObject & { readonly filename: string }> {
     const found = await this.db.run(this.context(principal), (tx) =>

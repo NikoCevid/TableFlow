@@ -104,6 +104,8 @@ describe('policy coverage (deny by default)', () => {
     expect(Object.fromEntries(routes.map((route) => [label(route), describePolicy(route)])))
       .toMatchInlineSnapshot(`
         {
+          "DELETE /platform/venues/:venueId/floor-plans/:planId": "platform_admin limits[floorPlanWritePerUser/user]",
+          "DELETE /platform/venues/:venueId/floor-plans/tables/:tableId": "platform_admin limits[floorPlanWritePerUser/user]",
           "DELETE /venues/:venueId/categories/:categoryId": "permission(menu.write) limits[menuWritePerUser/user]",
           "DELETE /venues/:venueId/invitations/:invitationId": "permission(member.invite) limits[staffWritePerUser/user]",
           "DELETE /venues/:venueId/media/:mediaId": "permission(menu.write) limits[mediaWritePerUser/user]",
@@ -121,6 +123,10 @@ describe('policy coverage (deny by default)', () => {
           "GET /guest/session": "guest limits[guestReadPerSession/guest!,guestReadPerIp/ip!]",
           "GET /health": "public",
           "GET /platform/venues": "platform_admin",
+          "GET /platform/venues/:venueId/floor-plans": "platform_admin",
+          "GET /platform/venues/:venueId/floor-plans/:planId": "platform_admin",
+          "GET /platform/venues/:venueId/floor-plans/tables": "platform_admin",
+          "GET /platform/venues/:venueId/floor-plans/tables/:tableId/qr/image": "platform_admin",
           "GET /ready": "public",
           "GET /venues": "authenticated",
           "GET /venues/:venueId": "permission(venue.read)",
@@ -129,6 +135,7 @@ describe('policy coverage (deny by default)', () => {
           "GET /venues/:venueId/categories": "permission(menu.read)",
           "GET /venues/:venueId/categories/:categoryId": "permission(menu.read)",
           "GET /venues/:venueId/events": "permission(order.read)",
+          "GET /venues/:venueId/floor-plans": "permission(table.read)",
           "GET /venues/:venueId/invitations": "permission(member.invite)",
           "GET /venues/:venueId/media": "permission(menu.read)",
           "GET /venues/:venueId/media/:mediaId": "permission(menu.read)",
@@ -146,6 +153,8 @@ describe('policy coverage (deny by default)', () => {
           "GET /venues/:venueId/tables/:tableId": "permission(table.read)",
           "GET /venues/:venueId/tables/:tableId/qr": "permission(qr.manage)",
           "GET /venues/:venueId/tables/:tableId/qr/image": "permission(qr.manage)",
+          "PATCH /platform/venues/:venueId/floor-plans/:planId": "platform_admin limits[floorPlanWritePerUser/user]",
+          "PATCH /platform/venues/:venueId/floor-plans/tables/:tableId": "platform_admin limits[floorPlanWritePerUser/user]",
           "PATCH /venues/:venueId": "permission(venue.update) limits[staffWritePerUser/user]",
           "PATCH /venues/:venueId/categories/:categoryId": "permission(menu.write) limits[menuWritePerUser/user]",
           "PATCH /venues/:venueId/members/:memberId": "permission(member.disable) limits[staffWritePerUser/user]",
@@ -166,6 +175,11 @@ describe('policy coverage (deny by default)', () => {
           "POST /guest/orders": "guest limits[guestOrderCreatePerSession/guest!,guestOrderCreatePerIp/ip!]",
           "POST /guest/sessions": "public limits[guestSessionCreatePerCodeAndIp/qrTokenAndIp!,guestSessionCreatePerIp/ip!,guestSessionCreatePerCode/qrToken!]",
           "POST /platform/venues": "platform_admin limits[platformWritePerUser/user]",
+          "POST /platform/venues/:venueId/floor-plans": "platform_admin limits[floorPlanWritePerUser/user]",
+          "POST /platform/venues/:venueId/floor-plans/:planId/discard-draft": "platform_admin limits[floorPlanWritePerUser/user]",
+          "POST /platform/venues/:venueId/floor-plans/:planId/publish": "platform_admin limits[floorPlanWritePerUser/user]",
+          "POST /platform/venues/:venueId/floor-plans/:planId/unlock": "platform_admin limits[floorPlanWritePerUser/user]",
+          "POST /platform/venues/:venueId/floor-plans/tables": "platform_admin limits[qrGeneratePerUser/user]",
           "POST /venues/:venueId/categories": "permission(menu.write) limits[menuWritePerUser/user]",
           "POST /venues/:venueId/invitations": "permission(member.invite) limits[invitePerUser/user]",
           "POST /venues/:venueId/media": "permission(menu.write) limits[mediaWritePerUser/user]",
@@ -177,6 +191,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /venues/:venueId/products": "permission(menu.write) limits[menuWritePerUser/user]",
           "POST /venues/:venueId/tables": "permission(table.write) limits[qrGeneratePerUser/user]",
           "POST /venues/:venueId/tables/:tableId/qr/rotate": "permission(qr.manage) limits[qrGeneratePerUser/user]",
+          "PUT /platform/venues/:venueId/floor-plans/:planId/draft": "platform_admin limits[floorPlanWritePerUser/user]",
           "PUT /venues/:venueId/media/:mediaId/content": "permission(menu.write) limits[mediaWritePerUser/user]",
         }
       `);
@@ -190,11 +205,25 @@ describe('policy coverage (deny by default)', () => {
   });
 
   it('every route under a venue is protected by a permission (never merely "authenticated")', () => {
-    const venueRoutes = routes.filter((route) => route.path.includes(':venueId'));
+    const venueRoutes = routes.filter(
+      (route) => route.path.includes(':venueId') && !route.path.startsWith('/platform/'),
+    );
     expect(venueRoutes.length).toBeGreaterThanOrEqual(8);
     expect(venueRoutes.filter((route) => route.policy?.kind !== 'permission').map(label)).toEqual(
       [],
     );
+  });
+
+  it('a platform route names a venue only for its floor plans: the exception of A-183 cannot grow', () => {
+    const exception = routes.filter(
+      (route) => route.path.startsWith('/platform/') && route.path.includes(':venueId'),
+    );
+    expect(exception.length).toBeGreaterThan(0);
+    expect(
+      exception
+        .filter((route) => !route.path.startsWith('/platform/venues/:venueId/floor-plans'))
+        .map(label),
+    ).toEqual([]);
   });
 
   it('every route that changes something is rate limited (phase 10 review)', () => {

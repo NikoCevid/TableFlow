@@ -48,7 +48,7 @@ export type RealtimeDelivery =
     };
 
 /** Staff-only events: a guest is never told about them. */
-const STAFF_ONLY: ReadonlySet<DomainEventType> = new Set(['order.escalated']);
+const STAFF_ONLY: ReadonlySet<DomainEventType> = new Set(['order.escalated', 'floor_plan.changed']);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

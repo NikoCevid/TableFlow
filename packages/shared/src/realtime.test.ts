@@ -57,6 +57,17 @@ describe('routeOutboxEvent', () => {
     expect(deliveries.map((d) => d.namespace)).toEqual([REALTIME.staffNamespace]);
   });
 
+  it('a floor plan event goes to the staff and to no guest, whatever its payload', () => {
+    const deliveries = routeOutboxEvent({
+      venueId,
+      seq: 8,
+      type: 'floor_plan.changed',
+      aggregateId: orderId,
+      payload: { version: 2, guestSessionId },
+    });
+    expect(deliveries.map((d) => d.namespace)).toEqual([REALTIME.staffNamespace]);
+  });
+
   it('every known event type reaches the staff', () => {
     for (const type of DOMAIN_EVENT_TYPES) {
       expect(

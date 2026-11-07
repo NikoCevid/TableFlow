@@ -49,3 +49,58 @@ export async function assertStillPermitted(
   // The role as it is now (it may have changed since the request was authorised).
   return actor.role;
 }
+
+/**
+ * A platform administrator acting on one venue's floor plans and tables: the
+ * narrow exception of A-183. Everything else about a venue stays closed to them.
+ */
+export interface PlatformVenueActor {
+  readonly platform: true;
+  readonly userId: string;
+  readonly venueId: string;
+}
+
+export type VenueActor = StaffPrincipal | PlatformVenueActor;
+
+export function actorTypeOf(actor: VenueActor): 'STAFF' | 'PLATFORM' {
+  return 'platform' in actor ? 'PLATFORM' : 'STAFF';
+}
+
+/**
+ * Whether a platform administrator may still act on this venue, re-checked
+ * inside the transaction. Same lock order as `assertStillPermitted`: the venue
+ * row first. An unknown venue is 404, one that is not active 403.
+ */
+export async function assertPlatformActorStillAllowed(
+  tx: TransactionClient,
+  actor: PlatformVenueActor,
+  lock: 'share' | 'exclusive' = 'share',
+): Promise<void> {
+  const rows =
+    lock === 'exclusive'
+      ? await tx.$queryRaw<{ status: string }[]>`
+          SELECT status FROM venues WHERE id = ${actor.venueId}::uuid FOR NO KEY UPDATE`
+      : await tx.$queryRaw<{ status: string }[]>`
+          SELECT status FROM venues WHERE id = ${actor.venueId}::uuid FOR SHARE`;
+  const venue = rows[0];
+  if (venue === undefined) throw new AppError('NOT_FOUND');
+  if (venue.status !== 'ACTIVE') {
+    throw new AppError('FORBIDDEN', { details: { reason: 'venue_inactive' } });
+  }
+  const user = await tx.user.findFirst({
+    where: { id: actor.userId, isPlatformAdmin: true, status: 'ACTIVE', deletedAt: null },
+    select: { id: true },
+  });
+  if (user === null) throw new AppError('FORBIDDEN');
+}
+
+/** `assertStillPermitted` for whichever kind of actor. */
+export async function assertActorStillPermitted(
+  tx: TransactionClient,
+  actor: VenueActor,
+  permission: Permission,
+  lock: 'share' | 'exclusive' = 'share',
+): Promise<void> {
+  if ('platform' in actor) await assertPlatformActorStillAllowed(tx, actor, lock);
+  else await assertStillPermitted(tx, actor, permission, lock);
+}

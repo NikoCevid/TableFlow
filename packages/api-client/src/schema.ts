@@ -437,6 +437,181 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/floor-plans': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The published floor plans of the venue and the tables they place (never a draft) */
+    get: operations['FloorPlansController_published'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/platform/venues/{venueId}/floor-plans/tables': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The tables of the venue, to place them on a floor plan */
+    get: operations['PlatformFloorPlansController_listTables'];
+    put?: never;
+    /** Create a table together with its QR code (the QR URL is returned once) */
+    post: operations['PlatformFloorPlansController_createTable'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/platform/venues/{venueId}/floor-plans/tables/{tableId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete a table (soft): its QR codes stop working. Refused while it has orders in play. Requires If-Match. */
+    delete: operations['PlatformFloorPlansController_removeTable'];
+    options?: never;
+    head?: never;
+    /** Update a table (number, places...). Requires If-Match with its version. */
+    patch: operations['PlatformFloorPlansController_updateTable'];
+    trace?: never;
+  };
+  '/api/v1/platform/venues/{venueId}/floor-plans/tables/{tableId}/qr/image': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download the PNG of the active QR code of a table, to print it */
+    get: operations['PlatformFloorPlansController_qrImage'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/platform/venues/{venueId}/floor-plans': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The floor plans of the venue */
+    get: operations['PlatformFloorPlansController_list'];
+    put?: never;
+    /** Create a floor plan: unlocked, with an empty draft */
+    post: operations['PlatformFloorPlansController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/platform/venues/{venueId}/floor-plans/{planId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One floor plan with its draft and its published layout */
+    get: operations['PlatformFloorPlansController_get'];
+    put?: never;
+    post?: never;
+    /** Delete a floor plan (soft). Its tables stay. Requires If-Match. */
+    delete: operations['PlatformFloorPlansController_remove'];
+    options?: never;
+    head?: never;
+    /** Rename or reorder a floor plan. Requires If-Match with the ETag of GET. */
+    patch: operations['PlatformFloorPlansController_update'];
+    trace?: never;
+  };
+  '/api/v1/platform/venues/{venueId}/floor-plans/{planId}/unlock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Unlock for editing: a draft starts from the published layout, which staff go on seeing */
+    post: operations['PlatformFloorPlansController_unlock'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/platform/venues/{venueId}/floor-plans/{planId}/draft': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Save the draft of an unlocked floor plan. Requires If-Match. */
+    put: operations['PlatformFloorPlansController_saveDraft'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/platform/venues/{venueId}/floor-plans/{planId}/publish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Lock and publish: the draft becomes the version staff see. Requires If-Match. */
+    post: operations['PlatformFloorPlansController_publish'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/platform/venues/{venueId}/floor-plans/{planId}/discard-draft': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Discard the draft and lock again, back to the last published version. Requires If-Match. */
+    post: operations['PlatformFloorPlansController_discardDraft'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/media': {
     parameters: {
       query?: never;
@@ -3536,6 +3711,2479 @@ export interface operations {
       };
       /** @description NOT_FOUND */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  FloorPlansController_published: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            plans: {
+              id: string;
+              name: string;
+              sortOrder: number;
+              publishedNumber: number;
+              document: {
+                /** @enum {number} */
+                schemaVersion: 1;
+                width: number;
+                height: number;
+                elements: (
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'table';
+                      /** @enum {string} */
+                      shape: 'round' | 'square' | 'rectangle';
+                      tableId: string;
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'zone';
+                      /** @enum {string} */
+                      material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type:
+                        | 'wall'
+                        | 'door'
+                        | 'window'
+                        | 'bar'
+                        | 'bar_stool'
+                        | 'wc'
+                        | 'kitchen'
+                        | 'plant'
+                        | 'pillar';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'label';
+                      text: string;
+                    }
+                )[];
+              };
+            }[];
+            tables: {
+              id: string;
+              number: string;
+              name: string | null;
+              capacity: number | null;
+            }[];
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_listTables: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            number: string;
+            name: string | null;
+            capacity: number | null;
+            area: string | null;
+            active: boolean;
+            orderingEnabled: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            hasActiveQrCode: boolean;
+          }[];
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_createTable: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          number: string;
+          name?: string | null;
+          capacity?: number | null;
+          area?: string | null;
+          active?: boolean;
+          orderingEnabled?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            table: {
+              id: string;
+              number: string;
+              name: string | null;
+              capacity: number | null;
+              area: string | null;
+              active: boolean;
+              orderingEnabled: boolean;
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              hasActiveQrCode: boolean;
+            };
+            qrCode: {
+              id: string;
+              tokenPrefix: string;
+              /** @enum {string} */
+              status: 'ACTIVE' | 'ROTATED' | 'REVOKED';
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              rotatedAt: string | null;
+              /** Format: date-time */
+              graceUntil: string | null;
+              hasImage: boolean;
+              url: string;
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_removeTable: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        tableId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT | CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_updateTable: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        tableId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          number?: string;
+          name?: string | null;
+          capacity?: number | null;
+          area?: string | null;
+          active?: boolean;
+          orderingEnabled?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            number: string;
+            name: string | null;
+            capacity: number | null;
+            area: string | null;
+            active: boolean;
+            orderingEnabled: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            hasActiveQrCode: boolean;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT | CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_qrImage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+        tableId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+            sortOrder: number;
+            /** @enum {string} */
+            state: 'LOCKED' | 'UNLOCKED';
+            publishedNumber: number | null;
+            hasDraft: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          }[];
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name: string;
+          sortOrder?: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+            sortOrder: number;
+            /** @enum {string} */
+            state: 'LOCKED' | 'UNLOCKED';
+            publishedNumber: number | null;
+            hasDraft: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            draft: {
+              /** @enum {number} */
+              schemaVersion: 1;
+              width: number;
+              height: number;
+              elements: (
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'table';
+                    /** @enum {string} */
+                    shape: 'round' | 'square' | 'rectangle';
+                    tableId: string;
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'zone';
+                    /** @enum {string} */
+                    material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type:
+                      | 'wall'
+                      | 'door'
+                      | 'window'
+                      | 'bar'
+                      | 'bar_stool'
+                      | 'wc'
+                      | 'kitchen'
+                      | 'plant'
+                      | 'pillar';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'label';
+                    text: string;
+                  }
+              )[];
+            } | null;
+            published: {
+              /** @enum {number} */
+              schemaVersion: 1;
+              width: number;
+              height: number;
+              elements: (
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'table';
+                    /** @enum {string} */
+                    shape: 'round' | 'square' | 'rectangle';
+                    tableId: string;
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'zone';
+                    /** @enum {string} */
+                    material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type:
+                      | 'wall'
+                      | 'door'
+                      | 'window'
+                      | 'bar'
+                      | 'bar_stool'
+                      | 'wc'
+                      | 'kitchen'
+                      | 'plant'
+                      | 'pillar';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'label';
+                    text: string;
+                  }
+              )[];
+            } | null;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+        planId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+            sortOrder: number;
+            /** @enum {string} */
+            state: 'LOCKED' | 'UNLOCKED';
+            publishedNumber: number | null;
+            hasDraft: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            draft: {
+              /** @enum {number} */
+              schemaVersion: 1;
+              width: number;
+              height: number;
+              elements: (
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'table';
+                    /** @enum {string} */
+                    shape: 'round' | 'square' | 'rectangle';
+                    tableId: string;
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'zone';
+                    /** @enum {string} */
+                    material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type:
+                      | 'wall'
+                      | 'door'
+                      | 'window'
+                      | 'bar'
+                      | 'bar_stool'
+                      | 'wc'
+                      | 'kitchen'
+                      | 'plant'
+                      | 'pillar';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'label';
+                    text: string;
+                  }
+              )[];
+            } | null;
+            published: {
+              /** @enum {number} */
+              schemaVersion: 1;
+              width: number;
+              height: number;
+              elements: (
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'table';
+                    /** @enum {string} */
+                    shape: 'round' | 'square' | 'rectangle';
+                    tableId: string;
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'zone';
+                    /** @enum {string} */
+                    material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type:
+                      | 'wall'
+                      | 'door'
+                      | 'window'
+                      | 'bar'
+                      | 'bar_stool'
+                      | 'wc'
+                      | 'kitchen'
+                      | 'plant'
+                      | 'pillar';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'label';
+                    text: string;
+                  }
+              )[];
+            } | null;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_remove: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        planId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT | CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_update: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        planId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name?: string;
+          sortOrder?: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+            sortOrder: number;
+            /** @enum {string} */
+            state: 'LOCKED' | 'UNLOCKED';
+            publishedNumber: number | null;
+            hasDraft: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            draft: {
+              /** @enum {number} */
+              schemaVersion: 1;
+              width: number;
+              height: number;
+              elements: (
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'table';
+                    /** @enum {string} */
+                    shape: 'round' | 'square' | 'rectangle';
+                    tableId: string;
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'zone';
+                    /** @enum {string} */
+                    material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type:
+                      | 'wall'
+                      | 'door'
+                      | 'window'
+                      | 'bar'
+                      | 'bar_stool'
+                      | 'wc'
+                      | 'kitchen'
+                      | 'plant'
+                      | 'pillar';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'label';
+                    text: string;
+                  }
+              )[];
+            } | null;
+            published: {
+              /** @enum {number} */
+              schemaVersion: 1;
+              width: number;
+              height: number;
+              elements: (
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'table';
+                    /** @enum {string} */
+                    shape: 'round' | 'square' | 'rectangle';
+                    tableId: string;
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'zone';
+                    /** @enum {string} */
+                    material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type:
+                      | 'wall'
+                      | 'door'
+                      | 'window'
+                      | 'bar'
+                      | 'bar_stool'
+                      | 'wc'
+                      | 'kitchen'
+                      | 'plant'
+                      | 'pillar';
+                  }
+                | {
+                    id: string;
+                    x: number;
+                    y: number;
+                    w: number;
+                    h: number;
+                    rotation: number;
+                    /** @enum {string} */
+                    type: 'label';
+                    text: string;
+                  }
+              )[];
+            } | null;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT | CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_unlock: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        planId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            changed: boolean;
+            plan: {
+              id: string;
+              name: string;
+              sortOrder: number;
+              /** @enum {string} */
+              state: 'LOCKED' | 'UNLOCKED';
+              publishedNumber: number | null;
+              hasDraft: boolean;
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              draft: {
+                /** @enum {number} */
+                schemaVersion: 1;
+                width: number;
+                height: number;
+                elements: (
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'table';
+                      /** @enum {string} */
+                      shape: 'round' | 'square' | 'rectangle';
+                      tableId: string;
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'zone';
+                      /** @enum {string} */
+                      material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type:
+                        | 'wall'
+                        | 'door'
+                        | 'window'
+                        | 'bar'
+                        | 'bar_stool'
+                        | 'wc'
+                        | 'kitchen'
+                        | 'plant'
+                        | 'pillar';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'label';
+                      text: string;
+                    }
+                )[];
+              } | null;
+              published: {
+                /** @enum {number} */
+                schemaVersion: 1;
+                width: number;
+                height: number;
+                elements: (
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'table';
+                      /** @enum {string} */
+                      shape: 'round' | 'square' | 'rectangle';
+                      tableId: string;
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'zone';
+                      /** @enum {string} */
+                      material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type:
+                        | 'wall'
+                        | 'door'
+                        | 'window'
+                        | 'bar'
+                        | 'bar_stool'
+                        | 'wc'
+                        | 'kitchen'
+                        | 'plant'
+                        | 'pillar';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'label';
+                      text: string;
+                    }
+                )[];
+              } | null;
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT | CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_saveDraft: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        planId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {number} */
+          schemaVersion: 1;
+          width: number;
+          height: number;
+          elements: (
+            | {
+                id: string;
+                x: number;
+                y: number;
+                w: number;
+                h: number;
+                rotation: number;
+                /** @enum {string} */
+                type: 'table';
+                /** @enum {string} */
+                shape: 'round' | 'square' | 'rectangle';
+                tableId: string;
+              }
+            | {
+                id: string;
+                x: number;
+                y: number;
+                w: number;
+                h: number;
+                rotation: number;
+                /** @enum {string} */
+                type: 'zone';
+                /** @enum {string} */
+                material: 'wood' | 'tile' | 'terrace' | 'carpet';
+              }
+            | {
+                id: string;
+                x: number;
+                y: number;
+                w: number;
+                h: number;
+                rotation: number;
+                /** @enum {string} */
+                type:
+                  | 'wall'
+                  | 'door'
+                  | 'window'
+                  | 'bar'
+                  | 'bar_stool'
+                  | 'wc'
+                  | 'kitchen'
+                  | 'plant'
+                  | 'pillar';
+              }
+            | {
+                id: string;
+                x: number;
+                y: number;
+                w: number;
+                h: number;
+                rotation: number;
+                /** @enum {string} */
+                type: 'label';
+                text: string;
+              }
+          )[];
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            changed: boolean;
+            version: number;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT | CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_publish: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        planId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            changed: boolean;
+            plan: {
+              id: string;
+              name: string;
+              sortOrder: number;
+              /** @enum {string} */
+              state: 'LOCKED' | 'UNLOCKED';
+              publishedNumber: number | null;
+              hasDraft: boolean;
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              draft: {
+                /** @enum {number} */
+                schemaVersion: 1;
+                width: number;
+                height: number;
+                elements: (
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'table';
+                      /** @enum {string} */
+                      shape: 'round' | 'square' | 'rectangle';
+                      tableId: string;
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'zone';
+                      /** @enum {string} */
+                      material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type:
+                        | 'wall'
+                        | 'door'
+                        | 'window'
+                        | 'bar'
+                        | 'bar_stool'
+                        | 'wc'
+                        | 'kitchen'
+                        | 'plant'
+                        | 'pillar';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'label';
+                      text: string;
+                    }
+                )[];
+              } | null;
+              published: {
+                /** @enum {number} */
+                schemaVersion: 1;
+                width: number;
+                height: number;
+                elements: (
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'table';
+                      /** @enum {string} */
+                      shape: 'round' | 'square' | 'rectangle';
+                      tableId: string;
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'zone';
+                      /** @enum {string} */
+                      material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type:
+                        | 'wall'
+                        | 'door'
+                        | 'window'
+                        | 'bar'
+                        | 'bar_stool'
+                        | 'wc'
+                        | 'kitchen'
+                        | 'plant'
+                        | 'pillar';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'label';
+                      text: string;
+                    }
+                )[];
+              } | null;
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT | CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformFloorPlansController_discardDraft: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        planId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            changed: boolean;
+            plan: {
+              id: string;
+              name: string;
+              sortOrder: number;
+              /** @enum {string} */
+              state: 'LOCKED' | 'UNLOCKED';
+              publishedNumber: number | null;
+              hasDraft: boolean;
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              draft: {
+                /** @enum {number} */
+                schemaVersion: 1;
+                width: number;
+                height: number;
+                elements: (
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'table';
+                      /** @enum {string} */
+                      shape: 'round' | 'square' | 'rectangle';
+                      tableId: string;
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'zone';
+                      /** @enum {string} */
+                      material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type:
+                        | 'wall'
+                        | 'door'
+                        | 'window'
+                        | 'bar'
+                        | 'bar_stool'
+                        | 'wc'
+                        | 'kitchen'
+                        | 'plant'
+                        | 'pillar';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'label';
+                      text: string;
+                    }
+                )[];
+              } | null;
+              published: {
+                /** @enum {number} */
+                schemaVersion: 1;
+                width: number;
+                height: number;
+                elements: (
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'table';
+                      /** @enum {string} */
+                      shape: 'round' | 'square' | 'rectangle';
+                      tableId: string;
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'zone';
+                      /** @enum {string} */
+                      material: 'wood' | 'tile' | 'terrace' | 'carpet';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type:
+                        | 'wall'
+                        | 'door'
+                        | 'window'
+                        | 'bar'
+                        | 'bar_stool'
+                        | 'wc'
+                        | 'kitchen'
+                        | 'plant'
+                        | 'pillar';
+                    }
+                  | {
+                      id: string;
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                      rotation: number;
+                      /** @enum {string} */
+                      type: 'label';
+                      text: string;
+                    }
+                )[];
+              } | null;
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT | CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
         headers: {
           [name: string]: unknown;
         };
@@ -7631,7 +10279,8 @@ export interface operations {
                 | 'order.delivered'
                 | 'order.cancelled'
                 | 'order.acknowledged'
-                | 'order.escalated';
+                | 'order.escalated'
+                | 'floor_plan.changed';
               id: string;
               version: number;
               seq: number;

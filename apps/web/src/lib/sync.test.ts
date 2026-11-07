@@ -89,6 +89,28 @@ describe('OrdersSync', () => {
     expect(sync.seq).toBe(1);
   });
 
+  it('an event about something other than an order fetches no order (live and in catch-up)', async () => {
+    const { server, sync } = setup();
+    await sync.reload();
+    const event: RealtimeEvent = {
+      type: 'floor_plan.changed',
+      id: '0192f000-0000-7000-8000-00000000abcd',
+      version: 3,
+      seq: 1,
+    };
+    server.log.push(event);
+    const calls = server.calls.order;
+    await sync.onEvent(event);
+    expect(sync.seq).toBe(1);
+
+    const later = { ...event, seq: 2 };
+    server.log.push(later);
+    await sync.catchUp();
+    expect(sync.seq).toBe(2);
+    expect(server.calls.order).toBe(calls);
+    expect(server.calls.orders).toBe(1);
+  });
+
   it('an escalation keeps the version but still refreshes the order (live and in catch-up)', async () => {
     const { server, sync, store } = setup();
     const a = order();

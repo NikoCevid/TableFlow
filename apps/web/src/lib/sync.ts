@@ -129,6 +129,7 @@ export class OrdersSync {
         return;
       }
       for (const event of result.events) {
+        if (!event.type.startsWith('order.')) continue;
         const seen = latest.get(event.id);
         const escalated =
           SAME_VERSION_EVENTS.has(event.type) ||
@@ -161,7 +162,7 @@ export class OrdersSync {
 
   private async fetchIfNewer(events: readonly RealtimeEvent[]): Promise<void> {
     for (const event of events) {
-      if (this.sink.isCurrent(event)) continue;
+      if (!event.type.startsWith('order.') || this.sink.isCurrent(event)) continue;
       const order = await this.source.order(event.id);
       if (this.stopped) return;
       if (order !== null) this.sink.upsert(order);

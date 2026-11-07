@@ -53,6 +53,8 @@ export interface RateLimits {
   readonly reportReadPerUser: RateLimitRule;
   /** Opening venues (platform administrators). */
   readonly platformWritePerUser: RateLimitRule;
+  /** A platform administrator editing floor plans: the draft saves itself every few seconds. */
+  readonly floorPlanWritePerUser: RateLimitRule;
   // Guest endpoints. These FAIL CLOSED when the limiter is unavailable. Per-IP
   // limits are generous on purpose: every guest of a venue on its Wi-Fi shares
   // one public address.
@@ -96,6 +98,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   staffWritePerUser: { limit: 300, windowSeconds: 10 * MINUTE },
   reportReadPerUser: { limit: 120, windowSeconds: 10 * MINUTE },
   platformWritePerUser: { limit: 30, windowSeconds: 60 * MINUTE },
+  floorPlanWritePerUser: { limit: 600, windowSeconds: 10 * MINUTE },
   guestSessionCreatePerIp: { limit: 300, windowSeconds: 5 * MINUTE },
   guestSessionCreatePerCodeAndIp: { limit: 10, windowSeconds: 5 * MINUTE },
   guestSessionCreatePerCode: { limit: 60, windowSeconds: 5 * MINUTE },

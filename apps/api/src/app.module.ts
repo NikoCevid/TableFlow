@@ -62,6 +62,11 @@ import { PasswordService } from './modules/auth/password.service.ts';
 import { SessionService } from './modules/auth/session.service.ts';
 import { GuestSessionService } from './modules/guest/guest-session.service.ts';
 import { GuestController } from './modules/guest/guest.controller.ts';
+import {
+  FloorPlansController,
+  PlatformFloorPlansController,
+} from './modules/floor-plans/floor-plans.controller.ts';
+import { FloorPlansService } from './modules/floor-plans/floor-plans.service.ts';
 import { HealthController } from './modules/health/health.controller.ts';
 import { MembersController } from './modules/members/members.controller.ts';
 import { MembersService } from './modules/members/members.service.ts';
@@ -300,6 +305,8 @@ export class AppModule {
         PlatformVenuesController,
         MembersController,
         TablesController,
+        FloorPlansController,
+        PlatformFloorPlansController,
         MediaController,
         StaffMenuController,
         CategoriesController,
@@ -320,6 +327,7 @@ export class AppModule {
         VenuesService,
         MembersService,
         TablesService,
+        FloorPlansService,
         MediaService,
         MenuService,
         CategoriesService,

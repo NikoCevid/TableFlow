@@ -1,5 +1,6 @@
 export * from './auth.ts';
 export * from './events.ts';
+export * from './floor-plan.ts';
 export * from './menu.ts';
 export * from './order.ts';
 export * from './primitives.ts';
