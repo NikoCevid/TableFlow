@@ -52,8 +52,12 @@ describe('health', () => {
     const app = await createApp({ env: t.env, prisma: t.prisma, logger: createLogger('silent') });
     await app.listen(0, '127.0.0.1');
     try {
-      const response = await supertest.agent(await app.getUrl()).get(`${API}/ready`);
-      expect(response.status).toBe(200);
+      const agent = supertest.agent(await app.getUrl());
+      // Its Redis client has only just started connecting: until then it is not ready.
+      await expect
+        .poll(async () => (await agent.get(`${API}/ready`)).status, { timeout: 10_000 })
+        .toBe(200);
+      const response = await agent.get(`${API}/ready`);
       expect(response.body).toEqual({ status: 'ok', checks: { postgres: 'ok', redis: 'ok' } });
     } finally {
       await app.close();
