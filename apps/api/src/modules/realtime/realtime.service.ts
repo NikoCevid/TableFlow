@@ -121,6 +121,24 @@ export class RealtimeService implements BeforeApplicationShutdown {
           this.logger.warn({ err: error }, 'realtime redis adapter connection error');
         });
       }
+      // The adapter sends these and ignores the answer. A command still queued
+      // when the client disconnects is rejected with nobody listening.
+      for (const [client, method] of [
+        [sub, 'subscribe'],
+        [sub, 'psubscribe'],
+        [pub, 'publish'],
+      ] as const) {
+        const original = client[method].bind(client) as (...args: unknown[]) => Promise<unknown>;
+        Object.assign(client, {
+          [method]: (...args: unknown[]) => {
+            const answer = original(...args);
+            answer.catch((error: unknown) => {
+              this.logger.warn({ err: error }, 'realtime redis adapter command failed');
+            });
+            return answer;
+          },
+        });
+      }
       this.adapterClients = [pub, sub];
       io.adapter(createAdapter(pub, sub));
     }

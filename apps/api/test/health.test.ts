@@ -60,6 +60,26 @@ describe('health', () => {
     }
   });
 
+  it('closing before Redis has answered leaves no unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', record);
+    try {
+      // Nothing listens here: the subscriptions of the realtime adapter stay queued.
+      const app = await createApp({
+        env: { ...t.env, redisUrl: 'redis://127.0.0.1:1' },
+        prisma: t.prisma,
+        logger: createLogger('silent'),
+      });
+      await app.listen(0, '127.0.0.1');
+      await app.close();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', record);
+    }
+  });
+
   it('GET /ready is 503 when PostgreSQL is unreachable, and says nothing about why', async () => {
     const { createPrismaClient } = await import('@tableflow/database');
     const deadPrisma = createPrismaClient({
