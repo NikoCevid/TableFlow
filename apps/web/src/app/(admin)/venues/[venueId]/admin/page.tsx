@@ -10,8 +10,8 @@ import { useErrorText } from '../../../../../components/error-text.tsx';
 import { type Venue, api, call, ifMatch } from '../../../../../lib/api.ts';
 import { useResource } from '../../../../../lib/admin/use-resource.ts';
 
-/** Active orders counted on the overview; more than this shows as "100+". */
-const ACTIVE_COUNTED = 100;
+/** Waiting orders counted on the overview; more than this shows as "100+". */
+const PENDING_COUNTED = 100;
 
 /** A snapshot of the venue right now. Analytics (Phase 9) come from their own API. */
 export default function AdminOverviewPage() {
@@ -24,7 +24,7 @@ export default function AdminOverviewPage() {
     const [orders, tables, menu] = await Promise.all([
       call(
         api().GET('/api/v1/venues/{venueId}/orders', {
-          params: { ...params, query: { active: 'true', limit: ACTIVE_COUNTED } },
+          params: { ...params, query: { status: 'PENDING', limit: PENDING_COUNTED } },
         }),
       ),
       call(api().GET('/api/v1/venues/{venueId}/tables', { params })),
@@ -33,9 +33,7 @@ export default function AdminOverviewPage() {
     const shown = (count: number, more: boolean) => (more ? `${String(count)}+` : String(count));
     const more = orders.nextCursor !== null;
     return {
-      active: shown(orders.items.length, more),
-      pending: shown(orders.items.filter((o) => o.status === 'PENDING').length, more),
-      ready: shown(orders.items.filter((o) => o.status === 'READY').length, more),
+      pending: shown(orders.items.length, more),
       tables: tables.filter((table) => table.active).length,
       tablesPaused: tables.filter((table) => table.active && !table.orderingEnabled).length,
       products: menu.products.filter((product) => product.active).length,
@@ -60,9 +58,7 @@ export default function AdminOverviewPage() {
       ) : null}
       {state.status === 'ready' ? (
         <dl className="stat-grid">
-          <Stat label={to('active')} value={state.value.active} />
           <Stat label={to('pending')} value={state.value.pending} />
-          <Stat label={to('ready')} value={state.value.ready} />
           <Stat
             label={to('tables')}
             value={String(state.value.tables)}

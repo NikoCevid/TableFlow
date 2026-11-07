@@ -1,4 +1,5 @@
 import { insertOrder, transitionOrder } from '@tableflow/database/testing';
+import { ACCEPTED_VISIBLE_MINUTES } from '@tableflow/shared';
 import type supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sha256Hex } from '../src/common/security/tokens.ts';
@@ -528,6 +529,16 @@ describe('DELETE /venues/:venueId/tables/:tableId', () => {
     expect(await transitionOrder(t.db.owner, order.orderId, 'PENDING', 'CANCELLED', 0, null)).toBe(
       1,
     );
+    // An accepted order stays CONFIRMED for good: it protects the table only
+    // while it is on the board, or the table could never be deleted.
+    const accepted = await insertOrder(t.db.owner, a);
+    expect(await transitionOrder(t.db.owner, accepted.orderId, 'PENDING', 'CONFIRMED', 0)).toBe(1);
+    await t.db.owner.query(
+      'UPDATE orders SET acknowledged_at = now(), version = version + 1 WHERE id = $1',
+      [accepted.orderId],
+    );
+    expect((await remove(owner, a.tableId)).status).toBe(409);
+    t.clock.advanceMinutes(ACCEPTED_VISIBLE_MINUTES + 1);
     expect((await remove(owner, a.tableId)).status).toBe(204);
   });
 

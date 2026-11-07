@@ -161,6 +161,15 @@ beforeAll(async () => {
     );
     if (result.rows[0]?.outcome !== 'computed') break;
   }
+  // A product row needs an accepted order; the populated orders stay PENDING,
+  // which the tests below rely on.
+  for (const f of [a, b]) {
+    await db.owner.query(
+      `INSERT INTO analytics_products (venue_id, business_date, product_id, product_name, quantity, total_gross)
+       VALUES ($1, '2026-10-06', $2, 'Espresso', 1, 280)`,
+      [f.venueId, f.productId],
+    );
+  }
   // ...and one day of each still marked.
   for (const venueId of [a.venueId, b.venueId]) {
     await db.owner.query(

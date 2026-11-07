@@ -97,9 +97,10 @@ export class AnalyticsService {
           placed: acc.placed + day.ordersPlaced,
           cancelled: acc.cancelled + day.ordersCancelled,
           delivered: acc.delivered + day.ordersDelivered,
+          accepted: acc.accepted + day.ordersAccepted,
           gross: acc.gross + Number(day.totalGross),
         }),
-        { placed: 0, cancelled: 0, delivered: 0, gross: 0 },
+        { placed: 0, cancelled: 0, delivered: 0, accepted: 0, gross: 0 },
       );
       const perHour = new Map(hours.map((row) => [row.hour, row._sum.orders ?? 0]));
       const computedAt = days.reduce<Date | null>(
@@ -114,8 +115,9 @@ export class AnalyticsService {
         ordersPlaced: totals.placed,
         ordersCancelled: totals.cancelled,
         ordersDelivered: totals.delivered,
+        ordersAccepted: totals.accepted,
         totalGross: totals.gross,
-        averageGross: averageMinorUnits(totals.gross, totals.placed - totals.cancelled),
+        averageGross: averageMinorUnits(totals.gross, totals.accepted),
         topProducts: ranked.map((product) => ({
           productId: product.productId,
           name: names.get(product.productId) ?? '',

@@ -481,17 +481,21 @@ product (`imageId`).
 | `POST .../orders/:orderId/acknowledge` | `order.transition` | `If-Match: "<version>"`                    | 200 `{ changed, order }`                            |
 
 Query: `limit`, `cursor`, `status=PENDING,CONFIRMED`, `active=true|false`
-(not DELIVERED/CANCELLED), `businessDate=YYYY-MM-DD`, `tableId`.
+(not DELIVERED/CANCELLED), `businessDate=YYYY-MM-DD`, `tableId`. Or
+`board=true`, with `limit` and `cursor` only (anything else: 422): the waiters'
+board, that is every order nobody has dealt with, however old, and those
+accepted in the last 15 minutes (A-182).
 
 - Every order carries `allowedTransitions`: what **the current user** may do
   now. Show only those buttons; the server checks again.
-- State machine: `PENDING → CONFIRMED | CANCELLED`, `CONFIRMED → IN_PREPARATION | CANCELLED`,
-  `IN_PREPARATION → READY | CANCELLED`, `READY → DELIVERED | CANCELLED`.
-  Cancelling from IN_PREPARATION or READY: OWNER/MANAGER only, `reason`
-  required. KITCHEN: only CONFIRMED → IN_PREPARATION → READY. `reason` is
-  accepted only with `to: "CANCELLED"`.
+- Order flow (A-182): `PENDING → CONFIRMED | CANCELLED`, and an accepted order
+  can only be cancelled, with a `reason`. An older order in IN_PREPARATION or
+  READY can only be cancelled too: OWNER/MANAGER only. KITCHEN only looks. The
+  database state machine still knows every status; the API does not make the
+  other steps. `reason` is accepted only with `to: "CANCELLED"`.
 - Errors: 428/422 without `If-Match`; 409 `VERSION_CONFLICT` for a stale
-  version (refetch and decide again); 409 `INVALID_TRANSITION` `{ from, to, allowed }`;
+  version (refetch and decide again); 409 `INVALID_TRANSITION` `{ from, to, allowed }`
+  (also for a step outside the flow);
   403 `FORBIDDEN` when the role may not do it. Asking for the state the order
   is already in is a no-op: 200 `changed: false`.
 - The first staff transition also records who saw the order first
@@ -502,8 +506,7 @@ Query: `limit`, `cursor`, `status=PENDING,CONFIRMED`, `active=true|false`
   `{ reason: "accept_or_reject_instead" }` — accept or reject it. Already
   acknowledged or finished: 200 `changed: false`.
 - Each change writes the status history, an outbox event (`order.confirmed`,
-  `order.preparing`, `order.ready`, `order.delivered`, `order.cancelled`,
-  `order.acknowledged`; payload `{ version, status }`) and, for a
+  `order.cancelled`, `order.acknowledged`; payload `{ version, status }`) and, for a
   cancellation, an audit entry, all in one transaction.
 - Rate limit `orderWritePerUser` 1200 / 10 min (fails open).
 
@@ -557,10 +560,10 @@ Query: `limit`, `cursor`, `status=PENDING,CONFIRMED`, `active=true|false`
 
 ## Reports (`/venues/:venueId`, phase 9)
 
-| Route            | Permission       | Query                                                                                       | Answer                                                                                                                                                                                         |
-| ---------------- | ---------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /analytics` | `analytics.read` | `from`, `to`: business dates, inclusive, at most 92 days                                    | counts (placed, cancelled, delivered), `totalGross` and `averageGross` without cancelled orders, top 10 products, orders per local hour (24), every day of the period, `computedAt`, `pending` |
-| `GET /audit`     | `audit.read`     | `limit`, `cursor`, `action` (an action or a family), `entityType`, `from`/`to` (local days) | `{ items: [{ id, createdAt, action, entityType, entityId, actorType, actor, before, after, requestId }], nextCursor }`, newest first                                                           |
+| Route            | Permission       | Query                                                                                       | Answer                                                                                                                                                                                             |
+| ---------------- | ---------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /analytics` | `analytics.read` | `from`, `to`: business dates, inclusive, at most 92 days                                    | counts (placed, cancelled, delivered, accepted), `totalGross` and `averageGross` of accepted orders, top 10 products, orders per local hour (24), every day of the period, `computedAt`, `pending` |
+| `GET /audit`     | `audit.read`     | `limit`, `cursor`, `action` (an action or a family), `entityType`, `from`/`to` (local days) | `{ items: [{ id, createdAt, action, entityType, entityId, actorType, actor, before, after, requestId }], nextCursor }`, newest first                                                               |
 
 Analytics are read from the worker's aggregates, never computed from the
 orders on request; `pending: true` means a day of the period changed and is

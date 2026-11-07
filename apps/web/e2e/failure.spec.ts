@@ -22,8 +22,8 @@ import {
 /**
  * Failure scenarios (phase 11) that the flow specs do not already cover.
  * Every test uses its own tables and waiters (random suffix: the spec can be
- * run again on the same data) and takes the orders it leaves open to
- * DELIVERED, so no later board sees them waiting.
+ * run again on the same data) and accepts the orders it leaves waiting, so no
+ * later board sees them waiting.
  */
 
 const guestPhone = (browser: Browser) => browser.newContext({ ...devices['Pixel 7'] });
@@ -84,31 +84,29 @@ test.describe('failures', () => {
       // No error (the alarm for orders waiting elsewhere is not one).
       await expect(alert(page).filter({ hasNotText: /čeka/ })).toHaveCount(0);
 
-      // Two tablets that both saw version 1 start it at the same instant: one
-      // moves it, the other is told it changed (or finds it already there).
+      // Two tablets that both saw version 0 accept another order at the same
+      // instant: one moves it, the other is told it changed (or finds it there).
+      const next = await guest.order();
       const both = await Promise.all([
-        staff.transition(venueId, placed.id, 1, 'IN_PREPARATION'),
-        staff.transition(venueId, placed.id, 1, 'IN_PREPARATION'),
+        staff.transition(venueId, next.id, 0, 'CONFIRMED'),
+        staff.transition(venueId, next.id, 0, 'CONFIRMED'),
       ]);
       expect(both).toContain(200);
       for (const status of both) expect([200, 409]).toContain(status);
-      for (const to of ['CONFIRMED', 'IN_PREPARATION']) {
-        expect(
-          await countRows(
-            `SELECT count(*) AS n FROM order_status_history WHERE order_id = $1 AND to_status = $2`,
-            [placed.id, to],
-          ),
-        ).toBe(1);
-      }
+      expect(
+        await countRows(
+          `SELECT count(*) AS n FROM order_status_history WHERE order_id = $1 AND to_status = $2`,
+          [next.id, 'CONFIRMED'],
+        ),
+      ).toBe(1);
       expect(
         await countRows(
           `SELECT count(*) AS n FROM outbox_events
-            WHERE aggregate_id = $1 AND type IN ('order.confirmed', 'order.preparing')`,
-          [placed.id],
+            WHERE aggregate_id = $1 AND type = 'order.confirmed'`,
+          [next.id],
         ),
-      ).toBe(2);
-      await expect.poll(() => guest.status(placed.id)).toBe('IN_PREPARATION');
-      await staff.settle(venueId, placed.id);
+      ).toBe(1);
+      await expect.poll(() => guest.status(next.id)).toBe('CONFIRMED');
     } finally {
       await guest.dispose();
       await staff.api.dispose();
@@ -282,15 +280,14 @@ test.describe('failures', () => {
     try {
       const placed = await placeFromPhone(page, token);
       const status = page.getByTestId('guest-order-status');
-      await expect(status).toHaveText('Poslana, čeka potvrdu');
+      await expect(status).toHaveText('Narudžba je poslana');
 
       await expect(page.getByText('Veza je prekinuta')).toHaveCount(0);
       await network.cut();
       // The phone notices it is no longer live.
       await expect(page.getByText('Veza je prekinuta')).toBeVisible({ timeout: 15_000 });
       expect(await staff.transition(venueId, placed.id, 0, 'CONFIRMED')).toBe(200);
-      expect(await staff.transition(venueId, placed.id, 1, 'IN_PREPARATION')).toBe(200);
-      // Both events are out (the worker published them) and none reached the phone.
+      // The event is out (the worker published it) and did not reach the phone.
       await expect
         .poll(() =>
           countRows(
@@ -298,11 +295,11 @@ test.describe('failures', () => {
             [placed.id],
           ),
         )
-        .toBe(3);
-      await expect(status).toHaveText('Poslana, čeka potvrdu');
+        .toBe(2);
+      await expect(status).toHaveText('Narudžba je poslana');
 
       await network.restore();
-      await expect(status).toHaveText('U pripremi', { timeout: 30_000 });
+      await expect(status).toHaveText('Narudžba je prihvaćena', { timeout: 30_000 });
       await staff.settle(venueId, placed.id);
     } finally {
       await staff.api.dispose();

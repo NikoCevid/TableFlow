@@ -3,6 +3,7 @@
 import { ApiError } from '@tableflow/api-client';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  type OrderPage,
   type RealtimeEvent,
   type StaffOrder,
   type TransitionResult,
@@ -18,8 +19,7 @@ import { type ConnectionState, useStaffSocket } from './use-realtime-socket.ts';
 
 /** Fallback refresh while the board is open (also when the socket looks fine). */
 export const POLL_INTERVAL_MS = 15_000;
-const ACTIVE_PAGE = 100;
-const ACTIVE_PAGES_MAX = 5;
+const BOARD_PAGE = 100;
 const FINISHED_LOADED = 20;
 
 function venueSource(venueId: string): SyncSource {
@@ -33,20 +33,21 @@ function venueSource(venueId: string): SyncSource {
       ),
     async orders() {
       const all: StaffOrder[] = [];
-      let cursor: string | undefined;
-      for (let page = 0; page < ACTIVE_PAGES_MAX; page += 1) {
-        const result = await call(
+      // Every page: an order waiting to be accepted must never be left out, and
+      // the list holds only what needs attention and what was just accepted.
+      let cursor: string | null = null;
+      do {
+        const result: OrderPage = await call(
           api().GET('/api/v1/venues/{venueId}/orders', {
             params: {
               ...params,
-              query: { active: 'true', limit: ACTIVE_PAGE, ...(cursor ? { cursor } : {}) },
+              query: { board: 'true', limit: BOARD_PAGE, ...(cursor === null ? {} : { cursor }) },
             },
           }),
         );
         all.push(...result.items);
-        if (result.nextCursor === null) break;
         cursor = result.nextCursor;
-      }
+      } while (cursor !== null);
       const finished = await call(
         api().GET('/api/v1/venues/{venueId}/orders', {
           params: { ...params, query: { status: 'DELIVERED,CANCELLED', limit: FINISHED_LOADED } },

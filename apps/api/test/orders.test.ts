@@ -1,3 +1,5 @@
+import { transitionOrder } from '@tableflow/database/testing';
+import { ACCEPTED_VISIBLE_MINUTES } from '@tableflow/shared';
 import type supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -212,6 +214,66 @@ describe('reading orders', () => {
     }
   });
 
+  it('the board: everything nobody has dealt with, and what was accepted a moment ago', async () => {
+    const s = await scene();
+    const board = async (query = '') => {
+      const response = await s.waiter.get(
+        `${API}/venues/${s.venue.venueId}/orders?board=true${query}`,
+      );
+      expect(response.status).toBe(200);
+      return response.body as { items: { id: string }[]; nextCursor: string | null };
+    };
+    const ids = async () => (await board()).items.map((o) => o.id);
+
+    const accepted = await s.order();
+    const cancelled = await s.order();
+    const waiting = await s.order();
+    await s.move(s.waiter, accepted, { to: 'CONFIRMED' });
+    await s.move(s.waiter, cancelled, { to: 'CANCELLED' });
+    expect(await ids()).toEqual([waiting, accepted]);
+
+    // Pages by cursor like every other list, without repeats.
+    const first = await board('&limit=1');
+    expect(first.items.map((o) => o.id)).toEqual([waiting]);
+    expect(first.nextCursor).toBe(waiting);
+    const second = await board(`&limit=1&cursor=${first.nextCursor ?? ''}`);
+    expect(second.items.map((o) => o.id)).toEqual([accepted]);
+    expect(second.nextCursor).toBeNull();
+
+    // The time is over: the accepted order leaves, the waiting one never does,
+    // and an order accepted by the venue itself stays until someone has seen it.
+    const unseen = await s.order();
+    expect(await transitionOrder(t.db.owner, unseen, 'PENDING', 'CONFIRMED', 0)).toBe(1);
+    t.clock.advanceMinutes(ACCEPTED_VISIBLE_MINUTES + 1);
+    expect(await ids()).toEqual([unseen, waiting]);
+    // A change is a new moment: seeing it starts its time.
+    await s.waiter
+      .post(`${s.path(unseen)}/acknowledge`)
+      .set(browser)
+      .set('If-Match', '"1"');
+    t.clock.advanceMinutes(ACCEPTED_VISIBLE_MINUTES + 1);
+    expect(await ids()).toEqual([waiting]);
+    // Still visible in the normal list.
+    const all = await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders`);
+    expect((all.body.items as { id: string }[]).map((o) => o.id)).toContain(accepted);
+
+    for (const other of ['active=true', 'status=PENDING', 'businessDate=2026-01-01']) {
+      const refused = await s.waiter.get(
+        `${API}/venues/${s.venue.venueId}/orders?board=true&${other}`,
+      );
+      expect(refused.status, other).toBe(422);
+    }
+    expect((await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders?board=false`)).status).toBe(
+      422,
+    );
+
+    const elsewhere = await scene();
+    const theirs = await elsewhere.waiter.get(
+      `${API}/venues/${elsewhere.venue.venueId}/orders?board=true`,
+    );
+    expect(theirs.body.items).toEqual([]);
+  });
+
   it("another venue's orders do not exist here", async () => {
     const s = await scene();
     const other = await scene();
@@ -246,26 +308,18 @@ describe('reading orders', () => {
 });
 
 describe('moving an order along', () => {
-  it('PENDING -> CONFIRMED -> IN_PREPARATION -> READY -> DELIVERED: history, events and versions follow', async () => {
+  it('PENDING -> CONFIRMED: history, event and version follow, and accepted is the last step', async () => {
     const s = await scene();
     const id = await s.order();
-    const steps: [supertest.Agent, string][] = [
-      [s.waiter, 'CONFIRMED'],
-      [s.kitchen, 'IN_PREPARATION'],
-      [s.kitchen, 'READY'],
-      [s.waiter, 'DELIVERED'],
-    ];
-    for (const [index, [agent, to]] of steps.entries()) {
-      const response = await s.move(agent, id, { to }, `"${String(index)}"`);
-      expect(response.status, to).toBe(200);
-      expect(response.headers.etag).toBe(`"${String(index + 1)}"`);
-      expect(response.body).toMatchObject({
-        changed: true,
-        order: { status: to, version: index + 1 },
-      });
-    }
+    const response = await s.move(s.waiter, id, { to: 'CONFIRMED' }, '"0"');
+    expect(response.status).toBe(200);
+    expect(response.headers.etag).toBe('"1"');
+    expect(response.body).toMatchObject({
+      changed: true,
+      order: { status: 'CONFIRMED', version: 1 },
+    });
     const final = await s.waiter.get(s.path(id));
-    expect(final.body).toMatchObject({ status: 'DELIVERED', allowedTransitions: [] });
+    expect(final.body).toMatchObject({ status: 'CONFIRMED', allowedTransitions: ['CANCELLED'] });
     // The first staff action also recorded that the order was seen.
     expect(final.body.acknowledgedBy).toEqual({
       id: s.venue.waiter.id,
@@ -273,25 +327,48 @@ describe('moving an order along', () => {
     });
     expect(final.body.acknowledgedAt).not.toBeNull();
 
+    // The steps the state machine still knows are not part of the flow, for anyone.
+    for (const [agent, to] of [
+      [s.kitchen, 'IN_PREPARATION'],
+      [s.owner, 'IN_PREPARATION'],
+      [s.waiter, 'DELIVERED'],
+    ] as const) {
+      const refused = await s.move(agent, id, { to }, '"1"');
+      expect(refused.status, to).toBe(409);
+      expect(refused.body.error.code).toBe('INVALID_TRANSITION');
+    }
+    const kitchenRefused = await s.move(s.kitchen, id, { to: 'IN_PREPARATION' }, '"1"');
+    expect(kitchenRefused.body.error.details).toMatchObject({ allowed: [] });
+
     expect(
       (await historyOf(id)).map((h) => [h.from_status, h.to_status, h.actor_type, h.actor_user_id]),
     ).toEqual([
       [null, 'PENDING', 'GUEST', null],
       ['PENDING', 'CONFIRMED', 'STAFF', s.venue.waiter.id],
-      ['CONFIRMED', 'IN_PREPARATION', 'STAFF', s.venue.kitchen.id],
-      ['IN_PREPARATION', 'READY', 'STAFF', s.venue.kitchen.id],
-      ['READY', 'DELIVERED', 'STAFF', s.venue.waiter.id],
     ]);
     const events = await eventsOf(id);
     expect(events.map((e) => [e.type, e.payload.version, e.payload.status])).toEqual([
       ['order.created', 0, 'PENDING'],
       ['order.confirmed', 1, 'CONFIRMED'],
-      ['order.preparing', 2, 'IN_PREPARATION'],
-      ['order.ready', 3, 'READY'],
-      ['order.delivered', 4, 'DELIVERED'],
     ]);
     const seqs = events.map((e) => Number(e.seq));
     expect(seqs).toEqual([...seqs].sort((x, y) => x - y));
+  });
+
+  it('an older order further along can only be cancelled, and it stays a manager decision', async () => {
+    const s = await scene();
+    const id = await s.order();
+    await s.move(s.waiter, id, { to: 'CONFIRMED' }, '"0"');
+    expect(await transitionOrder(t.db.owner, id, 'CONFIRMED', 'IN_PREPARATION', 1)).toBe(1);
+    expect((await s.manager.get(s.path(id))).body.allowedTransitions).toEqual(['CANCELLED']);
+    expect((await s.waiter.get(s.path(id))).body.allowedTransitions).toEqual([]);
+    expect((await s.move(s.kitchen, id, { to: 'READY' }, '"2"')).status).toBe(409);
+    expect((await s.move(s.waiter, id, { to: 'CANCELLED', reason: 'Gost otišao' })).status).toBe(
+      403,
+    );
+    expect((await s.move(s.manager, id, { to: 'CANCELLED', reason: 'Gost otišao' })).status).toBe(
+      200,
+    );
   });
 
   it('needs If-Match; a stale version is refused; the target state already reached is a no-op', async () => {
@@ -350,16 +427,13 @@ describe('moving an order along', () => {
     });
     expect((await s.move(s.kitchen, id, { to: 'CANCELLED' })).status).toBe(403);
     await s.move(s.waiter, id, { to: 'CONFIRMED' });
-    await s.move(s.kitchen, id, { to: 'IN_PREPARATION' });
-    // Cancelling an order whose preparation has started: managers only, with a reason.
-    const waiterCancel = await s.move(s.waiter, id, { to: 'CANCELLED', reason: 'Gost otišao' });
-    expect(waiterCancel.status).toBe(403);
-    const noReason = await s.move(s.manager, id, { to: 'CANCELLED' });
+    // Cancelling an accepted order takes a reason.
+    const noReason = await s.move(s.waiter, id, { to: 'CANCELLED' });
     expect(noReason.status).toBe(422);
     expect(noReason.body.error.details).toEqual({
       issues: [{ path: 'reason', message: 'required' }],
     });
-    const cancelled = await s.move(s.manager, id, {
+    const cancelled = await s.move(s.waiter, id, {
       to: 'CANCELLED',
       reason: '  Nestalo mlijeka ',
     });
@@ -380,8 +454,8 @@ describe('moving an order along', () => {
     expect(audit).toEqual([
       {
         action: 'order.cancelled',
-        actor_user_id: s.venue.manager.id,
-        before: { status: 'IN_PREPARATION' },
+        actor_user_id: s.venue.waiter.id,
+        before: { status: 'CONFIRMED' },
         after: { status: 'CANCELLED', reason: 'Nestalo mlijeka' },
       },
     ]);
@@ -444,7 +518,9 @@ describe('moving an order along', () => {
         'UPDATE orders SET version = version + 1, guest_note = guest_note WHERE id = $1',
         [id],
       );
-      const pending = s.move(s.kitchen, id, { to: 'IN_PREPARATION' }, '"1"').then((r) => r);
+      const pending = s
+        .move(s.waiter, id, { to: 'CANCELLED', reason: 'Gost otišao' }, '"1"')
+        .then((r) => r);
       await waitForBlockedStatement(t);
       await blocker.query('COMMIT');
       const response = await pending;
@@ -465,7 +541,8 @@ describe('moving an order along', () => {
     const s = await scene();
     const id = await s.order();
     await s.move(s.waiter, id, { to: 'CONFIRMED' });
-    await s.move(s.kitchen, id, { to: 'IN_PREPARATION' });
+    // An older order in preparation: cancelling it stays a manager decision.
+    expect(await transitionOrder(t.db.owner, id, 'CONFIRMED', 'IN_PREPARATION', 1)).toBe(1);
     const blocker = await t.db.owner.connect();
     try {
       await blocker.query('BEGIN');
@@ -543,7 +620,9 @@ describe('acknowledging', () => {
     // Nothing in the history: seeing an order is not a change of its status.
     expect((await historyOf(id)).map((h) => h.to_status)).toEqual(['PENDING', 'CONFIRMED']);
     // A later transition keeps the first acknowledgement.
-    expect((await s.move(s.kitchen, id, { to: 'IN_PREPARATION' }, '"2"')).status).toBe(200);
+    expect(
+      (await s.move(s.owner, id, { to: 'CANCELLED', reason: 'Gost otišao' }, '"2"')).status,
+    ).toBe(200);
     expect((await s.owner.get(s.path(id))).body.acknowledgedBy.id).toBe(s.venue.waiter.id);
   });
 
@@ -643,7 +722,7 @@ describe('rate limit of order changes', () => {
             .post(`${path}/transitions`)
             .set(browser)
             .set('If-Match', '"1"')
-            .send({ to: 'IN_PREPARATION' })
+            .send({ to: 'CANCELLED', reason: 'Gost otišao' })
         ).status,
       ).toBe(200);
       const third = await waiter.post(`${path}/acknowledge`).set(browser).set('If-Match', '"2"');

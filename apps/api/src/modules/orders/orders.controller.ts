@@ -51,7 +51,7 @@ export class OrdersController {
   @ApiDoc({
     tag: 'orders',
     summary:
-      'Orders of the venue, newest first. Filters: status (comma-separated), active, businessDate, tableId.',
+      "Orders of the venue, newest first. Filters: status (comma-separated), active, businessDate, tableId; or board=true alone for the waiters' board.",
     query: listOrdersQuerySchema,
     response: orderPageSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED'],

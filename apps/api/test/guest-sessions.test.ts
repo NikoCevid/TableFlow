@@ -1,5 +1,6 @@
 import { Writable } from 'node:stream';
 import { insertOrder, transitionOrder } from '@tableflow/database/testing';
+import { ACCEPTED_VISIBLE_MINUTES } from '@tableflow/shared';
 import supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.factory.ts';
@@ -612,6 +613,38 @@ describe('live sessions per code are bounded in the database (whatever the rate 
       await transitionOrder(capped.db.owner, order.orderId, 'PENDING', 'CANCELLED', 0, null),
     ).toBe(1);
     expect((await scanFrom('198.51.100.20', table.token)).response.status).toBe(201);
+    expect(await alive(withOrder)).toBe(false);
+  });
+
+  it('an accepted order holds its session only while it is on the board', async () => {
+    const table = await createTable(staff, venue.venueId);
+    const withOrder = await scanFrom('198.51.100.30', table.token);
+    const sessionId = (
+      await capped.db.owner.query<{ id: string }>(
+        `SELECT id FROM guest_sessions WHERE table_id = $1`,
+        [table.id],
+      )
+    ).rows[0]?.id;
+    const order = await insertOrder(capped.db.owner, venue, {
+      tableId: table.id,
+      ...(sessionId === undefined ? {} : { guestSessionId: sessionId }),
+    });
+    expect(await transitionOrder(capped.db.owner, order.orderId, 'PENDING', 'CONFIRMED', 0)).toBe(
+      1,
+    );
+    await capped.db.owner.query(
+      'UPDATE orders SET acknowledged_at = now(), version = version + 1 WHERE id = $1',
+      [order.orderId],
+    );
+    await scanFrom('198.51.100.30', table.token);
+    await scanFrom('198.51.100.30', table.token);
+    // At the cap: the accepted order still counts, so the next stalest goes.
+    await scanFrom('198.51.100.30', table.token);
+    expect(await alive(withOrder)).toBe(true);
+
+    // Later it no longer does, and this session is the stalest.
+    capped.clock.advanceMinutes(ACCEPTED_VISIBLE_MINUTES + 1);
+    await scanFrom('198.51.100.30', table.token);
     expect(await alive(withOrder)).toBe(false);
   });
 

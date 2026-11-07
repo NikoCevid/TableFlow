@@ -18,6 +18,7 @@ import {
   type StoredObject,
   qrImageKey,
 } from '../../infra/storage/storage-provider.ts';
+import { stillInPlay } from '../orders/order-visibility.ts';
 import { RealtimeService } from '../realtime/realtime.service.ts';
 import { QR_IMAGE_CONTENT_TYPE, renderQrPng } from './qr-image.ts';
 
@@ -556,7 +557,7 @@ export class TablesService {
         where: {
           venueId: principal.venueId,
           tableId,
-          status: { notIn: ['DELIVERED', 'CANCELLED'] },
+          ...stillInPlay(now),
         },
       });
       if (open > 0) {

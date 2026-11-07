@@ -52,7 +52,7 @@ test.describe.serial('venue administration (manager)', () => {
     await page.getByRole('link', { name: 'Administracija' }).click();
     await expect(page).toHaveURL(/\/venues\/[0-9a-f-]{36}\/admin$/);
     await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
-    await expect(page.getByText('Aktivne narudžbe')).toBeVisible();
+    await expect(page.getByText('Čekaju prihvaćanje')).toBeVisible();
     adminUrl = page.url();
     await expectAccessible(page);
   });

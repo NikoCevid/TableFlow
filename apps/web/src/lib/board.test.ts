@@ -81,10 +81,18 @@ describe('boardReducer', () => {
 });
 
 describe('columns', () => {
-  it('active orders by status, oldest first; finished newest first and capped', () => {
+  const now = Date.parse('2026-10-10T19:00:00.000Z');
+
+  it('waiting and accepted orders, oldest first; finished newest first and capped', () => {
     const late = order({ createdAt: '2026-10-10T18:05:00.000Z' });
     const early = order({ createdAt: '2026-10-10T18:01:00.000Z' });
-    const ready = order({ status: 'READY', version: 3 });
+    // An older order further along is simply accepted here.
+    const ready = order({
+      status: 'READY',
+      version: 3,
+      acknowledgedAt: '2026-10-10T18:50:00.000Z',
+      updatedAt: '2026-10-10T18:50:00.000Z',
+    });
     const finished = Array.from({ length: FINISHED_SHOWN + 5 }, (_, n) =>
       order({
         status: n % 2 === 0 ? 'DELIVERED' : 'CANCELLED',
@@ -95,12 +103,26 @@ describe('columns', () => {
       type: 'replace',
       orders: [late, early, ready, ...finished],
     });
-    const view = columns(state);
+    const view = columns(state, now);
     expect(view.active.PENDING.map((o) => o.id)).toEqual([early.id, late.id]);
-    expect(view.active.READY).toEqual([ready]);
-    expect(view.active.CONFIRMED).toEqual([]);
+    expect(view.active.CONFIRMED).toEqual([ready]);
     expect(view.finished).toHaveLength(FINISHED_SHOWN);
     expect(view.finished[0]?.updatedAt).toBe(finished.at(-1)?.updatedAt);
+  });
+
+  it('an accepted order leaves by itself when its time is over; a waiting one never does', () => {
+    const accepted = order({
+      status: 'CONFIRMED',
+      version: 1,
+      acknowledgedAt: '2026-10-10T18:00:00.000Z',
+      updatedAt: '2026-10-10T18:00:00.000Z',
+    });
+    const waiting = order({ createdAt: '2026-10-10T18:00:00.000Z' });
+    const state = boardReducer(EMPTY_BOARD, { type: 'replace', orders: [accepted, waiting] });
+    const at = (time: string) => columns(state, Date.parse(time)).active;
+    expect(at('2026-10-10T18:15:00.000Z').CONFIRMED).toEqual([accepted]);
+    expect(at('2026-10-10T18:15:00.001Z').CONFIRMED).toEqual([]);
+    expect(at('2026-10-11T18:00:00.000Z').PENDING).toEqual([waiting]);
   });
 });
 

@@ -303,18 +303,15 @@ export async function staffApi(email: string): Promise<{
   return {
     api,
     transition,
-    /** Takes an order a test left open to DELIVERED, so no later board sees it waiting. */
+    /** Accepts an order a test left waiting, so no later board sees it waiting. */
     async settle(venueId, orderId) {
-      const path = ['PENDING', 'CONFIRMED', 'IN_PREPARATION', 'READY', 'DELIVERED'];
       const rows = await query<{ status: string; version: number }>(
         'SELECT status, version FROM orders WHERE id = $1',
         [orderId],
       );
-      let { status, version } = rows[0] ?? { status: 'DELIVERED', version: 0 };
-      for (let step = path.indexOf(status); step >= 0 && step < path.length - 1; step += 1) {
-        status = path[step + 1] ?? 'DELIVERED';
-        expect(await transition(venueId, orderId, version, status)).toBe(200);
-        version += 1;
+      const row = rows[0];
+      if (row?.status === 'PENDING') {
+        expect(await transition(venueId, orderId, row.version, 'CONFIRMED')).toBe(200);
       }
     },
   };

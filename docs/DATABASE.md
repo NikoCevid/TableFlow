@@ -213,7 +213,7 @@ to read the code from a `pg` or Prisma error.
 
 `20261018120000_analytics` (phase 9):
 
-- `analytics_daily`, `analytics_hourly`, `analytics_products`: aggregates per
+- `analytics_daily` (with `orders_accepted`, A-181), `analytics_hourly`, `analytics_products`: aggregates per
   venue and **business day** (counts; sums of order totals in minor units,
   `BIGINT`, informative only; orders per local hour of the venue's time zone;
   quantity and amount per product, without cancelled orders). Tenant tables,

@@ -4,7 +4,7 @@ import { isTerminal } from '@tableflow/shared';
 import { Badge, Button } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { type StaffOrder, type TransitionTarget, isTransitionTarget } from '../../lib/api.ts';
-import { isAlarming, isUnattended, minutesSince } from '../../lib/board.ts';
+import { boardStatus, isAlarming, isUnattended, minutesSince } from '../../lib/board.ts';
 import { displayMoney, displayTime } from '../../lib/format.ts';
 
 type Target = TransitionTarget;
@@ -56,7 +56,7 @@ export function OrderCard({
       <p className="meta">
         {displayTime(order.createdAt, timeZone)} ·{' '}
         {t('minutesAgo', { minutes: minutesSince(order.createdAt, now) })} ·{' '}
-        {t(`status.${order.status}`)}
+        {t(`status.${boardStatus(order.status)}`)}
       </p>
       {unseen || order.escalatedAt !== null ? (
         <p>

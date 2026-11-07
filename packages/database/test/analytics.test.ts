@@ -10,6 +10,7 @@ import {
   sqlStateOfRejection,
   transitionOrder,
 } from '../src/testing/index.ts';
+import { readMigrations } from '../src/migrations.ts';
 
 /**
  * Analytics (migration 20261018120000_analytics): the trigger that marks a
@@ -67,9 +68,10 @@ const daily = async (venueId: string, date: string) => {
     orders_placed: number;
     orders_cancelled: number;
     orders_delivered: number;
+    orders_accepted: number;
     total_gross: string;
   }>(
-    `SELECT currency, orders_placed, orders_cancelled, orders_delivered, total_gross
+    `SELECT currency, orders_placed, orders_cancelled, orders_delivered, orders_accepted, total_gross
        FROM analytics_daily WHERE venue_id = $1 AND business_date = $2`,
     [venueId, date],
   );
@@ -124,11 +126,11 @@ describe('marking the business day', () => {
 });
 
 describe('worker_analytics_rollup_day()', () => {
-  it('computes a day: counts, the total without cancelled orders, products, local hours', async () => {
+  it('computes a day: counts, the total of accepted orders, products, local hours', async () => {
     const f = await venue();
     const date = '2026-09-10';
     const delivered = await insertOrder(db.owner, f, { businessDate: date, ageSeconds: 7200 });
-    const twice = await insertOrder(db.owner, f, { businessDate: date, quantity: 2 });
+    await insertOrder(db.owner, f, { businessDate: date, quantity: 2 }); // still waiting
     const cancelled = await insertOrder(db.owner, f, { businessDate: date, quantity: 3 });
     await deliver(delivered.orderId);
     expect(await transitionOrder(db.owner, cancelled.orderId, 'PENDING', 'CANCELLED', 0)).toBe(1);
@@ -144,7 +146,8 @@ describe('worker_analytics_rollup_day()', () => {
       orders_placed: 3,
       orders_cancelled: 1,
       orders_delivered: 1,
-      total_gross: delivered.totalGross + twice.totalGross,
+      orders_accepted: 1,
+      total_gross: delivered.totalGross,
     });
 
     const products = await db.owner.query<{
@@ -161,8 +164,8 @@ describe('worker_analytics_rollup_day()', () => {
       {
         product_id: f.productId,
         product_name: 'Espresso',
-        quantity: 3,
-        total_gross: String(delivered.totalGross + twice.totalGross),
+        quantity: 1,
+        total_gross: String(delivered.totalGross),
       },
     ]);
 
@@ -200,6 +203,106 @@ describe('worker_analytics_rollup_day()', () => {
     expect(await daily(f.venueId, date)).toEqual(first);
   });
 
+  it('counts each status: accepted ones as realised; waiting and cancelled ones not', async () => {
+    const f = await venue();
+    const date = '2026-09-25';
+    const place = (quantity: number) => insertOrder(db.owner, f, { businessDate: date, quantity });
+    const steps = ['PENDING', 'CONFIRMED', 'IN_PREPARATION', 'READY', 'DELIVERED'];
+    const moveTo = async (orderId: string, status: string) => {
+      for (let i = 0; steps[i] !== status; i += 1) {
+        expect(
+          await transitionOrder(db.owner, orderId, steps[i] ?? '', steps[i + 1] ?? '', i),
+        ).toBe(1);
+      }
+    };
+    const pending = await place(16);
+    const cancelled = await place(32);
+    const confirmed = await place(1);
+    const inPreparation = await place(2);
+    const ready = await place(4);
+    const delivered = await place(8);
+    await moveTo(confirmed.orderId, 'CONFIRMED');
+    await moveTo(inPreparation.orderId, 'IN_PREPARATION');
+    await moveTo(ready.orderId, 'READY');
+    await moveTo(delivered.orderId, 'DELIVERED');
+    expect(await transitionOrder(db.owner, cancelled.orderId, 'PENDING', 'CANCELLED', 0)).toBe(1);
+    await rollupAll();
+
+    const accepted = [confirmed, inPreparation, ready, delivered];
+    const value = accepted.reduce((sum, order) => sum + order.totalGross, 0);
+    expect(pending.totalGross).toBeGreaterThan(0);
+    expect(await daily(f.venueId, date)).toEqual({
+      currency: 'EUR',
+      orders_placed: 6,
+      orders_cancelled: 1,
+      orders_delivered: 1,
+      orders_accepted: 4,
+      total_gross: value,
+    });
+    const products = await db.owner.query<{ quantity: number; total_gross: string }>(
+      `SELECT quantity, total_gross FROM analytics_products
+        WHERE venue_id = $1 AND business_date = $2`,
+      [f.venueId, date],
+    );
+    expect(products.rows).toEqual([{ quantity: 1 + 2 + 4 + 8, total_gross: String(value) }]);
+  });
+
+  it('computing every day again (the migration): idempotent, and no lock on the orders', async () => {
+    // Created first: its day is computed first (the marks are equally old).
+    await insertOrder(db.owner, await venue(), { businessDate: '2026-09-26' });
+    const f = await venue();
+    const date = '2026-09-26';
+    const order = await insertOrder(db.owner, f, { businessDate: date, quantity: 2 });
+    expect(await transitionOrder(db.owner, order.orderId, 'PENDING', 'CONFIRMED', 0)).toBe(1);
+    await insertOrder(db.owner, f, { businessDate: date });
+    await rollupAll();
+    const first = await daily(f.venueId, date);
+    expect(first).toMatchObject({ orders_placed: 2, orders_accepted: 1 });
+
+    const migration = readMigrations().find((m) => m.name.endsWith('_simple_order_flow'));
+    const markEveryDay = /INSERT INTO analytics_dirty_days[\s\S]*?ON CONFLICT DO NOTHING;/.exec(
+      migration?.sql ?? '',
+    )?.[0];
+    expect(markEveryDay).toBeDefined();
+    await db.owner.query(markEveryDay ?? '');
+    await db.owner.query(markEveryDay ?? ''); // twice: the mark does not move
+    expect(await mark(f.venueId, date)).toBe(1);
+
+    // One computation at a time, each in its own transaction, as the worker runs
+    // them. In its open transaction it holds only a read lock on the orders, so
+    // staff keep writing them: this change goes through in the middle of it.
+    const worker = await db.worker.connect();
+    const writer = await db.owner.connect();
+    try {
+      await writer.query("SET lock_timeout = '1s'");
+      await worker.query('BEGIN');
+      const step = await worker.query<{ outcome: string }>(
+        'SELECT worker_analytics_rollup_day() AS outcome',
+      );
+      expect(step.rows[0]?.outcome).toBe('computed');
+      const locks = await worker.query<{ mode: string }>(
+        `SELECT DISTINCT mode FROM pg_locks
+          WHERE pid = pg_backend_pid() AND relation = 'orders'::regclass`,
+      );
+      expect(locks.rows.map((row) => row.mode)).toEqual(['AccessShareLock']);
+      expect(await transitionOrder(writer, order.orderId, 'CONFIRMED', 'IN_PREPARATION', 1)).toBe(
+        1,
+      );
+      await worker.query('COMMIT');
+    } finally {
+      worker.release();
+      await writer.query('RESET lock_timeout');
+      writer.release();
+    }
+    await rollupAll();
+    // CONFIRMED and IN_PREPARATION count the same; computing again changes nothing.
+    const second = await daily(f.venueId, date);
+    expect(second).toEqual(first);
+    await db.owner.query(markEveryDay ?? '');
+    await rollupAll();
+    expect(await daily(f.venueId, date)).toEqual(second);
+  });
+
   it('a change that commits while the day is computed keeps the mark; the next run sees it', async () => {
     const f = await venue();
     const date = '2026-09-13';
@@ -218,7 +321,7 @@ describe('worker_analytics_rollup_day()', () => {
     } finally {
       change.release();
     }
-    // The first run counted the order as open, and left the day marked.
+    // The first run counted the order as waiting, and left the day marked.
     expect(await mark(f.venueId, date)).toBe(2);
     expect(await rollupAll()).toBe(1);
     expect(await daily(f.venueId, date)).toMatchObject({
@@ -341,8 +444,8 @@ describe('privileges', () => {
       `UPDATE analytics_daily SET orders_placed = 0`,
       `DELETE FROM analytics_hourly`,
       `INSERT INTO analytics_daily (venue_id, business_date, currency, orders_placed, orders_cancelled,
-           orders_delivered, total_gross, computed_at)
-         VALUES ('${f.venueId}', '2026-01-01', 'EUR', 1, 0, 0, 1, now())`,
+           orders_delivered, orders_accepted, total_gross, computed_at)
+         VALUES ('${f.venueId}', '2026-01-01', 'EUR', 1, 0, 0, 0, 1, now())`,
     ]) {
       expect(
         await sqlStateOfRejection(

@@ -527,6 +527,10 @@ model Order {
   @@index([acknowledgedByUserId])
   /// Orders nobody has acknowledged yet: what the escalation job scans.
   @@index([createdAt], map: "orders_unacknowledged_created_at_idx", where: raw("acknowledged_at IS NULL"))
+  /// The board's list: orders nobody has dealt with yet.
+  @@index([venueId, id], map: "orders_board_unattended_idx", where: raw("((status = 'PENDING'::order_status) OR (acknowledged_at IS NULL)) AND (status <> ALL (ARRAY['DELIVERED'::order_status, 'CANCELLED'::order_status]))"))
+  /// The board's list: accepted orders by their last change.
+  @@index([venueId, updatedAt], map: "orders_board_accepted_idx", where: raw("status = ANY (ARRAY['CONFIRMED'::order_status, 'IN_PREPARATION'::order_status, 'READY'::order_status])"))
   @@map("orders")
 }
 
@@ -850,9 +854,11 @@ model AnalyticsDaily {
   ordersPlaced    Int      @map("orders_placed")
   ordersCancelled Int      @map("orders_cancelled")
   ordersDelivered Int      @map("orders_delivered")
-  /// Sum of the totals of the orders that were not cancelled (minor units, informative).
+  /// Sum of the totals of the accepted orders (minor units, informative).
   totalGross      BigInt   @map("total_gross")
   computedAt      DateTime @map("computed_at") @db.Timestamptz(3)
+  /// Orders the venue accepted: CONFIRMED, IN_PREPARATION, READY or DELIVERED.
+  ordersAccepted  Int      @map("orders_accepted")
 
   venue Venue @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 

@@ -63,7 +63,7 @@ test.describe('guest', () => {
 
     await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\?placed=1$/);
     const status = page.getByTestId('guest-order-status');
-    await expect(status).toHaveText('Poslana, čeka potvrdu');
+    await expect(status).toHaveText('Narudžba je poslana');
     await expect(page.getByText('Bez šećera')).toBeVisible();
     await expectAccessible(page);
     const number = Number(
@@ -79,9 +79,7 @@ test.describe('guest', () => {
       await expect(column(staff, 'PENDING').locator(order)).toContainText('Bez šećera');
       await order.getByRole('button', { name: 'Prihvati' }).click();
       // No reload on the guest's phone.
-      await expect(status).toHaveText('Prihvaćena');
-      await order.getByRole('button', { name: 'U pripremu' }).click();
-      await expect(status).toHaveText('U pripremi');
+      await expect(status).toHaveText('Narudžba je prihvaćena');
     } finally {
       await staffContext.close();
     }

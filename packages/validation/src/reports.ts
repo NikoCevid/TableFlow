@@ -68,9 +68,11 @@ export const analyticsViewSchema = z
     ordersPlaced: count,
     ordersCancelled: count,
     ordersDelivered: count,
-    /** Sum of the orders that were not cancelled (informative). */
+    /** Orders the venue accepted: confirmed, or further along (A-181). */
+    ordersAccepted: count,
+    /** Sum of the accepted orders (informative). */
     totalGross: amount,
-    /** totalGross / orders not cancelled, rounded half up; null without such orders. */
+    /** totalGross / accepted orders, rounded half up; null without such orders. */
     averageGross: amount.nullable(),
     /** By quantity, then by amount; at most ANALYTICS_TOP_PRODUCTS. */
     topProducts: z.array(

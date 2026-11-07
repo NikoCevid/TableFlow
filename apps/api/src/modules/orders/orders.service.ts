@@ -1,9 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma, TransactionClient } from '@tableflow/database';
 import {
+  acceptedVisibleSince,
   allowedTransitions,
   canRoleTransition,
   canTransition,
+  flowTransitionsForRole,
+  isFlowTransition,
   requiresReason,
   uuidv7,
 } from '@tableflow/shared';
@@ -45,6 +48,9 @@ interface CasRow {
   version: number;
 }
 
+/** Above every UUID: the first page of the board's list has no cursor. */
+const FIRST_PAGE_CURSOR = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+
 /**
  * Orders as staff work with them: the list, one order, its status changes and
  * its acknowledgement.
@@ -69,6 +75,7 @@ export class OrdersService {
   }
 
   async list(principal: StaffPrincipal, query: ListOrdersQuery): Promise<OrderPage> {
+    if (query.board === true) return this.board(principal, query);
     const statusFilter: Prisma.OrderWhereInput[] = [];
     if (query.status !== undefined) statusFilter.push({ status: { in: query.status } });
     if (query.active === true) statusFilter.push({ status: { notIn: [...TERMINAL] } });
@@ -90,6 +97,59 @@ export class OrdersService {
         take: query.limit + 1,
       }),
     );
+    const items = rows.slice(0, query.limit);
+    return {
+      items: items.map((row) => toStaffOrderView(row, principal.role)),
+      nextCursor: rows.length > query.limit ? (items.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  /**
+   * The waiters' board: orders nobody has dealt with, however old and however
+   * many accepted ones there are, and those accepted a moment ago. Accepted
+   * orders stay CONFIRMED for good, so the table holds ever more of them.
+   *
+   * One indexed branch per reason. As a single OR the planner walks the venue's
+   * orders by id and filters them: 3.5 s at 1.4 million orders (A-182).
+   */
+  private async board(principal: StaffPrincipal, query: ListOrdersQuery): Promise<OrderPage> {
+    const { status, active, businessDate, tableId } = query;
+    if (
+      status !== undefined ||
+      active !== undefined ||
+      businessDate !== undefined ||
+      tableId !== undefined
+    ) {
+      throw new AppError('VALIDATION_FAILED', {
+        details: { issues: [{ path: 'board', message: 'only_with_limit_and_cursor' }] },
+      });
+    }
+    const venueId = principal.venueId;
+    const since = acceptedVisibleSince(this.clock.now());
+    const cursor = query.cursor ?? FIRST_PAGE_CURSOR;
+    const take = query.limit + 1;
+    const rows = await this.db.run(this.context(principal), async (tx) => {
+      const ids = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM (
+          (SELECT id FROM orders
+            WHERE venue_id = ${venueId}::uuid AND id < ${cursor}::uuid
+              AND (status = 'PENDING' OR acknowledged_at IS NULL)
+              AND status NOT IN ('DELIVERED', 'CANCELLED')
+            ORDER BY id DESC LIMIT ${take})
+          UNION
+          (SELECT id FROM orders
+            WHERE venue_id = ${venueId}::uuid AND id < ${cursor}::uuid
+              AND updated_at >= ${since}::timestamptz
+              AND status IN ('CONFIRMED', 'IN_PREPARATION', 'READY')
+            ORDER BY id DESC LIMIT ${take})
+        ) AS board
+        ORDER BY id DESC LIMIT ${take}`;
+      return tx.order.findMany({
+        where: { venueId, id: { in: ids.map((row) => row.id) } },
+        select: ORDER_SELECT,
+        orderBy: { id: 'desc' },
+      });
+    });
     const items = rows.slice(0, query.limit);
     return {
       items: items.map((row) => toStaffOrderView(row, principal.role)),
@@ -126,7 +186,8 @@ export class OrdersService {
    *
    *  - already there: nothing happens (`changed: false`), whatever version was sent;
    *  - the version the editor saw is stale: 409 VERSION_CONFLICT;
-   *  - not a transition the state machine has: 409 INVALID_TRANSITION;
+   *  - not a transition the state machine has, or not one of the order flow
+   *    (accept or cancel): 409 INVALID_TRANSITION;
    *  - not one this member's CURRENT role may make: 403 FORBIDDEN;
    *  - cancelling an accepted order without a reason: 422.
    */
@@ -164,9 +225,9 @@ export class OrdersService {
           throw new AppError('VERSION_CONFLICT', { details: { current_version: current.version } });
         }
         const from = current.status;
-        if (!canTransition(from, to)) {
+        if (!canTransition(from, to) || !isFlowTransition(from, to)) {
           throw new AppError('INVALID_TRANSITION', {
-            details: { from, to, allowed: allowedTransitions(from) },
+            details: { from, to, allowed: flowTransitionsForRole(role, from) },
           });
         }
         if (!canRoleTransition(role, from, to)) {

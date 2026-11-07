@@ -1,5 +1,5 @@
 import type { Prisma } from '@tableflow/database';
-import { allowedTransitionsForRole } from '@tableflow/shared';
+import { flowTransitionsForRole } from '@tableflow/shared';
 import type { ActorType, OrderStatus, Role } from '@tableflow/types';
 
 /**
@@ -227,7 +227,7 @@ export function toStaffOrderView(
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     items: lines(row),
-    allowedTransitions: allowedTransitionsForRole(role, row.status),
+    allowedTransitions: flowTransitionsForRole(role, row.status),
     ...(history === undefined
       ? {}
       : {

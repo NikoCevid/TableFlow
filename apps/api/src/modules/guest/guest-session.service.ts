@@ -13,6 +13,7 @@ import { generateOpaqueToken, isOpaqueToken, sha256Hex } from '../../common/secu
 import { CLOCK, ENV, LOGGER } from '../../common/tokens.ts';
 import { Db, type QrTokenRow } from '../../infra/db/db.service.ts';
 import type { AppLogger } from '../../infra/logging/logger.ts';
+import { stillInPlay } from '../orders/order-visibility.ts';
 
 export type GuestResolution =
   | { readonly ok: true; readonly guest: GuestPrincipal }
@@ -233,8 +234,9 @@ export class GuestSessionService {
    * Two bounds: per client address at this code, and for the code as a whole.
    * When a bound is reached the new guest is NOT turned away (that would let
    * one phone lock a table for hours, and a busy table would lock itself):
-   * the stalest sessions make room instead. A session with an order that is
-   * not finished is never ended this way, so nobody loses sight of an order.
+   * the stalest sessions make room instead. A session with an order still in
+   * play is never ended this way, so nobody loses sight of an order the venue
+   * is dealing with.
    * Only if nothing can make room is the request refused.
    */
   private async makeRoom(
@@ -254,7 +256,7 @@ export class GuestSessionService {
         id: true,
         ipHash: true,
         orders: {
-          where: { status: { notIn: ['DELIVERED', 'CANCELLED'] } },
+          where: stillInPlay(now),
           select: { id: true },
           take: 1,
         },

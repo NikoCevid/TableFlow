@@ -14413,6 +14413,17 @@
             }
           },
           {
+            "name": "board",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            }
+          },
+          {
             "name": "businessDate",
             "required": false,
             "in": "query",
@@ -14889,7 +14900,7 @@
             "cookie": []
           }
         ],
-        "summary": "Orders of the venue, newest first. Filters: status (comma-separated), active, businessDate, tableId.",
+        "summary": "Orders of the venue, newest first. Filters: status (comma-separated), active, businessDate, tableId; or board=true alone for the waiters' board.",
         "tags": [
           "Orders",
           "orders"
@@ -16813,6 +16824,11 @@
                       "minimum": 0,
                       "maximum": 9007199254740991
                     },
+                    "ordersAccepted": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "totalGross": {
                       "type": "integer",
                       "minimum": 0,
@@ -16930,6 +16946,7 @@
                     "ordersPlaced",
                     "ordersCancelled",
                     "ordersDelivered",
+                    "ordersAccepted",
                     "totalGross",
                     "averageGross",
                     "topProducts",

@@ -1,5 +1,5 @@
-import { isTerminal } from '@tableflow/shared';
-import type { RealtimeEvent, StaffOrder } from './api.ts';
+import { isAcceptedStatus, isOnBoard, isTerminal } from '@tableflow/shared';
+import type { OrderStatus, RealtimeEvent, StaffOrder } from './api.ts';
 
 /**
  * What the waiter dashboard knows about the venue's orders.
@@ -73,8 +73,16 @@ export function isCurrent(
   return true;
 }
 
-export const ACTIVE_COLUMNS = ['PENDING', 'CONFIRMED', 'IN_PREPARATION', 'READY'] as const;
+export const ACTIVE_COLUMNS = ['PENDING', 'CONFIRMED'] as const;
 export type ActiveColumn = (typeof ACTIVE_COLUMNS)[number];
+
+/**
+ * The status as the board calls it: older orders that are in preparation or
+ * ready are simply accepted here. The admin order list shows the real status.
+ */
+export function boardStatus(status: OrderStatus): OrderStatus {
+  return isAcceptedStatus(status) ? 'CONFIRMED' : status;
+}
 
 /** How many finished orders the dashboard keeps showing. */
 export const FINISHED_SHOWN = 20;
@@ -91,17 +99,17 @@ const byCreated = (a: StaffOrder, b: StaffOrder) =>
 const byUpdatedDesc = (a: StaffOrder, b: StaffOrder) =>
   a.updatedAt === b.updatedAt ? b.number - a.number : a.updatedAt < b.updatedAt ? 1 : -1;
 
-export function columns(state: BoardState): BoardColumns {
-  const active: Record<ActiveColumn, StaffOrder[]> = {
-    PENDING: [],
-    CONFIRMED: [],
-    IN_PREPARATION: [],
-    READY: [],
-  };
+/**
+ * What the board shows at `now`. An accepted order leaves by itself when its
+ * time is over (ACCEPTED_VISIBLE_MINUTES): nobody has to clear it.
+ */
+export function columns(state: BoardState, now: number): BoardColumns {
+  const active: Record<ActiveColumn, StaffOrder[]> = { PENDING: [], CONFIRMED: [] };
   const finished: StaffOrder[] = [];
   for (const order of state.orders.values()) {
     if (isTerminal(order.status)) finished.push(order);
-    else active[order.status as ActiveColumn].push(order);
+    else if (isOnBoard(order, now))
+      active[order.status === 'PENDING' ? 'PENDING' : 'CONFIRMED'].push(order);
   }
   for (const column of ACTIVE_COLUMNS) active[column].sort(byCreated);
   finished.sort(byUpdatedDesc);

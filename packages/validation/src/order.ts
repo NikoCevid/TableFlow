@@ -81,6 +81,14 @@ export const listOrdersQuerySchema = cursorPaginationSchema
       .enum(['true', 'false'])
       .transform((value) => value === 'true')
       .optional(),
+    /**
+     * The waiters' board: orders nobody has dealt with, however old, and those
+     * accepted in the last ACCEPTED_VISIBLE_MINUTES. Only with limit and cursor.
+     */
+    board: z
+      .enum(['true'])
+      .transform(() => true as const)
+      .optional(),
     /** A business date, `YYYY-MM-DD`. */
     businessDate: calendarDateSchema.optional(),
     tableId: uuidSchema.optional(),

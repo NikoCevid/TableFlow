@@ -10,7 +10,7 @@ import { GUEST_ROUTES, GuestShell } from '../../../../components/guest/guest-she
 import type { GuestOrder } from '../../../../lib/api.ts';
 import { displayMoney, displayTime } from '../../../../lib/format.ts';
 import { DEFAULT_TIME_ZONE } from '../../../../i18n/locales.ts';
-import { GUEST_STEPS, isOpen, stepIndex } from '../../../../lib/guest/order-status.ts';
+import { GUEST_STEPS, guestStatus, isOpen, stepIndex } from '../../../../lib/guest/order-status.ts';
 import { useGuestOrder } from '../../../../lib/guest/use-guest-orders.ts';
 
 export default function GuestOrderPage() {
@@ -86,7 +86,7 @@ function OrderDetail({
       <p className="muted">{displayTime(order.createdAt, DEFAULT_TIME_ZONE)}</p>
       {/* Announced to screen readers whenever it changes. */}
       <p role="status" className="price" data-testid="guest-order-status">
-        {t(`status.${order.status}`)}
+        {t(`status.${guestStatus(order.status)}`)}
       </p>
       {order.status === 'CANCELLED' ? (
         <Alert tone="warning">{t('cancelled')}</Alert>

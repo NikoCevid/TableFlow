@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.tsx';
 import { displayMoney } from '../../../lib/format.ts';
-import { isOpen } from '../../../lib/guest/order-status.ts';
+import { guestStatus, isOpen } from '../../../lib/guest/order-status.ts';
 import { useGuestOrderList } from '../../../lib/guest/use-guest-orders.ts';
 
 export default function GuestOrdersPage() {
@@ -43,7 +43,7 @@ function OrderList() {
                   <span className="muted">{displayMoney(order.totalGross, order.currency)}</span>
                 </span>
                 <Badge tone={isOpen(order.status) ? 'accent' : 'neutral'}>
-                  {t(`status.${order.status}`)}
+                  {t(`status.${guestStatus(order.status)}`)}
                 </Badge>
               </Link>
             </li>

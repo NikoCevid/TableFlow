@@ -215,12 +215,8 @@ export function guest(data) {
   sleep(60 + Math.random() * 60);
 }
 
-const NEXT = {
-  PENDING: 'CONFIRMED',
-  CONFIRMED: 'IN_PREPARATION',
-  IN_PREPARATION: 'READY',
-  READY: 'DELIVERED',
-};
+// The order flow: a waiter accepts an order, nothing further (A-182).
+const NEXT = { PENDING: 'CONFIRMED' };
 const waiterState = { signedIn: false };
 
 export function waiterLoop(data) {
@@ -231,7 +227,7 @@ export function waiterLoop(data) {
       return;
     }
   }
-  const board = http.get(`${API}/venues/${data.venueId}/orders?active=true&limit=100`, {
+  const board = http.get(`${API}/venues/${data.venueId}/orders?board=true&limit=100`, {
     tags: { name: 'board' },
   });
   if (!check(board, { 'board loaded': (r) => r.status === 200 })) {

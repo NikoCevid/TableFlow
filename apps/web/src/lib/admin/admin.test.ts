@@ -185,16 +185,22 @@ describe('order list query', () => {
     expect(ordersQuery(NO_ORDER_FILTERS, null)).toEqual({ limit: 50 });
     expect(
       ordersQuery(
-        { status: 'READY', active: true, businessDate: '2026-10-01', tableId: 't1' },
+        { status: 'READY', unaccepted: false, businessDate: '2026-10-01', tableId: 't1' },
         'c1',
       ),
     ).toEqual({
       limit: 50,
       status: 'READY',
-      active: 'true',
       businessDate: '2026-10-01',
       tableId: 't1',
       cursor: 'c1',
+    });
+  });
+
+  it('"only unaccepted" means waiting, whatever status is chosen', () => {
+    expect(ordersQuery({ ...NO_ORDER_FILTERS, status: 'READY', unaccepted: true }, null)).toEqual({
+      limit: 50,
+      status: 'PENDING',
     });
   });
 

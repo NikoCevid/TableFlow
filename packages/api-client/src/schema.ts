@@ -679,7 +679,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Orders of the venue, newest first. Filters: status (comma-separated), active, businessDate, tableId. */
+    /** Orders of the venue, newest first. Filters: status (comma-separated), active, businessDate, tableId; or board=true alone for the waiters' board. */
     get: operations['OrdersController_list'];
     put?: never;
     post?: never;
@@ -6905,6 +6905,7 @@ export interface operations {
         cursor?: string;
         status?: string;
         active?: 'true' | 'false';
+        board?: 'true';
         businessDate?: string;
         tableId?: string;
       };
@@ -7730,6 +7731,7 @@ export interface operations {
             ordersPlaced: number;
             ordersCancelled: number;
             ordersDelivered: number;
+            ordersAccepted: number;
             totalGross: number;
             averageGross: number | null;
             topProducts: {

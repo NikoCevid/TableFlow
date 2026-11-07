@@ -89,8 +89,6 @@
     "columns": {
       "PENDING": "Nove",
       "CONFIRMED": "Prihvaćene",
-      "IN_PREPARATION": "U pripremi",
-      "READY": "Spremne",
       "finished": "Završene"
     },
     "status": {
@@ -114,9 +112,6 @@
     "alarmCard": "Čeka predugo!",
     "action": {
       "CONFIRMED": "Prihvati",
-      "IN_PREPARATION": "U pripremu",
-      "READY": "Spremno",
-      "DELIVERED": "Isporučeno",
       "CANCELLED_PENDING": "Odbij",
       "CANCELLED": "Otkaži",
       "acknowledge": "Vidio/la sam"
@@ -126,7 +121,7 @@
     "rejectTitle": "Odbiti narudžbu #{number}?",
     "cancelBody": "Gost će vidjeti da je narudžba otkazana. Ovo se ne može poništiti.",
     "cancelReasonLabel": "Razlog (vidi ga samo osoblje)",
-    "cancelReasonRequired": "Za otkazivanje narudžbe koja je već u pripremi razlog je obavezan (najmanje 3 znaka).",
+    "cancelReasonRequired": "Za otkazivanje prihvaćene narudžbe razlog je obavezan (najmanje 3 znaka).",
     "cancelReasonTooShort": "Razlog mora imati najmanje 3 znaka.",
     "cancelConfirm": "Da, otkaži",
     "rejectConfirm": "Da, odbij",
@@ -233,12 +228,9 @@
       "note": "Napomena",
       "total": "Ukupno (informativno)",
       "status": {
-        "PENDING": "Poslana, čeka potvrdu",
-        "CONFIRMED": "Prihvaćena",
-        "IN_PREPARATION": "U pripremi",
-        "READY": "Spremna, stiže uskoro",
-        "DELIVERED": "Isporučena",
-        "CANCELLED": "Otkazana"
+        "PENDING": "Narudžba je poslana",
+        "CONFIRMED": "Narudžba je prihvaćena",
+        "CANCELLED": "Narudžba je otkazana"
       },
       "cancelled": "Narudžba je otkazana. Za pitanja se obratite konobaru.",
       "progress": "Tijek narudžbe",
@@ -314,9 +306,7 @@
     },
     "overview": {
       "title": "Pregled",
-      "active": "Aktivne narudžbe",
-      "pending": "Čekaju prihvat",
-      "ready": "Spremne za isporuku",
+      "pending": "Čekaju prihvaćanje",
       "tables": "Stolova",
       "tablesPaused": "s pauziranim naručivanjem",
       "products": "Proizvoda u meniju",
@@ -492,7 +482,7 @@
       "title": "Narudžbe",
       "status": "Status",
       "allStatuses": "Svi statusi",
-      "activeOnly": "Samo aktivne",
+      "unacceptedOnly": "Samo neprihvaćene",
       "day": "Poslovni dan",
       "table": "Stol",
       "allTables": "Svi stolovi",
@@ -524,11 +514,11 @@
       "businessDayNote": "Dani su poslovni dani lokala (počinju u {time}).",
       "ordersPlaced": "Narudžbe",
       "ordersCancelled": "Otkazane",
-      "ordersDelivered": "Isporučene",
+      "ordersAccepted": "Prihvaćene",
       "total": "Vrijednost narudžbi (informativno)",
       "average": "Prosječna narudžba (informativno)",
       "none": "—",
-      "notReceipt": "Iznosi su zbroj narudžbi iz menija, bez otkazanih. To nisu računi ni promet za porez; službeni podaci su u blagajni lokala.",
+      "notReceipt": "Iznosi su zbroj prihvaćenih narudžbi iz menija, bez otkazanih i onih koje još čekaju prihvaćanje. To nisu računi ni promet za porez; službeni podaci su u blagajni lokala.",
       "pending": "Podaci se upravo ažuriraju; najnovije narudžbe bit će uključene za najviše minutu.",
       "computedAt": "Izračunato u {time}",
       "notComputed": "Još nema izračunatih podataka za ovo razdoblje.",

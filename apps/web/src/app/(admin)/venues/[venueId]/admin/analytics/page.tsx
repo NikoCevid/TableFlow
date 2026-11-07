@@ -185,7 +185,7 @@ function Figures({
       <dl className="stat-grid">
         <Stat label={ta('ordersPlaced')} value={String(data.ordersPlaced)} testId="stat-placed" />
         <Stat label={ta('ordersCancelled')} value={String(data.ordersCancelled)} />
-        <Stat label={ta('ordersDelivered')} value={String(data.ordersDelivered)} />
+        <Stat label={ta('ordersAccepted')} value={String(data.ordersAccepted)} />
         <Stat label={ta('total')} value={money(data.totalGross)} testId="stat-total" />
         <Stat
           label={ta('average')}

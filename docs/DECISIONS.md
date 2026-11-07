@@ -659,11 +659,11 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   order write waits at most for one day's commit. A mark is removed only if
   it did not move during the computation (no lost change); a failing day goes
   to the back of the queue and raises an alarm in the log.
-- **A-147 Definitions** (displayed, documented): "orders" = every order
-  placed that business day; cancelled and delivered by current status;
-  "value" and "average" = sum of order totals without cancelled orders
-  (still-open orders count); average rounded half up to a cent
-  (`averageMinorUnits`); busiest hours = orders placed per local hour (venue
+- **A-147 Definitions** (displayed, documented; changed by A-181): "orders" =
+  every order placed that business day; cancelled, delivered and accepted by
+  current status; "value" and "average" = sum and mean of the totals of
+  accepted orders (first version: every order not cancelled, so also those
+  still waiting); average rounded half up to a cent (`averageMinorUnits`); busiest hours = orders placed per local hour (venue
   time zone, wall clock: on the autumn change both 02:xx hours fall into one
   bucket); top products by quantity, then amount, with the name of their
   latest day. **EXTERNAL VALIDATION REQUIRED** only if these figures are ever
@@ -954,6 +954,33 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   that have a fix (`--ignore-unfixed`). Findings without a fix, all in Debian
   packages of the base image (for example zlib1g CVE-2023-45853, marked
   will_not_fix), are known and accepted until the base image changes.
+- **A-181 Accepted orders are the realised ones** (changes A-147). With the
+  simple order flow (A-182) an order stays CONFIRMED, so counting DELIVERED
+  would report nothing. `orders_accepted`, the value, the average and the top
+  products count CONFIRMED, IN_PREPARATION, READY and DELIVERED; PENDING and
+  CANCELLED do not. `orders_delivered` stays for orders already delivered.
+  The migration marks every day with orders and the worker computes them again
+  one per transaction (A-146): it replaces only derived rows, can run any
+  number of times, and holds a read lock on `orders` (a test checks both). Until
+  a day is done the API says `pending`. The same migration builds the two
+  indexes of the board (A-182); a plain CREATE INDEX blocks writes to `orders`
+  while it runs, because migrations run in a transaction. Measured on
+  1.7 million orders: about 6 s. Before a venue with far more orders, build them
+  CONCURRENTLY by hand first.
+- **A-182 The simple order flow** (changes the approved flow). Staff accept or
+  cancel an order, nothing in between: the venues do not use the kitchen steps.
+  Only the API and the screens change. The statuses, the state machine and its
+  database trigger stay, because orders with those statuses exist; the API
+  refuses the other steps with `INVALID_TRANSITION`. Cancelling an accepted order
+  takes a reason (A-04); an older order in preparation or ready stays a manager
+  decision, and guests and the board show it as accepted. An accepted order stays
+  CONFIRMED for good, so "not finished" no longer means "in play": an order counts
+  while it waits or while nobody has seen it, and for 15 minutes after its last
+  change once accepted (`ACCEPTED_VISIBLE_MINUTES`, `isOnBoard`, `stillInPlay`).
+  That one rule decides what the board shows, which guest sessions may not be
+  ended to make room, and when a table may be deleted. The board's list
+  (`board=true`) takes one indexed branch per reason: as a single OR the planner
+  walked the venue's orders by id, 3.5 s at 1.4 million orders.
 
 ### Configuration
 

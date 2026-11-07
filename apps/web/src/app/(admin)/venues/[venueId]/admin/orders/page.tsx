@@ -71,7 +71,7 @@ export default function AdminOrdersPage() {
     setMoreError(null);
     setFilters({
       status: isOrderStatus(status) ? status : '',
-      active: form.get('active') === 'on',
+      unaccepted: form.get('unaccepted') === 'on',
       businessDate: formText(form, 'businessDate'),
       tableId: formText(form, 'tableId'),
     });
@@ -144,8 +144,8 @@ export default function AdminOrdersPage() {
           </select>
         </label>
         <label className="checkbox">
-          <input type="checkbox" name="active" defaultChecked={filters.active} />
-          {to('activeOnly')}
+          <input type="checkbox" name="unaccepted" defaultChecked={filters.unaccepted} />
+          {to('unacceptedOnly')}
         </label>
         <div>
           <Button type="submit">{to('filter')}</Button>

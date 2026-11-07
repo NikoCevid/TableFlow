@@ -83,12 +83,10 @@ describe('GET /venues/:venueId/analytics', () => {
     const s = await scene();
     const { venueId } = s.venue;
     const first = await s.order(s.venue.productId, 2, 2 * s.venue.productPrice);
+    // Still waiting to be accepted: placed, but not realised (A-181).
     const second = await s.order(s.venue.secondProductId, 1, 320);
     const third = await s.order(s.venue.productId, 1, s.venue.productPrice);
     await s.move(first, 'CONFIRMED');
-    await s.move(first, 'IN_PREPARATION');
-    await s.move(first, 'READY');
-    await s.move(first, 'DELIVERED');
     await s.move(third, 'CANCELLED');
     const order = await s.owner.get(`${API}/venues/${venueId}/orders/${second}`);
     const day = order.body.businessDate as string;
@@ -102,16 +100,17 @@ describe('GET /venues/:venueId/analytics', () => {
     await rollup();
     const response = await s.owner.get(url);
     expect(response.status).toBe(200);
-    const expectedTotal = 2 * s.venue.productPrice + 320;
+    const expectedTotal = 2 * s.venue.productPrice;
     expect(response.body).toMatchObject({
       from: day,
       to: day,
       currency: 'EUR',
       ordersPlaced: 3,
       ordersCancelled: 1,
-      ordersDelivered: 1,
+      ordersDelivered: 0,
+      ordersAccepted: 1,
       totalGross: expectedTotal,
-      averageGross: Math.floor((2 * expectedTotal + 2) / 4),
+      averageGross: expectedTotal,
       pending: false,
       days: [{ businessDate: day, ordersPlaced: 3, ordersCancelled: 1, totalGross: expectedTotal }],
     });
@@ -120,19 +119,13 @@ describe('GET /venues/:venueId/analytics', () => {
     expect(
       (response.body.hours as { orders: number }[]).reduce((sum, hour) => sum + hour.orders, 0),
     ).toBe(3);
-    // The cancelled order counts in neither products nor totals.
+    // Neither the cancelled nor the waiting order counts in products or totals.
     expect(response.body.topProducts).toEqual([
       {
         productId: s.venue.productId,
         name: expect.any(String),
         quantity: 2,
         totalGross: 2 * s.venue.productPrice,
-      },
-      {
-        productId: s.venue.secondProductId,
-        name: expect.any(String),
-        quantity: 1,
-        totalGross: 320,
       },
     ]);
   });

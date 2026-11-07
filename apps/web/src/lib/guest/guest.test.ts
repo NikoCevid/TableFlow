@@ -10,7 +10,7 @@ import { findProduct, toCatalog } from './catalog.ts';
 import { fingerprint, newPending, samePurchase } from './checkout.ts';
 import { changedTotal, conflictReason, lineProblems, otherTable } from './order-problems.ts';
 import { failureOutcome } from './send-outcome.ts';
-import { GUEST_STEPS, isOpen, stepIndex } from './order-status.ts';
+import { GUEST_STEPS, guestStatus, isOpen, stepIndex } from './order-status.ts';
 import { orderRequest, priceCart } from './pricing.ts';
 import { localized } from './text.ts';
 
@@ -286,12 +286,16 @@ describe('texts', () => {
 
   it('every order status has a guest text, and the guest steps are in order', () => {
     for (const status of ORDER_STATUSES) {
-      expect((hr.guest.orders.status as Record<string, string>)[status], status).toEqual(
-        expect.any(String),
-      );
+      expect(
+        (hr.guest.orders.status as Record<string, string>)[guestStatus(status)],
+        status,
+      ).toEqual(expect.any(String));
     }
     expect(stepIndex('PENDING')).toBe(0);
+    expect(stepIndex('CONFIRMED')).toBe(GUEST_STEPS.length - 1);
+    // An older order further along is simply accepted.
     expect(stepIndex('DELIVERED')).toBe(GUEST_STEPS.length - 1);
+    expect(guestStatus('IN_PREPARATION')).toBe('CONFIRMED');
     expect(stepIndex('CANCELLED')).toBe(-1);
     expect(isOpen('READY')).toBe(true);
     expect(isOpen('CANCELLED')).toBe(false);

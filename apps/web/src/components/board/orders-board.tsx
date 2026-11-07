@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_TIME_ZONE } from '../../i18n/locales.ts';
 import { AlarmSound } from '../../lib/alarm-sound.ts';
 import { type StaffOrder, type TransitionTarget, type Venue, api, call } from '../../lib/api.ts';
-import { ACTIVE_COLUMNS, alarmingOrders, columns } from '../../lib/board.ts';
+import { ACTIVE_COLUMNS, alarmingOrders, boardStatus, columns } from '../../lib/board.ts';
 import { displayTime } from '../../lib/format.ts';
 import { ROUTES, withNext } from '../../lib/navigation.ts';
 import { useNow } from '../../lib/use-now.ts';
@@ -78,7 +78,7 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
     () => ({ orders: board.orders, loaded: board.loaded }),
     [board.orders, board.loaded],
   );
-  const view = useMemo(() => columns(state), [state]);
+  const view = useMemo(() => columns(state, now), [state, now]);
   const alarming = alarmingOrders(state, now, alertSeconds);
   const alarmCount = alarming.length;
 
@@ -121,7 +121,7 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
         tone: 'success',
         text: t('done', {
           number: result.order.number,
-          status: t(`status.${result.order.status}`),
+          status: t(`status.${boardStatus(result.order.status)}`),
         }),
       });
       return true;

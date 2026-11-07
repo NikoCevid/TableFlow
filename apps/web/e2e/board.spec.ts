@@ -32,21 +32,19 @@ test.describe('waiter board', () => {
       );
       await expect.poll(() => guest.status(placed.id)).toBe('CONFIRMED');
 
-      await order.getByRole('button', { name: 'U pripremu' }).click();
-      await expect(column(page, 'IN_PREPARATION').locator(order)).toBeVisible();
-      await order.getByRole('button', { name: 'Spremno' }).click();
-      await expect(column(page, 'READY').locator(order)).toBeVisible();
-      await order.getByRole('button', { name: 'Isporučeno' }).click();
-      await expect(column(page, 'finished').locator(order)).toHaveAttribute(
-        'data-status',
-        'DELIVERED',
-      );
+      // Accepted is the last step: only cancelling is left.
+      await expect(order.getByRole('button')).toHaveText(['Otkaži']);
+
+      // Nobody has to clear it: after its time it leaves the board by itself.
+      await page.clock.install();
+      await page.clock.fastForward('16:00');
+      await expect(order).toHaveCount(0);
     } finally {
       await guest.dispose();
     }
   });
 
-  test('rejecting asks for confirmation; a started order needs a reason a waiter cannot give', async ({
+  test('rejecting asks for confirmation; cancelling an accepted order needs a reason', async ({
     page,
   }) => {
     await openBoardAsWaiter(page);
@@ -73,13 +71,23 @@ test.describe('waiter board', () => {
       );
       await expect.poll(() => guest.status(first.id)).toBe('CANCELLED');
 
-      // Once in preparation, only a manager may cancel: the waiter has no button.
+      // Once accepted, cancelling takes a reason.
       const second = await guest.order();
-      const started = card(page, second.number);
-      await started.getByRole('button', { name: 'Prihvati' }).click();
-      await started.getByRole('button', { name: 'U pripremu' }).click();
-      await expect(column(page, 'IN_PREPARATION').locator(started)).toBeVisible();
-      await expect(started.getByRole('button', { name: /Otkaži|Odbij/ })).toHaveCount(0);
+      const accepted = card(page, second.number);
+      await accepted.getByRole('button', { name: 'Prihvati' }).click();
+      await expect(column(page, 'CONFIRMED').locator(accepted)).toBeVisible();
+      await accepted.getByRole('button', { name: 'Otkaži' }).click();
+      await page.getByRole('button', { name: 'Da, otkaži' }).click();
+      // Nothing was sent: the dialog stays, asking for the reason.
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await expect.poll(() => guest.status(second.id)).toBe('CONFIRMED');
+      await page.getByLabel('Razlog (vidi ga samo osoblje)').fill('Gost je otišao');
+      await page.getByRole('button', { name: 'Da, otkaži' }).click();
+      await expect(column(page, 'finished').locator(accepted)).toHaveAttribute(
+        'data-status',
+        'CANCELLED',
+      );
+      await expect.poll(() => guest.status(second.id)).toBe('CANCELLED');
     } finally {
       await guest.dispose();
     }
@@ -171,11 +179,10 @@ test.describe('waiter board', () => {
       await openBoardAsWaiter(other, false);
       await expect(card(other, placed.number)).toBeVisible();
 
-      // ...while the first one accepts the order and starts preparing it.
+      // ...while the first one accepts the order.
       const mine = card(page, placed.number);
       await mine.getByRole('button', { name: 'Prihvati' }).click();
-      await mine.getByRole('button', { name: 'U pripremu' }).click();
-      await expect(column(page, 'IN_PREPARATION').locator(mine)).toBeVisible();
+      await expect(column(page, 'CONFIRMED').locator(mine)).toBeVisible();
 
       // The second tablet still shows it as new and tries to reject it.
       const stale = card(other, placed.number);
@@ -184,8 +191,8 @@ test.describe('waiter board', () => {
       await other.getByRole('button', { name: 'Da, odbij' }).click();
       await expect(alert(other).filter({ hasText: 'u međuvremenu promijenio' })).toBeVisible();
       // Refused, and the card now shows what the server has.
-      await expect(column(other, 'IN_PREPARATION').locator(stale)).toBeVisible();
-      await expect.poll(() => guest.status(placed.id)).toBe('IN_PREPARATION');
+      await expect(column(other, 'CONFIRMED').locator(stale)).toBeVisible();
+      await expect.poll(() => guest.status(placed.id)).toBe('CONFIRMED');
     } finally {
       await guest.dispose();
       await otherContext.close();
