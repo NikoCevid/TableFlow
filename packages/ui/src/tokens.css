@@ -328,3 +328,187 @@ textarea.tf-input {
 .tf-stack--tight {
   gap: var(--tf-space-2);
 }
+
+/* ---- Floor plan ------------------------------------------------------------ */
+/*
+ * The floor plan is always drawn dark, like the board it belongs to, whatever
+ * the page's theme: wood, tiles and furniture read best on it.
+ */
+:root {
+  --tf-fp-canvas: #0d1620;
+  --tf-fp-floor: #18232f;
+  --tf-fp-wood: #4a3a2b;
+  --tf-fp-wood-line: #3c2f23;
+  --tf-fp-tile: #2a3542;
+  --tf-fp-tile-line: #364353;
+  --tf-fp-terrace: #4a4234;
+  --tf-fp-terrace-line: #3b3428;
+  --tf-fp-carpet: #2b2350;
+  --tf-fp-carpet-dot: #3d3370;
+  --tf-fp-wall: #e7e4dc;
+  --tf-fp-window: #9ccbe8;
+  --tf-fp-room: #1d2a37;
+  --tf-fp-room-line: #e7e4dc;
+  --tf-fp-room-text: #c9d3dc;
+  --tf-fp-bar: #0a121a;
+  --tf-fp-bar-text: #e7e4dc;
+  --tf-fp-stool: #13998e;
+  --tf-fp-leaf: #2f8a4a;
+  --tf-fp-leaf-heart: #1d5c31;
+  --tf-fp-pillar: #8c949c;
+  --tf-fp-label: #c9d3dc;
+  --tf-fp-table: #e6dccb;
+  --tf-fp-table-text: #2a241c;
+  --tf-fp-chair: #a99883;
+  --tf-fp-new: #f59e0b;
+  --tf-fp-new-text: #2a1a00;
+  --tf-fp-accepted: #14b8a6;
+  --tf-fp-accepted-text: #04201d;
+  --tf-fp-select: #60a5fa;
+  --tf-fp-handle: #ffffff;
+}
+
+.tf-fp-canvas {
+  background: var(--tf-fp-canvas);
+}
+.tf-fp-floor {
+  fill: var(--tf-fp-floor);
+  stroke: var(--tf-fp-wall);
+  stroke-width: 8;
+}
+.tf-fp-wood {
+  fill: var(--tf-fp-wood);
+}
+.tf-fp-wood-line {
+  stroke: var(--tf-fp-wood-line);
+  stroke-width: 2;
+  fill: none;
+}
+.tf-fp-tile {
+  fill: var(--tf-fp-tile);
+}
+.tf-fp-tile-line {
+  stroke: var(--tf-fp-tile-line);
+  stroke-width: 2;
+  fill: none;
+}
+.tf-fp-terrace {
+  fill: var(--tf-fp-terrace);
+}
+.tf-fp-terrace-line {
+  stroke: var(--tf-fp-terrace-line);
+  stroke-width: 2;
+  fill: none;
+}
+.tf-fp-carpet {
+  fill: var(--tf-fp-carpet);
+}
+.tf-fp-carpet-dot {
+  fill: var(--tf-fp-carpet-dot);
+}
+.tf-fp-zone--wood {
+  fill: url(#tf-fp-wood);
+}
+.tf-fp-zone--tile {
+  fill: url(#tf-fp-tile);
+}
+.tf-fp-zone--terrace {
+  fill: url(#tf-fp-terrace);
+}
+.tf-fp-zone--carpet {
+  fill: url(#tf-fp-carpet);
+}
+.tf-fp-wall {
+  fill: var(--tf-fp-wall);
+}
+.tf-fp-window {
+  fill: var(--tf-fp-canvas);
+  stroke: var(--tf-fp-window);
+  stroke-width: 4;
+}
+.tf-fp-window-line {
+  stroke: var(--tf-fp-window);
+  stroke-width: 3;
+}
+.tf-fp-door {
+  fill: var(--tf-fp-wall);
+}
+.tf-fp-door-swing {
+  fill: none;
+  stroke: var(--tf-fp-wall);
+  stroke-width: 3;
+  stroke-dasharray: 10 8;
+}
+.tf-fp-bar {
+  fill: var(--tf-fp-bar);
+}
+.tf-fp-bar-text,
+.tf-fp-room-text,
+.tf-fp-label {
+  font-family: var(--tf-font);
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+.tf-fp-bar-text {
+  fill: var(--tf-fp-bar-text);
+}
+.tf-fp-room {
+  fill: var(--tf-fp-room);
+  stroke: var(--tf-fp-room-line);
+  stroke-width: 6;
+}
+.tf-fp-room-text {
+  fill: var(--tf-fp-room-text);
+}
+.tf-fp-label {
+  fill: var(--tf-fp-label);
+}
+.tf-fp-stool {
+  fill: var(--tf-fp-stool);
+}
+.tf-fp-leaf {
+  fill: var(--tf-fp-leaf);
+}
+.tf-fp-plant-heart {
+  fill: var(--tf-fp-leaf-heart);
+}
+.tf-fp-pillar {
+  fill: var(--tf-fp-pillar);
+}
+.tf-fp-chair {
+  fill: var(--tf-fp-chair);
+}
+.tf-fp-table-top {
+  fill: var(--tf-fp-table);
+  stroke: rgb(0 0 0 / 0.25);
+  stroke-width: 2;
+}
+.tf-fp-table-number {
+  fill: var(--tf-fp-table-text);
+  font-family: var(--tf-font);
+  font-weight: 700;
+}
+.tf-fp-table--new .tf-fp-table-top {
+  fill: var(--tf-fp-new);
+}
+.tf-fp-table--new .tf-fp-chair {
+  fill: #b45309;
+}
+.tf-fp-table--new .tf-fp-table-number {
+  fill: var(--tf-fp-new-text);
+}
+.tf-fp-table--accepted .tf-fp-table-top {
+  fill: var(--tf-fp-accepted);
+}
+.tf-fp-table--accepted .tf-fp-chair {
+  fill: #0f766e;
+}
+.tf-fp-table--accepted .tf-fp-table-number {
+  fill: var(--tf-fp-accepted-text);
+}
+/* Waiting for the plan to be published: drawn as a sketch. */
+.tf-fp-table--pending .tf-fp-table-top {
+  stroke: var(--tf-fp-new);
+  stroke-width: 4;
+  stroke-dasharray: 10 6;
+}
