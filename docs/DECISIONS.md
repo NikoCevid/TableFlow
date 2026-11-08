@@ -1101,7 +1101,16 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   again on `floor_plan.changed`, live or found by a catch-up or the 15 s polling,
   and after every full reload (`OrdersSync` now tells of events that are not
   orders, once each). The board and the staff's plan are always dark
-  (`.tf-theme-dark` on the page, tokens in `packages/ui`).
+  (`.tf-theme-dark` on the page, tokens in `packages/ui`). After review: a
+  success is a toast (`Toast`, an always-present polite live region) that moves
+  nothing and goes after 3 s, while an error stays until closed; the pill says
+  "upravo" under a minute; the panel's cards drop the table badge and are tighter
+  (two short orders fit at 1280×800); "Ponuda" has an X, closes on a tap
+  outside, and on a touch screen (`pointer: coarse`) focuses its title, not the
+  search, so no keyboard pops up; a sold-out product is struck, with a red
+  "Rasprodano". The title names the venue. In the editor, a waiting table has a
+  clock inside its own top (tooltip "čeka objavu") instead of a pill that could
+  cover its neighbours.
 
 ### Configuration
 

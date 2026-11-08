@@ -345,10 +345,20 @@ no mark on status change) are all caught.
   `sync.test.ts`: a floor plan event is told once, live or caught up.
   `apps/web/e2e/board-plan.spec.ts` (project `board-plan`, after `floor-plan`,
   1280×800 and 1024×768): a guest orders and the table lights up and counts; its
-  panel accepts, rejects and marks a product sold out; accepted tables are free
-  again after 15 minutes (Playwright's clock); a table off the plan; a plan
-  published by the platform shows on the open board without a reload; axe on
-  each state. Screenshots 5-7.
+  panel accepts, rejects and marks a product sold out (and the guest can no
+  longer order it); success is a toast that moves nothing; accepted tables are
+  free again after 15 minutes (Playwright's clock); a table off the plan; a plan
+  published by the platform shows on the open board without a reload; "Ponuda"
+  focuses its title on touch, closes by X and by a tap outside; axe on each
+  state. Screenshots 5-7 and 9.
+- `apps/web/e2e/plan-journey.spec.ts` (phase d, same project): only what the
+  specs above did not cover. The whole evening with the real guest pages on a
+  phone (published, scan, order, the table lights up, the waiter's drag moves
+  nothing, accept, the guest sees it live, free after 15 minutes); an owner is
+  refused by the floor plan API (403, with the second factor); a platform
+  administrator gets 404 for the venue's orders, members and events and sees no
+  board; the board catches up on a plan published while its network was cut.
+  Manual checks on real tablets: docs/PILOT.md.
 - `apps/api/test/http.test.ts`: `X-Frame-Options: DENY`, server timeouts.
 - `apps/api/test/chaos.test.ts`: starts its own `redis-server`, kills it in the
   middle of the service, checks orders are still taken, events wait and are

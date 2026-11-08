@@ -69,6 +69,38 @@ Every item is a yes, or the pilot does not start.
    switch. Do a full round with real phones: order, accept, deliver.
 7. **Support contact** written on the fallback sheet.
 
+## Manual check on a real tablet (floor plan and board)
+
+The automated tests run in Chromium with touch emulated; these need a person
+with the real devices. Do the list once on an **iPad (Safari)** and once on an
+**Android tablet (Chrome)**, on the venue's Wi-Fi, signed in as a waiter, with a
+second phone as the guest. Note the device, OS and browser version.
+
+- [ ] **Touch**: a tap on a table opens its panel at once; a tap on the plan
+      or the X closes it; buttons react to the first tap (no double tap, no
+      zoom of the page); nothing on the plan moves when dragged.
+- [ ] **Pinch zoom and pan**: two fingers zoom the plan smoothly around the
+      fingers, one finger pans; the page itself does not zoom or scroll;
+      "Cijeli tlocrt" brings the whole plan back.
+- [ ] **Alarm sound**: switch the sound on (the bell); a guest order left
+      unaccepted past the venue's threshold beeps and repeats; it stops once
+      accepted. Check with the tablet's volume and silent switch as staff
+      leave them, and after the tablet was locked and unlocked (iOS suspends
+      audio: the bell shows it is off, switch it on again).
+- [ ] **Screen stays on**: with the board open and on charge, the screen does
+      not dim or lock for 15 minutes ("Zaslon ostaje upaljen" shows).
+- [ ] **Sold out**: from a line in a table's panel and from "Ponuda" (no
+      keyboard pops up when it opens); the guest's phone shows the product as
+      sold out within a few seconds and cannot order it; "Poništi" brings it
+      back.
+- [ ] **Lost Wi-Fi**: turn the tablet's Wi-Fi off for a minute while a guest
+      orders; the board says it is offline; Wi-Fi back on: within 30 s it says
+      "Uživo" and shows the order, without a reload. Publish a changed plan
+      (platform admin) while it is off: it shows once back.
+- [ ] **New order seen from afar**: from 3 m away, a new table (orange, pill,
+      pulsing ring) is told apart from an accepted one (teal, tick) and a
+      free one, in the venue's real light.
+
 ## Running the pilot
 
 - Week 1: one area of the venue (a few tables) or quiet hours only; the
