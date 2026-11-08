@@ -8,6 +8,7 @@ import {
   type TestApp,
   type VenueWithUsers,
   browser,
+  appInHooks,
   createTestApp,
   createVenue,
   placeOrder,
@@ -952,24 +953,26 @@ describe("reading one's own orders", () => {
 });
 
 describe('rate limits', () => {
+  let down = false;
+  const memory = new Map<string, number>();
+  const limiter: RateLimiter = {
+    hit: (key, limit) => {
+      if (down) return Promise.reject(new Error('redis is down'));
+      const count = (memory.get(key) ?? 0) + 1;
+      memory.set(key, count);
+      return Promise.resolve({ allowed: count <= limit, count, retryAfterSeconds: 60 });
+    },
+  };
+  const rateApp = appInHooks({
+    database: 'guest_orders_rate',
+    rateLimiter: limiter,
+    rateLimits: { guestOrderCreatePerSession: { limit: 2, windowSeconds: 600 } },
+    env: { GUEST_OPEN_ORDERS_PER_SESSION_MAX: '10', GUEST_OPEN_ORDERS_PER_TABLE_MAX: '10' },
+  });
+
   it('placing orders is limited per session and FAILS CLOSED', async () => {
-    let down = false;
-    const memory = new Map<string, number>();
-    const limiter: RateLimiter = {
-      hit: (key, limit) => {
-        if (down) return Promise.reject(new Error('redis is down'));
-        const count = (memory.get(key) ?? 0) + 1;
-        memory.set(key, count);
-        return Promise.resolve({ allowed: count <= limit, count, retryAfterSeconds: 60 });
-      },
-    };
-    const app = await createTestApp({
-      database: 'guest_orders_rate',
-      rateLimiter: limiter,
-      rateLimits: { guestOrderCreatePerSession: { limit: 2, windowSeconds: 600 } },
-      env: { GUEST_OPEN_ORDERS_PER_SESSION_MAX: '10', GUEST_OPEN_ORDERS_PER_TABLE_MAX: '10' },
-    });
-    try {
+    const app = rateApp();
+    {
       const venue = await createVenue(app, 'Rate');
       const staff = await signIn(app, venue.owner.email);
       const guest = await seatGuest(app, staff, venue.venueId);
@@ -990,8 +993,6 @@ describe('rate limits', () => {
         venue.venueId,
       ]);
       expect(orders.rowCount).toBe(2);
-    } finally {
-      await app.close();
     }
   });
 });

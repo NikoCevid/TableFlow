@@ -21,6 +21,7 @@ import type { Role } from '@tableflow/types';
 import * as OTPAuth from 'otpauth';
 import sharp from 'sharp';
 import supertest from 'supertest';
+import { afterAll, beforeAll } from 'vitest';
 import { createApp } from '../../src/app.factory.ts';
 import type { Clock } from '../../src/common/clock.ts';
 import { BackgroundTasks } from '../../src/infra/background-tasks.service.ts';
@@ -171,6 +172,25 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
       await prisma.$disconnect();
       await db.drop();
     },
+  };
+}
+
+/**
+ * An app of its own for the tests of the current `describe`, started and closed in
+ * its hooks. Not inside a test: under the whole suite, starting and closing an app
+ * takes up to 25 s (measured), the test itself a second or two, and a test has 30 s.
+ */
+export function appInHooks(options: TestAppOptions): () => TestApp {
+  let app: TestApp | undefined;
+  beforeAll(async () => {
+    app = await createTestApp(options);
+  });
+  afterAll(async () => {
+    await app?.close();
+  });
+  return () => {
+    if (app === undefined) throw new Error('appInHooks: the app is not started yet');
+    return app;
   };
 }
 

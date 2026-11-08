@@ -645,34 +645,41 @@ describe('DELETE .../qr (revoke)', () => {
 });
 
 describe('rate limiting of QR generation', () => {
-  it('limits how many codes one person can generate', async () => {
-    const limited = await createTestApp({
+  // In a hook, not in the test: starting and closing an app takes up to 25 s
+  // when the whole suite runs, the test itself about 1 s.
+  let limited: TestApp;
+
+  beforeAll(async () => {
+    limited = await createTestApp({
       database: 'qr_rate',
       rateLimits: { qrGeneratePerUser: { limit: 3, windowSeconds: 3600 } },
     });
-    try {
-      const venue = await createVenue(limited, 'A');
-      const agent = await signIn(limited, venue.owner.email);
-      const other = await signIn(limited, venue.manager.email);
-      const table = await createTable(agent, venue.venueId); // 1
-      const rotateHere = (who: supertest.Agent) => rotateQr(who, venue.venueId, table.id);
-      expect((await rotateHere(agent)).status).toBe(201); // 2
-      expect((await rotateHere(agent)).status).toBe(201); // 3
-      const refused = await rotateHere(agent);
-      expect(refused.status).toBe(429);
-      expect(refused.body.error.code).toBe('RATE_LIMITED');
-      // Creating a table counts against the same budget; a colleague has their own.
-      expect(
-        (
-          await agent
-            .post(`${API}/venues/${venue.venueId}/tables`)
-            .set(browser)
-            .send({ number: 'limited' })
-        ).status,
-      ).toBe(429);
-      expect((await rotateHere(other)).status).toBe(201);
-    } finally {
-      await limited.close();
-    }
+  });
+
+  afterAll(async () => {
+    await limited.close();
+  });
+
+  it('limits how many codes one person can generate', async () => {
+    const venue = await createVenue(limited, 'A');
+    const agent = await signIn(limited, venue.owner.email);
+    const other = await signIn(limited, venue.manager.email);
+    const table = await createTable(agent, venue.venueId); // 1
+    const rotateHere = (who: supertest.Agent) => rotateQr(who, venue.venueId, table.id);
+    expect((await rotateHere(agent)).status).toBe(201); // 2
+    expect((await rotateHere(agent)).status).toBe(201); // 3
+    const refused = await rotateHere(agent);
+    expect(refused.status).toBe(429);
+    expect(refused.body.error.code).toBe('RATE_LIMITED');
+    // Creating a table counts against the same budget; a colleague has their own.
+    expect(
+      (
+        await agent
+          .post(`${API}/venues/${venue.venueId}/tables`)
+          .set(browser)
+          .send({ number: 'limited' })
+      ).status,
+    ).toBe(429);
+    expect((await rotateHere(other)).status).toBe(201);
   });
 });

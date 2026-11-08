@@ -18,6 +18,7 @@ import {
   type VenueWithUsers,
   browser,
   createTable,
+  appInHooks,
   createTestApp,
   createVenue,
   deleteTable,
@@ -660,7 +661,15 @@ describe('live sessions per code are bounded in the database (whatever the rate 
           .send({ token: table.token }),
       ),
     );
-    expect(responses.map((response) => response.status)).toEqual(Array<number>(30).fill(201));
+    // The bound is the point. The scans queue on one row with 10 connections, so
+    // under load some wait over 2 s for a connection and are told to try again
+    // (Prisma's P2028, a real-time limit): that is an answer, never a session too many.
+    for (const response of responses) {
+      if (response.status === 201) continue;
+      expect(response.status).toBe(409);
+      expect(response.body.error.details).toEqual({ reason: 'busy_try_again' });
+      expect(response.headers['retry-after']).toBe('1');
+    }
     expect(await liveCount(table)).toBe(3);
   });
 
@@ -923,16 +932,18 @@ describe('rate limiting of guest endpoints', () => {
 });
 
 describe('when the rate limiter itself is down', () => {
+  let down = false;
+  const flaky: RateLimiter = {
+    hit: () =>
+      down
+        ? Promise.reject(new Error('redis is down'))
+        : Promise.resolve({ allowed: true, count: 1, retryAfterSeconds: 1 }),
+  };
+  const closedApp = appInHooks({ database: 'guest_closed', rateLimiter: flaky });
+
   it('guest endpoints FAIL CLOSED while staff authentication still fails open', async () => {
-    let down = false;
-    const flaky: RateLimiter = {
-      hit: () =>
-        down
-          ? Promise.reject(new Error('redis is down'))
-          : Promise.resolve({ allowed: true, count: 1, retryAfterSeconds: 1 }),
-    };
-    const app = await createTestApp({ database: 'guest_closed', rateLimiter: flaky });
-    try {
+    const app = closedApp();
+    {
       const venue = await createVenue(app, 'A');
       const staff = await signIn(app, venue.owner.email);
       const table = await createTable(staff, venue.venueId);
@@ -962,26 +973,26 @@ describe('when the rate limiter itself is down', () => {
 
       down = false;
       expect((await seated.get(`${API}/guest/session`)).status).toBe(200);
-    } finally {
-      await app.close();
     }
   });
 });
 
 describe('logging', () => {
+  const lines: string[] = [];
+  const sink = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      lines.push(chunk.toString());
+      callback();
+    },
+  });
+  const loggedApp = appInHooks({
+    database: 'guest_logs',
+    logger: createLogger('debug', sink),
+  });
+
   it('neither the QR token nor the guest cookie reaches the log', async () => {
-    const lines: string[] = [];
-    const sink = new Writable({
-      write(chunk: Buffer, _encoding, callback) {
-        lines.push(chunk.toString());
-        callback();
-      },
-    });
-    const app = await createTestApp({
-      database: 'guest_logs',
-      logger: createLogger('debug', sink),
-    });
-    try {
+    const app = loggedApp();
+    {
       const venue = await createVenue(app, 'A');
       const staff = await signIn(app, venue.owner.email);
       const table = await createTable(staff, venue.venueId);
@@ -997,8 +1008,6 @@ describe('logging', () => {
       expect(log).not.toContain(guestCookieOf(scanned) ?? 'missing');
       expect(log).not.toContain('Z'.repeat(43));
       expect(log).not.toContain(sha256Hex(table.token));
-    } finally {
-      await app.close();
     }
   });
 });

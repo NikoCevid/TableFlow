@@ -7,6 +7,7 @@ import {
   type TestApp,
   type VenueWithUsers,
   browser,
+  appInHooks,
   createTestApp,
   createVenue,
   sampleImage,
@@ -1212,12 +1213,14 @@ describe('roles and tenants', () => {
 // =============================================================================
 
 describe('rate limit of menu changes', () => {
+  const limitedApp = appInHooks({
+    database: 'menu_admin_rate',
+    rateLimits: { menuWritePerUser: { limit: 3, windowSeconds: 600 } },
+  });
+
   it('limits changes per user across the whole menu; reading is not limited', async () => {
-    const limited = await createTestApp({
-      database: 'menu_admin_rate',
-      rateLimits: { menuWritePerUser: { limit: 3, windowSeconds: 600 } },
-    });
-    try {
+    const limited = limitedApp();
+    {
       const venue = await createVenue(limited, 'L');
       const agent = await signIn(limited, venue.owner.email);
       const base = `${API}/venues/${venue.venueId}`;
@@ -1263,8 +1266,6 @@ describe('rate limit of menu changes', () => {
             .send({ name: { hr: 'C' } })
         ).status,
       ).toBe(201);
-    } finally {
-      await limited.close();
     }
   });
 });

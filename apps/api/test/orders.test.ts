@@ -690,12 +690,23 @@ describe('acknowledging', () => {
 });
 
 describe('rate limit of order changes', () => {
-  it('limits changes per user and fails open', async () => {
-    const limited = await createTestApp({
+  // In a hook, not in the test: starting and closing an app takes up to 25 s
+  // when the whole suite runs, the test itself about 2 s.
+  let limited: TestApp;
+
+  beforeAll(async () => {
+    limited = await createTestApp({
       database: 'orders_rate',
       rateLimits: { orderWritePerUser: { limit: 2, windowSeconds: 600 } },
     });
-    try {
+  });
+
+  afterAll(async () => {
+    await limited.close();
+  });
+
+  it('limits changes per user and fails open', async () => {
+    {
       const venue = await createVenue(limited, 'Rate');
       const waiter = await signIn(limited, venue.waiter.email);
       const owner = await signIn(limited, venue.owner.email);
@@ -728,8 +739,6 @@ describe('rate limit of order changes', () => {
       const third = await waiter.post(`${path}/acknowledge`).set(browser).set('If-Match', '"2"');
       expect(third.status).toBe(429);
       expect((await waiter.get(path)).status).toBe(200);
-    } finally {
-      await limited.close();
     }
   });
 });

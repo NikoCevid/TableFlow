@@ -482,48 +482,54 @@ describe('connections end when the right to them ends', () => {
 });
 
 describe('connection rate limit', () => {
-  it('is per client address; staff sockets fail open and guest sockets fail closed when the limiter is down', async () => {
-    const limited = await createTestApp({
+  // In hooks, not in the tests: starting and closing an app takes up to 25 s when
+  // the whole suite runs, and this used to do it twice inside one test's 30 s.
+  let limited: TestApp;
+  let down: TestApp;
+
+  beforeAll(async () => {
+    limited = await createTestApp({
       database: 'realtime_rate',
       rateLimits: { realtimeConnectPerIp: { limit: 2, windowSeconds: 60 } },
     });
-    try {
-      const venue = await createVenue(limited, 'Rate');
-      const owner = await staffLogin(limited, venue.owner.email);
-      const options = { cookie: owner.cookie, venueId: venue.venueId };
-      expect((await connect(limited, REALTIME.staffNamespace, options)).ok).toBe(true);
-      expect((await connect(limited, REALTIME.staffNamespace, options)).ok).toBe(true);
-      expect(await connect(limited, REALTIME.staffNamespace, options)).toMatchObject({
-        ok: false,
-        code: 'RATE_LIMITED',
-      });
-    } finally {
-      closeAllSockets();
-      await limited.close();
-    }
-
     const failing: RateLimiter = {
       hit: () => Promise.reject(new Error('redis down')),
     };
-    const down = await createTestApp({ database: 'realtime_down', rateLimiter: failing });
-    try {
-      const venue = await createVenue(down, 'Down');
-      const owner = await staffLogin(down, venue.owner.email);
-      expect(
-        (
-          await connect(down, REALTIME.staffNamespace, {
-            cookie: owner.cookie,
-            venueId: venue.venueId,
-          })
-        ).ok,
-      ).toBe(true);
-      // Guest sockets: refused before the cookie is even looked at.
-      expect(
-        await connect(down, REALTIME.guestNamespace, { cookie: `tf_guest=${'B'.repeat(43)}` }),
-      ).toMatchObject({ ok: false, code: 'RATE_LIMITED' });
-    } finally {
-      closeAllSockets();
-      await down.close();
-    }
+    down = await createTestApp({ database: 'realtime_down', rateLimiter: failing });
+  });
+
+  afterAll(async () => {
+    closeAllSockets();
+    await limited.close();
+    await down.close();
+  });
+
+  it('is per client address', async () => {
+    const venue = await createVenue(limited, 'Rate');
+    const owner = await staffLogin(limited, venue.owner.email);
+    const options = { cookie: owner.cookie, venueId: venue.venueId };
+    expect((await connect(limited, REALTIME.staffNamespace, options)).ok).toBe(true);
+    expect((await connect(limited, REALTIME.staffNamespace, options)).ok).toBe(true);
+    expect(await connect(limited, REALTIME.staffNamespace, options)).toMatchObject({
+      ok: false,
+      code: 'RATE_LIMITED',
+    });
+  });
+
+  it('staff sockets fail open and guest sockets fail closed when the limiter is down', async () => {
+    const venue = await createVenue(down, 'Down');
+    const owner = await staffLogin(down, venue.owner.email);
+    expect(
+      (
+        await connect(down, REALTIME.staffNamespace, {
+          cookie: owner.cookie,
+          venueId: venue.venueId,
+        })
+      ).ok,
+    ).toBe(true);
+    // Guest sockets: refused before the cookie is even looked at.
+    expect(
+      await connect(down, REALTIME.guestNamespace, { cookie: `tf_guest=${'B'.repeat(43)}` }),
+    ).toMatchObject({ ok: false, code: 'RATE_LIMITED' });
   });
 });
