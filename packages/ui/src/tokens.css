@@ -21,6 +21,8 @@
   --tf-accent: #1d5c4a;
   --tf-accent-text: #ffffff;
   --tf-accent-soft: #dcebe5;
+  /* Accent as text on a soft accent background. */
+  --tf-accent-ink: #1d5c4a;
   --tf-danger: #a3221b;
   --tf-danger-text: #ffffff;
   --tf-danger-soft: #f8dedb;
@@ -65,6 +67,7 @@
     --tf-accent: #6cc3a5;
     --tf-accent-text: #0d1f19;
     --tf-accent-soft: #1d3a31;
+    --tf-accent-ink: #6cc3a5;
     --tf-danger: #ff8d84;
     --tf-danger-text: #2a0806;
     --tf-danger-soft: #4a1e1a;
@@ -193,7 +196,7 @@ body {
   flex-direction: row;
   border-color: var(--tf-accent);
   background: var(--tf-accent-soft);
-  color: var(--tf-accent);
+  color: var(--tf-accent-ink);
 }
 .tf-switch[disabled] {
   opacity: 0.55;
@@ -572,4 +575,53 @@ textarea.tf-input {
   stroke: var(--tf-fp-accepted-text);
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+/* A new order: a ring that pulses, and stays still for less motion. */
+.tf-fp-ring {
+  fill: var(--tf-fp-new);
+  fill-opacity: 0.18;
+  stroke: var(--tf-fp-new);
+  stroke-width: 4;
+  animation: tf-fp-pulse 1.4s ease-in-out infinite;
+}
+/* Light only, never size: the table stays where a finger expects it. */
+@keyframes tf-fp-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-fp-ring {
+    animation: none;
+  }
+}
+
+/*
+ * The board's dark theme (the board and the staff's floor plan): set on the
+ * page while it is open, whatever the system's theme.
+ */
+:root.tf-theme-dark {
+  color-scheme: dark;
+  --tf-bg: #0e1620;
+  --tf-surface: #172230;
+  --tf-surface-muted: #1f2b3a;
+  --tf-border: #2f3d4f;
+  --tf-text: #eef2f6;
+  --tf-text-muted: #a9b6c4;
+  --tf-accent: #15803d;
+  --tf-accent-text: #ffffff;
+  --tf-accent-soft: #163a26;
+  --tf-accent-ink: #4ade80;
+  --tf-danger: #ff8d84;
+  --tf-danger-text: #2a0806;
+  --tf-danger-soft: #4a1e1a;
+  --tf-warning: #fbbf24;
+  --tf-warning-soft: #3d2f10;
+  --tf-info-soft: #1c2c40;
+  --tf-info: #a9c8f0;
+  --tf-focus: #79aaff;
 }

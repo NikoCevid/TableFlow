@@ -180,6 +180,27 @@ function TableShape({
   const chair = Math.max(14, Math.min(w, h) * 0.28);
   return (
     <g className={`tf-fp-table tf-fp-table--${tone}`}>
+      {tone === 'new' ? (
+        // A ring that pulses (still, when the user asks for less motion).
+        shape === 'round' ? (
+          <ellipse
+            cx={w / 2}
+            cy={h / 2}
+            rx={w / 2 + chair}
+            ry={h / 2 + chair}
+            className="tf-fp-ring"
+          />
+        ) : (
+          <rect
+            x={-chair}
+            y={-chair}
+            width={w + chair * 2}
+            height={h + chair * 2}
+            rx={chair}
+            className="tf-fp-ring"
+          />
+        )
+      ) : null}
       {seats.map((seat, index) => (
         <rect
           key={index}
@@ -240,8 +261,8 @@ function Pill({
   readonly top: number;
   readonly text: string;
 }) {
-  const height = 30;
-  const width = Math.max(60, text.length * 11 + 24);
+  const height = 38;
+  const width = Math.max(70, text.length * 13.5 + 28);
   return (
     <g transform={`translate(${String(w / 2 - width / 2)} ${String(top - height - 6)})`}>
       <rect width={width} height={height} rx={height / 2} className="tf-fp-pill" />
@@ -250,7 +271,7 @@ function Pill({
         y={height / 2}
         dominantBaseline="central"
         textAnchor="middle"
-        fontSize={18}
+        fontSize={22}
         className="tf-fp-pill-text"
       >
         {text}

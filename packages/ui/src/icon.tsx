@@ -13,6 +13,8 @@ export type IconName =
   | 'close'
   | 'check'
   | 'bell'
+  | 'bell-off'
+  | 'refresh'
   | 'plan'
   | 'list'
   | 'offer';
@@ -28,6 +30,9 @@ const PATHS: Record<IconName, string> = {
   close: 'M18 6 6 18M6 6l12 12',
   check: 'M20 6 9 17l-5-5',
   bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
+  'bell-off':
+    'M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20',
+  refresh: 'M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5',
   plan: 'M3 3h18v18H3zM3 12h8M11 3v18M15 15h2',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   offer: 'M4 4h16v4H4zM6 8v12h12V8M10 12h4',
