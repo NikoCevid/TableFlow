@@ -1,6 +1,7 @@
 'use client';
 
 import { Alert, Button } from '@tableflow/ui';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -225,6 +226,9 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
         >
           {t('offer.open')}
         </Button>
+        <Link className="tf-button tf-button--secondary" href={ROUTES.floorPlan(venueId)}>
+          {t('floorPlan')}
+        </Link>
         {wakeLock ? <span className="meta">{t('wakeLock')}</span> : null}
       </div>
 

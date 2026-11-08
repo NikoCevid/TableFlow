@@ -155,7 +155,8 @@
     "orderingPaused": "Naručivanje preko QR koda je zaustavljeno za cijeli lokal: gosti naručuju kod vas.",
     "lastUpdate": "Zadnje osvježenje: {time}",
     "showDetails": "Detalji",
-    "hideDetails": "Sakrij detalje"
+    "hideDetails": "Sakrij detalje",
+    "floorPlan": "Tlocrt"
   },
   "guest": {
     "landing": {
@@ -659,5 +660,149 @@
       "SUSPENDED": "Suspendiran",
       "ARCHIVED": "Arhiviran"
     }
+  },
+  "floorPlan": {
+    "title": "Tlocrt",
+    "editorTitle": "Tlocrt · {venue}",
+    "backToPlatform": "Natrag na platformu",
+    "loading": "Učitavam tlocrt…",
+    "spaces": "Prostori",
+    "addSpace": "Dodaj prostor",
+    "spaceName": "Naziv prostora",
+    "nameTaken": "Prostor s tim nazivom već postoji.",
+    "rename": "Preimenuj",
+    "moveLeft": "Pomakni prostor ulijevo",
+    "moveRight": "Pomakni prostor udesno",
+    "deleteSpace": "Obriši prostor",
+    "deleteSpaceTitle": "Obrisati prostor {name}?",
+    "deleteSpaceBody": "Tlocrt ovog prostora nestaje i konobari ga više ne vide. Stolovi ostaju i mogu se postaviti na drugi prostor.",
+    "noSpaces": "Lokal još nema tlocrt. Dodajte prvi prostor, na primjer „Unutra”.",
+    "state": {
+      "LOCKED": "Zaključano",
+      "UNLOCKED": "Otključano"
+    },
+    "lockedHint": "Konobari vide ovaj raspored. Ništa se ne može pomaknuti dok ga ne otključate.",
+    "unlockedHint": "Uređujete nacrt. Konobari i dalje vide zadnju objavljenu verziju.",
+    "neverPublished": "Još nije objavljeno: konobari ovaj prostor ne vide.",
+    "unlock": "Otključaj za uređivanje",
+    "publish": "Zaključaj i objavi",
+    "discard": "Odbaci nacrt",
+    "discardTitle": "Odbaciti nacrt?",
+    "discardBody": "Sve promjene od zadnje objave se gube. Tlocrt se vraća na objavljenu verziju i zaključava.",
+    "published": "Objavljeno. Konobari vide novi raspored.",
+    "save": {
+      "saved": "Spremljeno",
+      "pending": "Promjene čekaju spremanje…",
+      "saving": "Spremam…",
+      "error": "Nije spremljeno: pokušaj ponovno",
+      "retry": "Pokušaj ponovno",
+      "notSaved": "Nije spremljeno",
+      "conflict": "Tlocrt je u međuvremenu promijenjen na drugom uređaju ili zaključan. Vaše zadnje promjene nisu spremljene.",
+      "reload": "Učitaj noviju verziju"
+    },
+    "refused": {
+      "unknown_table": "Jedan od stolova više ne postoji. Uklonite ga s tlocrta.",
+      "table_on_another_floor_plan": "Stol je već na drugom prostoru. Najprije ga uklonite odande i objavite taj prostor."
+    },
+    "palette": "Elementi",
+    "paletteHint": "Dodirnite element pa mjesto na tlocrtu, ili ga povucite na tlocrt.",
+    "keyboardHint": "Tipkovnica: strelice pomiču, [ i ] okreću, Delete uklanja, Ctrl+Z i Ctrl+Y poništavaju i ponavljaju.",
+    "placing": "Dodirnite mjesto na tlocrtu: {kind}",
+    "cancelPlacing": "Odustani",
+    "defaultLabel": "Oznaka",
+    "canvas": "Tlocrt prostora {name}",
+    "undo": "Poništi",
+    "redo": "Ponovi",
+    "zoomIn": "Povećaj",
+    "zoomOut": "Smanji",
+    "fit": "Cijeli tlocrt",
+    "kind": {
+      "table_round": "Okrugli stol",
+      "table_square": "Kvadratni stol",
+      "table_rectangle": "Pravokutni stol",
+      "zone_wood": "Pod: drvo",
+      "zone_tile": "Pod: pločice",
+      "zone_terrace": "Pod: terasa",
+      "zone_carpet": "Lounge (tepih)",
+      "wall": "Zid",
+      "door": "Vrata",
+      "window": "Prozor",
+      "bar": "Šank",
+      "bar_stool": "Barska stolica",
+      "wc": "WC",
+      "kitchen": "Kuhinja",
+      "plant": "Biljka",
+      "pillar": "Stup",
+      "label": "Tekst"
+    },
+    "type": {
+      "table": "Stol",
+      "zone": "Pod",
+      "wall": "Zid",
+      "door": "Vrata",
+      "window": "Prozor",
+      "bar": "Šank",
+      "bar_stool": "Barska stolica",
+      "wc": "WC",
+      "kitchen": "Kuhinja",
+      "plant": "Biljka",
+      "pillar": "Stup",
+      "label": "Tekst"
+    },
+    "captions": {
+      "bar": "ŠANK",
+      "wc": "WC",
+      "kitchen": "KUHINJA"
+    },
+    "width": "Širina (cm)",
+    "height": "Dubina (cm)",
+    "rotation": "Kut: {degrees}°",
+    "rotateLeft": "Okreni ulijevo za 15°",
+    "rotateRight": "Okreni udesno za 15°",
+    "text": "Tekst",
+    "material": "Pod",
+    "materials": {
+      "wood": "Drvo",
+      "tile": "Pločice",
+      "terrace": "Terasa",
+      "carpet": "Tepih (lounge)"
+    },
+    "duplicate": "Dupliciraj",
+    "front": "Ispred",
+    "back": "Iza",
+    "remove": "Ukloni",
+    "table": {
+      "title": "Stol {number}",
+      "newTitle": "Novi stol",
+      "newHint": "Stol dobiva QR kod odmah, ali gosti ga mogu koristiti tek kad objavite tlocrt.",
+      "number": "Broj stola",
+      "numberTaken": "Stol s tim brojem već postoji.",
+      "capacity": "Broj mjesta",
+      "shape": "Oblik",
+      "shapes": {
+        "round": "Okrugli",
+        "square": "Kvadratni",
+        "rectangle": "Pravokutni"
+      },
+      "create": "Dodaj stol",
+      "existing": "Ili postojeći stol koji nije na ovom tlocrtu",
+      "none": "Novi stol (gore)",
+      "pending": "Neaktivan do objave tlocrta",
+      "qr": "QR kod",
+      "download": "Preuzmi QR",
+      "print": "Ispiši QR",
+      "saved": "Stol je spremljen.",
+      "removeFromPlan": "Ukloni s tlocrta",
+      "delete": "Izbriši stol i QR kod",
+      "deleteTitle": "Izbrisati stol {number}?",
+      "deleteBody": "QR kod prestaje vrijediti i stol nestaje s tlocrta. Stol s narudžbama u tijeku ne može se izbrisati."
+    },
+    "viewer": {
+      "none": "Lokal još nema objavljen tlocrt."
+    },
+    "room": "Prostor",
+    "roomHint": "Ništa nije odabrano. Dodirnite element na tlocrtu da ga uredite.",
+    "roomWidth": "Širina prostora (cm)",
+    "roomHeight": "Dubina prostora (cm)"
   }
 }

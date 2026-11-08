@@ -26,6 +26,9 @@ export const ROUTES = {
   platform: '/platform',
   forgotPassword: '/forgot-password',
   orders: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/orders`,
+  floorPlan: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/floor-plan`,
+  floorPlanEditor: (venueId: string) =>
+    `/platform/venues/${encodeURIComponent(venueId)}/floor-plans`,
 } as const;
 
 export function routeForStep(step: StaffStep, next: string | null): string {

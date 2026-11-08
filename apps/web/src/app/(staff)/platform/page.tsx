@@ -172,6 +172,7 @@ function PlatformAdmin() {
                   <th scope="col">{tp('city')}</th>
                   <th scope="col">{tp('status')}</th>
                   <th scope="col">{tp('createdAt')}</th>
+                  <th scope="col">{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -190,6 +191,15 @@ function PlatformAdmin() {
                       </Badge>
                     </td>
                     <td>{displayDateTime(venue.createdAt, DEFAULT_TIME_ZONE)}</td>
+                    <td>
+                      <Link
+                        className="tf-button tf-button--secondary"
+                        href={ROUTES.floorPlanEditor(venue.id)}
+                        aria-label={`${t('floorPlan.title')}: ${venue.name}`}
+                      >
+                        {t('floorPlan.title')}
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
