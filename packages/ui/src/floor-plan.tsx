@@ -32,8 +32,15 @@ export interface FloorPlanShapeProps {
   readonly seats?: readonly { readonly x: number; readonly y: number; readonly rotation: number }[];
   /** The number shown on a table. */
   readonly number?: string;
-  /** A table's state on the board (phase c); `free` draws it neutral. */
+  /**
+   * A table's state: `free` neutral; `new` and `accepted` on the board;
+   * `pending` made on the editor and waiting for the plan's publication.
+   */
   readonly tone?: 'free' | 'new' | 'accepted' | 'pending';
+  /** A short text in a pill above a table ("2 nove · 3 min", "čeka objavu"). */
+  readonly badge?: string;
+  /** A tick on the table's corner: accepted is shown by more than its colour. */
+  readonly mark?: 'check';
 }
 
 /** Patterns of the floors. Once per drawing, inside its `<svg>`. */
@@ -52,6 +59,10 @@ export function FloorPlanDefs() {
         <rect width="160" height="30" className="tf-fp-terrace" />
         <path d="M0 0H160" className="tf-fp-terrace-line" />
       </pattern>
+      <radialGradient id="tf-fp-pillar" cx="35%" cy="35%" r="75%">
+        <stop offset="0%" className="tf-fp-pillar-light" />
+        <stop offset="100%" className="tf-fp-pillar-dark" />
+      </radialGradient>
       <pattern id="tf-fp-carpet" width="30" height="30" patternUnits="userSpaceOnUse">
         <rect width="30" height="30" className="tf-fp-carpet" />
         <circle cx="15" cy="15" r="2" className="tf-fp-carpet-dot" />
@@ -130,10 +141,30 @@ export function FloorPlanShape(props: FloorPlanShapeProps): ReactNode {
         </g>
       );
     case 'pillar':
-      return <rect width={w} height={h} className="tf-fp-pillar" />;
+      return <PillarShape w={w} h={h} />;
     case 'label':
       return <Caption w={w} h={h} text={props.text ?? ''} className="tf-fp-label" />;
   }
+}
+
+/** A column: round when its box is square, lit from the top left, with a shadow. */
+function PillarShape({ w, h }: { readonly w: number; readonly h: number }) {
+  const shadow = Math.max(3, Math.min(w, h) * 0.12);
+  if (w === h) {
+    return (
+      <g>
+        <circle cx={w / 2 + shadow} cy={h / 2 + shadow} r={w / 2} className="tf-fp-shadow" />
+        <circle cx={w / 2} cy={h / 2} r={w / 2} className="tf-fp-pillar" />
+      </g>
+    );
+  }
+  const corner = Math.min(w, h) * 0.15;
+  return (
+    <g>
+      <rect x={shadow} y={shadow} width={w} height={h} rx={corner} className="tf-fp-shadow" />
+      <rect width={w} height={h} rx={corner} className="tf-fp-pillar" />
+    </g>
+  );
 }
 
 function TableShape({
@@ -143,6 +174,8 @@ function TableShape({
   seats = [],
   number,
   tone = 'free',
+  badge,
+  mark,
 }: FloorPlanShapeProps) {
   const chair = Math.max(14, Math.min(w, h) * 0.28);
   return (
@@ -176,6 +209,52 @@ function TableShape({
           {number}
         </text>
       )}
+      {mark === 'check' ? <Tick x={w} y={0} size={Math.max(26, Math.min(w, h) * 0.34)} /> : null}
+      {badge === undefined ? null : <Pill w={w} top={-chair * 0.7} text={badge} />}
+    </g>
+  );
+}
+
+/** A tick in a circle on a table's corner. */
+function Tick({ x, y, size }: { readonly x: number; readonly y: number; readonly size: number }) {
+  const r = size / 2;
+  return (
+    <g transform={`translate(${String(x - r * 0.4)} ${String(y + r * 0.4)})`}>
+      <circle r={r} className="tf-fp-tick" />
+      <path
+        d={`M${String(-r * 0.45)} 0 L${String(-r * 0.1)} ${String(r * 0.35)} L${String(r * 0.5)} ${String(-r * 0.35)}`}
+        className="tf-fp-tick-mark"
+        strokeWidth={Math.max(2.5, r * 0.22)}
+      />
+    </g>
+  );
+}
+
+/** A label in a rounded pill, centred above a table. */
+function Pill({
+  w,
+  top,
+  text,
+}: {
+  readonly w: number;
+  readonly top: number;
+  readonly text: string;
+}) {
+  const height = 30;
+  const width = Math.max(60, text.length * 11 + 24);
+  return (
+    <g transform={`translate(${String(w / 2 - width / 2)} ${String(top - height - 6)})`}>
+      <rect width={width} height={height} rx={height / 2} className="tf-fp-pill" />
+      <text
+        x={width / 2}
+        y={height / 2}
+        dominantBaseline="central"
+        textAnchor="middle"
+        fontSize={18}
+        className="tf-fp-pill-text"
+      >
+        {text}
+      </text>
     </g>
   );
 }

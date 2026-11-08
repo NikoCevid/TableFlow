@@ -2,7 +2,7 @@
 
 import { ApiError } from '@tableflow/api-client';
 import { uuidv7 } from '@tableflow/shared';
-import { Alert, Badge, Button, Dialog, FloorPlanShape, TextField } from '@tableflow/ui';
+import { Alert, Badge, Button, Dialog, FloorPlanShape, IconButton, TextField } from '@tableflow/ui';
 import { EMPTY_FLOOR_PLAN_DOCUMENT } from '@tableflow/validation';
 import { useTranslations } from 'next-intl';
 import {
@@ -274,10 +274,15 @@ export function FloorPlanEditor({ venueId }: { readonly venueId: string }) {
       new Map<string, PlanTable>(
         tables.map((table) => [
           table.id,
-          { number: table.number, capacity: table.capacity, pending: table.awaitingFloorPlan },
+          {
+            number: table.number,
+            capacity: table.capacity,
+            pending: table.awaitingFloorPlan,
+            ...(table.awaitingFloorPlan ? { badge: t('pendingBadge') } : {}),
+          },
         ]),
       ),
-    [tables],
+    [tables, t],
   );
   const placed = placedTableIds(state.document);
   const selected = state.document.elements.find((element) => element.id === state.selectedId);
@@ -432,22 +437,18 @@ export function FloorPlanEditor({ venueId }: { readonly venueId: string }) {
             >
               {t('rename')}
             </Button>
-            <Button
-              variant="ghost"
-              aria-label={t('moveLeft')}
+            <IconButton
+              icon="left"
+              label={t('moveLeft')}
               disabled={index <= 0 || busy}
               onClick={() => void moveSpace(-1)}
-            >
-              ←
-            </Button>
-            <Button
-              variant="ghost"
-              aria-label={t('moveRight')}
+            />
+            <IconButton
+              icon="right"
+              label={t('moveRight')}
               disabled={index < 0 || index >= plans.length - 1 || busy}
               onClick={() => void moveSpace(1)}
-            >
-              →
-            </Button>
+            />
             <Button
               variant="ghost"
               onClick={() => {
@@ -496,45 +497,35 @@ export function FloorPlanEditor({ venueId }: { readonly venueId: string }) {
             <div className="fp-toolbar__actions">
               {unlocked ? (
                 <>
-                  <Button
-                    variant="ghost"
-                    aria-label={t('undo')}
+                  <IconButton
+                    icon="undo"
+                    label={t('undo')}
                     disabled={state.past.length === 0}
                     onClick={() => {
                       dispatch({ type: 'undo' });
                     }}
-                  >
-                    ↶
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    aria-label={t('redo')}
+                  />
+                  <IconButton
+                    icon="redo"
+                    label={t('redo')}
                     disabled={state.future.length === 0}
                     onClick={() => {
                       dispatch({ type: 'redo' });
                     }}
-                  >
-                    ↷
-                  </Button>
+                  />
                 </>
               ) : null}
-              <Button
-                variant="ghost"
-                aria-label={t('zoomOut')}
+              <IconButton
+                icon="zoom-out"
+                label={t('zoomOut')}
                 onClick={() => canvas.current?.zoom(1 / 1.25)}
-              >
-                −
-              </Button>
-              <Button
-                variant="ghost"
-                aria-label={t('zoomIn')}
+              />
+              <IconButton
+                icon="zoom-in"
+                label={t('zoomIn')}
                 onClick={() => canvas.current?.zoom(1.25)}
-              >
-                +
-              </Button>
-              <Button variant="ghost" onClick={() => canvas.current?.fit()}>
-                {t('fit')}
-              </Button>
+              />
+              <IconButton icon="fit" label={t('fit')} onClick={() => canvas.current?.fit()} />
               {unlocked ? (
                 <>
                   {detail.publishedNumber === null ? null : (
@@ -645,6 +636,31 @@ export function FloorPlanEditor({ venueId }: { readonly venueId: string }) {
                   if (armed !== null) place(armed, at);
                 }}
               />
+              <ul className="fp-legend" aria-label={t('legend.title')}>
+                <li>
+                  <LegendTable tone="free" />
+                  {t('legend.active')}
+                </li>
+                <li>
+                  <LegendTable tone="pending" />
+                  {t('legend.pending')}
+                </li>
+                {unlocked ? (
+                  <li>
+                    <svg viewBox="0 0 40 40" width="28" height="28" aria-hidden="true">
+                      <rect
+                        x="4"
+                        y="4"
+                        width="32"
+                        height="32"
+                        className="plan-selection"
+                        strokeWidth="3"
+                      />
+                    </svg>
+                    {t('legend.selected')}
+                  </li>
+                ) : null}
+              </ul>
             </div>
 
             {unlocked ? (
@@ -890,6 +906,15 @@ function SpaceDialog({
 }
 
 /** The palette's little drawing of each kind, with the plan's own shapes. */
+/** A small table as the legend shows it. */
+function LegendTable({ tone }: { readonly tone: 'free' | 'pending' }) {
+  return (
+    <svg className="fp-legend__icon" viewBox="-6 -6 52 52" aria-hidden="true">
+      <FloorPlanShape type="table" w={40} h={40} shape="square" tone={tone} />
+    </svg>
+  );
+}
+
 function PaletteIcon({ kind }: { readonly kind: PaletteKind }) {
   const element = createElement(
     kind,

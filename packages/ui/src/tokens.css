@@ -161,6 +161,15 @@ body {
 .tf-button--block {
   width: 100%;
 }
+.tf-icon {
+  flex: none;
+}
+.tf-icon-button {
+  padding-inline: var(--tf-space-3);
+}
+.tf-icon-button__label {
+  white-space: nowrap;
+}
 
 /* ---- Switch ---------------------------------------------------------------- */
 
@@ -355,7 +364,10 @@ textarea.tf-input {
   --tf-fp-stool: #13998e;
   --tf-fp-leaf: #2f8a4a;
   --tf-fp-leaf-heart: #1d5c31;
-  --tf-fp-pillar: #8c949c;
+  --tf-fp-pillar-light: #6b7380;
+  --tf-fp-pillar-dark: #262c34;
+  --tf-fp-pillar-edge: #11161c;
+  --tf-fp-shadow: rgb(0 0 0 / 0.45);
   --tf-fp-label: #c9d3dc;
   --tf-fp-table: #e6dccb;
   --tf-fp-table-text: #2a241c;
@@ -366,6 +378,9 @@ textarea.tf-input {
   --tf-fp-accepted-text: #04201d;
   --tf-fp-select: #60a5fa;
   --tf-fp-handle: #ffffff;
+  --tf-fp-pending: #cbd5e1;
+  --tf-fp-pill: #1e293b;
+  --tf-fp-pill-text: #e2e8f0;
 }
 
 .tf-fp-canvas {
@@ -473,7 +488,18 @@ textarea.tf-input {
   fill: var(--tf-fp-leaf-heart);
 }
 .tf-fp-pillar {
-  fill: var(--tf-fp-pillar);
+  fill: url(#tf-fp-pillar);
+  stroke: var(--tf-fp-pillar-edge);
+  stroke-width: 2;
+}
+.tf-fp-pillar-light {
+  stop-color: var(--tf-fp-pillar-light);
+}
+.tf-fp-pillar-dark {
+  stop-color: var(--tf-fp-pillar-dark);
+}
+.tf-fp-shadow {
+  fill: var(--tf-fp-shadow);
 }
 .tf-fp-chair {
   fill: var(--tf-fp-chair);
@@ -506,9 +532,44 @@ textarea.tf-input {
 .tf-fp-table--accepted .tf-fp-table-number {
   fill: var(--tf-fp-accepted-text);
 }
-/* Waiting for the plan to be published: drawn as a sketch. */
+/* Waiting for the plan to be published: a sketch, faded, with a dashed edge. */
 .tf-fp-table--pending .tf-fp-table-top {
-  stroke: var(--tf-fp-new);
-  stroke-width: 4;
-  stroke-dasharray: 10 6;
+  fill-opacity: 0.45;
+  stroke: var(--tf-fp-pending);
+  stroke-width: 3;
+  stroke-dasharray: 9 6;
+}
+.tf-fp-table--pending .tf-fp-chair {
+  opacity: 0.45;
+}
+.tf-fp-table--pending .tf-fp-table-number {
+  fill: var(--tf-fp-pending);
+}
+.tf-fp-pill {
+  fill: var(--tf-fp-pill);
+  stroke: var(--tf-fp-pending);
+  stroke-width: 1.5;
+}
+.tf-fp-pill-text {
+  fill: var(--tf-fp-pill-text);
+  font-family: var(--tf-font);
+  font-weight: 700;
+}
+.tf-fp-table--new .tf-fp-pill {
+  fill: var(--tf-fp-new);
+  stroke: none;
+}
+.tf-fp-table--new .tf-fp-pill-text {
+  fill: var(--tf-fp-new-text);
+}
+.tf-fp-tick {
+  fill: var(--tf-fp-accepted);
+  stroke: var(--tf-fp-canvas);
+  stroke-width: 3;
+}
+.tf-fp-tick-mark {
+  fill: none;
+  stroke: var(--tf-fp-accepted-text);
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

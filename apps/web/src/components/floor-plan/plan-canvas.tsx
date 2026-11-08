@@ -36,8 +36,12 @@ export interface PlanTable {
   readonly capacity: number | null;
   /** Made on the editor and not yet published: drawn as a sketch. */
   readonly pending?: boolean;
-  /** Its state on the board (phase c). */
+  /** Its state on the board. */
   readonly tone?: 'free' | 'new' | 'accepted';
+  /** A short text above it ("čeka objavu", "2 nove · 3 min"). */
+  readonly badge?: string;
+  /** Accepted: a tick, not only a colour. */
+  readonly mark?: 'check';
 }
 
 export interface PlanCanvasHandle {
@@ -423,6 +427,8 @@ export function PlanCanvas({
                           ),
                           number: table?.number ?? '?',
                           tone: table?.pending === true ? 'pending' : (table?.tone ?? 'free'),
+                          ...(table?.badge === undefined ? {} : { badge: table.badge }),
+                          ...(table?.mark === undefined ? {} : { mark: table.mark }),
                         }
                       : {})}
                     {...(element.type === 'zone' ? { material: element.material } : {})}

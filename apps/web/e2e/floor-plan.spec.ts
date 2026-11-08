@@ -156,7 +156,7 @@ async function furnish(page: Page, keepNumber: string): Promise<void> {
     at('plant', 640, 20, 60, 60),
     at('plant', 20, 720, 60, 60),
     at('plant', 740, 720, 60, 60),
-    at('pillar', 600, 420, 40, 40),
+    at('pillar', 600, 420, 50, 50),
     at('door', 520, 710, 90, 90),
     at('label', 500, 660, 160, 40, { text: 'ULAZ' }),
     ...tables.map((table) =>
@@ -376,6 +376,71 @@ test('the editor fits a 1024×768 tablet', async ({ page }) => {
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024);
   // Back to the published version, after asking.
+  await page.getByRole('button', { name: 'Odbaci nacrt' }).click();
+  await page
+    .getByRole('dialog', { name: 'Odbaciti nacrt?' })
+    .getByRole('button', { name: 'Odbaci nacrt' })
+    .click();
+  await expect(page.getByTestId('fp-state')).toHaveText('Zaključano');
+});
+
+test('the editor tells a waiting table from a live one, with a legend and named tools', async ({
+  page,
+}) => {
+  const admin = await extraUser('platform', `fpl${String(Date.now())}`);
+  await signIn(page, admin.email);
+  await enrolMfa(page);
+  await page.goto(`/platform/venues/${venueId}/floor-plans`);
+  await page.getByRole('button', { name: 'Otključaj za uređivanje' }).click();
+  await expect(page.getByTestId('fp-state')).toHaveText('Otključano');
+
+  // Every tool has a name, a tooltip and room for a finger.
+  for (const name of [
+    'Poništi',
+    'Ponovi',
+    'Smanji',
+    'Povećaj',
+    'Pomakni lijevo',
+    'Pomakni desno',
+  ]) {
+    const tool = page.getByRole('button', { name, exact: true });
+    await expect(tool).toHaveAttribute('title', name);
+    const box = await boxOf(tool);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+
+  // A new table waits for the publication, and looks it.
+  const transform = (await canvas(page).locator('> g').first().getAttribute('transform')) ?? '';
+  const [, vx, vy, scale] =
+    /translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/.exec(transform)?.map(Number) ?? [];
+  const stage = await boxOf(canvas(page));
+  await page.locator('[data-kind="table_square"]').scrollIntoViewIfNeeded();
+  await page.locator('[data-kind="table_square"]').tap();
+  await page.touchscreen.tap(
+    stage.x + (vx ?? 0) + 690 * (scale ?? 1),
+    stage.y + (vy ?? 0) + 420 * (scale ?? 1),
+  );
+  const dialog = page.getByRole('dialog', { name: 'Novi stol' });
+  const waiting = (await dialog.getByLabel('Broj stola').inputValue()).trim();
+  await dialog.getByRole('button', { name: 'Dodaj stol' }).click();
+  const fresh = canvas(page).locator(`[data-number="${waiting}"]`);
+  await expect(fresh.locator('.tf-fp-table--pending')).toHaveCount(1);
+  await expect(fresh.getByText('čeka objavu')).toBeVisible();
+  const live = canvas(page).locator(`[data-number="${tableNumber}"]`);
+  await expect(live.locator('.tf-fp-table--free')).toHaveCount(1);
+  await expect(live.getByText('čeka objavu')).toHaveCount(0);
+
+  const legend = page.getByRole('list', { name: 'Legenda' });
+  await expect(legend).toContainText('Aktivan stol');
+  await expect(legend).toContainText('Čeka objavu');
+  await expect(legend).toContainText('Odabrano');
+
+  await live.click();
+  await expect(page.getByTestId('handle-resize')).toBeVisible();
+  await expectAccessible(page);
+  await page.screenshot({ path: shot('8-editor-polished.png') });
+
   await page.getByRole('button', { name: 'Odbaci nacrt' }).click();
   await page
     .getByRole('dialog', { name: 'Odbaciti nacrt?' })

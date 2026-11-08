@@ -853,6 +853,27 @@ fieldset.row-actions {
   flex-direction: column;
   flex: 1;
 }
+.fp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-4);
+  margin: var(--tf-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+.fp-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+}
+.fp-legend__icon,
+.fp-legend svg {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  background: var(--tf-fp-canvas);
+}
 .fp-armed {
   margin: 0 0 var(--tf-space-1);
   display: flex;

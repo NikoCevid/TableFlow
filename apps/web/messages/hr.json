@@ -671,8 +671,8 @@
     "spaceName": "Naziv prostora",
     "nameTaken": "Prostor s tim nazivom već postoji.",
     "rename": "Preimenuj",
-    "moveLeft": "Pomakni prostor ulijevo",
-    "moveRight": "Pomakni prostor udesno",
+    "moveLeft": "Pomakni lijevo",
+    "moveRight": "Pomakni desno",
     "deleteSpace": "Obriši prostor",
     "deleteSpaceTitle": "Obrisati prostor {name}?",
     "deleteSpaceBody": "Tlocrt ovog prostora nestaje i konobari ga više ne vide. Stolovi ostaju i mogu se postaviti na drugi prostor.",
@@ -716,6 +716,13 @@
     "zoomIn": "Povećaj",
     "zoomOut": "Smanji",
     "fit": "Cijeli tlocrt",
+    "legend": {
+      "title": "Legenda",
+      "active": "Aktivan stol",
+      "pending": "Čeka objavu",
+      "selected": "Odabrano"
+    },
+    "pendingBadge": "čeka objavu",
     "kind": {
       "table_round": "Okrugli stol",
       "table_square": "Kvadratni stol",
