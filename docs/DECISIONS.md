@@ -1080,7 +1080,28 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   (audited `table.updated` as PLATFORM). An owner who switches a waiting table on or
   off by hand ends the wait, and a later publication leaves it as they set it. A
   new space is 12 m × 8 m; the room's size can be changed, never below what is
-  placed in it.
+  placed in it. In the editor a waiting table is drawn faded with a dashed edge and
+  a "čeka objavu" pill, explained by a legend (active, waiting, selected); its
+  tools are icon buttons with a name and a tooltip, 44×44 px at least.
+- **A-187 The board by tables.** A venue with a published floor plan opens the
+  waiter's board on it ("Tlocrt"); "Popis" keeps the columns, with the same
+  orders, and a venue without a plan opens on the list. Nothing new on the server:
+  a table's state is derived in the browser from the board's orders
+  (`apps/web/src/lib/board-tables.ts`, pure and unit-tested): **new** while any of
+  its orders is unattended (waiting to be accepted, or accepted by the venue and
+  not seen; the same rule as the alarm), with a pill "N nove · M min" from the
+  oldest one and a ring that pulses (in light only, never size, so a finger finds
+  the table where it was; still for `prefers-reduced-motion`); **accepted** for
+  ACCEPTED_VISIBLE_MINUTES after the last change, with a tick; otherwise free.
+  Colour is never the only sign: the pill, the tick, the table's accessible name
+  and the legend say it too. Tapping a table opens its orders beside the plan,
+  with the usual card (accept, reject, cancel as the server allows, a line offers
+  "Označi kao rasprodano"); X, Escape or a tap on the plan closes it. Tables with
+  orders that no published plan places have their own strip. The plans are read
+  again on `floor_plan.changed`, live or found by a catch-up or the 15 s polling,
+  and after every full reload (`OrdersSync` now tells of events that are not
+  orders, once each). The board and the staff's plan are always dark
+  (`.tf-theme-dark` on the page, tokens in `packages/ui`).
 
 ### Configuration
 

@@ -31,7 +31,8 @@ only fiscal system and the guest pays the waiter.
 | 13    | Production readiness                            | done (pilot waits for provider, venue and legal items, docs/PILOT.md) |
 | 14a   | Floor plans: model, API, tests (A-183)          | done                                                                  |
 | 14a2  | Sold out with one tap (A-184)                   | done                                                                  |
-| 14b   | Floor plan editor for the platform (A-186)      | done; the board by tables follows                                     |
+| 14b   | Floor plan editor for the platform (A-186)      | done                                                                  |
+| 14c   | Waiter board by tables (A-187)                  | done                                                                  |
 
 ## Requirements
 

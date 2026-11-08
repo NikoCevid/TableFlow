@@ -251,7 +251,9 @@ unit-tested. The guest's session and basket live in `GuestProvider`
 with the typed client (`packages/api-client`) and the API's cookie; the web
 server has no session and no business rules (A-114). The board's state lives
 outside React (`BoardStore`) and is kept in step by `OrdersSync`
-(`apps/web/src/lib`), both pure and unit-tested.
+(`apps/web/src/lib`), both pure and unit-tested. The board by tables (A-187)
+derives each table's state from the same orders (`board-tables.ts`) and reads the
+published floor plans again when `OrdersSync` hears `floor_plan.changed`.
 
 ## Errors
 

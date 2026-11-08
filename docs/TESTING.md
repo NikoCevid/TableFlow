@@ -338,8 +338,17 @@ no mark on status change) are all caught.
   `apps/web/e2e/floor-plan.spec.ts` (project `floor-plan`, 1280×800 with touch,
   and 1024×768): a platform administrator lays out a space, adds a table, drags,
   undoes, pinches and publishes; nothing moves once locked; a waiter sees the plan
-  without controls; an owner has no editor. It writes the screenshots in
-  `docs/design/screens/`.
+  without controls; an owner has no editor; a waiting table looks different, with
+  a legend and named tools. It writes the screenshots in `docs/design/screens/`.
+- `apps/web/src/lib/board-tables.test.ts`: a table's state on the board (new,
+  accepted for 15 minutes, free), new orders per space, tables off the plan;
+  `sync.test.ts`: a floor plan event is told once, live or caught up.
+  `apps/web/e2e/board-plan.spec.ts` (project `board-plan`, after `floor-plan`,
+  1280×800 and 1024×768): a guest orders and the table lights up and counts; its
+  panel accepts, rejects and marks a product sold out; accepted tables are free
+  again after 15 minutes (Playwright's clock); a table off the plan; a plan
+  published by the platform shows on the open board without a reload; axe on
+  each state. Screenshots 5-7.
 - `apps/api/test/http.test.ts`: `X-Frame-Options: DENY`, server timeouts.
 - `apps/api/test/chaos.test.ts`: starts its own `redis-server`, kills it in the
   middle of the service, checks orders are still taken, events wait and are
