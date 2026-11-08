@@ -4,6 +4,7 @@ import {
   API,
   PASSWORD,
   type TestApp,
+  appInHooks,
   browser,
   createTestApp,
   createUser,
@@ -196,65 +197,59 @@ describe('rate limiting of invitations', () => {
 });
 
 describe('trusted proxy', () => {
+  const app = appInHooks({ database: 'auth_proxy', env: { TRUST_PROXY_HOPS: '1' } });
   it('with TRUST_PROXY_HOPS=1 the client address comes from X-Forwarded-For', async () => {
-    const t = await createTestApp({ database: 'auth_proxy', env: { TRUST_PROXY_HOPS: '1' } });
-    try {
-      await t
-        .request()
-        .post(`${API}/auth/login`)
-        .set(browser)
-        .set('X-Forwarded-For', '198.51.100.7')
-        .send({ email: 'nobody@example.test', password: 'wrong-password-123' });
-      // Two hops claimed, one trusted: the right-most untrusted address is used, not the spoofable left-most.
-      await t
-        .request()
-        .post(`${API}/auth/login`)
-        .set(browser)
-        .set('X-Forwarded-For', '10.9.9.9, 198.51.100.8')
-        .send({ email: 'nobody@example.test', password: 'wrong-password-123' });
-      const hashes = await t.db.owner.query<{ ip_hash: string }>(
-        `SELECT ip_hash FROM audit_logs WHERE action = 'auth.login_failed' ORDER BY created_at, id`,
-      );
-      expect(hashes.rows.map((row) => row.ip_hash)).toEqual([
-        expectedIpHash('198.51.100.7'),
-        expectedIpHash('198.51.100.8'),
-      ]);
-    } finally {
-      await t.close();
-    }
+    const t = app();
+    await t
+      .request()
+      .post(`${API}/auth/login`)
+      .set(browser)
+      .set('X-Forwarded-For', '198.51.100.7')
+      .send({ email: 'nobody@example.test', password: 'wrong-password-123' });
+    // Two hops claimed, one trusted: the right-most untrusted address is used, not the spoofable left-most.
+    await t
+      .request()
+      .post(`${API}/auth/login`)
+      .set(browser)
+      .set('X-Forwarded-For', '10.9.9.9, 198.51.100.8')
+      .send({ email: 'nobody@example.test', password: 'wrong-password-123' });
+    const hashes = await t.db.owner.query<{ ip_hash: string }>(
+      `SELECT ip_hash FROM audit_logs WHERE action = 'auth.login_failed' ORDER BY created_at, id`,
+    );
+    expect(hashes.rows.map((row) => row.ip_hash)).toEqual([
+      expectedIpHash('198.51.100.7'),
+      expectedIpHash('198.51.100.8'),
+    ]);
   });
 });
 
 describe('when the rate limiter itself is down', () => {
+  const broken: RateLimiter = { hit: () => Promise.reject(new Error('redis is down')) };
+  const app = appInHooks({ database: 'auth_limiter_down', rateLimiter: broken });
   it('authentication endpoints fail OPEN (the database lockout still protects accounts)', async () => {
-    const broken: RateLimiter = { hit: () => Promise.reject(new Error('redis is down')) };
-    const t = await createTestApp({ database: 'auth_limiter_down', rateLimiter: broken });
-    try {
-      const user = await createUser(t, 'carol@example.test');
-      const ok = await t
-        .request()
-        .post(`${API}/auth/login`)
-        .set(browser)
-        .send({ email: user.email, password: PASSWORD });
-      expect(ok.status).toBe(200);
+    const t = app();
+    const user = await createUser(t, 'carol@example.test');
+    const ok = await t
+      .request()
+      .post(`${API}/auth/login`)
+      .set(browser)
+      .send({ email: user.email, password: PASSWORD });
+    expect(ok.status).toBe(200);
 
-      for (let attempt = 1; attempt <= 10; attempt += 1) {
-        const response = await t
-          .request()
-          .post(`${API}/auth/login`)
-          .set(browser)
-          .send({ email: user.email, password: 'wrong-password-123' });
-        expect(response.status).toBe(401);
-      }
-      // Locked by the database even though no rate limit could be applied.
-      const locked = await t
+    for (let attempt = 1; attempt <= 10; attempt += 1) {
+      const response = await t
         .request()
         .post(`${API}/auth/login`)
         .set(browser)
-        .send({ email: user.email, password: PASSWORD });
-      expect(locked.status).toBe(401);
-    } finally {
-      await t.close();
+        .send({ email: user.email, password: 'wrong-password-123' });
+      expect(response.status).toBe(401);
     }
+    // Locked by the database even though no rate limit could be applied.
+    const locked = await t
+      .request()
+      .post(`${API}/auth/login`)
+      .set(browser)
+      .send({ email: user.email, password: PASSWORD });
+    expect(locked.status).toBe(401);
   });
 });
