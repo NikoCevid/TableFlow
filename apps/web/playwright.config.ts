@@ -37,7 +37,7 @@ export default defineConfig({
     {
       // Staff: tablet first.
       name: 'tablet',
-      testIgnore: /(guest|admin|floor-plan|board-plan)\.spec\.ts/,
+      testIgnore: /(guest|admin|floor-plan|board-plan|plan-journey)\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1180, height: 820 },
@@ -57,9 +57,10 @@ export default defineConfig({
       },
     },
     {
-      // The board by tables (A-187), on the plan the floor plan spec published.
+      // The board by tables (A-187) and the whole evening (phase d), on the plan
+      // the floor plan spec published.
       name: 'board-plan',
-      testMatch: /board-plan\.spec\.ts/,
+      testMatch: /(board-plan|plan-journey)\.spec\.ts/,
       dependencies: ['floor-plan'],
       use: {
         ...devices['Desktop Chrome'],
