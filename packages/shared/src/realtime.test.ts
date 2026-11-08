@@ -68,11 +68,38 @@ describe('routeOutboxEvent', () => {
     expect(deliveries.map((d) => d.namespace)).toEqual([REALTIME.staffNamespace]);
   });
 
+  it('a product event reaches the staff and every guest of the venue, without a seq', () => {
+    const deliveries = routeOutboxEvent({
+      venueId,
+      seq: 9,
+      type: 'product.availability_changed',
+      aggregateId: orderId,
+      payload: { version: 4 },
+    });
+    expect(deliveries).toEqual([
+      {
+        namespace: REALTIME.staffNamespace,
+        room: realtimeRooms.venueStaff(venueId),
+        event: { type: 'product.availability_changed', id: orderId, version: 4, seq: 9 },
+      },
+      {
+        namespace: REALTIME.guestNamespace,
+        room: realtimeRooms.venueGuests(venueId),
+        event: { type: 'product.availability_changed', id: orderId, version: 4 },
+      },
+    ]);
+  });
+
   it('every known event type reaches the staff', () => {
     for (const type of DOMAIN_EVENT_TYPES) {
-      expect(
-        routeOutboxEvent({ venueId, seq: 1, type, aggregateId: orderId, payload: { version: 0 } }),
-      ).toHaveLength(1);
+      const deliveries = routeOutboxEvent({
+        venueId,
+        seq: 1,
+        type,
+        aggregateId: orderId,
+        payload: { version: 0 },
+      });
+      expect(deliveries[0]?.namespace).toBe(REALTIME.staffNamespace);
     }
   });
 

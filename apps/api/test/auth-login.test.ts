@@ -57,7 +57,14 @@ describe('POST /auth/login', () => {
           venueStatus: 'ACTIVE',
           memberId: venue.waiterMemberId,
           role: 'WAITER',
-          permissions: ['venue.read', 'table.read', 'menu.read', 'order.read', 'order.transition'],
+          permissions: [
+            'venue.read',
+            'table.read',
+            'menu.read',
+            'menu.availability',
+            'order.read',
+            'order.transition',
+          ],
         },
       ],
     });

@@ -3,6 +3,7 @@
 import { isTerminal } from '@tableflow/shared';
 import { Badge, Button } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
+import { useState } from 'react';
 import { type StaffOrder, type TransitionTarget, isTransitionTarget } from '../../lib/api.ts';
 import { boardStatus, isAlarming, isUnattended, minutesSince } from '../../lib/board.ts';
 import { displayMoney, displayTime } from '../../lib/format.ts';
@@ -18,6 +19,7 @@ export function OrderCard({
   onMove,
   onCancel,
   onAcknowledge,
+  onSoldOut,
 }: {
   readonly order: StaffOrder;
   readonly now: number;
@@ -27,8 +29,11 @@ export function OrderCard({
   readonly onMove: (order: StaffOrder, to: Target) => void;
   readonly onCancel: (order: StaffOrder) => void;
   readonly onAcknowledge: (order: StaffOrder) => void;
+  /** Tapping a line offers to mark its product sold out (seen while taking the order). */
+  readonly onSoldOut: (productId: string, name: string) => void;
 }) {
   const t = useTranslations('board');
+  const [openLine, setOpenLine] = useState<string | null>(null);
   const alarming = isAlarming(order, now, alertSeconds);
   // Accepted by the venue itself (AUTO) and not seen by anyone yet.
   const unseen = isUnattended(order) && order.status !== 'PENDING';
@@ -68,10 +73,30 @@ export function OrderCard({
       <ul className="order-lines" aria-label={t('items')}>
         {order.items.map((line) => (
           <li key={line.id}>
-            <strong>{line.quantity}×</strong> {line.productName}
+            <button
+              type="button"
+              className="order-line"
+              aria-expanded={openLine === line.id}
+              onClick={() => {
+                setOpenLine((current) => (current === line.id ? null : line.id));
+              }}
+            >
+              <strong>{line.quantity}×</strong> {line.productName}
+            </button>
             {line.modifiers.length === 0 ? null : (
               <div className="mods">{line.modifiers.map((m) => m.name).join(', ')}</div>
             )}
+            {openLine === line.id ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setOpenLine(null);
+                  onSoldOut(line.productId, line.productName);
+                }}
+              >
+                {t('offer.markSoldOut')}
+              </Button>
+            ) : null}
           </li>
         ))}
       </ul>

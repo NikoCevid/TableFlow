@@ -388,7 +388,8 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   (neither shown nor required); a required group with too few selectable
   modifiers makes the product visible but not orderable. A group may be
   created empty; nothing refuses a required group that cannot be satisfied.
-- **A-89 The guest menu is cached briefly**: a strong ETag (hash of the answer),
+- **A-89 The guest menu is cached briefly** (the lifetime is gone since A-184, the
+  ETag stays): a strong ETag (hash of the answer),
   `Cache-Control: private, max-age=30`, `Vary: Cookie`. A changed price or a
   "sold out" reaches every phone within 30 seconds; an order is priced and
   checked by the server whatever the phone shows. The menu is built from the
@@ -1016,6 +1017,52 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   among the tables outside the plan. The board's table states come from the
   orders it already holds (`tableStates`): no new query or index, and the plan and
   the list cannot disagree.
+- **A-184 Anyone on shift can mark a product sold out** (changes the approved RBAC
+  matrix; changes A-89). New permission `menu.availability`, held by every role,
+  also KITCHEN: the kitchen is often the first to know, the right is one field
+  wide, and the change is audited and easily undone. `menu.write` stays as it was.
+  `PATCH .../products/:id/availability` takes `{ available }` and nothing else. It
+  needs no If-Match: there is one field and the last tap is the truth, and the same
+  state again changes nothing. The product's version still moves, so an editor
+  holding the whole product cannot put the old value back unnoticed. Nothing is
+  deleted, and orders already sent are not touched. No confirmation dialog, a few
+  seconds of "Poništi" instead. **Guests see it at once:**
+  `product.availability_changed` also goes to a new room of every guest socket of
+  the venue, and the guest menu is `Cache-Control: private, no-cache` instead of
+  `max-age=30`, so a browser always asks, and gets a 304 while nothing changed. So
+  every opening of the menu is one read (the load test of phase 10 ran with the
+  cache), and the menu and cart pages now hold a socket. A sold-out product in a
+  basket is marked there, and the server still refuses it (`PRODUCT_UNAVAILABLE`).
+  The same event goes out when the administration changes `available`.
+  **Revalidation is cheap:** the ETag is made of the venue, a shape constant and
+  `menu_versions.version`, a counter a trigger raises in the same transaction as
+  any change of categories, products, modifier groups, modifiers or their links (so
+  also `available`). A 304 reads that one row and never assembles the menu (a test
+  checks the menu is not built). Not `max(updated_at)`: that is the start of a
+  transaction, so a change that started earlier and committed later would not move
+  it and its guests would get 304 for the old menu. A change guests cannot see now
+  moves the tag too, which costs them one read of an answer that looks the same. The
+  migration gives every existing venue version 1. **One socket per browser tab:**
+  every guest page shares one connection, kept a few seconds across a navigation
+  and opened again when the browser moves to another table. **Load test**
+  (`pnpm load`, the same Windows machine, two runs each, main 06e2324 against this):
+  orders in service p95 96/96 ms against 108/94 ms, the board 63/65 ms against
+  67/62 ms, the burst of 50 orders 2.03/2.02 s against 2.17/2.14 s (over the 2 s
+  threshold on main too, on this machine), the first menu during the burst 473/480
+  ms against 520/590 ms; a revalidation (304) has a median of 14 ms and p95 271/307
+  ms, its tail falling in the burst. The k6 script now has every guest revalidate
+  three times per visit; its threshold is p95 < 500 ms, from these numbers.
+- **A-185 A busy server is not shown to the guest.** 409 `busy_try_again` (a lock
+  or a connection waited for too long under a burst) means "a moment, please": the
+  QR landing page and sending an order try again by themselves, as `Retry-After`
+  asks (at most 5 s, spread by up to 0.4 s so phones do not return together), three
+  attempts in all. An order goes with the same Idempotency-Key every time, so it can
+  never become two. Only when every attempt is refused does the guest see the
+  existing message, with the button to try again. Any other answer is not retried
+  here. The test of the scan burst now asks for the bound on sessions and accepts
+  this answer, because what decides it is real time: Prisma waits at most 2 s for a
+  free connection (measured: P2028, "unable to start a transaction in the given
+  time").
 
 ### Configuration
 

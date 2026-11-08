@@ -30,6 +30,7 @@ only fiscal system and the guest pays the waiter.
 | 12    | Deployment: images, ops tooling, TLS, runbooks  | done (provider-agnostic; real staging waits for the provider, Q-18)   |
 | 13    | Production readiness                            | done (pilot waits for provider, venue and legal items, docs/PILOT.md) |
 | 14a   | Floor plans: model, API, tests (A-183)          | done; editor and board follow                                         |
+| 14a2  | Sold out with one tap (A-184)                   | done                                                                  |
 
 ## Requirements
 

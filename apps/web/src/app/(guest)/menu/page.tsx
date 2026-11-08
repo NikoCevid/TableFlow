@@ -8,6 +8,7 @@ import { GuestShell } from '../../../components/guest/guest-shell.tsx';
 import { ProductDialog } from '../../../components/guest/product-dialog.tsx';
 import { API_ORIGIN, type GuestMenu, type GuestProduct } from '../../../lib/api.ts';
 import { displayMoney } from '../../../lib/format.ts';
+import { findProduct } from '../../../lib/guest/catalog.ts';
 import { useGuest } from '../../../lib/guest/guest-context.tsx';
 import { localized } from '../../../lib/guest/text.ts';
 import { useMenuLocale } from '../../../lib/guest/use-locale.ts';
@@ -56,6 +57,7 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
   };
 
   if (menu.categories.length === 0) return <p>{t('menu.empty')}</p>;
+  const stillOpen = open === null ? undefined : findProduct(menu, open.id);
 
   return (
     <>
@@ -123,7 +125,8 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
       ))}
       <ProductDialog
         menu={menu}
-        product={open}
+        // Sold out while the guest was choosing: the live product says so, and it closes.
+        product={stillOpen?.available === true ? stillOpen : null}
         onAdd={add}
         onClose={() => {
           setOpen(null);

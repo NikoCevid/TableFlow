@@ -1,5 +1,15 @@
 import { type Page, expect, test } from '@playwright/test';
-import { alert, card, column, expectAccessible, openBoardAsWaiter, seed, sql } from './support.ts';
+import { WEB_ORIGIN } from './env.ts';
+import {
+  alert,
+  card,
+  column,
+  expectAccessible,
+  openBoardAsWaiter,
+  query,
+  seed,
+  sql,
+} from './support.ts';
 
 /** Tables 3..7 are the guest specs' (the board specs use 0..2). */
 const tokenOf = (index: number) => {
@@ -91,6 +101,168 @@ test.describe('guest', () => {
     expect(new Set(seen.filter((url) => url.includes(tokenOf(3))))).toEqual(
       new Set([`${new URL(page.url()).origin}/t/${tokenOf(3)}`]),
     );
+  });
+
+  test('the waiter marks a product sold out and back: the guest sees it live and can order only then', async ({
+    page,
+    browser,
+  }) => {
+    const juice = 'Sok od jabuke';
+    const product = page.getByTestId('product').filter({ hasText: juice });
+    await scan(page, 5);
+    await addToCart(page, juice);
+
+    const staffContext = await browser.newContext();
+    const staff = await staffContext.newPage();
+    try {
+      await openBoardAsWaiter(staff);
+      await staff.getByRole('button', { name: 'Ponuda' }).click();
+      const panel = staff.getByRole('dialog', { name: 'Ponuda' });
+      await expect(panel).toBeVisible();
+      await expectAccessible(staff);
+      await panel.getByLabel('Traži po nazivu').fill('sok od jab');
+      const toggle = panel.getByRole('switch', { name: juice });
+      await expect(panel.getByTestId('offer-product')).toHaveCount(1);
+      await expect(toggle).toHaveAttribute('aria-checked', 'true');
+      await expect(toggle).toHaveText('Dostupno');
+      const box = await toggle.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+      // One tap, no confirmation.
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-checked', 'false');
+      await expect(toggle).toHaveText('Rasprodano');
+      await expect(panel.getByText(`${juice}: rasprodano`)).toBeVisible();
+      await expectAccessible(staff);
+
+      // No reload on the guest's phone.
+      await expect(product).toContainText('Rasprodano');
+      await expect(product.getByRole('button', { name: `Odaberi: ${juice}` })).toHaveCount(0);
+      await page.getByRole('link', { name: /^Košarica/ }).click();
+      await expect(page.getByTestId('cart-line')).toContainText('Više nije dostupno');
+      await expect(orderButton(page)).toBeDisabled();
+
+      // Undo brings it back, for the waiter and for the guest.
+      await panel.getByRole('button', { name: 'Poništi' }).click();
+      await expect(toggle).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByTestId('cart-line')).not.toContainText('Više nije dostupno');
+      await expect(orderButton(page)).toBeEnabled();
+      await panel.getByRole('button', { name: 'Zatvori' }).click();
+
+      await orderButton(page).click();
+      await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\?placed=1$/);
+      const number = Number(
+        ((await page.getByRole('heading', { level: 1 }).textContent()) ?? '').replace(/\D/g, ''),
+      );
+
+      // Seen while taking the order: tap the line. The order itself stays as it is.
+      const order = card(staff, number);
+      await order.getByRole('button', { name: new RegExp(juice) }).click();
+      await order.getByRole('button', { name: 'Označi kao rasprodano' }).click();
+      await expect(staff.getByText(`${juice}: rasprodano`)).toBeVisible();
+      await expect(column(staff, 'PENDING').locator(order)).toContainText(juice);
+      await page.getByRole('link', { name: 'Meni', exact: true }).click();
+      await expect(product).toContainText('Rasprodano');
+      await staff.getByRole('button', { name: 'Poništi' }).click();
+      await expect(product.getByRole('button', { name: `Odaberi: ${juice}` })).toBeVisible();
+    } finally {
+      await staffContext.close();
+      await sql(
+        `UPDATE products SET available = true, version = version + 1 WHERE name_i18n->>'hr' = '${juice}'`,
+      );
+    }
+  });
+
+  test('moving between menu, basket and orders keeps one realtime connection', async ({ page }) => {
+    const sockets: string[] = [];
+    page.on('websocket', (socket) => {
+      if (socket.url().includes('/api/v1/realtime')) sockets.push(socket.url());
+    });
+    await scan(page, 4);
+    await expect.poll(() => sockets.length).toBe(1);
+    for (const link of [/^Košarica/, /^Moje narudžbe$/, /^Meni$/, /^Košarica/, /^Meni$/]) {
+      await page.getByRole('link', { name: link }).click();
+      await expect(page.getByRole('link', { name: link })).toBeVisible();
+    }
+    await expect(page.getByTestId('product').first()).toBeVisible();
+    // Long enough for a socket a page opened to have shown up.
+    await page.waitForTimeout(1000);
+    expect(sockets).toHaveLength(1);
+  });
+
+  test('a busy server: the guest does not see it, and the same key makes one order', async ({
+    page,
+  }) => {
+    const busy = {
+      status: 409,
+      contentType: 'application/json',
+      headers: {
+        'Access-Control-Allow-Origin': WEB_ORIGIN,
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Expose-Headers': 'retry-after',
+        'Retry-After': '1',
+      },
+      body: JSON.stringify({
+        error: {
+          code: 'CONFLICT',
+          message: 'busy',
+          details: { reason: 'busy_try_again' },
+          request_id: 'e2e',
+        },
+      }),
+    };
+
+    // The scan: turned away twice, and the guest just lands on the menu.
+    let scans = 0;
+    await page.route('**/api/v1/guest/sessions', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      scans += 1;
+      if (scans <= 2) return route.fulfill(busy);
+      return route.fallback();
+    });
+    await scan(page, 5);
+    expect(scans).toBe(3);
+    await expect(alert(page)).toHaveCount(0);
+
+    await addToCart(page, 'Espresso');
+    await page.getByRole('link', { name: /^Košarica/ }).click();
+
+    // The order: the same, and with one key.
+    const keys: (string | undefined)[] = [];
+    const sent = () =>
+      query<{ n: string }>(
+        `SELECT count(*) AS n FROM order_status_history WHERE to_status = 'PENDING'`,
+      ).then((rows) => Number(rows[0]?.n));
+    const before = await sent();
+    await page.route('**/api/v1/guest/orders', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      keys.push(route.request().headers()['idempotency-key']);
+      if (keys.length <= 2) return route.fulfill(busy);
+      return route.fallback();
+    });
+    await orderButton(page).click();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\?placed=1$/);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
+    expect(await sent()).toBe(before + 1);
+    await page.unroute('**/api/v1/guest/orders');
+
+    // When it lasts, the guest is told, and nothing was sent.
+    await page.getByRole('link', { name: 'Meni', exact: true }).click();
+    await addToCart(page, 'Espresso');
+    await page.getByRole('link', { name: /^Košarica/ }).click();
+    let attempts = 0;
+    await page.route('**/api/v1/guest/orders', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      attempts += 1;
+      return route.fulfill(busy);
+    });
+    await orderButton(page).click();
+    await expect(alert(page).filter({ hasText: 'trenutno zauzet' })).toBeVisible({
+      timeout: 10_000,
+    });
+    expect(attempts).toBe(3);
+    expect(await sent()).toBe(before + 1);
   });
 
   test('a double tap sends one order', async ({ page }) => {

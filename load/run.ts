@@ -21,6 +21,7 @@ for (const file of ['.env', '.env.example']) {
   if (existsSync(`${root}${file}`)) process.loadEnvFile(`${root}${file}`);
 }
 
+const WINDOWS = process.platform === 'win32';
 const DATABASE = 'tableflow_load';
 const PORTS = { api: 3201, worker: 3202 } as const;
 const ORIGIN = 'http://localhost:3200';
@@ -101,6 +102,8 @@ async function prepare(): Promise<{ password: string; owner: string; waiter: str
       env: { ...process.env, ...env },
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'inherit'],
+      // Windows: pnpm is pnpm.cmd, which only a shell runs (the script names are fixed).
+      shell: WINDOWS,
     });
   run('db:migrate:offline');
   const seeded = run('db:seed');
@@ -117,7 +120,8 @@ function start(name: string, filter: string): ChildProcess {
     cwd: root,
     env: { ...process.env, ...env },
     stdio: ['ignore', 'ignore', 'inherit'],
-    detached: true,
+    detached: !WINDOWS,
+    shell: WINDOWS,
   });
   child.on('exit', (code) => {
     if (code !== null && code !== 0) process.stderr.write(`${name} exited with ${String(code)}\n`);
@@ -166,7 +170,8 @@ async function main(): Promise<void> {
     for (const child of children) {
       if (child.pid !== undefined) {
         try {
-          process.kill(-child.pid, 'SIGTERM');
+          if (WINDOWS) execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F']);
+          else process.kill(-child.pid, 'SIGTERM');
         } catch {
           // already gone
         }

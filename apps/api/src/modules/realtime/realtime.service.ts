@@ -219,6 +219,7 @@ export class RealtimeService implements BeforeApplicationShutdown {
     await socket.join([
       realtimeRooms.guestSession(connection.guestSessionId),
       realtimeRooms.tableGuests(connection.tableId),
+      realtimeRooms.venueGuests(connection.venueId),
     ]);
   }
 

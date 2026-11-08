@@ -9,6 +9,7 @@ import type { I18nText } from '@tableflow/types';
 import { AppError } from '../../common/errors/app-error.ts';
 import { apiPath } from '../../common/http/api-paths.ts';
 import type { GuestPrincipal, StaffPrincipal } from '../../common/http/request-context.ts';
+import { sha256Hex } from '../../common/security/tokens.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import {
   CATEGORY_SELECT,
@@ -25,6 +26,9 @@ import {
   toGroupView,
   toProductView,
 } from './menu-common.ts';
+
+/** Raise when the guest menu's answer changes shape: phones must not keep the old one. */
+const GUEST_MENU_SHAPE = 1;
 
 /** Everything in a venue's menu, including what guests do not see. For staff. */
 export interface StaffMenuView {
@@ -134,6 +138,24 @@ export class MenuService {
    * least one visible modifier. Hidden things are absent, not flagged: a guest
    * learns nothing about what the venue keeps switched off.
    */
+  /**
+   * The menu's tag, from one primary-key read: a revalidation that answers 304
+   * never assembles the menu (A-184). The venue is in the tag, as a phone can move
+   * to another venue with the same version, and so is the shape of the answer, as
+   * a deployment can change it with no change of the menu.
+   */
+  async guestMenuTag(guest: GuestPrincipal): Promise<string> {
+    const row = await this.db.run({ venueId: guest.venueId }, (tx) =>
+      tx.menuVersion.findUnique({
+        where: { venueId: guest.venueId },
+        select: { version: true },
+      }),
+    );
+    const version = row?.version ?? 0n;
+    const tag = `${String(GUEST_MENU_SHAPE)}:${guest.venueId}:${String(version)}`;
+    return `"${sha256Hex(tag).slice(0, 32)}"`;
+  }
+
   async guestMenu(guest: GuestPrincipal): Promise<GuestMenuView> {
     const where = { venueId: guest.venueId, deletedAt: null, active: true };
     return this.db.snapshot({ venueId: guest.venueId }, async (tx) => {

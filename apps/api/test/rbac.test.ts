@@ -161,6 +161,7 @@ describe('policy coverage (deny by default)', () => {
           "PATCH /venues/:venueId/modifier-groups/:groupId": "permission(menu.write) limits[menuWritePerUser/user]",
           "PATCH /venues/:venueId/modifier-groups/:groupId/modifiers/:modifierId": "permission(menu.write) limits[menuWritePerUser/user]",
           "PATCH /venues/:venueId/products/:productId": "permission(menu.write) limits[menuWritePerUser/user]",
+          "PATCH /venues/:venueId/products/:productId/availability": "permission(menu.availability) limits[menuWritePerUser/user]",
           "PATCH /venues/:venueId/tables/:tableId": "permission(table.write) limits[staffWritePerUser/user]",
           "POST /auth/invitations/accept": "public limits[acceptInvitationPerIp/ip]",
           "POST /auth/invitations/accept-existing": "authenticated limits[acceptInvitationPerIp/ip]",

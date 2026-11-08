@@ -107,6 +107,8 @@ function useOnline(): boolean {
 export function useOrdersBoard(
   venueId: string,
   onEnded: (code: RealtimeEndCode) => void,
+  /** A product was marked sold out or put back on offer. */
+  onProductChanged?: () => void,
 ): OrdersBoard {
   // One store per mounted board; the page remounts the board when the venue changes.
   const [store] = useState(() => new BoardStore());
@@ -164,6 +166,7 @@ export function useOrdersBoard(
 
   const connection = useStaffSocket(venueId, {
     onEvent: (event: RealtimeEvent) => {
+      if (event.type === 'product.availability_changed') onProductChanged?.();
       withSync((sync) => sync.onEvent(event));
     },
     onConnected: () => {

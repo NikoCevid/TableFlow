@@ -444,7 +444,7 @@ so the bucket must expire `uploads/` by a lifecycle rule
 API serves no HTML), `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: no-referrer`, and HSTS in staging and production (where HTTPS
 is guaranteed); every response is `Cache-Control: no-store`, except images
-(`private, immutable`) and the guest menu (`private, max-age=30`), both with
+(`private, immutable`) and the guest menu (`private, no-cache`), both with
 `Vary: Cookie`. No response gets an automatic ETag, and `If-None-Match` is
 honoured only by the guest menu: elsewhere an ETag is a version for `If-Match`.
 Image responses replace the CSP with `default-src 'none'; frame-ancestors

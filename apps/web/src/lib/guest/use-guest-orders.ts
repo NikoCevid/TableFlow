@@ -23,7 +23,7 @@ export type Loadable<T> =
  */
 function useLive<T>(
   load: () => Promise<T>,
-  wants: (event: { id: string; version: number }) => boolean,
+  wants: (event: { type: string; id: string; version: number }) => boolean,
   options: {
     /** Keep `next` instead of `current`? (An answer that started earlier can arrive later.) */
     readonly newer?: (next: T, current: T) => boolean;
@@ -106,7 +106,7 @@ function useLive<T>(
 export function useGuestOrderList() {
   return useLive<readonly GuestOrder[]>(
     () => call(api().GET('/api/v1/guest/orders')),
-    () => true,
+    (event) => event.type.startsWith('order.'),
   );
 }
 

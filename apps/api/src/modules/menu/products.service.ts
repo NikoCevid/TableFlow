@@ -12,6 +12,7 @@ import type { RequestMeta, StaffPrincipal } from '../../common/http/request-cont
 import { CLOCK } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
+import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
 import {
   DISPLAY_ORDER,
   PRODUCT_SELECT,
@@ -255,6 +256,62 @@ export class ProductsService {
     }
   }
 
+  /**
+   * Sold out, or back on offer: the one change every role may make (A-184). No
+   * If-Match: there is only this field, and the last tap is the truth. The
+   * version still moves, so an editor with the whole product open cannot put the
+   * old value back unnoticed. Orders already sent are not touched.
+   */
+  async setAvailability(
+    principal: StaffPrincipal,
+    productId: string,
+    available: boolean,
+    meta: RequestMeta,
+  ): Promise<{ changed: boolean; id: string; available: boolean; version: number }> {
+    const now = this.clock.now();
+    return this.db.run(context(principal), async (tx) => {
+      await lockMenu(tx, principal, 'menu.availability');
+      const row = await this.find(tx, principal, productId);
+      if (row === null) throw new AppError('NOT_FOUND');
+      if (row.available === available) {
+        return { changed: false, id: productId, available, version: row.version };
+      }
+      const version = row.version + 1;
+      await tx.product.updateMany({
+        where: { id: productId, venueId: principal.venueId, deletedAt: null },
+        data: { available, version },
+      });
+      await this.audit.record(tx, {
+        ...staffAudit(principal, meta),
+        action: 'product.availability_changed',
+        entityType: 'product',
+        entityId: productId,
+        before: { available: row.available },
+        after: { available },
+      });
+      await this.announceAvailability(tx, principal, productId, version, now);
+      return { changed: true, id: productId, available, version };
+    });
+  }
+
+  /** Tells the boards and the guests of the venue to read the menu again. */
+  private async announceAvailability(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    productId: string,
+    version: number,
+    now: Date,
+  ): Promise<void> {
+    await appendOutboxEvent(tx, {
+      venueId: principal.venueId,
+      type: 'product.availability_changed',
+      aggregateType: 'product',
+      aggregateId: productId,
+      payload: { version },
+      createdAt: now,
+    });
+  }
+
   /** `expectedVersion` is the version the editor read (If-Match); a stale one changes nothing. */
   async update(
     principal: StaffPrincipal,
@@ -334,6 +391,9 @@ export class ProductsService {
             before: pick(current, otherFields),
             after: other,
           });
+        }
+        if (changed.available !== undefined) {
+          await this.announceAvailability(tx, principal, productId, row.version + 1, now);
         }
 
         const after = await this.find(tx, principal, productId);

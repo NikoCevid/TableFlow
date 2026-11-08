@@ -24,6 +24,8 @@ export const realtimeRooms = {
   guestSession: (guestSessionId: string) => `guest-session:${guestSessionId}`,
   /** Every guest socket at a table (QR rotation or revocation, table switched off). */
   tableGuests: (tableId: string) => `table:${tableId}:guests`,
+  /** Every guest socket of a venue: what changes the menu they are looking at. */
+  venueGuests: (venueId: string) => `venue:${venueId}:guests`,
 } as const;
 
 /** An outbox row as the worker reads it. */
@@ -76,6 +78,15 @@ export function routeOutboxEvent(record: OutboxRecord): readonly RealtimeDeliver
       event: { type: record.type, id: record.aggregateId, version, seq: record.seq },
     },
   ];
+  // The whole menu changes for everyone at the venue, and says nothing about anyone.
+  if (record.type === 'product.availability_changed') {
+    deliveries.push({
+      namespace: REALTIME.guestNamespace,
+      room: realtimeRooms.venueGuests(record.venueId),
+      event: { type: record.type, id: record.aggregateId, version },
+    });
+    return deliveries;
+  }
   const guestSessionId = payload?.guestSessionId;
   if (
     !STAFF_ONLY.has(record.type) &&

@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { GUEST_ROUTES } from '../../../components/guest/guest-shell.tsx';
 import { api, call } from '../../../lib/api.ts';
+import { retryWhileBusy } from '../../../lib/guest/busy-retry.ts';
 import { otherTable } from '../../../lib/guest/order-problems.ts';
 
 type Phase =
@@ -41,10 +42,12 @@ export default function QrLandingPage() {
   const start = async (switchTable: boolean) => {
     setPhase({ kind: 'working' });
     try {
-      await call(
-        api().POST('/api/v1/guest/sessions', {
-          body: switchTable ? { token: token.current, switchTable } : { token: token.current },
-        }),
+      await retryWhileBusy(() =>
+        call(
+          api().POST('/api/v1/guest/sessions', {
+            body: switchTable ? { token: token.current, switchTable } : { token: token.current },
+          }),
+        ),
       );
       router.replace(GUEST_ROUTES.menu);
     } catch (error) {

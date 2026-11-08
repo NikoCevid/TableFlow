@@ -12,10 +12,12 @@ import { displayTime } from '../../lib/format.ts';
 import { ROUTES, withNext } from '../../lib/navigation.ts';
 import { useNow } from '../../lib/use-now.ts';
 import { useOrdersBoard } from '../../lib/use-orders-board.ts';
+import { useProductAvailability } from '../../lib/use-product-availability.ts';
 import type { RealtimeEndCode } from '../../lib/use-realtime-socket.ts';
 import { useWakeLock } from '../../lib/use-wake-lock.ts';
 import { useErrorText } from '../error-text.tsx';
 import { CancelDialog } from './cancel-dialog.tsx';
+import { OfferPanel } from './offer-panel.tsx';
 import { OrderCard } from './order-card.tsx';
 
 /** How often the alarm sounds while something waits (ms). */
@@ -55,7 +57,37 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
     [router, venueId],
   );
 
-  const board = useOrdersBoard(venueId, onEnded);
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [offerChanged, setOfferChanged] = useState(0);
+  const onProductChanged = useCallback(() => {
+    setOfferChanged((n) => n + 1);
+  }, []);
+  const board = useOrdersBoard(venueId, onEnded, onProductChanged);
+  const availability = useProductAvailability(venueId);
+
+  const markSoldOut = (productId: string, name: string) => {
+    availability.change(productId, name, false).catch((error: unknown) => {
+      setFeedback({ tone: 'danger', text: errorText(error) });
+    });
+  };
+  const undoAvailability = () => {
+    availability.undo().catch((error: unknown) => {
+      setFeedback({ tone: 'danger', text: errorText(error) });
+    });
+  };
+  const availabilityNotice =
+    availability.notice === null ? null : (
+      <Alert tone="success" live="status" className="board-notice offer-notice">
+        <span>
+          {t(availability.notice.available ? 'offer.nowAvailable' : 'offer.nowSoldOut', {
+            name: availability.notice.name,
+          })}
+        </span>{' '}
+        <Button variant="secondary" onClick={undoAvailability}>
+          {t('offer.undo')}
+        </Button>
+      </Alert>
+    );
 
   useEffect(() => {
     let cancelled = false;
@@ -156,6 +188,7 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
         onMove={move}
         onCancel={setCancelling}
         onAcknowledge={acknowledge}
+        onSoldOut={markSoldOut}
       />
     </li>
   );
@@ -184,6 +217,14 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
         <Button variant="secondary" aria-pressed={soundOn} onClick={() => void toggleSound()}>
           {soundOn ? t('soundOff') : t('soundOn')}
         </Button>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setOfferOpen(true);
+          }}
+        >
+          {t('offer.open')}
+        </Button>
         {wakeLock ? <span className="meta">{t('wakeLock')}</span> : null}
       </div>
 
@@ -202,6 +243,7 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
           {t(`connection.${board.connection}`)}
         </Alert>
       )}
+      {offerOpen ? null : availabilityNotice}
       {feedback === null ? null : (
         <Alert
           tone={feedback.tone}
@@ -253,6 +295,16 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
         </>
       )}
 
+      <OfferPanel
+        venueId={venueId}
+        open={offerOpen}
+        revision={`${String(offerChanged)}/${String(board.lastSync)}`}
+        notice={availabilityNotice}
+        onChange={availability.change}
+        onClose={() => {
+          setOfferOpen(false);
+        }}
+      />
       <CancelDialog
         order={cancelling}
         busy={cancelling !== null && busyOrder === cancelling.id}

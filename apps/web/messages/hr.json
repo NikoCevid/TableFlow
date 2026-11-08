@@ -86,6 +86,20 @@
   "board": {
     "title": "Narudžbe",
     "notReceipt": "Iznosi su informativni. Narudžba nije račun; naplata ide kroz blagajnu lokala.",
+    "offer": {
+      "open": "Ponuda",
+      "title": "Ponuda",
+      "close": "Zatvori",
+      "search": "Traži po nazivu",
+      "loading": "Učitavam ponudu…",
+      "none": "Nema takvih proizvoda.",
+      "available": "Dostupno",
+      "soldOut": "Rasprodano",
+      "markSoldOut": "Označi kao rasprodano",
+      "nowSoldOut": "{name}: rasprodano",
+      "nowAvailable": "{name}: opet dostupno",
+      "undo": "Poništi"
+    },
     "columns": {
       "PENDING": "Nove",
       "CONFIRMED": "Prihvaćene",

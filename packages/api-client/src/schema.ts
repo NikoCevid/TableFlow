@@ -774,6 +774,23 @@ export interface paths {
     patch: operations['ProductsController_update'];
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/products/{productId}/availability': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Mark a product sold out or back on offer, and nothing else. The same state again changes nothing. */
+    patch: operations['ProductsController_setAvailability'];
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/modifier-groups': {
     parameters: {
       query?: never;
@@ -1173,6 +1190,7 @@ export interface operations {
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
+                | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
                 | 'order.cancel_started'
@@ -1292,6 +1310,7 @@ export interface operations {
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
+                | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
                 | 'order.cancel_started'
@@ -1694,6 +1713,7 @@ export interface operations {
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
+                | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
                 | 'order.cancel_started'
@@ -1821,6 +1841,7 @@ export interface operations {
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
+                | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
                 | 'order.cancel_started'
@@ -1909,6 +1930,7 @@ export interface operations {
               | 'qr.manage'
               | 'menu.read'
               | 'menu.write'
+              | 'menu.availability'
               | 'order.read'
               | 'order.transition'
               | 'order.cancel_started'
@@ -8352,6 +8374,120 @@ export interface operations {
       };
     };
   };
+  ProductsController_setAvailability: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+        productId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          available: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            changed: boolean;
+            id: string;
+            available: boolean;
+            version: number;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
   ModifierGroupsController_list: {
     parameters: {
       query?: never;
@@ -10280,7 +10416,8 @@ export interface operations {
                 | 'order.cancelled'
                 | 'order.acknowledged'
                 | 'order.escalated'
-                | 'floor_plan.changed';
+                | 'floor_plan.changed'
+                | 'product.availability_changed';
               id: string;
               version: number;
               seq: number;

@@ -7,3 +7,4 @@ export { Badge, type BadgeTone } from './badge.tsx';
 export { Button, type ButtonProps, type ButtonVariant } from './button.tsx';
 export { Dialog, type DialogProps } from './dialog.tsx';
 export { TextAreaField, TextField } from './field.tsx';
+export { Switch, type SwitchProps } from './switch.tsx';

@@ -3,13 +3,13 @@ import type supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { IMAGE_CACHE_SECONDS } from '../src/common/http/image-response.ts';
 import type { RateLimiter } from '../src/infra/rate-limit/rate-limiter.ts';
-import { GUEST_MENU_MAX_AGE_SECONDS } from '../src/modules/guest/guest.controller.ts';
 import {
   API,
   type TestApp,
   type VenueWithUsers,
   browser,
   createTable,
+  appInHooks,
   createTestApp,
   createVenue,
   scan,
@@ -431,13 +431,11 @@ describe('GET /guest/menu', () => {
 });
 
 describe('GET /guest/menu: caching', () => {
-  it('answers with a strong ETag and a short private lifetime that varies by cookie', async () => {
+  it('answers with a strong ETag, is always asked again, and varies by cookie', async () => {
     const s = await scene();
     const first = await s.guest.get(`${API}/guest/menu`);
     expect(first.headers.etag).toMatch(/^"[0-9a-f]{32}"$/);
-    expect(first.headers['cache-control']).toBe(
-      `private, max-age=${String(GUEST_MENU_MAX_AGE_SECONDS)}`,
-    );
+    expect(first.headers['cache-control']).toBe('private, no-cache');
     expect(String(first.headers.vary).toLowerCase().split(/,\s*/)).toEqual(
       expect.arrayContaining(['origin', 'cookie']),
     );
@@ -457,9 +455,7 @@ describe('GET /guest/menu: caching', () => {
       expect(cached.status, header).toBe(304);
       expect(cached.text).toBe('');
       expect(cached.headers.etag).toBe(etag);
-      expect(cached.headers['cache-control']).toBe(
-        `private, max-age=${String(GUEST_MENU_MAX_AGE_SECONDS)}`,
-      );
+      expect(cached.headers['cache-control']).toBe('private, no-cache');
     }
     for (const header of ['"other"', differentTag, '', 'garbage']) {
       expect((await s.guest.get(`${API}/guest/menu`).set('If-None-Match', header)).status).toBe(
@@ -473,7 +469,8 @@ describe('GET /guest/menu: caching', () => {
     expect(changed.headers.etag).not.toBe(etag);
     expect(JSON.stringify(changed.body)).toContain(String(s.venue.productPrice + 10));
 
-    // A change guests cannot see does not change the tag.
+    // The tag is the menu's version (A-184): a change guests cannot see moves it
+    // too, and costs them one read of an answer that looks the same.
     const current = changed.headers.etag!;
     await s.post('products', {
       categoryId: s.venue.categoryId,
@@ -481,7 +478,12 @@ describe('GET /guest/menu: caching', () => {
       priceGross: 100,
       active: false,
     });
-    expect((await s.guest.get(`${API}/guest/menu`).set('If-None-Match', current)).status).toBe(304);
+    const hidden = await s.guest.get(`${API}/guest/menu`).set('If-None-Match', current);
+    expect(hidden.status).toBe(200);
+    expect(hidden.body).toEqual(changed.body);
+    expect(
+      (await s.guest.get(`${API}/guest/menu`).set('If-None-Match', hidden.headers.etag!)).status,
+    ).toBe(304);
   });
 
   it('a 304 is never given to someone without a session', async () => {
@@ -592,15 +594,25 @@ describe('GET /guest/media/:mediaId', () => {
 });
 
 describe('rate limiting of the guest menu and images', () => {
+  const limitedApp = appInHooks({
+    database: 'guest_menu_rate',
+    rateLimits: {
+      guestReadPerSession: { limit: 3, windowSeconds: 60 },
+      guestMediaPerSession: { limit: 2, windowSeconds: 60 },
+    },
+  });
+  let down = false;
+  const flaky: RateLimiter = {
+    hit: () =>
+      down
+        ? Promise.reject(new Error('redis is down'))
+        : Promise.resolve({ allowed: true, count: 1, retryAfterSeconds: 1 }),
+  };
+  const closedApp = appInHooks({ database: 'guest_menu_closed', rateLimiter: flaky });
+
   it('limits per session, and each kind has its own budget', async () => {
-    const limited = await createTestApp({
-      database: 'guest_menu_rate',
-      rateLimits: {
-        guestReadPerSession: { limit: 3, windowSeconds: 60 },
-        guestMediaPerSession: { limit: 2, windowSeconds: 60 },
-      },
-    });
-    try {
+    const limited = limitedApp();
+    {
       const venue = await createVenue(limited, 'A');
       const staff = await signIn(limited, venue.owner.email);
       const table = await createTable(staff, venue.venueId);
@@ -628,21 +640,12 @@ describe('rate limiting of the guest menu and images', () => {
       const second = limited.request();
       await scan(limited, table.token, second);
       expect((await second.get(`${API}/guest/menu`)).status).toBe(200);
-    } finally {
-      await limited.close();
     }
   });
 
   it('FAILS CLOSED when the limiter is down', async () => {
-    let down = false;
-    const flaky: RateLimiter = {
-      hit: () =>
-        down
-          ? Promise.reject(new Error('redis is down'))
-          : Promise.resolve({ allowed: true, count: 1, retryAfterSeconds: 1 }),
-    };
-    const app = await createTestApp({ database: 'guest_menu_closed', rateLimiter: flaky });
-    try {
+    const app = closedApp();
+    {
       const venue = await createVenue(app, 'A');
       const staff = await signIn(app, venue.owner.email);
       const table = await createTable(staff, venue.venueId);
@@ -657,8 +660,6 @@ describe('rate limiting of the guest menu and images', () => {
       expect((await guest.get(`${API}/guest/media/${venue.mediaAssetId}`)).status).toBe(429);
       // Staff keep working: their limits fail open and reads have none.
       expect((await staff.get(`${API}/venues/${venue.venueId}/menu`)).status).toBe(200);
-    } finally {
-      await app.close();
     }
   });
 });

@@ -8,9 +8,11 @@ import {
   useContext,
   useEffect,
   useReducer,
+  useRef,
   useState,
 } from 'react';
 import { type GuestSession, api, call } from '../api.ts';
+import { reconnectGuestSocket } from '../use-realtime-socket.ts';
 import { type Cart, type CartAction, cartReducer, parseStoredCart } from './cart.ts';
 
 export type GuestSessionState =
@@ -154,6 +156,19 @@ export function GuestProvider({ children }: { readonly children: ReactNode }) {
     state.status === 'ready'
       ? `tf-cart:${state.session.table.number}:${state.session.expiresAt}`
       : null;
+
+  // Another session in this tab: the open socket still listens for the old one.
+  const socketSession = useRef(storageKey);
+  useEffect(() => {
+    if (
+      socketSession.current !== null &&
+      storageKey !== null &&
+      socketSession.current !== storageKey
+    ) {
+      reconnectGuestSocket();
+    }
+    if (storageKey !== null) socketSession.current = storageKey;
+  }, [storageKey]);
 
   return (
     <CartScope key={storageKey ?? 'none'} storageKey={storageKey}>

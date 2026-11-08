@@ -40,7 +40,7 @@ Roles are **infrastructure**, created by `infrastructure/postgres/init/01-roles.
 The migrations grant privileges to both roles by name, so they must exist
 before migrating.
 
-## Tables (35)
+## Tables (36)
 
 Four migrations:
 
@@ -61,6 +61,7 @@ Four migrations:
 | Auth        | `user_credentials`, `user_sessions`, `mfa_factors`, `mfa_recovery_codes`, `password_reset_tokens`     |
 | Worker      | `order_escalations` (fifth migration)                                                                 |
 | Analytics   | `analytics_daily`, `analytics_hourly`, `analytics_products`, `analytics_dirty_days` (sixth migration) |
+| Menu        | `menu_versions` (`20261107130000_menu_versions`)                                                      |
 | Floor plans | `floor_plans`, `floor_plan_revisions`, `floor_plan_revision_tables` (`20261107120000_floor_plans`)    |
 
 `users` and `venues` are global tables; the other twenty of the first five
@@ -254,6 +255,18 @@ All three have `venue_id`, the `tenant_isolation` policy and the immutability
 trigger where they can be updated. Runtime role: `floor_plans` no DELETE (soft
 delete); `floor_plan_revisions` everything but TRUNCATE; `floor_plan_revision_tables`
 no UPDATE.
+
+### Menu versions
+
+`20261107130000_menu_versions` (A-184): `menu_versions (venue_id PK, version)`,
+what the guest menu's ETag is made of. A tenant table: `venue_id` with a foreign
+key, the `tenant_isolation` policy, the immutability trigger; the runtime role
+only SELECTs it. `tf_mark_menu_changed()` (SECURITY DEFINER, search_path pinned,
+EXECUTE for nobody) is an AFTER trigger on `categories`, `products`,
+`modifier_groups`, `modifiers` and `product_modifier_groups`: it raises the
+venue's version in the same transaction as the change. The migration gives every
+existing venue version 1; a venue opened later has no row (version 0) until its
+menu first changes.
 
 ## Row Level Security
 

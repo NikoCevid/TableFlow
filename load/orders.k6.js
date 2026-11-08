@@ -70,6 +70,9 @@ export const options = {
     'http_req_duration{name:board}': ['p(95)<300'],
     // Every menu load coincides with the burst (50 guests scan at once).
     'http_req_duration{name:menu}': ['p(95)<1000'],
+    // One read of a version instead of a whole menu (A-184): a median of 14 ms, and
+    // p95 271-307 ms because a guest's first revalidations fall in the burst.
+    'http_req_duration{name:menu-revalidate}': ['p(95)<500'],
   },
   summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };
@@ -134,6 +137,7 @@ export function setup() {
  * reuse a VU across scenarios, so the seat is kept per scenario.
  */
 const seats = {};
+const menuTags = {};
 function seat(data, tableIndex) {
   const scenario = exec.scenario.name;
   if (seats[scenario] !== undefined) return seats[scenario];
@@ -151,6 +155,7 @@ function seat(data, tableIndex) {
     report('menu', menu);
     return null;
   }
+  menuTags[scenario] = menu.headers.Etag;
   seats[scenario] = menu
     .json()
     .categories.flatMap((category) => category.products)
@@ -212,6 +217,16 @@ export function guest(data) {
   // A guest watches their order, then orders again some time later: about one
   // order every 1-2 minutes, a busy evening.
   http.get(`${API}/guest/orders`, { tags: { name: 'guest-orders' } });
+  // The guest moves between menu and basket: the browser asks every time, and
+  // nothing changed, so each is one read of the menu's version (A-184).
+  for (let i = 0; i < 3; i += 1) {
+    const again = http.get(`${API}/guest/menu`, {
+      headers: { 'If-None-Match': menuTags[exec.scenario.name] },
+      tags: { name: 'menu-revalidate' },
+      responseCallback: http.expectedStatuses(304),
+    });
+    check(again, { 'menu not changed': (r) => r.status === 304 });
+  }
   sleep(60 + Math.random() * 60);
 }
 

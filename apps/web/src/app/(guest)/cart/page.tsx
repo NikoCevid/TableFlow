@@ -12,6 +12,7 @@ import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.
 import { QuantityStepper } from '../../../components/guest/quantity-stepper.tsx';
 import { type GuestMenu, type GuestSession, api } from '../../../lib/api.ts';
 import { displayMoney } from '../../../lib/format.ts';
+import { retryWhileBusy } from '../../../lib/guest/busy-retry.ts';
 import { NOTE_MAX } from '../../../lib/guest/cart.ts';
 import { findProduct } from '../../../lib/guest/catalog.ts';
 import { type PendingCheckout, newPending, samePurchase } from '../../../lib/guest/checkout.ts';
@@ -140,11 +141,14 @@ function Checkout({
         setNotice({ kind: 'message', text: t('cart.sessionChanged'), retry: false });
         return;
       }
-      const { data: order, response } = await callWithResponse(
-        api().POST('/api/v1/guest/orders', {
-          params: { header: { 'Idempotency-Key': attempt.key } },
-          body: attempt.request,
-        }),
+      // The same key every time: however often it is sent, there is one order.
+      const { data: order, response } = await retryWhileBusy(() =>
+        callWithResponse(
+          api().POST('/api/v1/guest/orders', {
+            params: { header: { 'Idempotency-Key': attempt.key } },
+            body: attempt.request,
+          }),
+        ),
       );
       remember(null);
       const replayed = response.headers.get('idempotent-replayed') === 'true';

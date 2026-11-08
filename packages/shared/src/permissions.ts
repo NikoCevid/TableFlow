@@ -24,6 +24,8 @@ export const PERMISSIONS = [
   'qr.manage',
   'menu.read',
   'menu.write',
+  /** Only `products.available`: sold out or back on offer, nothing else (A-184). */
+  'menu.availability',
   'order.read',
   'order.transition',
   'order.cancel_started',
@@ -37,6 +39,7 @@ const EVERYONE: readonly Permission[] = [
   'venue.read',
   'table.read',
   'menu.read',
+  'menu.availability',
   'order.read',
   'order.transition',
 ];

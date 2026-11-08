@@ -14,6 +14,8 @@ export class ApiError extends Error {
   readonly code: ErrorCode;
   readonly details: Readonly<Record<string, unknown>>;
   readonly requestId: string | undefined;
+  /** The `Retry-After` of the answer, when it gave a number of seconds. */
+  readonly retryAfterSeconds: number | undefined;
 
   constructor(
     status: number,
@@ -21,6 +23,7 @@ export class ApiError extends Error {
     details: Record<string, unknown>,
     requestId: string | undefined,
     message: string,
+    retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -28,6 +31,7 @@ export class ApiError extends Error {
     this.code = code;
     this.details = details;
     this.requestId = requestId;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -44,7 +48,7 @@ function isErrorCode(value: unknown): value is ErrorCode {
 }
 
 /** Turns an error body into an ApiError; anything unexpected becomes INTERNAL_ERROR. */
-export function toApiError(status: number, body: unknown): ApiError {
+export function toApiError(status: number, body: unknown, headers?: Headers): ApiError {
   const error = (body as { error?: Record<string, unknown> } | null)?.error;
   const code = isErrorCode(error?.code) ? error.code : 'INTERNAL_ERROR';
   const details =
@@ -53,7 +57,15 @@ export function toApiError(status: number, body: unknown): ApiError {
       : {};
   const requestId = typeof error?.request_id === 'string' ? error.request_id : undefined;
   const message = typeof error?.message === 'string' ? error.message : `HTTP ${String(status)}`;
-  return new ApiError(status, code, details, requestId, message);
+  const retryAfter = Number(headers?.get('retry-after') ?? Number.NaN);
+  return new ApiError(
+    status,
+    code,
+    details,
+    requestId,
+    message,
+    Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter : undefined,
+  );
 }
 
 export type TableFlowClient = Client<paths>;
@@ -92,6 +104,8 @@ export async function callWithResponse<T>(
   } catch (error) {
     throw new NetworkError(error);
   }
-  if (!result.response.ok) throw toApiError(result.response.status, result.error);
+  if (!result.response.ok) {
+    throw toApiError(result.response.status, result.error, result.response.headers);
+  }
   return { data: result.data as T, response: result.response };
 }

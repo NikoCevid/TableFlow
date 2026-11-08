@@ -77,7 +77,14 @@ Several endpoints return the same object ("me"):
       "venueStatus": "ACTIVE",
       "memberId": "...",
       "role": "WAITER",
-      "permissions": ["venue.read", "table.read", "menu.read", "order.read", "order.transition"]
+      "permissions": [
+        "venue.read",
+        "table.read",
+        "menu.read",
+        "menu.availability",
+        "order.read",
+        "order.transition"
+      ]
     }
   ]
 }
@@ -299,6 +306,13 @@ The document:
 
 ## Menu administration (`/venues/:venueId`)
 
+`PATCH .../products/:productId/availability` needs only `menu.availability` (every
+role, A-184) and takes `{ available }`, nothing else: 200
+`{ changed, id, available, version }`. No `If-Match`; the same state again is
+`changed: false` with no audit and no event. A change is audited
+(`product.availability_changed`) and announced to staff and to every guest socket
+of the venue. Rate limit `menuWritePerUser`.
+
 Reading needs `menu.read` (every role), changing needs `menu.write` (owner,
 manager). Every `PATCH` and `DELETE` requires `If-Match`. Every answer of one
 item carries its `ETag` and a `version`.
@@ -484,8 +498,9 @@ product (`imageId`).
   be chosen.
 - Prices are informative. The server prices the order itself; what a
   guest pays is settled with the waiter, and none of this is a receipt.
-- `ETag` plus `Cache-Control: private, max-age=30`: re-request with
+- `ETag` plus `Cache-Control: private, no-cache`: always ask again with
   `If-None-Match` and expect 304 while nothing changed.
+- `product.availability_changed` on the guest socket says to read it again.
 - Images: `GET <imagePath>` with the guest cookie (an `<img>` on the web app
   does this by itself when the API and the web app are on the same site).
 
@@ -530,7 +545,8 @@ product (`imageId`).
   Limits: `GUEST_OPEN_ORDERS_PER_SESSION_MAX`, `GUEST_OPEN_ORDERS_PER_TABLE_MAX`.
 - 409 `CONFLICT` `{ reason: "busy_try_again" }` with `Retry-After: 1` when the
   database could not take the order in time. Nothing was created; **retry
-  with the same `Idempotency-Key`**.
+  with the same `Idempotency-Key`**. The web app does so by itself, up to three
+  attempts, before it tells the guest (A-185); the QR scan likewise.
 - **`Idempotency-Key`**: one UUID per checkout, generated when the guest enters
   it and kept for retries. The same key with the same request (order of
   modifiers and of JSON keys does not matter) returns the stored 201 answer —
@@ -651,7 +667,7 @@ years 2000-2099.
 
 | Permission                                                                                                                                                         | OWNER | MANAGER | WAITER | KITCHEN |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---: | :-----: | :----: | :-----: |
-| `venue.read`, `table.read`, `menu.read`, `order.read`, `order.transition`                                                                                          |  yes  |   yes   |  yes   |   yes   |
+| `venue.read`, `table.read`, `menu.read`, `menu.availability`, `order.read`, `order.transition`                                                                     |  yes  |   yes   |  yes   |   yes   |
 | `venue.update`, `member.read`, `member.invite`, `member.disable`, `table.write`, `qr.manage`, `menu.write`, `order.cancel_started`, `audit.read`, `analytics.read` |  yes  |   yes   |   no   |   no    |
 | `venue.update_legal`, `member.change_role`                                                                                                                         |  yes  |   no    |   no   |   no    |
 

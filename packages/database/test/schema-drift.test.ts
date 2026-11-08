@@ -68,7 +68,7 @@ function defaultMatches(expectedDefault: ExpectedDefault, actual: string | null)
 }
 
 describe('parser sanity', () => {
-  it('found every model and enum of the Lite schema (35 tables)', () => {
+  it('found every model and enum of the Lite schema (36 tables)', () => {
     expect(expected.tables.map((table) => table.name).sort()).toEqual([
       'analytics_daily',
       'analytics_dirty_days',
@@ -82,6 +82,7 @@ describe('parser sanity', () => {
       'guest_sessions',
       'idempotency_keys',
       'media_assets',
+      'menu_versions',
       'mfa_factors',
       'mfa_recovery_codes',
       'modifier_groups',
@@ -490,7 +491,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.foreignKeys.map((key) => format(table.name, key)))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(50);
+    expect(actual.length).toBe(51);
   });
 
   it('there are no sequences: numbering uses counter tables, ids come from the application', async () => {
@@ -505,7 +506,7 @@ describe('the migrated database matches schema.prisma', () => {
     const tenantTables = expected.tables
       .filter((table) => table.columns.some((column) => column.name === 'venue_id'))
       .map((table) => table.name);
-    expect(tenantTables).toHaveLength(28);
+    expect(tenantTables).toHaveLength(29);
     const result = await db.owner.query<{ name: string }>(
       `SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity

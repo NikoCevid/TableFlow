@@ -441,6 +441,16 @@ export const modifierGroupViewSchema = z
   })
   .strict();
 
+/** `changed: false`: it already was so, and nothing happened. */
+export const productAvailabilityViewSchema = z
+  .object({
+    changed: z.boolean(),
+    id: uuid,
+    available: z.boolean(),
+    version: z.number().int(),
+  })
+  .strict();
+
 export const staffMenuSchema = z
   .object({
     currency: z.string(),

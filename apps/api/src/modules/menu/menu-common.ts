@@ -17,8 +17,12 @@ import { assertStillPermitted } from '../../common/security/staff-access.ts';
  *
  * LOCK ORDER (everywhere): the venue row first, then anything else.
  */
-export async function lockMenu(tx: TransactionClient, principal: StaffPrincipal): Promise<void> {
-  await assertStillPermitted(tx, principal, 'menu.write', 'exclusive');
+export async function lockMenu(
+  tx: TransactionClient,
+  principal: StaffPrincipal,
+  permission: 'menu.write' | 'menu.availability' = 'menu.write',
+): Promise<void> {
+  await assertStillPermitted(tx, principal, permission, 'exclusive');
 }
 
 export function context(principal: StaffPrincipal) {

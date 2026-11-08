@@ -162,6 +162,42 @@ body {
   width: 100%;
 }
 
+/* ---- Switch ---------------------------------------------------------------- */
+
+.tf-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--tf-space-2);
+  min-height: var(--tf-touch);
+  min-width: 9rem;
+  padding: var(--tf-space-1) var(--tf-space-3) var(--tf-space-1) var(--tf-space-1);
+  border: 1px solid var(--tf-warning);
+  border-radius: 999px;
+  background: var(--tf-warning-soft);
+  color: var(--tf-warning);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tf-switch--on {
+  flex-direction: row;
+  border-color: var(--tf-accent);
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent);
+}
+.tf-switch[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.tf-switch__thumb {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
 /* ---- Fields ---------------------------------------------------------------- */
 
 .tf-field {

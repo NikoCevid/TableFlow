@@ -59,6 +59,7 @@ const TENANT_TABLES = [
   'floor_plans',
   'floor_plan_revisions',
   'floor_plan_revision_tables',
+  'menu_versions',
 ] as const;
 
 /** Belong to a user, not to a venue: scoped with user_id = app_user_id(). */
@@ -744,6 +745,7 @@ describe('least privilege of the runtime role', () => {
           "guest_sessions": "DELETE INSERT SELECT UPDATE",
           "idempotency_keys": "DELETE INSERT SELECT UPDATE",
           "media_assets": "INSERT SELECT UPDATE",
+          "menu_versions": "SELECT",
           "mfa_factors": "INSERT SELECT UPDATE",
           "mfa_recovery_codes": "INSERT SELECT UPDATE",
           "modifier_groups": "INSERT SELECT UPDATE",
@@ -822,6 +824,8 @@ describe('least privilege of the runtime role', () => {
       { name: 'tf_is_platform_admin', app: false, worker: false, public: false, definer: true },
       // A trigger function: runs on writes of orders, never called by anyone.
       { name: 'tf_mark_analytics_day', app: false, worker: false, public: false, definer: true },
+      // A trigger function too: runs on writes of the menu (A-184).
+      { name: 'tf_mark_menu_changed', app: false, worker: false, public: false, definer: true },
       { name: 'worker_analytics_rollup_day', ...W },
       { name: 'worker_cleanup_guest_sessions', ...W },
       { name: 'worker_cleanup_idempotency_keys', ...W },
@@ -871,6 +875,7 @@ describe('least privilege of the runtime role', () => {
     'analytics_hourly',
     'analytics_products',
     'floor_plans',
+    'menu_versions',
     ...AUTH_TABLES,
   ])('cannot DELETE from %s', async (table) => {
     expect(await asA(`DELETE FROM ${table}`)).toBe(PERMISSION_DENIED);

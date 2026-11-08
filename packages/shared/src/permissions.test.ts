@@ -33,6 +33,7 @@ describe('RBAC matrix', () => {
         "member.disable": "OWNER MANAGER - -",
         "member.invite": "OWNER MANAGER - -",
         "member.read": "OWNER MANAGER - -",
+        "menu.availability": "OWNER MANAGER WAITER KITCHEN",
         "menu.read": "OWNER MANAGER WAITER KITCHEN",
         "menu.write": "OWNER MANAGER - -",
         "order.cancel_started": "OWNER MANAGER - -",
@@ -65,12 +66,13 @@ describe('RBAC matrix', () => {
     expect(subset('MANAGER', 'WAITER')).toBe(false);
   });
 
-  it('WAITER and KITCHEN can never write anything', () => {
+  it('WAITER and KITCHEN write nothing but orders and "sold out" (A-184)', () => {
     for (const role of ['WAITER', 'KITCHEN'] as const) {
       expect(permissionsFor(role)).toEqual([
         'venue.read',
         'table.read',
         'menu.read',
+        'menu.availability',
         'order.read',
         'order.transition',
       ]);

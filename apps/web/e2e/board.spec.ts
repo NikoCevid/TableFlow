@@ -33,7 +33,7 @@ test.describe('waiter board', () => {
       await expect.poll(() => guest.status(placed.id)).toBe('CONFIRMED');
 
       // Accepted is the last step: only cancelling is left.
-      await expect(order.getByRole('button')).toHaveText(['Otkaži']);
+      await expect(order.locator('.order-actions').getByRole('button')).toHaveText(['Otkaži']);
 
       // Nobody has to clear it: after its time it leaves the board by itself.
       await page.clock.install();

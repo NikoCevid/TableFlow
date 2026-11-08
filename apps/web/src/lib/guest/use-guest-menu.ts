@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { type GuestMenu, api, call } from '../api.ts';
+import { useGuestSocket } from '../use-realtime-socket.ts';
 import { isSessionGone, useGuest } from './guest-context.tsx';
+
+/** While the socket is down the menu is read on a timer instead (the same as orders). */
+const MENU_POLL_MS = 15_000;
 
 export type MenuState =
   | { readonly status: 'loading' }
@@ -10,9 +14,10 @@ export type MenuState =
   | { readonly status: 'error'; readonly error: unknown };
 
 /**
- * The guest menu. Normally served from the browser cache for up to 30 s
- * (the API's Cache-Control); `refresh()` asks the server again (after the
- * server said a price or an item changed).
+ * The guest menu, kept live: a product marked sold out or back on offer shows at
+ * once. The browser always asks the server (the API's Cache-Control: no-cache,
+ * answered by a 304 while nothing changed). `refresh()` asks again, also after
+ * the server said a price or an item changed.
  */
 export function useGuestMenu(): { readonly state: MenuState; readonly refresh: () => void } {
   const { sessionEnded } = useGuest();
@@ -21,14 +26,18 @@ export function useGuestMenu(): { readonly state: MenuState; readonly refresh: (
 
   useEffect(() => {
     let cancelled = false;
-    call(api().GET('/api/v1/guest/menu', fresh === 0 ? {} : { cache: 'no-cache' })).then(
+    call(api().GET('/api/v1/guest/menu')).then(
       (menu) => {
         if (!cancelled) setState({ status: 'ready', menu });
       },
       (error: unknown) => {
         if (cancelled) return;
         if (isSessionGone(error)) sessionEnded();
-        else setState({ status: 'error', error });
+        // A failed refresh keeps the menu on screen; the server checks every order.
+        else
+          setState((current) =>
+            current.status === 'ready' ? current : { status: 'error', error },
+          );
       },
     );
     return () => {
@@ -39,5 +48,24 @@ export function useGuestMenu(): { readonly state: MenuState; readonly refresh: (
   const refresh = useCallback(() => {
     setFresh((n) => n + 1);
   }, []);
+
+  const connection = useGuestSocket({
+    onEvent: (event) => {
+      if (event.type === 'product.availability_changed') refresh();
+    },
+    onConnected: refresh,
+    onEnded: (code) => {
+      if (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED') sessionEnded();
+    },
+  });
+
+  useEffect(() => {
+    if (connection === 'connected') return;
+    const timer = setInterval(refresh, MENU_POLL_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [connection, refresh]);
+
   return { state, refresh };
 }

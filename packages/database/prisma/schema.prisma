@@ -219,6 +219,7 @@ model Venue {
   analyticsDaily      AnalyticsDaily[]
   analyticsHourly     AnalyticsHourly[]
   floorPlans          FloorPlan[]
+  menuVersion         MenuVersion?
 
   @@map("venues")
 }
@@ -298,6 +299,17 @@ model Table {
   @@unique([venueId, id])
   @@unique([venueId, number], where: raw("deleted_at IS NULL"))
   @@map("tables")
+}
+
+/// Raised by a trigger on every change of what the guest menu is built from, so
+/// "did the menu change?" costs one read (A-184). No row: version 0.
+model MenuVersion {
+  venueId String @id @map("venue_id") @db.Uuid
+  version BigInt
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("menu_versions")
 }
 
 /// One space of a venue ("Unutra", "Terasa") with its layout (A-183).

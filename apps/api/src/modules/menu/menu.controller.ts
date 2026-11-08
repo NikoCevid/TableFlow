@@ -27,6 +27,9 @@ import {
   listProductsQuerySchema,
   modifierGroupViewSchema,
   modifierViewSchema,
+  type ProductAvailabilityInput,
+  productAvailabilitySchema,
+  productAvailabilityViewSchema,
   productViewSchema,
   staffMenuSchema,
   type UpdateCategoryInput,
@@ -54,7 +57,8 @@ import { ProductsService } from './products.service.ts';
 
 /**
  * Menu administration. Reading needs `menu.read` (every role), changing needs
- * `menu.write` (owner, manager).
+ * `menu.write` (owner, manager); sold out or back on offer needs only
+ * `menu.availability` (every role, A-184).
  *
  * Every change of an existing item must send `If-Match` with the ETag the
  * editor got from GET (or from the previous change): two people editing the
@@ -277,6 +281,26 @@ export class ProductsController {
       res,
       await this.products.update(principal, productId, body, requireIfMatchVersion(ifMatch), meta),
     );
+  }
+
+  @Patch(':productId/availability')
+  @RequirePermission('menu.availability')
+  @RateLimit(WRITE_LIMIT)
+  @ApiDoc({
+    tag: 'menu',
+    summary:
+      'Mark a product sold out or back on offer, and nothing else. The same state again changes nothing.',
+    body: productAvailabilitySchema,
+    response: productAvailabilityViewSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'RATE_LIMITED'],
+  })
+  setAvailability(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('productId', new UuidParamPipe()) productId: string,
+    @Body(new ZodPipe(productAvailabilitySchema)) body: ProductAvailabilityInput,
+    @Meta() meta: RequestMeta,
+  ) {
+    return this.products.setAvailability(principal, productId, body.available, meta);
   }
 
   @Delete(':productId')

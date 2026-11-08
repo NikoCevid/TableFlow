@@ -22,19 +22,11 @@ import {
   Public,
 } from '../../common/security/policies.ts';
 import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
-import { sha256Hex } from '../../common/security/tokens.ts';
 import { ENV } from '../../common/tokens.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import { MediaService } from '../media/media.service.ts';
 import { MenuService } from '../menu/menu.service.ts';
 import { GuestSessionService, type GuestSessionView } from './guest-session.service.ts';
-
-/**
- * How long a guest's browser may show the menu without asking again. Short:
- * a price or a "sold out" is on every phone within this time. An order is
- * always priced and checked by the server, whatever the phone shows.
- */
-export const GUEST_MENU_MAX_AGE_SECONDS = 30;
 
 /**
  * Guest endpoints. No venue id, table id or session id is ever taken from the
@@ -125,20 +117,22 @@ export class GuestController {
     @Headers('if-none-match') ifNoneMatch: unknown,
     @Res() res: Response,
   ): Promise<void> {
-    const body = JSON.stringify(await this.menus.guestMenu(guest));
-    // Strong validator: the same bytes, the same tag.
-    const etag = `"${sha256Hex(body).slice(0, 32)}"`;
+    // Read BEFORE the menu: if the menu changes in between, the tag is older than
+    // the answer and the next request just gets the menu again. Never the reverse.
+    const etag = await this.menus.guestMenuTag(guest);
     res
       .setHeader('ETag', etag)
       // private: the answer depends on the guest cookie and must stay in this
       // browser. Vary: a phone that moves to another venue's table gets that
-      // venue's menu, not a cached one.
-      .setHeader('Cache-Control', `private, max-age=${String(GUEST_MENU_MAX_AGE_SECONDS)}`)
+      // venue's menu, not a cached one. no-cache: always asked again (the ETag
+      // makes that a 304), so "sold out" shows at once (A-184, changes A-89).
+      .setHeader('Cache-Control', 'private, no-cache')
       .vary('Cookie');
     if (ifNoneMatchSatisfied(ifNoneMatch, etag)) {
       res.status(304).end();
       return;
     }
+    const body = JSON.stringify(await this.menus.guestMenu(guest));
     res.status(200).type('application/json').send(body);
   }
 

@@ -180,6 +180,41 @@
   color: var(--tf-text-muted);
   font-size: var(--tf-text-sm);
 }
+.order-line {
+  display: block;
+  width: 100%;
+  min-height: var(--tf-touch);
+  padding: var(--tf-space-1) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.offer-panel h3 {
+  margin: var(--tf-space-3) 0 var(--tf-space-1);
+}
+.offer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.offer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tf-space-3);
+  padding: var(--tf-space-2) 0;
+  border-bottom: 1px solid var(--tf-border);
+}
+.offer-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tf-space-2);
+}
 .order-actions {
   display: flex;
   flex-wrap: wrap;
