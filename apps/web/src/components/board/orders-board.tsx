@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Button, IconButton } from '@tableflow/ui';
+import { Alert, Button, IconButton, Toast } from '@tableflow/ui';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -24,6 +24,8 @@ import { CancelDialog } from './cancel-dialog.tsx';
 import { OfferPanel } from './offer-panel.tsx';
 import { OrderCard } from './order-card.tsx';
 
+/** How long a success message shows (ms). */
+const TOAST_MS = 3000;
 /** How often the alarm sounds while something waits (ms). */
 const ALARM_REPEAT_MS = 4000;
 
@@ -45,6 +47,16 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
   const sound = useRef<AlarmSound | null>(null);
   const [soundOn, setSoundOn] = useState(false);
   const wakeLock = useWakeLock(true);
+  // A success says so for a moment; an error waits for the user.
+  useEffect(() => {
+    if (feedback?.tone !== 'success') return;
+    const timer = setTimeout(() => {
+      setFeedback((current) => (current === feedback ? null : current));
+    }, TOAST_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [feedback]);
   useDarkTheme();
   const plans = usePublishedPlans(venueId);
   const refreshPlans = plans.refresh;
@@ -208,9 +220,10 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
     });
   };
 
-  const card = (order: StaffOrder) => (
+  const card = (order: StaffOrder, compact = false) => (
     <li key={order.id}>
       <OrderCard
+        compact={compact}
         order={order}
         now={now}
         alertSeconds={alertSeconds}
@@ -331,15 +344,21 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
         </Alert>
       )}
       {offerOpen ? null : availabilityNotice}
-      {feedback === null ? null : (
+      {feedback?.tone === 'danger' ? (
         <Alert
-          tone={feedback.tone}
-          live={feedback.tone === 'danger' ? 'alert' : 'status'}
+          tone="danger"
+          live="alert"
           className="board-notice"
+          closeLabel={t('closeMessage')}
+          onClose={() => {
+            setFeedback(null);
+          }}
         >
           {feedback.text}
         </Alert>
-      )}
+      ) : null}
+      {/* Done: a toast that moves nothing and goes by itself; errors stay above. */}
+      <Toast message={feedback?.tone === 'success' ? feedback.text : null} />
       {board.loadError === null && venueError === null ? null : (
         <Alert tone="danger" className="board-notice">
           {errorText(board.loadError ?? venueError)}
@@ -358,7 +377,7 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
             now={now}
             selectedTableId={selectedTable}
             onSelectTable={setSelectedTable}
-            renderOrder={card}
+            renderOrder={(order) => card(order, true)}
           />
         </section>
       ) : (
@@ -378,7 +397,7 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
                 {lists.active[column].length === 0 ? (
                   <p className="meta">{t('empty')}</p>
                 ) : (
-                  <ol>{lists.active[column].map(card)}</ol>
+                  <ol>{lists.active[column].map((order) => card(order))}</ol>
                 )}
               </section>
             ))}
@@ -388,7 +407,7 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
             {lists.finished.length === 0 ? (
               <p className="meta">{t('empty')}</p>
             ) : (
-              <ol>{lists.finished.map(card)}</ol>
+              <ol>{lists.finished.map((order) => card(order))}</ol>
             )}
           </section>
         </>

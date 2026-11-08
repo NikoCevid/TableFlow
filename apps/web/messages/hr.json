@@ -157,6 +157,8 @@
     "showDetails": "Detalji",
     "hideDetails": "Sakrij detalje",
     "floorPlan": "Tlocrt",
+    "closeMessage": "Zatvori poruku",
+    "pageTitle": "{venue} · Narudžbe",
     "plan": {
       "spaces": "Prostori",
       "space": "{count, plural, =0 {{name}} one {{name} · # nova} few {{name} · # nove} other {{name} · # novih}}",
@@ -167,7 +169,7 @@
         "list": "Popis"
       },
       "canvas": "Tlocrt prostora {name}",
-      "badge": "{count, plural, one {# nova} few {# nove} other {# novih}} · {minutes} min",
+      "badge": "{count, plural, one {# nova} few {# nove} other {# novih}} · {minutes, plural, =0 {upravo} other {# min}}",
       "tableTitle": "Stol {number}",
       "tableLabel": "Stol {number}: {state}",
       "state": {
@@ -814,6 +816,7 @@
     "remove": "Ukloni",
     "table": {
       "title": "Stol {number}",
+      "titlePending": "Stol {number} (čeka objavu)",
       "newTitle": "Novi stol",
       "newHint": "Stol dobiva QR kod odmah, ali gosti ga mogu koristiti tek kad objavite tlocrt.",
       "number": "Broj stola",

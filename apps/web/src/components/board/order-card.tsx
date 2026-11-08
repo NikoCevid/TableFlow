@@ -20,6 +20,7 @@ export function OrderCard({
   onCancel,
   onAcknowledge,
   onSoldOut,
+  compact = false,
 }: {
   readonly order: StaffOrder;
   readonly now: number;
@@ -31,6 +32,8 @@ export function OrderCard({
   readonly onAcknowledge: (order: StaffOrder) => void;
   /** Tapping a line offers to mark its product sold out (seen while taking the order). */
   readonly onSoldOut: (productId: string, name: string) => void;
+  /** In a table's panel: the table is the panel's, the card is tighter. */
+  readonly compact?: boolean;
 }) {
   const t = useTranslations('board');
   const [openLine, setOpenLine] = useState<string | null>(null);
@@ -47,7 +50,7 @@ export function OrderCard({
 
   return (
     <article
-      className={`tf-card order-card${alarming ? ' order-card--alarm' : ''}`}
+      className={`tf-card order-card${alarming ? ' order-card--alarm' : ''}${compact ? ' order-card--compact' : ''}`}
       aria-labelledby={titleId}
       data-testid="order-card"
       data-order-number={order.number}
@@ -55,8 +58,12 @@ export function OrderCard({
     >
       <header>
         <h3 id={titleId}>{t('order', { number: order.number })}</h3>
-        <Badge tone="accent">{t('table', { number: order.table.number })}</Badge>
-        {order.table.name === null ? null : <span className="meta">{order.table.name}</span>}
+        {compact ? null : (
+          <>
+            <Badge tone="accent">{t('table', { number: order.table.number })}</Badge>
+            {order.table.name === null ? null : <span className="meta">{order.table.name}</span>}
+          </>
+        )}
       </header>
       <p className="meta">
         {displayTime(order.createdAt, timeZone)} ·{' '}

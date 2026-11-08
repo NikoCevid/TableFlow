@@ -208,6 +208,17 @@
   padding: var(--tf-space-2) 0;
   border-bottom: 1px solid var(--tf-border);
 }
+.offer-row__name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+}
+/* Sold out: the name dimmed and struck, a red badge, the switch off. */
+.offer-row--sold-out .offer-row__label {
+  color: var(--tf-text-muted);
+  text-decoration: line-through;
+}
 .offer-notice {
   display: flex;
   flex-wrap: wrap;
@@ -1210,4 +1221,29 @@ fieldset.row-actions {
   .board-plan--panel {
     grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
   }
+}
+
+/* A card in a table's panel: tighter, so two short orders fit at 1280×800. */
+.order-card--compact {
+  gap: var(--tf-space-1);
+  padding: var(--tf-space-3);
+}
+.order-card--compact h3 {
+  font-size: var(--tf-text-md);
+}
+.order-card--compact p {
+  margin: 0;
+}
+.order-card--compact .order-lines {
+  padding-left: 0;
+  list-style: none;
+}
+.order-card--compact .order-actions {
+  margin-top: var(--tf-space-1);
+}
+.board-panel {
+  gap: var(--tf-space-2);
+}
+.board-panel__orders {
+  gap: var(--tf-space-2);
 }

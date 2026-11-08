@@ -9,7 +9,13 @@ export default function OrdersPage() {
   const t = useTranslations();
   const { venueId } = useParams<{ venueId: string }>();
   return (
-    <StaffShell title={t('board.title')}>
+    <StaffShell
+      title={t('board.title')}
+      titleFor={(me) => {
+        const venue = me.memberships.find((m) => m.venueId === venueId)?.venueName;
+        return venue === undefined ? t('board.title') : t('board.pageTitle', { venue });
+      }}
+    >
       {(me) => {
         const membership = me.memberships.find((m) => m.venueId === venueId);
         // The server decides; this only avoids opening a socket for a venue

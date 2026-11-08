@@ -1,12 +1,20 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { IconButton } from './icon.tsx';
 
 export interface DialogProps {
   readonly open: boolean;
   readonly title: string;
-  /** Escape, the browser's own close, or a cancel button. */
+  /** Escape, the browser's own close, a cancel button, the X or a tap outside. */
   readonly onClose: () => void;
   readonly children: ReactNode;
-  readonly actions: ReactNode;
+  readonly actions?: ReactNode;
+  /** An X in the top right corner, with this name; a tap outside closes too. */
+  readonly closeLabel?: string;
+  /**
+   * Focus goes to the title, not the first field: on a touch screen a focused
+   * field would bring up the keyboard over what the dialog shows.
+   */
+  readonly focusTitle?: boolean;
 }
 
 /**
@@ -14,8 +22,17 @@ export interface DialogProps {
  * makes the rest of the page inert, closes on Escape and returns focus to
  * where it was.
  */
-export function Dialog({ open, title, onClose, children, actions }: DialogProps) {
+export function Dialog({
+  open,
+  title,
+  onClose,
+  children,
+  actions,
+  closeLabel,
+  focusTitle = false,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   // Whether the PAGE wants the dialog open. Closing it because the page said
   // so also fires the native `close` event; that is not the user closing it,
   // so it must not call onClose (which could undo what the page just did).
@@ -26,9 +43,14 @@ export function Dialog({ open, title, onClose, children, actions }: DialogProps)
     wanted.current = open;
     const dialog = ref.current;
     if (dialog === null) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      // The dialog's own focusing step takes an element marked autofocus first.
+      if (focusTitle) heading.current?.setAttribute('autofocus', '');
+      else heading.current?.removeAttribute('autofocus');
+      dialog.showModal();
+    }
     if (!open && dialog.open) dialog.close();
-  }, [open]);
+  }, [open, focusTitle]);
 
   return (
     <dialog
@@ -42,14 +64,30 @@ export function Dialog({ open, title, onClose, children, actions }: DialogProps)
         event.preventDefault();
         onClose();
       }}
+      onClick={(event) => {
+        // A tap on the backdrop: outside the dialog's box (its padding is inside).
+        if (closeLabel === undefined || event.target !== ref.current) return;
+        const box = ref.current.getBoundingClientRect();
+        const outside =
+          event.clientX < box.left ||
+          event.clientX > box.right ||
+          event.clientY < box.top ||
+          event.clientY > box.bottom;
+        if (outside) onClose();
+      }}
     >
       {open ? (
         <>
-          <h2 className="tf-dialog__title" id={titleId}>
-            {title}
-          </h2>
+          <div className="tf-dialog__head">
+            <h2 className="tf-dialog__title" id={titleId} ref={heading} tabIndex={-1}>
+              {title}
+            </h2>
+            {closeLabel === undefined ? null : (
+              <IconButton icon="close" label={closeLabel} iconOnly onClick={onClose} />
+            )}
+          </div>
           {children}
-          <div className="tf-dialog__actions">{actions}</div>
+          {actions === undefined ? null : <div className="tf-dialog__actions">{actions}</div>}
         </>
       ) : null}
     </dialog>

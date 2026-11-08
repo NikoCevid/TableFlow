@@ -42,6 +42,8 @@ export interface PlanTable {
   readonly badge?: string;
   /** Accepted: a tick, not only a colour. */
   readonly mark?: 'check';
+  /** Waiting for the publication: what its clock mark says on hover. */
+  readonly markTitle?: string;
 }
 
 export interface PlanCanvasHandle {
@@ -445,7 +447,16 @@ export function PlanCanvas({
                           number: table?.number ?? '?',
                           tone: table?.pending === true ? 'pending' : (table?.tone ?? 'free'),
                           ...(table?.badge === undefined ? {} : { badge: table.badge }),
-                          ...(table?.mark === undefined ? {} : { mark: table.mark }),
+                          ...(table?.pending === true
+                            ? {
+                                mark: 'pending' as const,
+                                ...(table.markTitle === undefined
+                                  ? {}
+                                  : { markTitle: table.markTitle }),
+                              }
+                            : table?.mark === undefined
+                              ? {}
+                              : { mark: table.mark }),
                         }
                       : {})}
                     {...(element.type === 'zone' ? { material: element.material } : {})}

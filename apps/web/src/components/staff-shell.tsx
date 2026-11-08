@@ -13,11 +13,14 @@ import { useErrorText } from './error-text.tsx';
 /** Header and main region of every signed-in staff page. */
 export function StaffShell({
   title,
+  titleFor,
   status,
   children,
   showVenuesLink = true,
 }: {
   readonly title: string;
+  /** The title once the user is known (e.g. with the venue's name); `title` until then. */
+  readonly titleFor?: (me: Me) => string;
   readonly status?: ReactNode;
   readonly children: (me: Me) => ReactNode;
   readonly showVenuesLink?: boolean;
@@ -32,7 +35,9 @@ export function StaffShell({
   return (
     <>
       <header className="shell-header">
-        <h1>{title}</h1>
+        <h1>
+          {titleFor !== undefined && session.status === 'ready' ? titleFor(session.me) : title}
+        </h1>
         {status}
         {showVenuesLink ? (
           <Link className="tf-button tf-button--ghost" href={ROUTES.venues}>

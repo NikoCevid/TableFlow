@@ -253,6 +253,33 @@ textarea.tf-input {
   border-radius: var(--tf-radius);
   border-left: 4px solid;
 }
+.tf-alert--closable {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  padding-right: var(--tf-space-1);
+}
+.tf-alert__body {
+  flex: 1;
+}
+.tf-toast-region {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  bottom: var(--tf-space-5);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.tf-toast {
+  max-width: min(32rem, calc(100vw - 2rem));
+  padding: var(--tf-space-3) var(--tf-space-4);
+  border-radius: var(--tf-radius);
+  border-left: 4px solid var(--tf-accent);
+  background: var(--tf-surface);
+  color: var(--tf-text);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.35);
+  font-weight: 600;
+}
 .tf-alert--info {
   background: var(--tf-info-soft);
   border-color: var(--tf-info);
@@ -318,9 +345,19 @@ textarea.tf-input {
 .tf-dialog::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
-.tf-dialog__title {
+.tf-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--tf-space-2);
   margin: 0 0 var(--tf-space-3);
+}
+.tf-dialog__title {
+  margin: 0;
   font-size: var(--tf-text-lg);
+}
+.tf-dialog__head .tf-icon-button {
+  margin: calc(-1 * var(--tf-space-2)) calc(-1 * var(--tf-space-2)) 0 0;
 }
 .tf-dialog__actions {
   display: flex;
@@ -564,6 +601,17 @@ textarea.tf-input {
 }
 .tf-fp-table--new .tf-fp-pill-text {
   fill: var(--tf-fp-new-text);
+}
+.tf-fp-clock-face {
+  fill: var(--tf-fp-pill);
+  stroke: var(--tf-fp-pending);
+  stroke-width: 2.5;
+}
+.tf-fp-clock-hands {
+  fill: none;
+  stroke: var(--tf-fp-pill-text);
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .tf-fp-tick {
   fill: var(--tf-fp-accepted);

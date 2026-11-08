@@ -278,7 +278,7 @@ export function FloorPlanEditor({ venueId }: { readonly venueId: string }) {
             number: table.number,
             capacity: table.capacity,
             pending: table.awaitingFloorPlan,
-            ...(table.awaitingFloorPlan ? { badge: t('pendingBadge') } : {}),
+            ...(table.awaitingFloorPlan ? { markTitle: t('pendingBadge') } : {}),
           },
         ]),
       ),
@@ -375,7 +375,9 @@ export function FloorPlanEditor({ venueId }: { readonly venueId: string }) {
 
   const elementLabel = (element: FloorPlanElement) =>
     element.type === 'table'
-      ? t('table.title', { number: tableById.get(element.tableId)?.number ?? '?' })
+      ? tableById.get(element.tableId)?.awaitingFloorPlan === true
+        ? t('table.titlePending', { number: tableById.get(element.tableId)?.number ?? '?' })
+        : t('table.title', { number: tableById.get(element.tableId)?.number ?? '?' })
       : element.type === 'label'
         ? `${t('type.label')}: ${element.text}`
         : t(`type.${element.type}`);
@@ -910,7 +912,14 @@ function SpaceDialog({
 function LegendTable({ tone }: { readonly tone: 'free' | 'pending' }) {
   return (
     <svg className="fp-legend__icon" viewBox="-6 -6 52 52" aria-hidden="true">
-      <FloorPlanShape type="table" w={40} h={40} shape="square" tone={tone} />
+      <FloorPlanShape
+        type="table"
+        w={40}
+        h={40}
+        shape="square"
+        tone={tone}
+        {...(tone === 'pending' ? { mark: 'pending' as const } : {})}
+      />
     </svg>
   );
 }

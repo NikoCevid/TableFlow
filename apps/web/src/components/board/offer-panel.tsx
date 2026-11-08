@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Button, Dialog, Switch, TextField } from '@tableflow/ui';
+import { Alert, Badge, Dialog, Switch, TextField } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { api, call } from '../../lib/api.ts';
@@ -40,6 +40,11 @@ export function OfferPanel({
   const [changes, setChanges] = useState(0);
   // Answers are kept in the order the requests were made.
   const latest = useRef(0);
+  // On a touch screen the search field must not take the focus: the keyboard would cover the list.
+  const coarse = useMemo(
+    () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches,
+    [],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -78,11 +83,8 @@ export function OfferPanel({
       open={open}
       title={t('title')}
       onClose={onClose}
-      actions={
-        <Button variant="secondary" onClick={onClose}>
-          {t('close')}
-        </Button>
-      }
+      closeLabel={t('close')}
+      focusTitle={coarse}
     >
       <div className="tf-stack offer-panel">
         {notice}
@@ -106,8 +108,15 @@ export function OfferPanel({
             <h3>{section.name}</h3>
             <ul className="offer-list">
               {section.products.map((product) => (
-                <li key={product.id} className="offer-row" data-testid="offer-product">
-                  <span>{product.name}</span>
+                <li
+                  key={product.id}
+                  className={`offer-row${product.available ? '' : ' offer-row--sold-out'}`}
+                  data-testid="offer-product"
+                >
+                  <span className="offer-row__name">
+                    <span className="offer-row__label">{product.name}</span>
+                    {product.available ? null : <Badge tone="danger">{t('soldOut')}</Badge>}
+                  </span>
                   <Switch
                     label={product.name}
                     checked={product.available}

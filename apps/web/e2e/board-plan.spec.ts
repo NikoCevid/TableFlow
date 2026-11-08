@@ -104,6 +104,7 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
   );
   await expect(page.getByTestId('board-waiting')).toHaveText('Čeka prihvat: 0');
   await expect(page.locator('html')).toHaveClass(/tf-theme-dark/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kafić Demo · Narudžbe');
   await tone(page, a.number, 'free');
 
   const guestA = await Guest.seatAt(await rotateCode(venueId, a.id));
@@ -114,7 +115,7 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
     const second = await guestA.order(1);
     const third = await guestB.order(1);
     await tone(page, a.number, 'new');
-    await expect(onPlan(page, a.number)).toContainText('2 nove');
+    await expect(onPlan(page, a.number)).toContainText('2 nove · upravo');
     await expect(onPlan(page, a.number)).toHaveAttribute('aria-label', /2 nove narudžbe/);
     await expect(page.getByTestId('board-waiting')).toHaveText('Čeka prihvat: 3');
     await expect(page.getByRole('tab', { name: /Unutra · 3 nove/ })).toBeVisible();
@@ -124,7 +125,13 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
     await onPlan(page, b.number).click();
     await expect(panel(page).getByRole('heading', { name: `Stol ${b.number}` })).toBeVisible();
     await expect(panel(page)).toContainText('Gost plaća konobaru · narudžba nije račun');
+    const stageBefore = await canvas(page).boundingBox();
     await card(page, third.number).getByRole('button', { name: 'Prihvati' }).click();
+    // Done: a toast for a moment, for screen readers too; nothing moves for it.
+    const toast = page.locator('.tf-toast-region[role="status"]');
+    await expect(toast).toContainText(`#${String(third.number)}`);
+    expect(await canvas(page).boundingBox()).toEqual(stageBefore);
+    await expect(toast.locator('.tf-toast')).toHaveCount(0, { timeout: 5000 });
     await tone(page, b.number, 'accepted');
     await expect(onPlan(page, b.number).locator('.tf-fp-tick')).toHaveCount(1);
     await expect.poll(() => guestB.status(third.id)).toBe('CONFIRMED');
@@ -139,6 +146,17 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
     await onPlan(page, a.number).click();
     await expect(panel(page)).toContainText('2 narudžbe čekaju prihvat');
     await expect(panel(page).getByTestId('order-card')).toHaveCount(2);
+    // The panel is the table's: no table badge on its cards, and both fit without scrolling.
+    await expect(panel(page).getByTestId('order-card').first()).not.toContainText(
+      `Stol ${a.number}`,
+    );
+    for (const order of [first, second]) {
+      await expect(
+        card(page, order.number).getByRole('button', { name: 'Prihvati' }),
+      ).toBeInViewport({
+        ratio: 1,
+      });
+    }
     await expectAccessible(page);
     await page.screenshot({ path: shot('6-board-panel.png') });
 
@@ -148,6 +166,20 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
     await line.click();
     await card(page, first.number).getByRole('button', { name: 'Označi kao rasprodano' }).click();
     await expect(page.getByText(`${product}: rasprodano`)).toBeVisible();
+    // ...and a guest can no longer order it.
+    const [soldOut] = await query<{ id: string; price_gross: number }>(
+      `SELECT p.id, p.price_gross FROM products p JOIN order_items i ON i.product_id = p.id
+        WHERE i.order_id = $1 LIMIT 1`,
+      [first.id],
+    );
+    const refused = await guestB.api.post(`${API}/guest/orders`, {
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      data: {
+        items: [{ productId: soldOut?.id, quantity: 1 }],
+        expectedTotal: soldOut?.price_gross,
+      },
+    });
+    expect(refused.status(), await refused.text()).toBe(409);
     await expect
       .poll(
         async () =>
@@ -191,9 +223,29 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
     await page.getByRole('button', { name: 'Ponuda' }).click();
     const offer = page.getByRole('dialog', { name: 'Ponuda' });
     await expect(offer.getByTestId('offer-product').first()).toBeVisible();
+    // On a touch screen the title takes the focus, not the search (no keyboard pops up).
+    expect(await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)).toBe(true);
+    await expect(offer.getByRole('heading', { name: 'Ponuda' })).toBeFocused();
+    await expect(offer.getByLabel('Traži po nazivu')).not.toBeFocused();
     await expectAccessible(page);
     await page.screenshot({ path: shot('7-board-offer.png') });
-    await offer.getByRole('button', { name: 'Zatvori' }).first().click();
+
+    // One sold out: struck, a red "Rasprodano", the switch off; screenshot 9; back again.
+    const row = offer.getByTestId('offer-product').filter({ hasText: product });
+    await row.getByRole('switch').click();
+    await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+    await expect(row.locator('.tf-badge--danger')).toHaveText('Rasprodano');
+    await expectAccessible(page);
+    await page.screenshot({ path: shot('9-board-offer-soldout.png') });
+    await row.getByRole('switch').click();
+    await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    // Closed by its X; a tap outside closes it too.
+    await offer.getByRole('button', { name: 'Zatvori' }).click();
+    await expect(offer).toBeHidden();
+    await page.getByRole('button', { name: 'Ponuda' }).click();
+    await expect(offer).toBeVisible();
+    await page.mouse.click(8, 790);
+    await expect(offer).toBeHidden();
 
     // After 15 minutes the accepted tables are free again, by themselves.
     await page.clock.install();

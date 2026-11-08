@@ -426,10 +426,18 @@ test('the editor tells a waiting table from a live one, with a legend and named 
   await dialog.getByRole('button', { name: 'Dodaj stol' }).click();
   const fresh = canvas(page).locator(`[data-number="${waiting}"]`);
   await expect(fresh.locator('.tf-fp-table--pending')).toHaveCount(1);
-  await expect(fresh.getByText('čeka objavu')).toBeVisible();
+  await expect(fresh).toHaveAttribute('aria-label', `Stol ${waiting} (čeka objavu)`);
+  // A clock with a tooltip, inside the table's own top: it covers nothing around it.
+  await expect(fresh.locator('.tf-fp-clock title')).toHaveText('čeka objavu');
+  const clock = await boxOf(fresh.locator('.tf-fp-clock-face'));
+  const top = await boxOf(fresh.locator('.tf-fp-table-top'));
+  expect(clock.x).toBeGreaterThanOrEqual(top.x - 1);
+  expect(clock.y).toBeGreaterThanOrEqual(top.y - 1);
+  expect(clock.x + clock.width).toBeLessThanOrEqual(top.x + top.width + 1);
+  expect(clock.y + clock.height).toBeLessThanOrEqual(top.y + top.height + 1);
   const live = canvas(page).locator(`[data-number="${tableNumber}"]`);
   await expect(live.locator('.tf-fp-table--free')).toHaveCount(1);
-  await expect(live.getByText('čeka objavu')).toHaveCount(0);
+  await expect(live.locator('.tf-fp-clock')).toHaveCount(0);
 
   const legend = page.getByRole('list', { name: 'Legenda' });
   await expect(legend).toContainText('Aktivan stol');

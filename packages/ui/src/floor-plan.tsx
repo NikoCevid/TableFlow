@@ -40,7 +40,9 @@ export interface FloorPlanShapeProps {
   /** A short text in a pill above a table ("2 nove · 3 min", "čeka objavu"). */
   readonly badge?: string;
   /** A tick on the table's corner: accepted is shown by more than its colour. */
-  readonly mark?: 'check';
+  readonly mark?: 'check' | 'pending';
+  /** What the mark means, shown as its tooltip ("čeka objavu"). */
+  readonly markTitle?: string;
 }
 
 /** Patterns of the floors. Once per drawing, inside its `<svg>`. */
@@ -176,6 +178,7 @@ function TableShape({
   tone = 'free',
   badge,
   mark,
+  markTitle,
 }: FloorPlanShapeProps) {
   const chair = Math.max(14, Math.min(w, h) * 0.28);
   return (
@@ -231,7 +234,36 @@ function TableShape({
         </text>
       )}
       {mark === 'check' ? <Tick x={w} y={0} size={Math.max(26, Math.min(w, h) * 0.34)} /> : null}
+      {mark === 'pending' ? (
+        <Clock x={w} y={0} size={Math.max(26, Math.min(w, h) * 0.34)} title={markTitle} />
+      ) : null}
       {badge === undefined ? null : <Pill w={w} top={-chair * 0.7} text={badge} />}
+    </g>
+  );
+}
+
+/** A clock in a circle on a table's corner, inside the table's own box: it covers nothing else. */
+function Clock({
+  x,
+  y,
+  size,
+  title,
+}: {
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+  readonly title: string | undefined;
+}) {
+  const r = size / 2;
+  return (
+    <g transform={`translate(${String(x - r)} ${String(y + r)})`} className="tf-fp-clock">
+      {title === undefined ? null : <title>{title}</title>}
+      <circle r={r} className="tf-fp-clock-face" />
+      <path
+        d={`M0 ${String(-r * 0.55)} V0 L${String(r * 0.4)} ${String(r * 0.3)}`}
+        className="tf-fp-clock-hands"
+        strokeWidth={Math.max(2.5, r * 0.2)}
+      />
     </g>
   );
 }
