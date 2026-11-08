@@ -1,22 +1,25 @@
 'use client';
 
-import { Alert, Button } from '@tableflow/ui';
-import Link from 'next/link';
+import { Alert, Button, IconButton } from '@tableflow/ui';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_TIME_ZONE } from '../../i18n/locales.ts';
 import { AlarmSound } from '../../lib/alarm-sound.ts';
 import { type StaffOrder, type TransitionTarget, type Venue, api, call } from '../../lib/api.ts';
+import { newBySpace, tableStates, waitingForAcceptance } from '../../lib/board-tables.ts';
 import { ACTIVE_COLUMNS, alarmingOrders, boardStatus, columns } from '../../lib/board.ts';
 import { displayTime } from '../../lib/format.ts';
 import { ROUTES, withNext } from '../../lib/navigation.ts';
 import { useNow } from '../../lib/use-now.ts';
-import { useOrdersBoard } from '../../lib/use-orders-board.ts';
+import { useDarkTheme } from '../../lib/use-dark-theme.ts';
+import { type VenueChange, useOrdersBoard } from '../../lib/use-orders-board.ts';
 import { useProductAvailability } from '../../lib/use-product-availability.ts';
+import { usePublishedPlans } from '../../lib/use-published-plans.ts';
 import type { RealtimeEndCode } from '../../lib/use-realtime-socket.ts';
 import { useWakeLock } from '../../lib/use-wake-lock.ts';
 import { useErrorText } from '../error-text.tsx';
+import { BoardPlan } from './board-plan.tsx';
 import { CancelDialog } from './cancel-dialog.tsx';
 import { OfferPanel } from './offer-panel.tsx';
 import { OrderCard } from './order-card.tsx';
@@ -25,6 +28,7 @@ import { OrderCard } from './order-card.tsx';
 const ALARM_REPEAT_MS = 4000;
 
 type Target = TransitionTarget;
+type View = 'plan' | 'list';
 
 export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
   const t = useTranslations('board');
@@ -41,6 +45,12 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
   const sound = useRef<AlarmSound | null>(null);
   const [soundOn, setSoundOn] = useState(false);
   const wakeLock = useWakeLock(true);
+  useDarkTheme();
+  const plans = usePublishedPlans(venueId);
+  const refreshPlans = plans.refresh;
+  const [chosenView, setChosenView] = useState<View | null>(null);
+  const [spaceId, setSpaceId] = useState<string | null>(null);
+  const [selectedTable, setSelectedTable] = useState<string | null>(null);
 
   const onEnded = useCallback(
     (code: RealtimeEndCode) => {
@@ -60,10 +70,15 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
 
   const [offerOpen, setOfferOpen] = useState(false);
   const [offerChanged, setOfferChanged] = useState(0);
-  const onProductChanged = useCallback(() => {
-    setOfferChanged((n) => n + 1);
-  }, []);
-  const board = useOrdersBoard(venueId, onEnded, onProductChanged);
+  const onVenueChange = useCallback(
+    (change: VenueChange) => {
+      if (change !== 'floor_plan') setOfferChanged((n) => n + 1);
+      // A new layout shows at once, without a reload of the page.
+      if (change !== 'product') refreshPlans();
+    },
+    [refreshPlans],
+  );
+  const board = useOrdersBoard(venueId, onEnded, onVenueChange);
   const availability = useProductAvailability(venueId);
 
   const markSoldOut = (productId: string, name: string) => {
@@ -111,9 +126,24 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
     () => ({ orders: board.orders, loaded: board.loaded }),
     [board.orders, board.loaded],
   );
-  const view = useMemo(() => columns(state, now), [state, now]);
+  const lists = useMemo(() => columns(state, now), [state, now]);
   const alarming = alarmingOrders(state, now, alertSeconds);
   const alarmCount = alarming.length;
+  const tables = useMemo(() => tableStates(board.orders.values(), now), [board.orders, now]);
+  const waiting = waitingForAcceptance(tables);
+  const spaces = plans.value?.plans ?? [];
+  const newCounts = newBySpace(spaces, tables);
+  const space = spaces.find((candidate) => candidate.id === spaceId) ?? spaces[0];
+  // A venue with a published plan opens on it; without one (or while it cannot be read), the list.
+  const view: View | null =
+    chosenView ??
+    (plans.value === null
+      ? plans.error === null
+        ? null
+        : 'list'
+      : spaces.length > 0
+        ? 'plan'
+        : 'list');
 
   useEffect(() => {
     if (!soundOn || alarmCount === 0) return;
@@ -195,8 +225,61 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
   );
 
   return (
-    <div>
-      <div className="board-status board-notice">
+    <div className={`board-page${view === 'plan' ? ' board-page--plan' : ''}`}>
+      <div className="board-bar">
+        {view === 'plan' && spaces.length > 0 ? (
+          <div role="tablist" aria-label={t('plan.spaces')} className="board-spaces">
+            {spaces.map((candidate) => (
+              <button
+                key={candidate.id}
+                type="button"
+                role="tab"
+                id={`board-space-${candidate.id}`}
+                aria-selected={candidate.id === space?.id}
+                aria-controls="board-space-panel"
+                className="board-space"
+                onClick={() => {
+                  setSpaceId(candidate.id);
+                }}
+              >
+                {t('plan.space', { name: candidate.name, count: newCounts.get(candidate.id) ?? 0 })}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <span className="board-bar__spacer" />
+        <span
+          className={`board-waiting${waiting === 0 ? ' board-waiting--none' : ''}`}
+          data-testid="board-waiting"
+        >
+          {t('plan.waiting', { count: waiting })}
+        </span>
+        <IconButton
+          icon="offer"
+          label={t('offer.open')}
+          variant="secondary"
+          onClick={() => {
+            setOfferOpen(true);
+          }}
+        />
+        {spaces.length === 0 ? null : (
+          <div className="board-views" role="group" aria-label={t('plan.views')}>
+            {(['plan', 'list'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                className="board-view"
+                aria-pressed={view === option}
+                onClick={() => {
+                  setChosenView(option);
+                  setSelectedTable(null);
+                }}
+              >
+                {t(`plan.view.${option}`)}
+              </button>
+            ))}
+          </div>
+        )}
         <span
           className={`connection connection--${board.connection}`}
           role="status"
@@ -205,31 +288,31 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
         >
           {t(`connection.${board.connection}`)}
         </span>
-        {board.lastSync === null ? null : (
-          <span className="meta">
-            {t('lastUpdate', {
-              time: displayTime(new Date(board.lastSync).toISOString(), timeZone),
-            })}
+        <IconButton
+          icon="refresh"
+          label={t('refresh')}
+          iconOnly
+          variant="secondary"
+          onClick={board.refresh}
+        />
+        <IconButton
+          icon={soundOn ? 'bell' : 'bell-off'}
+          label={soundOn ? t('soundOff') : t('soundOn')}
+          iconOnly
+          variant="secondary"
+          aria-pressed={soundOn}
+          onClick={() => void toggleSound()}
+        />
+        {board.lastSync === null && !wakeLock ? null : (
+          <span className="meta board-bar__meta">
+            {board.lastSync === null
+              ? null
+              : t('lastUpdate', {
+                  time: displayTime(new Date(board.lastSync).toISOString(), timeZone),
+                })}
+            {wakeLock ? <span>{t('wakeLock')}</span> : null}
           </span>
         )}
-        <Button variant="secondary" onClick={board.refresh}>
-          {t('refresh')}
-        </Button>
-        <Button variant="secondary" aria-pressed={soundOn} onClick={() => void toggleSound()}>
-          {soundOn ? t('soundOff') : t('soundOn')}
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setOfferOpen(true);
-          }}
-        >
-          {t('offer.open')}
-        </Button>
-        <Link className="tf-button tf-button--secondary" href={ROUTES.floorPlan(venueId)}>
-          {t('floorPlan')}
-        </Link>
-        {wakeLock ? <span className="meta">{t('wakeLock')}</span> : null}
       </div>
 
       {alarmCount === 0 ? null : (
@@ -262,10 +345,22 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
           {errorText(board.loadError ?? venueError)}
         </Alert>
       )}
-      <p className="meta board-notice">{t('notReceipt')}</p>
+      {view === 'plan' ? null : <p className="meta board-notice">{t('notReceipt')}</p>}
 
-      {!board.loaded ? (
+      {!board.loaded || view === null ? (
         <p role="status">{t('connection.connecting')}</p>
+      ) : view === 'plan' && plans.value !== null && space !== undefined ? (
+        <section id="board-space-panel" role="tabpanel" aria-labelledby={`board-space-${space.id}`}>
+          <BoardPlan
+            published={plans.value}
+            space={space}
+            states={tables}
+            now={now}
+            selectedTableId={selectedTable}
+            onSelectTable={setSelectedTable}
+            renderOrder={card}
+          />
+        </section>
       ) : (
         <>
           <div className="board">
@@ -278,22 +373,22 @@ export function OrdersBoardView({ venueId }: { readonly venueId: string }) {
               >
                 <h2 id={`column-${column}`}>
                   <span>{t(`columns.${column}`)}</span>
-                  <span>{view.active[column].length}</span>
+                  <span>{lists.active[column].length}</span>
                 </h2>
-                {view.active[column].length === 0 ? (
+                {lists.active[column].length === 0 ? (
                   <p className="meta">{t('empty')}</p>
                 ) : (
-                  <ol>{view.active[column].map(card)}</ol>
+                  <ol>{lists.active[column].map(card)}</ol>
                 )}
               </section>
             ))}
           </div>
           <section className="finished" aria-labelledby="column-finished" data-column="finished">
             <h2 id="column-finished">{t('columns.finished')}</h2>
-            {view.finished.length === 0 ? (
+            {lists.finished.length === 0 ? (
               <p className="meta">{t('empty')}</p>
             ) : (
-              <ol>{view.finished.map(card)}</ol>
+              <ol>{lists.finished.map(card)}</ol>
             )}
           </section>
         </>

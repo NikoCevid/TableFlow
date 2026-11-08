@@ -71,6 +71,8 @@ type Gesture =
       readonly pointerId: number;
       readonly startScreen: Point;
       readonly startViewport: Viewport;
+      /** The element the finger came down on: a tap selects it. */
+      readonly target: string | null;
       moved: boolean;
     }
   | {
@@ -97,6 +99,7 @@ export function PlanCanvas({
   onSelect,
   onChange,
   onPlace,
+  selectable = false,
   ref,
 }: {
   readonly document: FloorPlanDocument;
@@ -112,6 +115,8 @@ export function PlanCanvas({
   readonly onSelect?: (id: string | null) => void;
   readonly onChange?: (element: FloorPlanElement) => void;
   readonly onPlace?: (at: Point) => void;
+  /** Read-only, and its tables can be tapped (or chosen by keyboard): `onSelect` gets them. */
+  readonly selectable?: boolean;
   readonly ref?: Ref<PlanCanvasHandle>;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -258,6 +263,7 @@ export function PlanCanvas({
       pointerId: event.pointerId,
       startScreen: point,
       startViewport: viewport,
+      target: elementId ?? null,
       moved: false,
     };
   };
@@ -333,9 +339,7 @@ export function PlanCanvas({
       onPlace?.(toPlan(viewport, current.startScreen));
       return;
     }
-    const target = event.target as Element;
-    const tapped = target.closest('[data-element-id]')?.getAttribute('data-element-id') ?? null;
-    onSelect?.(tapped);
+    onSelect?.(current.target);
   };
 
   const onPointerCancel = (event: PointerEvent<SVGSVGElement>) => {
@@ -408,9 +412,22 @@ export function PlanCanvas({
                           if (event.key === 'Enter' || event.key === ' ') event.preventDefault();
                         },
                       }
-                    : element.type === 'table'
-                      ? { role: 'img', 'aria-label': elementLabel(element) }
-                      : { 'aria-hidden': true })}
+                    : element.type === 'table' && selectable
+                      ? {
+                          tabIndex: 0,
+                          role: 'button',
+                          'aria-label': elementLabel(element),
+                          'aria-pressed': element.id === selectedId,
+                          onKeyDown: (event: KeyboardEvent<SVGGElement>) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              onSelect?.(element.id);
+                            }
+                          },
+                        }
+                      : element.type === 'table'
+                        ? { role: 'img', 'aria-label': elementLabel(element) }
+                        : { 'aria-hidden': true })}
                 >
                   <FloorPlanShape
                     type={element.type}

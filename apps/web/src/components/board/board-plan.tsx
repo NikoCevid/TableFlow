@@ -1,0 +1,279 @@
+'use client';
+
+import { FloorPlanShape, IconButton } from '@tableflow/ui';
+import { useTranslations } from 'next-intl';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import type { StaffOrder } from '../../lib/api.ts';
+import { type TableState, offPlan } from '../../lib/board-tables.ts';
+import { minutesSince } from '../../lib/board.ts';
+import type { PublishedFloorPlans } from '../../lib/floor-plan/api.ts';
+import type { FloorPlanDocument, FloorPlanElement } from '../../lib/floor-plan/elements.ts';
+import { PlanCanvas, type PlanCanvasHandle, type PlanTable } from '../floor-plan/plan-canvas.tsx';
+
+type Space = PublishedFloorPlans['plans'][number];
+type PublishedTable = PublishedFloorPlans['tables'][number];
+
+/**
+ * The board by tables (A-187): the published plan with each table in its
+ * state. Nothing moves; a table is tapped to see its orders beside the plan.
+ */
+export function BoardPlan({
+  published,
+  space,
+  states,
+  now,
+  selectedTableId,
+  onSelectTable,
+  renderOrder,
+}: {
+  readonly published: PublishedFloorPlans;
+  readonly space: Space;
+  readonly states: ReadonlyMap<string, TableState>;
+  readonly now: number;
+  readonly selectedTableId: string | null;
+  readonly onSelectTable: (tableId: string | null) => void;
+  readonly renderOrder: (order: StaffOrder) => ReactNode;
+}) {
+  const t = useTranslations('board.plan');
+  const tf = useTranslations('floorPlan');
+  const canvas = useRef<PlanCanvasHandle>(null);
+  const tableInfo = useMemo(
+    () => new Map(published.tables.map((table) => [table.id, table])),
+    [published.tables],
+  );
+
+  const stateText = (state: TableState | undefined) =>
+    state === undefined
+      ? t('state.free')
+      : state.tone === 'new'
+        ? t('state.new', { count: state.newCount })
+        : t('state.accepted');
+
+  const tables = useMemo(() => {
+    const map = new Map<string, PlanTable>();
+    for (const table of published.tables) {
+      const state = states.get(table.id);
+      map.set(table.id, {
+        number: table.number,
+        capacity: table.capacity,
+        tone: state?.tone ?? 'free',
+        ...(state?.tone === 'new'
+          ? {
+              badge: t('badge', {
+                count: state.newCount,
+                minutes: minutesSince(state.waitingSince ?? '', now),
+              }),
+            }
+          : {}),
+        ...(state?.tone === 'accepted' ? { mark: 'check' as const } : {}),
+      });
+    }
+    return map;
+  }, [published.tables, states, now, t]);
+
+  // A table deleted since the publication is not drawn.
+  const document: FloorPlanDocument = useMemo(
+    () => ({
+      ...space.document,
+      elements: space.document.elements.filter(
+        (element) => element.type !== 'table' || tableInfo.has(element.tableId),
+      ),
+    }),
+    [space.document, tableInfo],
+  );
+  const selectedElement =
+    selectedTableId === null
+      ? null
+      : (document.elements.find(
+          (element) => element.type === 'table' && element.tableId === selectedTableId,
+        ) ?? null);
+
+  const label = (element: FloorPlanElement) =>
+    element.type === 'table'
+      ? t('tableLabel', {
+          number: tableInfo.get(element.tableId)?.number ?? '?',
+          state: stateText(states.get(element.tableId)),
+        })
+      : tf(`type.${element.type}`);
+
+  const away = offPlan(published.plans, states);
+  const selected = selectedTableId === null ? undefined : states.get(selectedTableId);
+  const selectedInfo = selectedTableId === null ? undefined : tableInfo.get(selectedTableId);
+  const selectedSpace =
+    selectedTableId === null
+      ? undefined
+      : published.plans.find((plan) =>
+          plan.document.elements.some(
+            (element) => element.type === 'table' && element.tableId === selectedTableId,
+          ),
+        );
+
+  return (
+    <div className={`board-plan${selectedTableId === null ? '' : ' board-plan--panel'}`}>
+      <div className="board-plan__main">
+        <div className="board-plan__stage">
+          <PlanCanvas
+            key={space.id}
+            ref={canvas}
+            document={document}
+            tables={tables}
+            editable={false}
+            selectable
+            selectedId={selectedElement?.id ?? null}
+            label={t('canvas', { name: space.name })}
+            elementLabel={label}
+            captions={{
+              bar: tf('captions.bar'),
+              wc: tf('captions.wc'),
+              kitchen: tf('captions.kitchen'),
+            }}
+            onSelect={(id) => {
+              const element = document.elements.find((candidate) => candidate.id === id);
+              onSelectTable(element?.type === 'table' ? element.tableId : null);
+            }}
+          />
+          <div className="board-plan__zoom">
+            <IconButton
+              icon="zoom-out"
+              label={tf('zoomOut')}
+              iconOnly
+              onClick={() => canvas.current?.zoom(1 / 1.25)}
+            />
+            <IconButton
+              icon="zoom-in"
+              label={tf('zoomIn')}
+              iconOnly
+              onClick={() => canvas.current?.zoom(1.25)}
+            />
+            <IconButton
+              icon="fit"
+              label={tf('fit')}
+              iconOnly
+              onClick={() => canvas.current?.fit()}
+            />
+          </div>
+        </div>
+        {away.length === 0 ? null : (
+          <section className="board-plan__away" aria-labelledby="board-away-title">
+            <h2 id="board-away-title">{t('offPlan')}</h2>
+            <ul>
+              {away.map((state) => (
+                <li key={state.tableId}>
+                  <button
+                    type="button"
+                    className={`board-away board-away--${state.tone}`}
+                    aria-pressed={state.tableId === selectedTableId}
+                    onClick={() => {
+                      onSelectTable(state.tableId);
+                    }}
+                    data-testid="off-plan-table"
+                  >
+                    <strong>{t('tableTitle', { number: state.number })}</strong>
+                    <span>{stateText(state)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <ul className="board-legend" aria-label={t('legendTitle')}>
+          {(['new', 'accepted', 'free'] as const).map((tone) => (
+            <li key={tone}>
+              <svg viewBox="-14 -14 68 68" aria-hidden="true">
+                <FloorPlanShape
+                  type="table"
+                  w={40}
+                  h={40}
+                  shape="round"
+                  tone={tone}
+                  {...(tone === 'accepted' ? { mark: 'check' as const } : {})}
+                />
+              </svg>
+              {t(`legend.${tone}`)}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {selectedTableId === null ? null : (
+        <TablePanel
+          number={selectedInfo?.number ?? selected?.number ?? '?'}
+          info={selectedInfo}
+          spaceName={selectedSpace?.name ?? null}
+          state={selected}
+          renderOrder={renderOrder}
+          onClose={() => {
+            onSelectTable(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The orders of one table, beside the plan. Closed by its X, Escape or a tap outside. */
+function TablePanel({
+  number,
+  info,
+  spaceName,
+  state,
+  renderOrder,
+  onClose,
+}: {
+  readonly number: string;
+  readonly info: PublishedTable | undefined;
+  readonly spaceName: string | null;
+  readonly state: TableState | undefined;
+  readonly renderOrder: (order: StaffOrder) => ReactNode;
+  readonly onClose: () => void;
+}) {
+  const t = useTranslations('board.plan');
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, [number]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
+
+  const facts = [
+    spaceName ?? t('panel.offPlan'),
+    ...(info?.capacity === null || info?.capacity === undefined
+      ? []
+      : [t('panel.seats', { count: info.capacity })]),
+  ].join(' · ');
+  return (
+    <aside
+      className="board-panel"
+      aria-labelledby="board-panel-title"
+      data-testid="board-table-panel"
+    >
+      <header className="board-panel__head">
+        <div>
+          <h2 id="board-panel-title" ref={heading} tabIndex={-1}>
+            {t('tableTitle', { number })}
+          </h2>
+          <p className="meta">{facts}</p>
+          {state === undefined || state.pendingCount === 0 ? null : (
+            <p className="board-panel__waiting">
+              {t('panel.waiting', { count: state.pendingCount })}
+            </p>
+          )}
+        </div>
+        <IconButton icon="close" label={t('panel.close')} iconOnly onClick={onClose} />
+      </header>
+      {state === undefined ? (
+        <p className="meta">{t('panel.none')}</p>
+      ) : (
+        <ol className="board-panel__orders">{state.orders.map(renderOrder)}</ol>
+      )}
+      <p className="board-panel__foot meta">{t('panel.footer')}</p>
+    </aside>
+  );
+}

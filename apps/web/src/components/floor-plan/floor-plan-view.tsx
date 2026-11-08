@@ -1,11 +1,12 @@
 'use client';
 
-import { Alert, Button } from '@tableflow/ui';
+import { Alert, IconButton } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { useMemo, useRef, useState } from 'react';
 import { useResource } from '../../lib/admin/use-resource.ts';
 import { api, call } from '../../lib/api.ts';
 import type { FloorPlanDocument, FloorPlanElement } from '../../lib/floor-plan/elements.ts';
+import { useDarkTheme } from '../../lib/use-dark-theme.ts';
 import { useErrorText } from '../error-text.tsx';
 import { PlanCanvas, type PlanCanvasHandle, type PlanTable } from './plan-canvas.tsx';
 
@@ -18,6 +19,7 @@ export function FloorPlanView({ venueId }: { readonly venueId: string }) {
   const t = useTranslations('floorPlan');
   const errorText = useErrorText();
   const canvas = useRef<PlanCanvasHandle>(null);
+  useDarkTheme();
   const { state } = useResource(
     () =>
       call(api().GET('/api/v1/venues/{venueId}/floor-plans', { params: { path: { venueId } } })),
@@ -82,19 +84,13 @@ export function FloorPlanView({ venueId }: { readonly venueId: string }) {
             </button>
           ))}
         </div>
-        <Button
-          variant="ghost"
-          aria-label={t('zoomOut')}
+        <IconButton
+          icon="zoom-out"
+          label={t('zoomOut')}
           onClick={() => canvas.current?.zoom(1 / 1.25)}
-        >
-          −
-        </Button>
-        <Button variant="ghost" aria-label={t('zoomIn')} onClick={() => canvas.current?.zoom(1.25)}>
-          +
-        </Button>
-        <Button variant="ghost" onClick={() => canvas.current?.fit()}>
-          {t('fit')}
-        </Button>
+        />
+        <IconButton icon="zoom-in" label={t('zoomIn')} onClick={() => canvas.current?.zoom(1.25)} />
+        <IconButton icon="fit" label={t('fit')} onClick={() => canvas.current?.fit()} />
       </div>
       <section
         id="fp-view-panel"

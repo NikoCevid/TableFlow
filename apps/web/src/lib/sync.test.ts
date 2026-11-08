@@ -262,3 +262,37 @@ describe('OrdersSync', () => {
     expect(store.getSnapshot().orders.get(a.id)?.status).toBe('CANCELLED');
   });
 });
+
+describe('OrdersSync and what is not an order', () => {
+  it('tells of a floor plan change once, live or caught up, and of every reload', async () => {
+    const server = new FakeServer();
+    const store = new BoardStore();
+    const heard: string[] = [];
+    const sync = new OrdersSync(server, store, {
+      other: (event) => heard.push(`${event.type}@${String(event.seq)}`),
+      reloaded: () => heard.push('reload'),
+    });
+    await sync.reload();
+    expect(heard).toEqual(['reload']);
+
+    const plan = (): RealtimeEvent => {
+      const event: RealtimeEvent = {
+        type: 'floor_plan.changed',
+        id: '0192f000-0000-7000-8000-00000000aaaa',
+        version: server.lastSeq,
+        seq: server.lastSeq + 1,
+      };
+      server.log.push(event);
+      return event;
+    };
+    // Live.
+    await sync.onEvent(plan());
+    // Missed, then found by the catch-up (and the live copy arriving late is not told again).
+    const missed = plan();
+    server.put(order());
+    await sync.catchUp();
+    await sync.onEvent(missed);
+    expect(heard).toEqual(['reload', 'floor_plan.changed@1', 'floor_plan.changed@2']);
+    expect(server.calls.order).toBe(1);
+  });
+});

@@ -104,11 +104,18 @@ function useOnline(): boolean {
   );
 }
 
+/** Something besides the orders changed: read it again. */
+export type VenueChange = 'product' | 'floor_plan' | 'reload';
+
 export function useOrdersBoard(
   venueId: string,
   onEnded: (code: RealtimeEndCode) => void,
-  /** A product was marked sold out or put back on offer. */
-  onProductChanged?: () => void,
+  /**
+   * A product was marked sold out or put back on offer, a floor plan was
+   * published or renamed, or everything was read again (something may have
+   * been missed). Live, caught up or polled: as the orders are.
+   */
+  onVenueChange?: (change: VenueChange) => void,
 ): OrdersBoard {
   // One store per mounted board; the page remounts the board when the venue changes.
   const [store] = useState(() => new BoardStore());
@@ -119,6 +126,10 @@ export function useOrdersBoard(
   const [loadError, setLoadError] = useState<unknown>(null);
   const [lastSync, setLastSync] = useState<number | null>(null);
   const online = useOnline();
+  const venueChange = useRef(onVenueChange);
+  useEffect(() => {
+    venueChange.current = onVenueChange;
+  });
 
   const run = useCallback(
     (step: () => Promise<void>) => {
@@ -155,7 +166,15 @@ export function useOrdersBoard(
   );
 
   useEffect(() => {
-    const sync = new OrdersSync(venueSource(venueId), store);
+    const sync = new OrdersSync(venueSource(venueId), store, {
+      other(event) {
+        if (event.type === 'product.availability_changed') venueChange.current?.('product');
+        else if (event.type === 'floor_plan.changed') venueChange.current?.('floor_plan');
+      },
+      reloaded() {
+        venueChange.current?.('reload');
+      },
+    });
     syncRef.current = sync;
     run(() => sync.reload());
     return () => {
@@ -166,7 +185,6 @@ export function useOrdersBoard(
 
   const connection = useStaffSocket(venueId, {
     onEvent: (event: RealtimeEvent) => {
-      if (event.type === 'product.availability_changed') onProductChanged?.();
       withSync((sync) => sync.onEvent(event));
     },
     onConnected: () => {

@@ -773,7 +773,7 @@ fieldset.row-actions {
   font-weight: 600;
 }
 .fp-save--saved {
-  color: var(--tf-accent);
+  color: var(--tf-accent-ink);
 }
 .fp-save--error,
 .fp-save--conflict {
@@ -981,5 +981,233 @@ fieldset.row-actions {
   .qr-print__number {
     display: block;
     font-size: 2rem;
+  }
+}
+
+/* ---- Board by tables (A-187) ----------------------------------------------- */
+
+.board-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+  margin-bottom: var(--tf-space-2);
+}
+.board-bar__spacer {
+  flex: 1;
+}
+.board-spaces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-2);
+}
+.board-space,
+.board-view {
+  min-height: var(--tf-touch);
+  padding: 0 var(--tf-space-4);
+  border: 1px solid var(--tf-border);
+  border-radius: 999px;
+  background: var(--tf-surface);
+  color: var(--tf-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.board-space[aria-selected='true'] {
+  background: var(--tf-surface-muted);
+  border-color: var(--tf-text-muted);
+  box-shadow: inset 0 0 0 1px var(--tf-text-muted);
+}
+.board-waiting {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tf-touch);
+  padding: 0 var(--tf-space-4);
+  border-radius: 999px;
+  background: var(--tf-fp-new);
+  color: var(--tf-fp-new-text);
+  font-weight: 700;
+}
+.board-waiting--none {
+  background: var(--tf-surface-muted);
+  color: var(--tf-text-muted);
+}
+.board-views {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius);
+  background: var(--tf-surface);
+}
+.board-view {
+  border: 0;
+  border-radius: calc(var(--tf-radius) - 2px);
+  background: transparent;
+}
+.board-view[aria-pressed='true'] {
+  background: var(--tf-surface-muted);
+  box-shadow: inset 0 0 0 1px var(--tf-text-muted);
+}
+
+.board-bar__meta {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--tf-text-sm);
+  color: var(--tf-text-muted);
+}
+/* On the plan the board fills the screen below the header: nothing scrolls but the panel. */
+.board-page--plan {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 4.5rem - 2 * var(--tf-space-4));
+  min-height: 30rem;
+}
+.board-page--plan > [role='tabpanel'] {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.board-plan {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tf-space-3);
+  min-height: 0;
+}
+.board-plan--panel {
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, 23rem);
+}
+.board-plan__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+  min-height: 0;
+  min-width: 0;
+}
+.board-plan__stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.board-plan__zoom {
+  position: absolute;
+  top: var(--tf-space-2);
+  right: var(--tf-space-2);
+  display: flex;
+  gap: var(--tf-space-1);
+  border-radius: var(--tf-radius);
+  background: var(--tf-surface);
+}
+.board-plan__away {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+}
+.board-plan__away h2 {
+  margin: 0;
+  font-size: var(--tf-text-sm);
+  color: var(--tf-text-muted);
+}
+.board-plan__away ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.board-away {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  min-height: var(--tf-touch);
+  padding: 0 var(--tf-space-3);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius);
+  background: var(--tf-surface);
+  color: var(--tf-text);
+  font: inherit;
+  cursor: pointer;
+}
+.board-away--new {
+  border: 2px solid var(--tf-fp-new);
+}
+.board-away--accepted {
+  border: 2px solid var(--tf-fp-accepted);
+}
+.board-away[aria-pressed='true'] {
+  outline: 3px solid var(--tf-fp-select);
+}
+.board-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-4);
+  margin: 0;
+  padding: var(--tf-space-1) var(--tf-space-3);
+  list-style: none;
+  font-size: var(--tf-text-sm);
+}
+.board-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+}
+.board-legend svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.board-legend .tf-fp-ring {
+  animation: none;
+}
+
+.board-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-3);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--tf-space-3);
+  border-left: 1px solid var(--tf-border);
+  background: var(--tf-bg);
+}
+.board-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--tf-space-2);
+}
+.board-panel__head h2 {
+  margin: 0;
+  font-size: var(--tf-text-xl);
+}
+.board-panel__head p {
+  margin: var(--tf-space-1) 0 0;
+}
+.board-panel__waiting {
+  color: var(--tf-warning);
+  font-weight: 700;
+}
+.board-panel__orders {
+  display: grid;
+  gap: var(--tf-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.board-panel__orders .order-card[data-status='PENDING'] {
+  border: 2px solid var(--tf-fp-new);
+}
+.board-panel__foot {
+  margin-top: auto;
+  text-align: center;
+  font-size: var(--tf-text-sm);
+}
+@media (max-width: 64rem) {
+  .board-plan--panel {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
   }
 }

@@ -36,6 +36,16 @@ export interface SyncSink {
   isCurrent(event: Pick<RealtimeEvent, 'id' | 'type' | 'version'>): boolean;
 }
 
+/**
+ * Told of what is not an order: a venue event such as `floor_plan.changed` or
+ * `product.availability_changed` (live or found while catching up, once each),
+ * and every full reload (whatever was missed, read it again).
+ */
+export interface SyncListener {
+  other?(event: RealtimeEvent): void;
+  reloaded?(): void;
+}
+
 /** Events that annotate an order without changing its version. */
 export const SAME_VERSION_EVENTS: ReadonlySet<RealtimeEvent['type']> = new Set(['order.escalated']);
 
@@ -52,6 +62,7 @@ export class OrdersSync {
   constructor(
     private readonly source: SyncSource,
     private readonly sink: SyncSink,
+    private readonly listener: SyncListener = {},
   ) {}
 
   /** The highest event sequence number applied (null before the first load). */
@@ -83,6 +94,7 @@ export class OrdersSync {
         return;
       }
       if (event.seq <= this.lastSeq) return; // seen already (a catch-up got it)
+      if (!event.type.startsWith('order.')) this.listener.other?.(event);
       await this.fetchIfNewer([event]);
       this.lastSeq = event.seq;
     });
@@ -110,6 +122,7 @@ export class OrdersSync {
     const orders = await this.source.orders();
     if (this.stopped) return;
     this.sink.replace(orders);
+    this.listener.reloaded?.();
     await this.doCatchUp(lastSeq);
   }
 
@@ -117,6 +130,7 @@ export class OrdersSync {
     let cursor = after;
     // Per order: the newest version announced, and whether it was escalated.
     const latest = new Map<string, RealtimeEvent>();
+    const others: RealtimeEvent[] = [];
     for (let page = 0; ; page += 1) {
       if (page >= MAX_EVENT_PAGES) {
         await this.doReload();
@@ -129,7 +143,10 @@ export class OrdersSync {
         return;
       }
       for (const event of result.events) {
-        if (!event.type.startsWith('order.')) continue;
+        if (!event.type.startsWith('order.')) {
+          others.push(event);
+          continue;
+        }
         const seen = latest.get(event.id);
         const escalated =
           SAME_VERSION_EVENTS.has(event.type) ||
@@ -156,6 +173,7 @@ export class OrdersSync {
       await this.doReload();
       return;
     }
+    for (const event of others) this.listener.other?.(event);
     await this.fetchIfNewer(wanted);
     this.lastSeq = Math.max(this.lastSeq ?? 0, cursor);
   }
