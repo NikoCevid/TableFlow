@@ -333,6 +333,13 @@ no mark on status change) are all caught.
   and that the module touches nothing else of a venue.
   `packages/database/test/floor-plans.test.ts`: what the database guarantees by
   itself (foreign keys across venues, immutable published versions).
+- `apps/web/src/lib/floor-plan/floor-plan.test.ts`: the editor's geometry and
+  reducer (snap, rotation, staying inside, resize, room size, undo/redo).
+  `apps/web/e2e/floor-plan.spec.ts` (project `floor-plan`, 1280×800 with touch,
+  and 1024×768): a platform administrator lays out a space, adds a table, drags,
+  undoes, pinches and publishes; nothing moves once locked; a waiter sees the plan
+  without controls; an owner has no editor. It writes the screenshots in
+  `docs/design/screens/`.
 - `apps/api/test/http.test.ts`: `X-Frame-Options: DENY`, server timeouts.
 - `apps/api/test/chaos.test.ts`: starts its own `redis-server`, kills it in the
   middle of the service, checks orders are still taken, events wait and are

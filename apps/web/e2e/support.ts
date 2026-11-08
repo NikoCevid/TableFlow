@@ -237,6 +237,36 @@ export async function extraWaiter(label: string): Promise<{ userId: string; emai
 }
 
 /**
+ * A user of its own with the seed password, so a spec does not depend on what
+ * another spec did to a seeded account (such as setting up its second factor):
+ * a platform administrator, or an owner of the demo venue.
+ */
+export async function extraUser(
+  kind: 'platform' | 'owner',
+  label: string,
+): Promise<{ userId: string; email: string }> {
+  const email = `${kind}-${label}@kafic-demo.test`;
+  const rows = await query<{ id: string }>(
+    `INSERT INTO users (id, email, name, is_platform_admin) VALUES (tf_uuidv7(), $1, $2, $3) RETURNING id`,
+    [email, `${kind} ${label}`, kind === 'platform'],
+  );
+  const userId = rows[0]?.id ?? '';
+  await sql(
+    `INSERT INTO user_credentials (user_id, password_hash)
+     SELECT $1, c.password_hash FROM user_credentials c JOIN users u ON u.id = c.user_id
+      WHERE u.email = $2`,
+    [userId, seed.waiter],
+  );
+  if (kind === 'owner') {
+    await sql(
+      `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES (tf_uuidv7(), $1, $2, 'OWNER')`,
+      [await demoVenueId(), userId],
+    );
+  }
+  return { userId, email };
+}
+
+/**
  * Replaces the active code of a table with the same row changes the API's
  * rotation makes, in one transaction: the old code ROTATED (still valid until
  * the grace period ends, if one is given; without one, older codes still in a

@@ -37,10 +37,21 @@ export default defineConfig({
     {
       // Staff: tablet first.
       name: 'tablet',
-      testIgnore: /(guest|admin)\.spec\.ts/,
+      testIgnore: /(guest|admin|floor-plan)\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1180, height: 820 },
+        hasTouch: true,
+        ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
+      },
+    },
+    {
+      // The floor plan editor: on a tablet, by finger (A-183).
+      name: 'floor-plan',
+      testMatch: /floor-plan\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 800 },
         hasTouch: true,
         ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
       },
