@@ -132,8 +132,10 @@ export function GuestProvider({ children }: { readonly children: ReactNode }) {
     let cancelled = false;
     call(api().GET('/api/v1/guest/session')).then(
       (session) => {
-        if (cancelled) return;
+        // The server confirmed a session in this tab, even if this effect was
+        // superseded (a remount): a later "gone" is then an ended session.
         rememberSession(true);
+        if (cancelled) return;
         setState({ status: 'ready', session });
       },
       (error: unknown) => {

@@ -366,6 +366,8 @@ test.describe('guest', () => {
     await expectAccessible(page);
 
     await scan(page, 3);
+    // The session is in place (not only the URL) before it is ended.
+    await expect(page.getByText('Stol 4')).toBeVisible();
     // The waiter's manager replaces the table's code: the session ends with it.
     await sql(
       `UPDATE qr_codes SET status = 'REVOKED' WHERE status = 'ACTIVE'
