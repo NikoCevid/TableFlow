@@ -215,10 +215,18 @@ test.describe('failures', () => {
     const { tableId, token } = await tableWithCode(await demoVenueId(), number);
     const context = await guestPhone(browser);
     const page = await context.newPage();
+    // What is tested is the check before sending. A live page also learns it
+    // from its socket or its next menu read; those are switched off here.
+    await context.routeWebSocket('**/api/v1/realtime/**', (ws) => {
+      void ws.close();
+    });
+    await context.route('**/api/v1/realtime/**', (route) => route.abort());
     try {
       await page.goto(`/t/${token}`);
       await expect(page).toHaveURL(/\/menu$/);
       await addEspresso(page);
+      await expect(page.getByRole('button', { name: /^Pošalji narudžbu/ })).toBeEnabled();
+      await context.route('**/api/v1/guest/menu', (route) => route.abort());
       // The guest's cookie as it is now (an old tab or a script would still hold it).
       const kept = await context.cookies();
       // The session's time runs out while the basket is open.

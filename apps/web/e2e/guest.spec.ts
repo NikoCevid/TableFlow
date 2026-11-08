@@ -335,6 +335,10 @@ test.describe('guest', () => {
     await scan(page, 7);
     await addToCart(page, 'Sok od jabuke');
     await page.getByRole('link', { name: /^Košarica/ }).click();
+    await expect(orderButton(page)).toBeEnabled();
+    // What is tested is the server's refusal: the live menu, which would usually
+    // tell the phone first, is held back (the test "marks a product sold out" shows it).
+    await page.route('**/api/v1/guest/menu', (route) => route.abort());
     await sql(
       `UPDATE products SET available = false, version = version + 1 WHERE name_i18n->>'hr' = 'Sok od jabuke'`,
     );
