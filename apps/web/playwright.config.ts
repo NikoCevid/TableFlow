@@ -37,7 +37,7 @@ export default defineConfig({
     {
       // Staff: tablet first.
       name: 'tablet',
-      testIgnore: /(guest|admin|floor-plan)\.spec\.ts/,
+      testIgnore: /(guest|admin|floor-plan|board-plan)\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1180, height: 820 },
@@ -49,6 +49,18 @@ export default defineConfig({
       // The floor plan editor: on a tablet, by finger (A-183).
       name: 'floor-plan',
       testMatch: /floor-plan\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 800 },
+        hasTouch: true,
+        ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
+      },
+    },
+    {
+      // The board by tables (A-187), on the plan the floor plan spec published.
+      name: 'board-plan',
+      testMatch: /board-plan\.spec\.ts/,
+      dependencies: ['floor-plan'],
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1280, height: 800 },

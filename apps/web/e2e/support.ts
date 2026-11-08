@@ -32,13 +32,33 @@ export async function signIn(page: Page, email: string): Promise<void> {
   await page.getByRole('button', { name: 'Prijava' }).click();
 }
 
-/** Signed in as the waiter (no second factor for this role), on the board of the demo venue. */
-export async function openBoardAsWaiter(page: Page, live = true): Promise<void> {
+/**
+ * Signed in as the waiter (no second factor for this role), on the board of the
+ * demo venue, in the view asked for: the list by default, whether or not a spec
+ * before this one published a floor plan (which opens the board on the plan).
+ */
+export async function openBoardAsWaiter(
+  page: Page,
+  live = true,
+  view: 'list' | 'plan' = 'list',
+): Promise<void> {
   await signIn(page, seed.waiter);
   await expect(page.getByRole('heading', { name: 'Odaberite lokal' })).toBeVisible();
   await page.getByRole('link', { name: 'Otvori narudžbe' }).click();
   await expect(page.getByRole('heading', { name: 'Narudžbe', level: 1 })).toBeVisible();
   if (live) await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'connected');
+  // The list's columns, or the switch a venue with a plan has: the board has loaded.
+  const views = page.getByRole('group', { name: 'Prikaz' });
+  await expect(page.locator('[data-column="PENDING"]').or(views)).toBeVisible();
+  if (view === 'plan') {
+    await expect(views.getByRole('button', { name: 'Tlocrt' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  } else if ((await views.count()) > 0) {
+    await views.getByRole('button', { name: 'Popis' }).click();
+    await expect(page.locator('[data-column="PENDING"]')).toBeVisible();
+  }
 }
 
 /** A guest at a table of the demo venue, talking to the API like the guest web app will. */
