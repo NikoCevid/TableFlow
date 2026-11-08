@@ -14,8 +14,10 @@ import {
   createUser,
   createVenue,
   placeOrder,
+  scan,
   seatGuest,
   signIn,
+  tokenOfQrUrl,
 } from './support/harness.ts';
 
 let t: TestApp;
@@ -462,6 +464,72 @@ describe('real tables', () => {
     ).toContain(tableId);
   });
 
+  it('a table made from the plan waits for its publication: no guest until then (A-186)', async () => {
+    const s = await scene();
+    const created = await platform.post(`${s.base}/tables`).set(browser).send({ number: '21' });
+    expect(created.status).toBe(201);
+    expect(created.body.table).toMatchObject({ active: false, awaitingFloorPlan: true });
+    const tableId = created.body.table.id as string;
+    const token = tokenOfQrUrl(created.body.qrCode.url as string);
+    const refused = await scan(t, token);
+    expect(refused.status).toBe(404);
+    expect(refused.body.error.code).toBe('QR_INVALID');
+
+    // Saving the draft changes nothing; publishing the plan opens the table.
+    const plan = await s.plan();
+    const saved = await s.save(plan.id, plan.version, [tableElement(tableId)]);
+    const row = async () =>
+      (
+        await t.db.owner.query<{ active: boolean; awaiting_floor_plan: boolean; version: number }>(
+          'SELECT active, awaiting_floor_plan, version FROM tables WHERE id = $1',
+          [tableId],
+        )
+      ).rows[0];
+    expect(await row()).toEqual({ active: false, awaiting_floor_plan: true, version: 0 });
+    const published = await s.act(plan.id, 'publish', saved.body.version as number);
+    expect(published.status).toBe(200);
+    expect(await row()).toEqual({ active: true, awaiting_floor_plan: false, version: 1 });
+    expect((await scan(t, token)).status).toBe(201);
+    const entry = await t.db.owner.query<{ actor_type: string; after: unknown }>(
+      `SELECT actor_type, after FROM audit_logs WHERE entity_id = $1 AND action = 'table.updated'`,
+      [tableId],
+    );
+    expect(entry.rows).toEqual([
+      { actor_type: 'PLATFORM', after: expect.objectContaining({ active: true }) as unknown },
+    ]);
+  });
+
+  it('a waiting table the owner switches on waits no more: switched off again, a publication leaves it off', async () => {
+    const s = await scene();
+    const tableId = await s.tableFor();
+    const url = `${API}/venues/${s.venue.venueId}/tables/${tableId}`;
+    const on = await s.owner.patch(url).set(browser).set('If-Match', '"0"').send({ active: true });
+    expect(on.status).toBe(200);
+    expect(on.body).toMatchObject({ active: true, awaitingFloorPlan: false });
+    const off = await s.owner
+      .patch(url)
+      .set(browser)
+      .set('If-Match', '"1"')
+      .send({ active: false });
+    expect(off.status).toBe(200);
+    expect(off.body).toMatchObject({ active: false, awaitingFloorPlan: false });
+
+    await s.published(tableId);
+    const after = await t.db.owner.query<{ active: boolean; awaiting_floor_plan: boolean }>(
+      'SELECT active, awaiting_floor_plan FROM tables WHERE id = $1',
+      [tableId],
+    );
+    expect(after.rows).toEqual([{ active: false, awaiting_floor_plan: false }]);
+  });
+
+  it('the database keeps a waiting table inactive', async () => {
+    const s = await scene();
+    const tableId = await s.tableFor();
+    await expect(
+      t.db.owner.query('UPDATE tables SET active = true WHERE id = $1', [tableId]),
+    ).rejects.toThrow(/tables_awaiting_floor_plan_check/);
+  });
+
   it('a table is changed with the usual rules, as PLATFORM', async () => {
     const s = await scene();
     const tableId = await s.tableFor();
@@ -508,11 +576,11 @@ describe('real tables', () => {
     const plan = await s.plan();
     const saved = await s.save(plan.id, plan.version, [tableElement(stays), tableElement(goes)]);
     const published = await s.act(plan.id, 'publish', saved.body.version as number);
-    // By the owner, through the venue's own route.
+    // By the owner, through the venue's own route (version 1: the publication switched it on).
     const removed = await s.owner
       .delete(`${API}/venues/${s.venue.venueId}/tables/${goes}`)
       .set(browser)
-      .set('If-Match', '"0"');
+      .set('If-Match', '"1"');
     expect(removed.status).toBe(204);
 
     const view = await staffView(s);

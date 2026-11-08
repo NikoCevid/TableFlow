@@ -505,6 +505,7 @@ export class FloorPlansService {
         where: { id: planId, venueId: actor.venueId, deletedAt: null },
         data: { state: 'LOCKED', publishedNumber: number, version },
       });
+      await this.activateWaitingTables(tx, actor, document, meta);
       await this.record(tx, actor, meta, 'floor_plan.published', planId, {
         before: { state: 'UNLOCKED', published_number: plan.publishedNumber },
         after: {
@@ -717,6 +718,46 @@ export class FloorPlansService {
           reason: 'table_on_another_floor_plan',
           table_ids: [...new Set(taken.map((placement) => placement.tableId))],
         },
+      });
+    }
+  }
+
+  /**
+   * Tables made on the editor go live with the plan that places them (A-186).
+   * Only those: a table the venue switched off itself stays off.
+   */
+  private async activateWaitingTables(
+    tx: TransactionClient,
+    actor: PlatformVenueActor,
+    document: FloorPlanDocument,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const tableIds = tablesOf(document).map((table) => table.tableId);
+    if (tableIds.length === 0) return;
+    const waiting = await tx.table.findMany({
+      where: {
+        venueId: actor.venueId,
+        id: { in: tableIds },
+        deletedAt: null,
+        awaitingFloorPlan: true,
+      },
+      select: { id: true },
+    });
+    for (const table of waiting) {
+      await tx.table.updateMany({
+        where: { id: table.id, venueId: actor.venueId, awaitingFloorPlan: true },
+        data: { active: true, awaitingFloorPlan: false, version: { increment: 1 } },
+      });
+      await this.audit.record(tx, {
+        venueId: actor.venueId,
+        actorType: 'PLATFORM',
+        actorUserId: actor.userId,
+        action: 'table.updated',
+        entityType: 'table',
+        entityId: table.id,
+        before: { active: false, awaitingFloorPlan: true },
+        after: { active: true, awaitingFloorPlan: false },
+        meta,
       });
     }
   }

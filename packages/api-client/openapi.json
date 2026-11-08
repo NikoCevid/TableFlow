@@ -3980,6 +3980,9 @@
                       "orderingEnabled": {
                         "type": "boolean"
                       },
+                      "awaitingFloorPlan": {
+                        "type": "boolean"
+                      },
                       "version": {
                         "type": "integer",
                         "minimum": -9007199254740991,
@@ -4007,6 +4010,7 @@
                       "area",
                       "active",
                       "orderingEnabled",
+                      "awaitingFloorPlan",
                       "version",
                       "createdAt",
                       "updatedAt",
@@ -4208,6 +4212,9 @@
                         "orderingEnabled": {
                           "type": "boolean"
                         },
+                        "awaitingFloorPlan": {
+                          "type": "boolean"
+                        },
                         "version": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -4235,6 +4242,7 @@
                         "area",
                         "active",
                         "orderingEnabled",
+                        "awaitingFloorPlan",
                         "version",
                         "createdAt",
                         "updatedAt",
@@ -4541,6 +4549,9 @@
                     "orderingEnabled": {
                       "type": "boolean"
                     },
+                    "awaitingFloorPlan": {
+                      "type": "boolean"
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -4568,6 +4579,7 @@
                     "area",
                     "active",
                     "orderingEnabled",
+                    "awaitingFloorPlan",
                     "version",
                     "createdAt",
                     "updatedAt",
@@ -4780,6 +4792,9 @@
                     "orderingEnabled": {
                       "type": "boolean"
                     },
+                    "awaitingFloorPlan": {
+                      "type": "boolean"
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -4807,6 +4822,7 @@
                     "area",
                     "active",
                     "orderingEnabled",
+                    "awaitingFloorPlan",
                     "version",
                     "createdAt",
                     "updatedAt",
@@ -6626,6 +6642,9 @@
                       "orderingEnabled": {
                         "type": "boolean"
                       },
+                      "awaitingFloorPlan": {
+                        "type": "boolean"
+                      },
                       "version": {
                         "type": "integer",
                         "minimum": -9007199254740991,
@@ -6653,6 +6672,7 @@
                       "area",
                       "active",
                       "orderingEnabled",
+                      "awaitingFloorPlan",
                       "version",
                       "createdAt",
                       "updatedAt",
@@ -6854,6 +6874,9 @@
                         "orderingEnabled": {
                           "type": "boolean"
                         },
+                        "awaitingFloorPlan": {
+                          "type": "boolean"
+                        },
                         "version": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -6881,6 +6904,7 @@
                         "area",
                         "active",
                         "orderingEnabled",
+                        "awaitingFloorPlan",
                         "version",
                         "createdAt",
                         "updatedAt",
@@ -7163,7 +7187,7 @@
             "cookie": []
           }
         ],
-        "summary": "Create a table together with its QR code (the QR URL is returned once)",
+        "summary": "Create a table together with its QR code (the QR URL is returned once). It is inactive until a published floor plan places it.",
         "tags": [
           "PlatformFloorPlans",
           "floor-plans"
@@ -7279,6 +7303,9 @@
                     "orderingEnabled": {
                       "type": "boolean"
                     },
+                    "awaitingFloorPlan": {
+                      "type": "boolean"
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -7306,6 +7333,7 @@
                     "area",
                     "active",
                     "orderingEnabled",
+                    "awaitingFloorPlan",
                     "version",
                     "createdAt",
                     "updatedAt",

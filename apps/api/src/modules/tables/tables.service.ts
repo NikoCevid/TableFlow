@@ -34,6 +34,7 @@ const TABLE_SELECT = {
   area: true,
   active: true,
   orderingEnabled: true,
+  awaitingFloorPlan: true,
   version: true,
   createdAt: true,
   updatedAt: true,
@@ -47,6 +48,8 @@ export interface TableView {
   readonly area: string | null;
   readonly active: boolean;
   readonly orderingEnabled: boolean;
+  /** Made on the floor plan editor: inactive until a published plan places it (A-186). */
+  readonly awaitingFloorPlan: boolean;
   readonly version: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -377,7 +380,12 @@ export class TablesService {
     principal: VenueActor,
     input: CreateTableInput,
     meta: RequestMeta,
+    options: {
+      /** Made on the floor plan editor: inactive until a published plan places it. */
+      readonly awaitingFloorPlan?: boolean;
+    } = {},
   ): Promise<{ table: TableView; qrCode: NewQrCodeView }> {
+    const awaiting = options.awaitingFloorPlan === true;
     const code = await this.prepareCode(principal.venueId);
     const tableId = uuidv7();
     const now = this.clock.now();
@@ -404,8 +412,9 @@ export class TablesService {
               name: input.name ?? null,
               capacity: input.capacity ?? null,
               area: input.area ?? null,
-              active: input.active ?? true,
+              active: awaiting ? false : (input.active ?? true),
               orderingEnabled: input.orderingEnabled ?? true,
+              awaitingFloorPlan: awaiting,
               createdAt: now,
             },
           ],
@@ -432,6 +441,7 @@ export class TablesService {
             area: created.area,
             active: created.active,
             orderingEnabled: created.orderingEnabled,
+            ...(awaiting ? { awaitingFloorPlan: true } : {}),
           },
           meta,
         });
@@ -499,7 +509,12 @@ export class TablesService {
         const data = Object.fromEntries(changed) as UpdateTableInput;
         await tx.table.updateMany({
           where: { id: tableId, venueId: principal.venueId, deletedAt: null },
-          data: { ...data, version: { increment: 1 } },
+          // Switched on or off by hand: it no longer waits for a floor plan.
+          data: {
+            ...data,
+            ...(data.active === undefined ? {} : { awaitingFloorPlan: false }),
+            version: { increment: 1 },
+          },
         });
         const after = await tx.table.findFirst({
           where: { id: tableId, venueId: principal.venueId },

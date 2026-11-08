@@ -464,7 +464,7 @@ export interface paths {
     /** The tables of the venue, to place them on a floor plan */
     get: operations['PlatformFloorPlansController_listTables'];
     put?: never;
-    /** Create a table together with its QR code (the QR URL is returned once) */
+    /** Create a table together with its QR code (the QR URL is returned once). It is inactive until a published floor plan places it. */
     post: operations['PlatformFloorPlansController_createTable'];
     delete?: never;
     options?: never;
@@ -2846,6 +2846,7 @@ export interface operations {
             area: string | null;
             active: boolean;
             orderingEnabled: boolean;
+            awaitingFloorPlan: boolean;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -2934,6 +2935,7 @@ export interface operations {
               area: string | null;
               active: boolean;
               orderingEnabled: boolean;
+              awaitingFloorPlan: boolean;
               version: number;
               /** Format: date-time */
               createdAt: string;
@@ -3066,6 +3068,7 @@ export interface operations {
             area: string | null;
             active: boolean;
             orderingEnabled: boolean;
+            awaitingFloorPlan: boolean;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -3261,6 +3264,7 @@ export interface operations {
             area: string | null;
             active: boolean;
             orderingEnabled: boolean;
+            awaitingFloorPlan: boolean;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -3916,6 +3920,7 @@ export interface operations {
             area: string | null;
             active: boolean;
             orderingEnabled: boolean;
+            awaitingFloorPlan: boolean;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -4004,6 +4009,7 @@ export interface operations {
               area: string | null;
               active: boolean;
               orderingEnabled: boolean;
+              awaitingFloorPlan: boolean;
               version: number;
               /** Format: date-time */
               createdAt: string;
@@ -4274,6 +4280,7 @@ export interface operations {
             area: string | null;
             active: boolean;
             orderingEnabled: boolean;
+            awaitingFloorPlan: boolean;
             version: number;
             /** Format: date-time */
             createdAt: string;

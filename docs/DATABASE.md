@@ -256,6 +256,11 @@ trigger where they can be updated. Runtime role: `floor_plans` no DELETE (soft
 delete); `floor_plan_revisions` everything but TRUNCATE; `floor_plan_revision_tables`
 no UPDATE.
 
+`20261108120000_tables_awaiting_floor_plan` (A-186): `tables.awaiting_floor_plan`
+(boolean, default false), set on a table made on the editor until a publication
+places it; CHECK `NOT awaiting_floor_plan OR NOT active`. Additive, existing rows
+false.
+
 ### Menu versions
 
 `20261107130000_menu_versions` (A-184): `menu_versions (venue_id PK, version)`,

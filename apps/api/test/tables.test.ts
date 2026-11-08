@@ -106,6 +106,7 @@ describe('POST /venues/:venueId/tables', () => {
     expect(Object.keys(table).sort()).toEqual([
       'active',
       'area',
+      'awaitingFloorPlan',
       'capacity',
       'createdAt',
       'hasActiveQrCode',

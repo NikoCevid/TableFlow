@@ -289,6 +289,9 @@ model Table {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+  /// Made on the floor plan editor: inactive until a published plan places it (A-186).
+  /// Last column: added by migration 20261108120000.
+  awaitingFloorPlan Boolean @default(false) @map("awaiting_floor_plan")
 
   venue         Venue          @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   qrCodes       QrCode[]

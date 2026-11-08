@@ -322,6 +322,8 @@ export const tableViewSchema = z
     area: z.string().nullable(),
     active: z.boolean(),
     orderingEnabled: z.boolean(),
+    /** Made on the floor plan editor: inactive until a published plan places it (A-186). */
+    awaitingFloorPlan: z.boolean(),
     version: z.number().int(),
     createdAt: isoDateTime,
     updatedAt: isoDateTime,

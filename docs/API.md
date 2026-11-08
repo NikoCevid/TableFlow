@@ -196,6 +196,8 @@ Rules enforced by the server:
   like an unknown one, its sessions are suspended). `orderingEnabled: false`
   pauses ordering on that table only.
 - A table view has `hasActiveQrCode` and no code details; those need `qr.manage`.
+  `awaitingFloorPlan: true`: made on the floor plan editor and inactive until the
+  plan is published (A-186).
 - Creating a table also creates its QR code. The response's `qrCode.url`
   (`<web origin>/t/<token>`) is **shown once**; afterwards only the image
   contains it.
@@ -303,6 +305,9 @@ The document:
   whatever version was sent.
 - Rate limit `floorPlanWritePerUser` 600 / 10 min (fails open); creating a table
   `qrGeneratePerUser`.
+- A table created here is `active: false, awaitingFloorPlan: true` (A-186): its QR
+  code answers `QR_INVALID` until a publication places it, which switches it on.
+  `PATCH` with `active` (here or on the venue's route) ends the wait.
 
 ## Menu administration (`/venues/:venueId`)
 

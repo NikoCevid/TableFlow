@@ -123,7 +123,8 @@ export class PlatformFloorPlansController {
   @RateLimit({ rule: 'qrGeneratePerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     tag: 'floor-plans',
-    summary: 'Create a table together with its QR code (the QR URL is returned once)',
+    summary:
+      'Create a table together with its QR code (the QR URL is returned once). It is inactive until a published floor plan places it.',
     body: createTableSchema,
     status: 201,
     response: createdTableSchema,
@@ -135,7 +136,7 @@ export class PlatformFloorPlansController {
     @Body(new ZodPipe(createTableSchema)) body: CreateTableInput,
     @Meta() meta: RequestMeta,
   ) {
-    return this.tables.create(actorOf(session, venueId), body, meta);
+    return this.tables.create(actorOf(session, venueId), body, meta, { awaitingFloorPlan: true });
   }
 
   @Patch('tables/:tableId')

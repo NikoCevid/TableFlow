@@ -16,11 +16,11 @@ export const FLOOR_PLAN_LIMITS = {
   label: { min: 1, max: 60 },
 } as const;
 
-/** What a new floor plan starts from: 20 m by 12 m, empty. */
+/** What a new floor plan starts from: 12 m by 8 m, a café's room, empty. */
 export const EMPTY_FLOOR_PLAN_DOCUMENT = {
   schemaVersion: 1,
-  width: 2000,
-  height: 1200,
+  width: 1200,
+  height: 800,
   elements: [],
 } as const;
 
