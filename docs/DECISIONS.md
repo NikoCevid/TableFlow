@@ -1063,6 +1063,24 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   this answer, because what decides it is real time: Prisma waits at most 2 s for a
   free connection (measured: P2028, "unable to start a transaction in the given
   time").
+- **A-186 The floor plan editor; a table made on the plan waits for its
+  publication.** The editor is a page of the platform administration only
+  (`/platform/venues/:venueId/floor-plans`); owners and staff have the read-only
+  plan. It is plain SVG with Pointer Events (one finger or the mouse moves, two
+  fingers pinch and pan), no new library. Its logic (geometry, snapping to a 10 cm
+  grid, rotation in 15° steps, staying inside the room, undo/redo of 100 steps) is
+  pure functions in `apps/web/src/lib/floor-plan`, tested on their own; the shapes
+  are `FloorPlanShape` in `packages/ui`, coloured by `--tf-fp-*` tokens. An unlocked
+  plan saves its draft by itself 0.7 s after the last change (If-Match); a 409
+  stops saving and offers to load the newer version, never overwriting it. "Zaključaj
+  i objavi" first saves what is pending. A table added from the plan is created at
+  once, QR code included, but `active = false` with `tables.awaiting_floor_plan =
+true` (a CHECK keeps such a table inactive): its code answers like an unknown one
+  until a publication places it, which switches it on in the same transaction
+  (audited `table.updated` as PLATFORM). An owner who switches a waiting table on or
+  off by hand ends the wait, and a later publication leaves it as they set it. A
+  new space is 12 m × 8 m; the room's size can be changed, never below what is
+  placed in it.
 
 ### Configuration
 
