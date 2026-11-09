@@ -171,6 +171,7 @@ describe('policy coverage (deny by default)', () => {
           "PATCH /venues/:venueId/tables/:tableId": "permission(table.write) limits[staffWritePerUser/user]",
           "POST /auth/invitations/accept": "public limits[acceptInvitationPerIp/ip]",
           "POST /auth/invitations/accept-existing": "authenticated limits[acceptInvitationPerIp/ip]",
+          "POST /auth/invitations/preview": "public limits[acceptInvitationPerIp/ip]",
           "POST /auth/login": "public limits[loginPerIp/ip,loginPerEmail/email]",
           "POST /auth/logout": "authenticated pending-mfa-ok",
           "POST /auth/mfa/enroll/confirm": "authenticated pending-mfa-ok limits[mfaVerifyPerSession/session,mfaVerifyPerUser/user]",

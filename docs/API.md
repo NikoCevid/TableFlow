@@ -175,6 +175,11 @@ lastPlatformChange: { at, action, entityType, actorName } | null }`. Counts
   administrator's id and name as they are now (they are not members, so RLS hides
   their user row; the name comes from `audit_platform_actors()`).
 
+`POST /auth/invitations/preview { token }` (public, `acceptInvitationPerIp`): 200
+`{ venueName, role, expiresAt }` of a usable invitation, nothing else about the
+venue; 404 `INVITATION_INVALID` for an unknown, used, revoked or expired one. The
+token travels in the body, never in a URL.
+
 ## Members and invitations (`/venues/:venueId`)
 
 | Method and path                        | Permission       | Body                                | Success                             |

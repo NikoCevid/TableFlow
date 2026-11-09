@@ -191,6 +191,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/auth/invitations/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** What an invitation offers (venue name, role, until when), before accepting it; nothing else */
+    post: operations['AuthController_previewInvitation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/auth/invitations/accept': {
     parameters: {
       query?: never;
@@ -1670,6 +1687,58 @@ export interface operations {
       };
       /** @description RATE_LIMITED */
       429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  AuthController_previewInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          token: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            venueName: string;
+            /** @enum {string} */
+            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            /** Format: date-time */
+            expiresAt: string;
+          };
+        };
+      };
+      /** @description INVITATION_INVALID */
+      404: {
         headers: {
           [name: string]: unknown;
         };

@@ -1391,3 +1391,8 @@ fieldset.row-actions {
   background: #fff;
   border-radius: var(--tf-radius);
 }
+
+.invitation-summary {
+  margin: 0;
+  font-weight: 600;
+}

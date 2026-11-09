@@ -39,6 +39,10 @@ export const acceptInvitationSchema = z
   .object({ token: opaqueTokenSchema, name: singleLineText(1, 200), password: passwordInput })
   .strict();
 
+/** What an invitation is for, before accepting it (the token in the body, never the URL). */
+export const invitationPreviewRequestSchema = z.object({ token: opaqueTokenSchema }).strict();
+export type InvitationPreviewRequest = z.infer<typeof invitationPreviewRequestSchema>;
+
 /** Accepting an invitation as an already signed-in user. */
 export const acceptInvitationExistingSchema = z.object({ token: opaqueTokenSchema }).strict();
 

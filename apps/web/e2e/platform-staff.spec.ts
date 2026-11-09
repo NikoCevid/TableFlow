@@ -70,6 +70,10 @@ test('the waiter opens the link on their own device and sets a password', async 
   try {
     await page.goto(inviteUrl);
     await expect(page.getByRole('heading', { name: 'Pozivnica' })).toBeVisible();
+    // What it is for, before anything is typed.
+    await expect(page.getByTestId('invitation-summary')).toContainText(
+      'Pozvani ste u Kafić Demo kao Konobar · vrijedi do',
+    );
     // The token left the address bar at once.
     await expect.poll(() => page.url()).not.toContain('#token=');
     await page.getByLabel('Vaše ime').fill('Konobar Ivo');

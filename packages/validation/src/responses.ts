@@ -314,6 +314,14 @@ export const invitationViewSchema = z
   .strict();
 
 /**
+ * What an invitation offers, shown before accepting it: the venue's name, the
+ * role and until when. Nothing else about the venue or who sent it.
+ */
+export const invitationPreviewSchema = z
+  .object({ venueName: z.string(), role: z.enum(ROLES), expiresAt: isoDateTime })
+  .strict();
+
+/**
  * A link to set a password (A-189): shown ONCE, as text and as a QR code. Its
  * token is in the URL fragment and stored only as a hash.
  */

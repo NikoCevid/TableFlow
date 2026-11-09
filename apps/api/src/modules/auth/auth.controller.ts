@@ -5,6 +5,9 @@ import {
   acceptInvitationExistingSchema,
   type AcceptInvitationInput,
   acceptInvitationSchema,
+  type InvitationPreviewRequest,
+  invitationPreviewRequestSchema,
+  invitationPreviewSchema,
   type ChangePasswordInput,
   changePasswordSchema,
   type ForgotPasswordInput,
@@ -213,6 +216,24 @@ export class AuthController {
     @Meta() meta: RequestMeta,
   ): Promise<void> {
     await this.mfa.verify(session, body, meta);
+  }
+
+  @Post('invitations/preview')
+  @HttpCode(200)
+  @Public()
+  @RateLimit({ rule: 'acceptInvitationPerIp', by: 'ip', onLimiterFailure: 'open' })
+  @ApiDoc({
+    tag: 'auth',
+    summary:
+      'What an invitation offers (venue name, role, until when), before accepting it; nothing else',
+    response: invitationPreviewSchema,
+    body: invitationPreviewRequestSchema,
+    errors: ['INVITATION_INVALID'],
+  })
+  previewInvitation(
+    @Body(new ZodPipe(invitationPreviewRequestSchema)) body: InvitationPreviewRequest,
+  ) {
+    return this.auth.previewInvitation(body.token);
   }
 
   @Post('invitations/accept')

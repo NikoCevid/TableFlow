@@ -14,6 +14,8 @@ import { type FieldErrors, textOrNull } from '../../../lib/admin/form.ts';
 import { useResource } from '../../../lib/admin/use-resource.ts';
 import { type Me, api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
+import { displayDateTime } from '../../../lib/format.ts';
+import { DEFAULT_TIME_ZONE } from '../../../i18n/locales.ts';
 import { ROUTES, routeForStep, stepFor } from '../../../lib/navigation.ts';
 import { signOut } from '../../../lib/use-staff-session.ts';
 
@@ -43,6 +45,7 @@ export default function InvitationPage() {
     <main id="content" className="auth-page">
       <div className="tf-card auth-card tf-stack">
         <h1>{t('inviteTitle')}</h1>
+        {typeof token === 'string' ? <InvitationSummary token={token} /> : null}
         {token === undefined || state.status === 'loading' ? (
           <p role="status">{tc('loading')}</p>
         ) : null}
@@ -65,6 +68,36 @@ export default function InvitationPage() {
         ) : null}
       </div>
     </main>
+  );
+}
+
+/**
+ * What the invitation is for, before anything is typed: the venue's name, the
+ * role and until when (the server reveals nothing else about the venue).
+ */
+function InvitationSummary({ token }: { readonly token: string }) {
+  const t = useTranslations();
+  const errorText = useErrorText();
+  const { state } = useResource(
+    () => call(api().POST('/api/v1/auth/invitations/preview', { body: { token } })),
+    [token],
+  );
+  if (state.status === 'loading') return null;
+  if (state.status === 'error') {
+    return (
+      <Alert tone="danger" live="alert">
+        {errorText(state.error)}
+      </Alert>
+    );
+  }
+  return (
+    <p className="invitation-summary" data-testid="invitation-summary">
+      {t('account.inviteSummary', {
+        venue: state.value.venueName,
+        role: t(`venues.role.${state.value.role}`),
+        time: displayDateTime(state.value.expiresAt, DEFAULT_TIME_ZONE),
+      })}
+    </p>
   );
 }
 

@@ -710,7 +710,8 @@
     "inviteHasAccount": "Već imate račun s tim e-mailom? Prijavite se, pa ponovno otvorite poveznicu.",
     "email": "E-mail",
     "toVenues": "Na moje lokale",
-    "inviteFinishSignIn": "Prvo dovršite prijavu (drugi korak), pa ponovno otvorite poveznicu iz e-maila."
+    "inviteFinishSignIn": "Prvo dovršite prijavu (drugi korak), pa ponovno otvorite poveznicu iz e-maila.",
+    "inviteSummary": "Pozvani ste u {venue} kao {role} · vrijedi do {time}"
   },
   "platform": {
     "title": "Platforma",

@@ -451,6 +451,18 @@ export class AuthService {
   // Invitations
   // ---------------------------------------------------------------------------
 
+  /** What a usable invitation offers: venue name, role, until when; INVITATION_INVALID otherwise. */
+  async previewInvitation(
+    token: string,
+  ): Promise<{ venueName: string; role: InvitationRow['role']; expiresAt: Date }> {
+    const invitation = await this.usableInvitation(token);
+    return {
+      venueName: invitation.venue_name,
+      role: invitation.role,
+      expiresAt: invitation.expires_at,
+    };
+  }
+
   private async usableInvitation(token: string): Promise<InvitationRow> {
     const invitation = await this.db.resolveInvitation(sha256Hex(token));
     // One answer for unknown, used, revoked and expired invitations.

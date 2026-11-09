@@ -617,3 +617,44 @@ describe('invitation lifetime', () => {
     expect((await accept(expires)).status).toBe(404);
   });
 });
+
+describe('POST /auth/invitations/preview', () => {
+  it("shows the venue's name, the role and until when: nothing else", async () => {
+    const email = freshEmail();
+    // Earlier tests move the clock on: a session of its own.
+    const fresh = await signIn(t, a.owner.email);
+    expect((await invite(fresh, email, 'KITCHEN')).status).toBe(201);
+    await t.drain();
+    const token = tokenFromLastEmail(t, email);
+    const preview = await t
+      .request()
+      .post(`${API}/auth/invitations/preview`)
+      .set(browser)
+      .send({ token });
+    expect(preview.status).toBe(200);
+    expect(Object.keys(preview.body).sort()).toEqual(['expiresAt', 'role', 'venueName']);
+    expect(preview.body).toMatchObject({ role: 'KITCHEN' });
+    const venue = await t.db.owner.query<{ name: string }>(
+      'SELECT name FROM venues WHERE id = $1',
+      [a.venueId],
+    );
+    expect(preview.body.venueName).toBe(venue.rows[0]?.name);
+    // It does not use the invitation up.
+    const accepted = await t
+      .request()
+      .post(`${API}/auth/invitations/accept`)
+      .set(browser)
+      .send({ token, name: 'Pregled', password: PASSWORD });
+    expect(accepted.status).toBe(200);
+    // Once accepted, like unknown, revoked or expired: the same 404.
+    for (const unusable of [token, 'A'.repeat(43)]) {
+      const refused = await t
+        .request()
+        .post(`${API}/auth/invitations/preview`)
+        .set(browser)
+        .send({ token: unusable });
+      expect(refused.status).toBe(404);
+      expect(refused.body.error.code).toBe('INVITATION_INVALID');
+    }
+  });
+});
