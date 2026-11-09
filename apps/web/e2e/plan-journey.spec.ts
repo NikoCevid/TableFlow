@@ -21,7 +21,8 @@ import {
  *   refused), 15 minutes, off the plan, a plan published live: board-plan.spec;
  * - sold out from "Ponuda", seen live by the guest: guest.spec;
  * - orders caught up after the network returns: board.spec "offline";
- * - every API refusal of the floor plan routes: apps/api/test/floor-plans.test.ts.
+ * - every API refusal of the floor plan routes: apps/api/test/floor-plans.test.ts;
+ * - what the platform may set up and never sees (A-188): apps/api/test/platform-setup.test.ts.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -178,13 +179,22 @@ test('an owner cannot change a floor plan through the API either', async ({ page
   expect((await page.request.get(`${API}/venues/${venueId}/floor-plans`)).status()).toBe(200);
 });
 
-test('a platform administrator sees no orders and no staff of the venue', async ({ browser }) => {
+test('a platform administrator sees no orders, events, analytics or audit of the venue (A-188)', async ({
+  browser,
+}) => {
   const admin = await platformAdmin(browser, 'iso');
   try {
     const venue = `${API}/venues/${venueId}`;
-    for (const path of [`${venue}/orders`, `${venue}/members`, `${venue}/events`]) {
+    for (const path of [
+      `${venue}/orders`,
+      `${venue}/events`,
+      `${venue}/analytics?from=2026-01-01&to=2026-01-02`,
+      `${venue}/audit`,
+    ]) {
       expect((await admin.page.request.get(path)).status(), path).toBe(404);
     }
+    // Its staff is for setting it up (A-188); the orders stay closed.
+    expect((await admin.page.request.get(`${venue}/members`)).status()).toBe(200);
     await admin.page.goto(`/venues/${venueId}/orders`);
     await expect(admin.page.getByText('Traženo ne postoji ili vam nije dostupno.')).toBeVisible();
     await expect(admin.page.getByTestId('order-card')).toHaveCount(0);

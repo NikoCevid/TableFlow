@@ -770,7 +770,7 @@ describe('who may do what', () => {
     expect(response.body.error.details).toEqual({ reason: 'venue_inactive' });
   });
 
-  it('the administrator reads nothing else of the venue: orders, guests, staff, settings, analytics', async () => {
+  it('the administrator reads nothing of the orders, guests, events, analytics or audit of the venue (A-188)', async () => {
     const s = await scene();
     const guest = await seatGuest(t, s.owner, s.venue.venueId);
     const placed = await placeOrder(guest.agent, {
@@ -778,14 +778,11 @@ describe('who may do what', () => {
       expectedTotal: 320,
     });
     const venue = `${API}/venues/${s.venue.venueId}`;
+    // Its data, staff, tables and menu are for setting it up (A-188): platform-setup.test.ts.
     for (const path of [
-      venue,
       `${venue}/orders`,
       `${venue}/orders/${placed.body.id as string}`,
       `${venue}/events`,
-      `${venue}/members`,
-      `${venue}/tables`,
-      `${venue}/menu`,
       `${venue}/audit`,
       `${venue}/analytics?from=2026-01-01&to=2026-01-02`,
     ]) {

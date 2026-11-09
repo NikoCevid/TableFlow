@@ -391,9 +391,11 @@ describe('platform administration', () => {
     expect(accepted.status).toBe(200);
     expect(accepted.body.memberships).toMatchObject([{ venueId, role: 'OWNER' }]);
 
-    // The platform administrator has NO access to the venue they created.
-    expect((await admin.get(`${API}/venues/${venueId}`)).status).toBe(404);
-    expect((await admin.get(`${API}/venues/${venueId}/members`)).status).toBe(404);
+    // The platform administrator sets the venue up (A-188) without becoming a
+    // member of it, and never sees its orders.
+    expect((await admin.get(`${API}/venues/${venueId}`)).status).toBe(200);
+    expect((await admin.get(`${API}/venues/${venueId}/members`)).status).toBe(200);
+    expect((await admin.get(`${API}/venues/${venueId}/orders`)).status).toBe(404);
     expect((await admin.get(`${API}/venues`)).body).toEqual([]);
   });
 

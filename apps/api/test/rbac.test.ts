@@ -1,4 +1,9 @@
-import { PERMISSIONS, hasPermission } from '@tableflow/shared';
+import {
+  PERMISSIONS,
+  PLATFORM_SETUP_PERMISSIONS,
+  hasPermission,
+  platformMayUse,
+} from '@tableflow/shared';
 import { ROLES, type Role } from '@tableflow/types';
 import type supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -369,9 +374,49 @@ describe('tenant isolation on every venue route', () => {
     }
   });
 
-  it('a platform administrator gets 404: no implicit access to venue data', async () => {
-    for (const route of venueRoutes()) {
-      expect((await send(platformAdmin, route, a.venueId)).status, label(route)).toBe(404);
+  it('a platform administrator gets the 404 of an outsider wherever the venue is not being set up (A-188)', async () => {
+    const closed = venueRoutes().filter(
+      (route) => route.policy?.kind === 'permission' && !platformMayUse(route.policy.permission),
+    );
+    // Orders, their transitions, events, analytics and the audit log, at least.
+    expect(closed.length).toBeGreaterThanOrEqual(7);
+    for (const route of closed) {
+      const response = await send(platformAdmin, route, a.venueId);
+      expect(response.status, label(route)).toBe(404);
+      expect(response.body.error.code, label(route)).toBe('NOT_FOUND');
+    }
+  });
+
+  it('setting a venue up, a platform administrator gets exactly what its owner gets (A-188)', async () => {
+    const open = venueRoutes().filter(
+      (route) => route.policy?.kind === 'permission' && platformMayUse(route.policy.permission),
+    );
+    expect(open.length).toBeGreaterThan(30);
+    for (const route of open) {
+      const owner = await send(agents.OWNER, route, a.venueId);
+      const platform = await send(platformAdmin, route, a.venueId);
+      expect(platform.status, label(route)).toBe(owner.status);
+    }
+  });
+
+  it('the setup permissions are the reviewed ones: nothing about orders, guests or reports', () => {
+    expect(PLATFORM_SETUP_PERMISSIONS).toEqual([
+      'venue.read',
+      'venue.update',
+      'venue.update_legal',
+      'member.read',
+      'member.invite',
+      'member.disable',
+      'member.change_role',
+      'table.read',
+      'table.write',
+      'qr.manage',
+      'menu.read',
+      'menu.write',
+      'menu.availability',
+    ]);
+    for (const permission of PLATFORM_SETUP_PERMISSIONS) {
+      expect(permission).not.toMatch(/^(order|audit|analytics)./);
     }
   });
 
