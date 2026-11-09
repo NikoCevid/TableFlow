@@ -93,7 +93,8 @@ test.describe.serial('venue administration (manager)', () => {
     await expect(dialog(page)).toBeHidden();
 
     const row = page.locator('[data-testid="menu-product"][data-name="Kremšnita"]');
-    await expect(row).toContainText('3,20');
+    // The price is edited right in the list (A-188): it is the field's value.
+    await expect(row.getByTestId('price-input')).toHaveValue('3,20');
     await expect(row.locator('img.thumb')).toBeVisible();
 
     await row.getByRole('button', { name: 'Uredi' }).click();
@@ -102,7 +103,7 @@ test.describe.serial('venue administration (manager)', () => {
       .getByLabel(/^Cijena/)
       .fill('3,50');
     await dialog(page).getByRole('button', { name: 'Spremi' }).click();
-    await expect(row).toContainText('3,50');
+    await expect(row.getByTestId('price-input')).toHaveValue('3,50');
 
     await row.getByRole('button', { name: 'Označi rasprodano' }).click();
     await expect(row.getByText('Rasprodano', { exact: true })).toBeVisible();
@@ -392,14 +393,14 @@ test.describe.serial('venue administration (manager)', () => {
   });
 });
 
-test('platform administrator opens a venue and invites its owner, but sees no venue data', async ({
+test('platform administrator opens a venue and invites its owner from the console', async ({
   page,
 }) => {
   await signIn(page, seed.platformAdmin);
   await enrolMfa(page);
   await expect(page).toHaveURL(/\/venues$/);
   await page.getByRole('link', { name: 'Platforma' }).click();
-  await expect(page.getByRole('heading', { name: 'Platforma', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Konzola platforme', level: 1 })).toBeVisible();
   await expectAccessible(page);
   await page.getByLabel('Naziv lokala').fill('E2E Bar');
   await page.getByLabel('E-mail vlasnika').fill('vlasnik@e2e-bar.test');

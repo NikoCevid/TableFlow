@@ -201,8 +201,15 @@ test('the platform administrator lays out a space, adds a table and publishes it
   await signIn(page, admin.email);
   await enrolMfa(page);
   await page.goto('/platform');
-  await page.getByRole('link', { name: 'Tlocrt: Kafić Demo' }).click();
-  await expect(page.getByRole('heading', { name: 'Tlocrt · Kafić Demo' })).toBeVisible();
+  // The console: open the venue's workspace, then its floor plan tab (A-188).
+  await page.getByRole('link', { name: 'Otvori: Kafić Demo' }).click();
+  await expect(page.getByTestId('workspace-banner')).toContainText(
+    'Uređujete Kafić Demo kao administrator platforme',
+  );
+  await page
+    .getByRole('navigation', { name: 'Radni prostor' })
+    .getByRole('link', { name: 'Tlocrt' })
+    .click();
   await expect(page.getByText('Lokal još nema tlocrt.', { exact: false })).toBeVisible();
 
   // A space: unlocked at once, with an empty draft.

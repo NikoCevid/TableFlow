@@ -37,7 +37,7 @@ export default defineConfig({
     {
       // Staff: tablet first.
       name: 'tablet',
-      testIgnore: /(guest|admin|floor-plan|board-plan|plan-journey)\.spec\.ts/,
+      testIgnore: /(guest|admin|floor-plan|board-plan|plan-journey|platform-console)\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1180, height: 820 },
@@ -85,6 +85,18 @@ export default defineConfig({
       testMatch: /guest\.spec\.ts/,
       use: {
         ...devices['Pixel 7'],
+        ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
+      },
+    },
+    {
+      // The platform console (A-188): desktop first, at 1280x800 for its
+      // screenshots, after the plan specs so the demo venue has a published plan.
+      name: 'console',
+      testMatch: /platform-console\.spec\.ts/,
+      dependencies: ['board-plan'],
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 800 },
         ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
       },
     },
