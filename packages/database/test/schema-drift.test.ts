@@ -425,7 +425,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.indexes.map((index) => `${table.name}: ${describeIndex(index)}`))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(83);
+    expect(actual.length).toBe(84);
   });
 
   it('has exactly the modelled foreign keys: name, columns, target, actions', async () => {
@@ -491,7 +491,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.foreignKeys.map((key) => format(table.name, key)))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(51);
+    expect(actual.length).toBe(52);
   });
 
   it('there are no sequences: numbering uses counter tables, ids come from the application', async () => {

@@ -187,6 +187,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /platform/venues/:venueId/floor-plans/:planId/publish": "platform_admin limits[floorPlanWritePerUser/user]",
           "POST /platform/venues/:venueId/floor-plans/:planId/unlock": "platform_admin limits[floorPlanWritePerUser/user]",
           "POST /platform/venues/:venueId/floor-plans/tables": "platform_admin limits[qrGeneratePerUser/user]",
+          "POST /platform/venues/:venueId/members/:memberId/login-link": "platform_admin limits[loginLinkPerUser/user]",
           "POST /venues/:venueId/categories": "permission(menu.write) limits[menuWritePerUser/user]",
           "POST /venues/:venueId/invitations": "permission(member.invite) limits[invitePerUser/user]",
           "POST /venues/:venueId/media": "permission(menu.write) limits[mediaWritePerUser/user]",
@@ -221,14 +222,19 @@ describe('policy coverage (deny by default)', () => {
     );
   });
 
-  it('a platform route names a venue only for its floor plans: the exception of A-183 cannot grow', () => {
+  it('a platform route names a venue only for its floor plans and login links (A-183, A-189)', () => {
     const exception = routes.filter(
       (route) => route.path.startsWith('/platform/') && route.path.includes(':venueId'),
     );
     expect(exception.length).toBeGreaterThan(0);
     expect(
       exception
-        .filter((route) => !route.path.startsWith('/platform/venues/:venueId/floor-plans'))
+        .filter(
+          (route) =>
+            !route.path.startsWith('/platform/venues/:venueId/floor-plans') &&
+            // A-189: a new login link for a member, platform only.
+            route.path !== '/platform/venues/:venueId/members/:memberId/login-link',
+        )
         .map(label),
     ).toEqual([]);
   });

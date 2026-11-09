@@ -39,6 +39,8 @@ export interface RateLimits {
   readonly acceptInvitationPerIp: RateLimitRule;
   readonly changePasswordPerUser: RateLimitRule;
   readonly invitePerUser: RateLimitRule;
+  /** New login links a platform administrator issues (A-189). */
+  readonly loginLinkPerUser: RateLimitRule;
   /** Rendering a QR image costs CPU: creating a table and rotating a code. */
   readonly qrGeneratePerUser: RateLimitRule;
   /** Every change of the menu (each takes the venue lock and writes audit rows). */
@@ -91,6 +93,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   acceptInvitationPerIp: { limit: 20, windowSeconds: 15 * MINUTE },
   changePasswordPerUser: { limit: 10, windowSeconds: 15 * MINUTE },
   invitePerUser: { limit: 30, windowSeconds: 60 * MINUTE },
+  loginLinkPerUser: { limit: 30, windowSeconds: 60 * MINUTE },
   qrGeneratePerUser: { limit: 120, windowSeconds: 60 * MINUTE },
   menuWritePerUser: { limit: 600, windowSeconds: 10 * MINUTE },
   mediaWritePerUser: { limit: 300, windowSeconds: 10 * MINUTE },

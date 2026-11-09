@@ -26,6 +26,12 @@ export const DB_ERROR_CODES = {
   MEDIA_IN_USE: 'TF010',
   /** A media asset must be created as a PENDING upload. */
   INVALID_INITIAL_MEDIA: 'TF011',
+  /** A new login link (A-189): no such active member of the venue. */
+  LOGIN_LINK_NO_MEMBER: 'TF012',
+  /** A new login link is never issued for a platform administrator. */
+  LOGIN_LINK_PLATFORM_ADMIN: 'TF013',
+  /** A new login link is never issued for someone who belongs to another venue too. */
+  LOGIN_LINK_OTHER_VENUES: 'TF014',
   /** Order version compare-and-swap lost (standard serialization_failure). */
   VERSION_CONFLICT: '40001',
   /** Caller is not a platform administrator (standard insufficient_privilege). */

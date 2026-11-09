@@ -26,6 +26,8 @@ export const MAX_PENDING_INVITATIONS_PER_VENUE = 50;
 
 export const PASSWORD_RESET_TTL_MINUTES = 60;
 export const INVITATION_TTL_DAYS = 7;
+/** A platform administrator's invitation or new login link (A-189): one day, used once. */
+export const PLATFORM_LINK_TTL_HOURS = 24;
 
 /** A session's last_seen_at / sliding expiry is written at most this often. */
 export const SESSION_TOUCH_INTERVAL_SECONDS = 300;

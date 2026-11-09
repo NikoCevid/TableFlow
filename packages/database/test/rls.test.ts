@@ -819,6 +819,8 @@ describe('least privilege of the runtime role', () => {
       { name: 'auth_resolve_session', ...A },
       { name: 'cleanup_expired_auth', ...W },
       { name: 'platform_create_venue', ...A },
+      // A-189: a new login link for a member, with its fence.
+      { name: 'platform_issue_login_link', ...A },
       { name: 'platform_list_venues', ...A },
       // A-188: the console's list, with table counts and whether a plan is published.
       { name: 'platform_venue_directory', ...A },
@@ -1378,6 +1380,32 @@ describe('platform functions require a platform administrator', () => {
         (await client.query(`SELECT * FROM platform_venue_directory(NULL, 100, 0)`)).rowCount,
       ).toBeGreaterThanOrEqual(2);
     });
+  });
+
+  it('platform_issue_login_link: only for a platform administrator (A-189)', async () => {
+    for (const ctx of [{}, { venueId: a.venueId, userId: a.ownerUserId }, { userId: uuidv7() }]) {
+      expect(
+        await sqlStateOfRejection(
+          inRolledBackContext(db.app, ctx, (client) =>
+            client.query(
+              `SELECT platform_issue_login_link($1, $2, $3, now(), now() + interval '1 hour')`,
+              [a.venueId, uuidv7(), 'a'.repeat(64)],
+            ),
+          ),
+        ),
+      ).toBe(E.INSUFFICIENT_PRIVILEGE);
+    }
+    // A link longer than a day is refused, even for the platform.
+    expect(
+      await sqlStateOfRejection(
+        inRolledBackContext(db.app, { userId: platformAdminId }, (client) =>
+          client.query(
+            `SELECT platform_issue_login_link($1, $2, $3, now(), now() + interval '25 hours')`,
+            [a.venueId, uuidv7(), 'a'.repeat(64)],
+          ),
+        ),
+      ),
+    ).toBe('22023');
   });
 
   it("audit_platform_actors: names of the current venue's platform actors only (A-188)", async () => {

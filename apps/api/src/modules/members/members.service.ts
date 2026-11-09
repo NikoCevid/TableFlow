@@ -1,18 +1,24 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { TransactionClient } from '@tableflow/database';
+import { DB_ERROR_CODES, type TransactionClient, sqlStateOf } from '@tableflow/database';
 import {
   INVITATION_TTL_DAYS,
   MAX_PENDING_INVITATIONS_PER_VENUE,
+  PLATFORM_LINK_TTL_HOURS,
   canManageRole,
   hasPermission,
   uuidv7,
 } from '@tableflow/shared';
 import type { MemberStatus, Role } from '@tableflow/types';
-import type { CreateInvitationInput, UpdateMemberInput } from '@tableflow/validation';
+import type {
+  CreateInvitationInput,
+  LoginLinkInput,
+  UpdateMemberInput,
+} from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
 import type { RequestMeta } from '../../common/http/request-context.ts';
 import {
+  type PlatformVenueActor,
   type VenueActor,
   actorTypeOf,
   assertPlatformActorStillAllowed,
@@ -42,6 +48,18 @@ export interface InvitationView {
   readonly createdAt: Date;
   readonly expiresAt: Date;
   readonly expired: boolean;
+}
+
+/** A link to set a password, shown once (A-189). */
+export interface SetupLink {
+  readonly url: string;
+  readonly expiresAt: Date;
+  readonly emailed: boolean;
+}
+
+export interface CreatedInvitation extends InvitationView {
+  /** Only for a platform administrator's invitation. */
+  readonly setupLink: SetupLink | null;
 }
 
 interface TargetMember {
@@ -144,14 +162,25 @@ export class MembersService {
   // Invitations
   // ---------------------------------------------------------------------------
 
+  /**
+   * Invites a person (new, or with an account elsewhere: they accept it signed
+   * in, the e-mail must match). Nobody joins without accepting. A platform
+   * administrator's invitation (A-189) lasts 24 hours and comes back as a link,
+   * shown once and drawn as a QR code; it is mailed only when asked for and the
+   * e-mail is set up. Staff invitations last 7 days and are mailed.
+   */
   async invite(
     principal: VenueActor,
     input: CreateInvitationInput,
     meta: RequestMeta,
-  ): Promise<InvitationView> {
+  ): Promise<CreatedInvitation> {
     const token = generateOpaqueToken();
     const now = this.clock.now();
-    const expiresAt = new Date(now.getTime() + INVITATION_TTL_DAYS * 86_400_000);
+    const platform = 'platform' in principal;
+    const expiresAt = new Date(
+      now.getTime() +
+        (platform ? PLATFORM_LINK_TTL_HOURS * 3_600_000 : INVITATION_TTL_DAYS * 86_400_000),
+    );
     const invitationId = uuidv7();
 
     const venueName = await this.db.run(this.context(principal), async (tx) => {
@@ -225,9 +254,12 @@ export class MembersService {
       return venue?.name ?? '';
     });
 
-    this.background.run('invitation_email', () =>
-      this.mailer.sendInvitation(input.email, token, venueName),
-    );
+    const mail = !platform || (input.sendEmail === true && this.mailer.delivers);
+    if (mail) {
+      this.background.run('invitation_email', () =>
+        this.mailer.sendInvitation(input.email, token, venueName, platform ? 'platform' : 'days'),
+      );
+    }
     return {
       id: invitationId,
       email: input.email,
@@ -235,7 +267,77 @@ export class MembersService {
       createdAt: now,
       expiresAt,
       expired: false,
+      setupLink: platform
+        ? { url: this.mailer.invitationLink(token), expiresAt, emailed: mail }
+        : null,
     };
+  }
+
+  /**
+   * "Nova prijava" (A-189): a new single-use link for a member to set their
+   * password, 24 hours. Only a platform administrator, only for a person who
+   * belongs to no other venue and is not a platform administrator (the database
+   * function holds the fence). Older links stop working and every session of
+   * the person ends.
+   */
+  async issueLoginLink(
+    actor: PlatformVenueActor,
+    memberId: string,
+    input: LoginLinkInput,
+    meta: RequestMeta,
+  ): Promise<SetupLink> {
+    const token = generateOpaqueToken();
+    const now = this.clock.now();
+    const expiresAt = new Date(now.getTime() + PLATFORM_LINK_TTL_HOURS * 3_600_000);
+    let issued: { email: string; venueName: string };
+    try {
+      issued = await this.db.run(this.context(actor), async (tx) => {
+        await this.lockVenue(tx, actor.venueId);
+        await assertPlatformActorStillAllowed(tx, actor);
+        const userId = await this.db.platformIssueLoginLink(tx, {
+          venueId: actor.venueId,
+          memberId,
+          tokenHash: sha256Hex(token),
+          now,
+          expiresAt,
+        });
+        // The token stays out of the audit trail; who issued it, when and for whom do not.
+        await this.audit.record(tx, {
+          venueId: actor.venueId,
+          actorType: 'PLATFORM',
+          actorUserId: actor.userId,
+          action: 'member.login_link_issued',
+          entityType: 'venue_member',
+          entityId: memberId,
+          after: { expires_at: expiresAt.toISOString(), sessions_ended: true },
+          meta,
+        });
+        const member = await tx.venueMember.findFirst({
+          where: { id: memberId, venueId: actor.venueId, userId },
+          select: { user: { select: { email: true } }, venue: { select: { name: true } } },
+        });
+        return { email: member?.user.email ?? '', venueName: member?.venue.name ?? '' };
+      });
+    } catch (error) {
+      const state = sqlStateOf(error);
+      if (state === DB_ERROR_CODES.LOGIN_LINK_NO_MEMBER) throw new AppError('NOT_FOUND');
+      if (state === DB_ERROR_CODES.LOGIN_LINK_PLATFORM_ADMIN) {
+        throw new AppError('CONFLICT', { details: { reason: 'login_link_platform_admin' } });
+      }
+      if (state === DB_ERROR_CODES.LOGIN_LINK_OTHER_VENUES) {
+        throw new AppError('CONFLICT', { details: { reason: 'login_link_other_venues' } });
+      }
+      throw error;
+    }
+    // Their open connections start over: every session of theirs has ended.
+    this.realtime.endMember(memberId);
+    const mail = input.sendEmail === true && this.mailer.delivers && issued.email !== '';
+    if (mail) {
+      this.background.run('login_link_email', () =>
+        this.mailer.sendLoginLink(issued.email, token, issued.venueName),
+      );
+    }
+    return { url: this.mailer.passwordResetLink(token), expiresAt, emailed: mail };
   }
 
   /** Pending invitations (not accepted, not revoked). The token is never returned. */

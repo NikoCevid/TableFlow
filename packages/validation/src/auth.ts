@@ -43,8 +43,21 @@ export const acceptInvitationSchema = z
 export const acceptInvitationExistingSchema = z.object({ token: opaqueTokenSchema }).strict();
 
 export const createInvitationSchema = z
-  .object({ email: emailSchema, role: z.enum(ROLES) })
+  .object({
+    email: emailSchema,
+    role: z.enum(ROLES),
+    /**
+     * A platform administrator's invitation (A-189) is shown as a link and a QR
+     * code; this also mails it, when the platform's e-mail is set up. Staff
+     * invitations are always mailed.
+     */
+    sendEmail: z.boolean().optional(),
+  })
   .strict();
+
+/** A new login link for a person (A-189). */
+export const loginLinkSchema = z.object({ sendEmail: z.boolean().optional() }).strict();
+export type LoginLinkInput = z.infer<typeof loginLinkSchema>;
 
 export const updateMemberSchema = z
   .object({ role: z.enum(ROLES).optional(), status: z.enum(['ACTIVE', 'DISABLED']).optional() })

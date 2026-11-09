@@ -313,6 +313,26 @@ export const invitationViewSchema = z
   })
   .strict();
 
+/**
+ * A link to set a password (A-189): shown ONCE, as text and as a QR code. Its
+ * token is in the URL fragment and stored only as a hash.
+ */
+export const setupLinkSchema = z
+  .object({
+    url: z.string(),
+    expiresAt: isoDateTime,
+    /** Also mailed: the platform's e-mail is set up and it was asked for. */
+    emailed: z.boolean(),
+  })
+  .strict();
+
+export const createdInvitationSchema = invitationViewSchema
+  .extend({
+    /** Only for a platform administrator's invitation; staff invitations are mailed. */
+    setupLink: setupLinkSchema.nullable(),
+  })
+  .strict();
+
 export const tableViewSchema = z
   .object({
     id: uuid,

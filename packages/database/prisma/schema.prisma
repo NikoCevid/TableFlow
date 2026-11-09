@@ -158,6 +158,7 @@ model User {
   memberships         VenueMember[]
   invitationsSent     VenueInvitation[]    @relation("InvitationInvitedBy")
   invitationsAccepted VenueInvitation[]    @relation("InvitationAcceptedBy")
+  loginLinksIssued    PasswordResetToken[] @relation("ResetTokenIssuedBy")
   mediaAssets         MediaAsset[]
   ordersAcknowledged  Order[]
   statusChanges       OrderStatusHistory[]
@@ -166,7 +167,7 @@ model User {
   sessions            UserSession[]
   mfaFactor           MfaFactor?
   mfaRecoveryCodes    MfaRecoveryCode[]
-  passwordResetTokens PasswordResetToken[]
+  passwordResetTokens PasswordResetToken[] @relation("ResetTokenUser")
   floorPlanRevisions  FloorPlanRevision[]
 
   @@unique([email], where: raw("deleted_at IS NULL"))
@@ -275,25 +276,25 @@ model VenueInvitation {
 // ---------------------------------------------------------------------------
 
 model Table {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  venueId         String    @map("venue_id") @db.Uuid
+  id                String    @id @default(uuid(7)) @db.Uuid
+  venueId           String    @map("venue_id") @db.Uuid
   /// Free-form label ("7", "T2", "Šank 1"). Reusable after soft delete.
-  number          String
-  name            String?
-  capacity        Int?
-  area            String?
-  active          Boolean   @default(true)
+  number            String
+  name              String?
+  capacity          Int?
+  area              String?
+  active            Boolean   @default(true)
   /// Lets a manager pause ordering on one table without deactivating it.
-  orderingEnabled Boolean   @default(true) @map("ordering_enabled")
-  version         Int       @default(0)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+  orderingEnabled   Boolean   @default(true) @map("ordering_enabled")
+  version           Int       @default(0)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
   /// Made on the floor plan editor: inactive until a published plan places it (A-186).
   /// Last column: added by migration 20261108120000.
-  awaitingFloorPlan Boolean @default(false) @map("awaiting_floor_plan")
+  awaitingFloorPlan Boolean   @default(false) @map("awaiting_floor_plan")
 
-  venue         Venue          @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  venue         Venue                    @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   qrCodes       QrCode[]
   guestSessions GuestSession[]
   orders        Order[]
@@ -906,17 +907,21 @@ model MfaRecoveryCode {
 
 /// Single-use password reset token (SHA-256 of the token), valid 60 minutes.
 model PasswordResetToken {
-  id        String    @id @default(uuid(7)) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  tokenHash String    @unique @map("token_hash") @db.Char(64)
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
-  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id             String    @id @default(uuid(7)) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash") @db.Char(64)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt         DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// A platform administrator who issued it as a new login link (A-189); null: self-service.
+  issuedByUserId String?   @map("issued_by_user_id") @db.Uuid
 
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user     User  @relation("ResetTokenUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  issuedBy User? @relation("ResetTokenIssuedBy", fields: [issuedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([issuedByUserId])
   @@map("password_reset_tokens")
 }
 

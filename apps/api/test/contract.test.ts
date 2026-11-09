@@ -3,6 +3,7 @@ import {
   categoryViewSchema,
   createdTableSchema,
   createdVenueSchema,
+  createdInvitationSchema,
   invitationViewSchema,
   mediaPageSchema,
   mediaViewSchema,
@@ -281,7 +282,7 @@ describe('responses match their documented schemas', () => {
       .set(browser)
       .send({ email: 'new-waiter@example.test', role: 'WAITER' });
     expect(invited.status).toBe(201);
-    conforms(invitationViewSchema, invited.body);
+    conforms(createdInvitationSchema, invited.body);
     conforms(z.array(invitationViewSchema), (await owner.get(`${base}/invitations`)).body);
 
     // Settings.

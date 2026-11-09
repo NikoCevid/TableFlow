@@ -64,6 +64,8 @@ describe('POST /venues/:venueId/invitations', () => {
       createdAt: expect.any(String),
       expiresAt: expect.any(String),
       expired: false,
+      // Staff invitations are mailed; only the platform's come back as a link (A-189).
+      setupLink: null,
     });
     expect(JSON.stringify(response.body)).not.toMatch(/token/i);
     const days =

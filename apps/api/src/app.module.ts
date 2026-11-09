@@ -68,7 +68,10 @@ import {
 } from './modules/floor-plans/floor-plans.controller.ts';
 import { FloorPlansService } from './modules/floor-plans/floor-plans.service.ts';
 import { HealthController } from './modules/health/health.controller.ts';
-import { MembersController } from './modules/members/members.controller.ts';
+import {
+  MembersController,
+  PlatformMembersController,
+} from './modules/members/members.controller.ts';
 import { MembersService } from './modules/members/members.service.ts';
 import { MediaController } from './modules/media/media.controller.ts';
 import { MediaService } from './modules/media/media.service.ts';
@@ -304,6 +307,7 @@ export class AppModule {
         VenuesController,
         PlatformVenuesController,
         MembersController,
+        PlatformMembersController,
         TablesController,
         FloorPlansController,
         PlatformFloorPlansController,

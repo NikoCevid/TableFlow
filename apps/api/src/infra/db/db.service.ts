@@ -255,6 +255,28 @@ export class Db {
     >`SELECT * FROM platform_list_venues(${limit}::integer, ${offset}::integer)`;
   }
 
+  /**
+   * A new login link for a member (A-189), through the one function that holds
+   * the fence; older links retired and sessions ended. Answers the user's id.
+   */
+  async platformIssueLoginLink(
+    tx: TransactionClient,
+    link: {
+      readonly venueId: string;
+      readonly memberId: string;
+      readonly tokenHash: string;
+      readonly now: Date;
+      readonly expiresAt: Date;
+    },
+  ): Promise<string> {
+    const rows = await tx.$queryRaw<{ user_id: string }[]>`
+      SELECT platform_issue_login_link(${link.venueId}::uuid, ${link.memberId}::uuid,
+        ${link.tokenHash}::text, ${link.now}::timestamptz, ${link.expiresAt}::timestamptz) AS user_id`;
+    const userId = rows[0]?.user_id;
+    if (userId === undefined) throw new Error('platform_issue_login_link returned nothing');
+    return userId;
+  }
+
   /** The console's list (A-188): a part of the name, live tables, a published plan. */
   async platformVenueDirectory(
     tx: TransactionClient,

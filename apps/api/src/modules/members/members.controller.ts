@@ -12,21 +12,37 @@ import {
 } from '@nestjs/common';
 import {
   type CreateInvitationInput,
+  type LoginLinkInput,
   createInvitationSchema,
+  createdInvitationSchema,
   invitationViewSchema,
+  loginLinkSchema,
+  setupLinkSchema,
   memberChangeSchema,
   memberViewSchema,
   type UpdateMemberInput,
   updateMemberSchema,
 } from '@tableflow/validation';
-import type { RequestMeta } from '../../common/http/request-context.ts';
+import type { RequestMeta, SessionContext } from '../../common/http/request-context.ts';
 import type { VenueActor } from '../../common/security/staff-access.ts';
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
-import { CurrentActor, Meta, RequirePermission } from '../../common/security/policies.ts';
+import {
+  CurrentActor,
+  CurrentSession,
+  Meta,
+  PlatformAdminOnly,
+  RequirePermission,
+} from '../../common/security/policies.ts';
 import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
-import { type InvitationView, type MemberView, MembersService } from './members.service.ts';
+import {
+  type CreatedInvitation,
+  type InvitationView,
+  type MemberView,
+  MembersService,
+  type SetupLink,
+} from './members.service.ts';
 
 @Controller('venues/:venueId')
 export class MembersController {
@@ -102,14 +118,14 @@ export class MembersController {
     summary: 'Invite a person to the venue',
     body: createInvitationSchema,
     status: 201,
-    response: invitationViewSchema,
+    response: createdInvitationSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'ALREADY_MEMBER', 'CONFLICT', 'RATE_LIMITED'],
   })
   invite(
     @CurrentActor() principal: VenueActor,
     @Body(new ZodPipe(createInvitationSchema)) body: CreateInvitationInput,
     @Meta() meta: RequestMeta,
-  ): Promise<InvitationView> {
+  ): Promise<CreatedInvitation> {
     return this.members.invite(principal, body, meta);
   }
 
@@ -129,5 +145,43 @@ export class MembersController {
     @Meta() meta: RequestMeta,
   ): Promise<void> {
     await this.members.revokeInvitation(principal, invitationId, meta);
+  }
+}
+
+/**
+ * "Nova prijava" (A-189): a platform administrator gives a member of one venue a
+ * new single-use link to set their password. A platform route, like the floor
+ * plans of A-183: no venue member issues these.
+ */
+@Controller('platform/venues/:venueId/members')
+export class PlatformMembersController {
+  constructor(@Inject(MembersService) private readonly members: MembersService) {}
+
+  @Post(':memberId/login-link')
+  @HttpCode(201)
+  @PlatformAdminOnly()
+  @RateLimit({ rule: 'loginLinkPerUser', by: 'user', onLimiterFailure: 'open' })
+  @ApiDoc({
+    tag: 'platform',
+    summary:
+      'A new single-use link (24 h) for a member to set their password; older links stop, sessions end',
+    body: loginLinkSchema,
+    status: 201,
+    response: setupLinkSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT', 'RATE_LIMITED'],
+  })
+  loginLink(
+    @CurrentSession() session: SessionContext,
+    @Param('venueId', new UuidParamPipe()) venueId: string,
+    @Param('memberId', new UuidParamPipe()) memberId: string,
+    @Body(new ZodPipe(loginLinkSchema)) body: LoginLinkInput,
+    @Meta() meta: RequestMeta,
+  ): Promise<SetupLink> {
+    return this.members.issueLoginLink(
+      { platform: true, userId: session.userId, venueId },
+      memberId,
+      body,
+      meta,
+    );
   }
 }

@@ -365,6 +365,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/platform/venues/{venueId}/members/{memberId}/login-link': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** A new single-use link (24 h) for a member to set their password; older links stop, sessions end */
+    post: operations['PlatformMembersController_loginLink'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/tables': {
     parameters: {
       query?: never;
@@ -586,7 +603,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Save the draft of an unlocked floor plan. Requires If-Match. */
+    /** Save the draft of an unlocked floor plan (not audited). Requires If-Match. */
     put: operations['PlatformFloorPlansController_saveDraft'];
     post?: never;
     delete?: never;
@@ -2747,6 +2764,7 @@ export interface operations {
           email: string;
           /** @enum {string} */
           role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+          sendEmail?: boolean;
         };
       };
     };
@@ -2767,6 +2785,12 @@ export interface operations {
             /** Format: date-time */
             expiresAt: string;
             expired: boolean;
+            setupLink: {
+              url: string;
+              /** Format: date-time */
+              expiresAt: string;
+              emailed: boolean;
+            } | null;
           };
         };
       };
@@ -2913,6 +2937,120 @@ export interface operations {
       };
       /** @description CONFLICT */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  PlatformMembersController_loginLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+        memberId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          sendEmail?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            url: string;
+            /** Format: date-time */
+            expiresAt: string;
+            emailed: boolean;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
         headers: {
           [name: string]: unknown;
         };
