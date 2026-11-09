@@ -104,6 +104,15 @@ pnpm db:validate && pnpm db:generate
 `pnpm db:migrate:offline` to apply migrations to a local development database
 and rely on the schema drift test. Do not set these variables in CI.
 
+## Clock drift on Windows (WSL2)
+
+`packages/database/test/worker.test.ts` "tf_uuidv7()" compares the database's
+clock with the test process's, within one second. On Windows, PostgreSQL in a
+WSL2 container can drift from the Windows clock under load (measured here: about
+30 ms every 300 ms, over a second during a full run), and the test fails locally
+while CI passes. Nothing is wrong with the code: run `wsl --shutdown`, start
+Docker Desktop again and run the tests anew.
+
 ## Local database without Docker
 
 ```bash
@@ -359,6 +368,16 @@ no mark on status change) are all caught.
   administrator gets 404 for the venue's orders, members and events and sees no
   board; the board catches up on a plan published while its network was cut.
   Manual checks on real tablets: docs/PILOT.md.
+- `apps/api/test/platform-setup.test.ts` (A-188): what the platform may set up
+  (as PLATFORM in the audit, never a member) and what it never sees; the console's
+  list and search, the overview with the last PLATFORM change only, and the
+  platform's name in the owner's audit log. `rbac.test.ts` generates the 404s
+  outside the setup permissions and "the owner's answer" within them.
+  `apps/web/e2e/platform-console.spec.ts` (project `console`, 1280×800, after
+  `board-plan`): the list and its search, the workspace's tabs, a price edited in
+  the list, the overview naming the change, orders, analytics and audit URLs
+  answering the 404, the owner's audit reading "Platforma (name)". Screenshots
+  10-13.
 - `apps/api/test/http.test.ts`: `X-Frame-Options: DENY`, server timeouts.
 - `apps/api/test/chaos.test.ts`: starts its own `redis-server`, kills it in the
   middle of the service, checks orders are still taken, events wait and are

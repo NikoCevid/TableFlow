@@ -52,7 +52,9 @@ Every route carries exactly one of:
   routes answer the platform 404 like an outsider, and the realtime staff room is
   for members only. The platform is never a member (no membership row, no member
   id). RLS does not narrow it further: the API and the module boundary do, each
-  held by a test generated from the route table.
+  held by a test generated from the route table. In a venue's audit log the
+  platform's changes show as "Platforma (name)": `audit_platform_actors()` gives
+  the names of PLATFORM actors of the current venue only.
 - While a second factor is pending, every route answers 403 `MFA_REQUIRED`
   except the MFA endpoints, `GET /auth/me` (which then lists no memberships) and
   logout. This list is pinned by a test generated from the route table.

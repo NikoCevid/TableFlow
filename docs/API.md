@@ -128,13 +128,13 @@ Notes:
 
 ## Venues
 
-| Method and path          | Access                 | Body / query                                   | Success                                                  |
-| ------------------------ | ---------------------- | ---------------------------------------------- | -------------------------------------------------------- |
-| `GET /venues`            | signed in              |                                                | 200 list of the caller's active memberships              |
-| `GET /venues/:venueId`   | `venue.read`           |                                                | 200 venue, `ETag: "<version>"`                           |
-| `PATCH /venues/:venueId` | `venue.update`         | any subset of the settings, **`If-Match`**     | 200 venue, new `ETag`                                    |
-| `POST /platform/venues`  | platform administrator | `{ name, ownerEmail, ...optional legal data }` | 201 `{ id, name, ownerInvitation }`                      |
-| `GET /platform/venues`   | platform administrator | `?limit=1..100&offset=0..`                     | 200 `[{ id, name, legalName, city, status, createdAt }]` |
+| Method and path          | Access                 | Body / query                                   | Success                                                                                |
+| ------------------------ | ---------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /venues`            | signed in              |                                                | 200 list of the caller's active memberships                                            |
+| `GET /venues/:venueId`   | `venue.read`           |                                                | 200 venue, `ETag: "<version>"`                                                         |
+| `PATCH /venues/:venueId` | `venue.update`         | any subset of the settings, **`If-Match`**     | 200 venue, new `ETag`                                                                  |
+| `POST /platform/venues`  | platform administrator | `{ name, ownerEmail, ...optional legal data }` | 201 `{ id, name, ownerInvitation }`                                                    |
+| `GET /platform/venues`   | platform administrator | `?limit=1..100&offset=0..&q=`                  | 200 `[{ id, name, legalName, city, status, createdAt, tableCount, hasPublishedPlan }]` |
 
 `PATCH` fields: `name`, `address`, `city`, `postalCode`, `contactEmail`,
 `contactPhone`, `timezone`, `acceptanceMode` (`AUTO` | `MANUAL`),
@@ -161,6 +161,19 @@ and invitations; tables and QR codes; the menu, its images and availability).
 They answer exactly as for the venue's owner, and every change is audited as
 `actor_type = PLATFORM`. Every other venue route (orders, events, analytics, the
 audit log) answers them 404, as for anyone outside the venue.
+
+- `GET /platform/venues?q=` searches names (a case-insensitive part of the name,
+  plain text, at most 80 characters) and gives each venue's live tables and
+  whether a floor plan is published.
+- `GET /venues/:venueId/setup` (`venue.update`: owner, manager, platform): what
+  the venue has for being set up, `{ menu: { categories, products, soldOut,
+modifierGroups }, tables: { total, withCode }, floorPlans: { total, published,
+drafts }, staff: { OWNER, MANAGER, WAITER, KITCHEN, pendingInvitations },
+lastPlatformChange: { at, action, entityType, actorName } | null }`. Counts
+  only; the last change is the newest PLATFORM entry of the venue's audit log.
+- In `GET /venues/:venueId/audit`, a PLATFORM entry carries `actor` with the
+  administrator's id and name as they are now (they are not members, so RLS hides
+  their user row; the name comes from `audit_platform_actors()`).
 
 ## Members and invitations (`/venues/:venueId`)
 

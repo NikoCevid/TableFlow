@@ -1143,7 +1143,19 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   owner gets; the set itself is pinned; the guard and the access code read no
   order, guest, analytics or audit data, and the modules it reaches read orders
   only to refuse deleting a table that has some. RLS scopes by venue, not by
-  table, as for A-183: the API and these tests hold the line.
+  table, as for A-183: the API and these tests hold the line. **The console
+  (E2):** `/platform` lists venues (search by name, live tables, a published
+  plan); a venue opens in a workspace at `/platform/venues/:venueId` whose tabs
+  are the venue's own administration pages (menu and prices, tables and QR,
+  staff, settings) and the floor plan editor, used with a context that holds the
+  platform's permissions and no role; a banner says whose venue is being edited.
+  There are no tabs for orders, analytics or the audit log, and their URLs there
+  are the app's 404 (the API's NOT_FOUND words). "Pregled" counts what the venue
+  has (`GET /venues/:venueId/setup`) and names the platform's last change, from
+  PLATFORM entries of the audit log only. Prices are edited right in the menu
+  list, with If-Match. In the owner's audit log a platform change reads
+  "Platforma (name)"; the name comes from `audit_platform_actors()` at display
+  time, never stored in the append-only log.
 
 ### Configuration
 

@@ -261,6 +261,21 @@ no UPDATE.
 places it; CHECK `NOT awaiting_floor_plan OR NOT active`. Additive, existing rows
 false.
 
+### Platform console
+
+`20261109120000_platform_console` (A-188), two read-only SECURITY DEFINER
+functions with `search_path` pinned, EXECUTE for the API role only:
+
+- `platform_venue_directory(query, limit, offset)`: the console's list, only for
+  a platform administrator (`tf_is_platform_admin()`, 42501 otherwise): each
+  venue's basic data, live tables and whether a floor plan is published. The
+  search is a case-insensitive substring by `position()`, not LIKE, so its text
+  has no wildcards.
+- `audit_platform_actors()`: id and name of the users who appear as a PLATFORM
+  actor in the audit log of the current venue (`app_venue_id()`), nothing for no
+  venue. The name is read at display time and never copied into the append-only
+  log, so a pseudonymised account shows as such.
+
 ### Menu versions
 
 `20261107130000_menu_versions` (A-184): `menu_versions (venue_id PK, version)`,
