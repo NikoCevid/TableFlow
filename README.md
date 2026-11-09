@@ -33,7 +33,7 @@ only fiscal system and the guest pays the waiter.
 | 14a2  | Sold out with one tap (A-184)                   | done                                                                  |
 | 14b   | Floor plan editor for the platform (A-186)      | done                                                                  |
 | 14c   | Waiter board by tables (A-187)                  | done                                                                  |
-| 15    | Platform console (A-188)                        | E1 access, E2 console done; staff links, wizard and menu copy follow  |
+| 15    | Platform console (A-188, A-189)                 | E1 access, E2 console, E3 staff links done; wizard and menu copy next |
 
 ## Requirements
 

@@ -261,6 +261,17 @@ no UPDATE.
 places it; CHECK `NOT awaiting_floor_plan OR NOT active`. Additive, existing rows
 false.
 
+### Staff login links
+
+`20261110120000_staff_login_links` (A-189): `password_reset_tokens.issued_by_user_id`
+(nullable, foreign key to `users`: the platform administrator who issued it;
+null for a self-service reset), and `platform_issue_login_link(venue, member,
+token_hash, now, expires_at)`, SECURITY DEFINER, search_path pinned, EXECUTE for
+the API role: only for a platform administrator, a link of at most 24 hours, an
+active member of that venue who is not a platform administrator and belongs to
+no other venue (SQLSTATE TF012, TF013, TF014 otherwise); it retires the older
+links, inserts the new one and revokes every session, in one transaction.
+
 ### Platform console
 
 `20261109120000_platform_console` (A-188), two read-only SECURITY DEFINER

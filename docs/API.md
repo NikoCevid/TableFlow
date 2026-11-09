@@ -177,14 +177,14 @@ lastPlatformChange: { at, action, entityType, actorName } | null }`. Counts
 
 ## Members and invitations (`/venues/:venueId`)
 
-| Method and path                        | Permission       | Body                                | Success                              |
-| -------------------------------------- | ---------------- | ----------------------------------- | ------------------------------------ |
-| `GET .../members`                      | `member.read`    |                                     | 200 list                             |
-| `PATCH .../members/:memberId`          | `member.disable` | `{ role?, status? }` (at least one) | 200 `{ id, role, status }`           |
-| `DELETE .../members/:memberId`         | `member.disable` |                                     | 204 (soft delete)                    |
-| `GET .../invitations`                  | `member.invite`  |                                     | 200 pending invitations, no tokens   |
-| `POST .../invitations`                 | `member.invite`  | `{ email, role }`                   | 201 invitation (no token), mail sent |
-| `DELETE .../invitations/:invitationId` | `member.invite`  |                                     | 204                                  |
+| Method and path                        | Permission       | Body                                | Success                             |
+| -------------------------------------- | ---------------- | ----------------------------------- | ----------------------------------- |
+| `GET .../members`                      | `member.read`    |                                     | 200 list                            |
+| `PATCH .../members/:memberId`          | `member.disable` | `{ role?, status? }` (at least one) | 200 `{ id, role, status }`          |
+| `DELETE .../members/:memberId`         | `member.disable` |                                     | 204 (soft delete)                   |
+| `GET .../invitations`                  | `member.invite`  |                                     | 200 pending invitations, no tokens  |
+| `POST .../invitations`                 | `member.invite`  | `{ email, role, sendEmail? }`       | 201 invitation, `setupLink` (A-189) |
+| `DELETE .../invitations/:invitationId` | `member.invite`  |                                     | 204                                 |
 
 Rules enforced by the server:
 
@@ -198,6 +198,17 @@ Rules enforced by the server:
   invitations may be pending per venue.
 - Removing, disabling or demoting a member revokes the pending invitations that
   member issued and could no longer issue.
+- A staff invitation lasts 7 days and is mailed; `setupLink` is null. A platform
+  administrator's (A-189) lasts 24 hours and answers `setupLink: { url,
+expiresAt, emailed }` once (the token is in the URL fragment and never shown
+  again); it is mailed only with `sendEmail: true` and real mail set up.
+
+`POST /platform/venues/:venueId/members/:memberId/login-link` (platform
+administrator, `{ sendEmail? }`, limit `loginLinkPerUser`): 201 `{ url,
+expiresAt, emailed }`, a single-use `/reset-password#token=` link for 24 hours.
+Older links of the person stop working and all their sessions end. 404 for no
+such active member of this venue; 409 `login_link_other_venues` or
+`login_link_platform_admin` for someone the platform must not reset.
 
 ## Tables (`/venues/:venueId/tables`)
 

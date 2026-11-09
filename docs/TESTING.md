@@ -378,6 +378,15 @@ no mark on status change) are all caught.
   the list, the overview naming the change, orders, analytics and audit URLs
   answering the 404, the owner's audit reading "Platforma (name)". Screenshots
   10-13.
+- `apps/api/test/platform-staff.test.ts` (A-189): the platform's invitation (a
+  link once, 24 hours, mailed only when asked, not a member until accepted, an
+  existing account accepts as itself), staff invitations unchanged, "Nova
+  prijava" (24 hours, single use, older links and sessions end, audited without
+  the token), its fence (another venue, a platform administrator, a member of
+  another venue: refused, nothing issued) and that only the platform may call it.
+  `apps/web/e2e/platform-staff.spec.ts` (project `console`): add a waiter, the
+  panel with QR and link once, the waiter sets a password on their own device,
+  "Nova prijava" signs them out and a new password works. Screenshots 14-16.
 - `apps/api/test/http.test.ts`: `X-Frame-Options: DENY`, server timeouts.
 - `apps/api/test/chaos.test.ts`: starts its own `redis-server`, kills it in the
   middle of the service, checks orders are still taken, events wait and are

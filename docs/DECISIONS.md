@@ -1159,6 +1159,32 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   list, with If-Match. In the owner's audit log a platform change reads
   "Platforma (name)"; the name comes from `audit_platform_actors()` at display
   time, never stored in the append-only log.
+- **A-189 Staff of a venue set up by the platform, with links, never passwords.**
+  The platform never sees nor sets anyone's password. Adding a person is an
+  invitation (for a new address, and for one that already has an account:
+  nobody joins without accepting, an existing account accepts signed in as
+  itself, the e-mail must match). A platform administrator's invitation lasts
+  **24 hours** and its link comes back once, in the answer, shown as a QR code to
+  scan on the person's tablet or phone and as text; only its SHA-256 hash is
+  stored, nothing on the page keeps it after the panel closes. It is mailed only
+  when asked for and the e-mail is set up (not `console`), so it works without
+  mail. Staff invitations stay as they were (7 days, mailed). Until accepted the
+  person is listed as waiting. **"Nova prijava"** gives a member a new
+  single-use link (a password reset token, 24 hours, with the issuing
+  administrator recorded), retires their older links and ends every session of
+  theirs, in one transaction, through `platform_issue_login_link()`, which holds
+  the fence: only a platform administrator, only an active member of the venue
+  named, **never** a platform administrator and **never** someone who belongs to
+  any other venue (409 `login_link_other_venues` / `login_link_platform_admin`;
+  they use "Zaboravljena lozinka"). A second factor is untouched, so a link alone
+  never opens an account that has one. It is a platform route
+  (`/platform/venues/:venueId/members/:memberId/login-link`), rate limited
+  (`loginLinkPerUser`, 30 an hour), audited as `member.login_link_issued`
+  (PLATFORM) without the token. Every other members rule stays (no last owner,
+  one account per e-mail, audit). **Usernames** for staff without e-mail were
+  considered and not introduced: no recovery channel, easier to guess and to
+  enumerate, and the sign-in and its rate limits are per e-mail; a venue alias
+  address (e.g. `konobar1@kafic.hr`) does the job.
 
 ### Configuration
 

@@ -55,6 +55,13 @@ Every route carries exactly one of:
   held by a test generated from the route table. In a venue's audit log the
   platform's changes show as "Platforma (name)": `audit_platform_actors()` gives
   the names of PLATFORM actors of the current venue only.
+- The platform never sees nor sets a password (A-189). It adds staff with
+  invitations (24 hours, the link shown once, only its hash stored; nobody joins
+  without accepting) and gives a member a new login link through
+  `platform_issue_login_link()`: never for a platform administrator or someone
+  of another venue, older links retired, every session ended, rate limited and
+  audited without the token. A link is a bearer credential while it lives; a
+  second factor stays required for accounts that have one.
 - While a second factor is pending, every route answers 403 `MFA_REQUIRED`
   except the MFA endpoints, `GET /auth/me` (which then lists no memberships) and
   logout. This list is pinned by a test generated from the route table.
