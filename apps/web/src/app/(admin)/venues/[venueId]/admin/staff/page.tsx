@@ -7,6 +7,10 @@ import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
 import { mayManageRole, useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { ConfirmDialog } from '../../../../../../components/admin/confirm-dialog.tsx';
+import {
+  type ShownSetupLink,
+  SetupLinkDialog,
+} from '../../../../../../components/admin/setup-link-dialog.tsx';
 import { useFieldError } from '../../../../../../components/admin/use-field-error.ts';
 import { useErrorText } from '../../../../../../components/error-text.tsx';
 import { type InvitationView, type MemberView, api, call } from '../../../../../../lib/api.ts';
@@ -21,7 +25,9 @@ type Pending =
   | { readonly kind: 'disable'; readonly member: MemberView }
   | { readonly kind: 'remove'; readonly member: MemberView }
   | { readonly kind: 'role'; readonly member: MemberView; readonly role: Role }
-  | { readonly kind: 'revoke'; readonly invitation: InvitationView };
+  | { readonly kind: 'revoke'; readonly invitation: InvitationView }
+  /** "Nova prijava": a platform administrator only (A-189). */
+  | { readonly kind: 'loginLink'; readonly member: MemberView };
 
 export default function StaffPage() {
   const t = useTranslations();
@@ -39,6 +45,9 @@ export default function StaffPage() {
   );
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [shown, setShown] = useState<ShownSetupLink | null>(null);
+  // A platform administrator sets venues up with links, never passwords (A-189).
+  const platform = access.role === null;
   const mayChangeRoles = can(access, 'member.change_role');
   const mayInvite = can(access, 'member.invite');
   const reloadAll = () => {
@@ -150,6 +159,16 @@ export default function StaffPage() {
                               {ts('enable')}
                             </Button>
                           )}
+                          {platform && member.status === 'ACTIVE' ? (
+                            <Button
+                              variant="secondary"
+                              onClick={() => {
+                                setPending({ kind: 'loginLink', member });
+                              }}
+                            >
+                              {ts('loginLink')}
+                            </Button>
+                          ) : null}
                           <Button
                             variant="ghost"
                             onClick={() => {
@@ -176,8 +195,13 @@ export default function StaffPage() {
         {mayInvite ? (
           <InviteForm
             roles={ROLES.filter((role) => mayManageRole(access, role))}
-            onInvited={(email) => {
-              setNotice({ ok: true, text: ts('invited', { email }) });
+            platform={platform}
+            onInvited={(email, link) => {
+              setNotice({
+                ok: true,
+                text: link === null ? ts('invited', { email }) : ts('invitedLink', { email }),
+              });
+              if (link !== null) setShown({ who: email, kind: 'invitation', ...link });
               invitations.reload();
             }}
           />
@@ -204,9 +228,12 @@ export default function StaffPage() {
                     {invitation.expired ? (
                       <Badge tone="warning">{ts('expired')}</Badge>
                     ) : (
-                      ts('expires', {
-                        time: displayDateTime(invitation.expiresAt, DEFAULT_TIME_ZONE),
-                      })
+                      <>
+                        <Badge tone="neutral">{ts('awaiting')}</Badge>{' '}
+                        {ts('expires', {
+                          time: displayDateTime(invitation.expiresAt, DEFAULT_TIME_ZONE),
+                        })}
+                      </>
                     )}
                   </td>
                   <td>
@@ -233,9 +260,16 @@ export default function StaffPage() {
         onClose={() => {
           setPending(null);
         }}
-        onDone={() => {
+        onDone={(link) => {
+          if (link !== null) setShown(link);
           setPending(null);
           reloadAll();
+        }}
+      />
+      <SetupLinkDialog
+        link={shown}
+        onClose={() => {
+          setShown(null);
         }}
       />
     </div>
@@ -244,10 +278,15 @@ export default function StaffPage() {
 
 function InviteForm({
   roles,
+  platform,
   onInvited,
 }: {
   readonly roles: readonly Role[];
-  readonly onInvited: (email: string) => void;
+  readonly platform: boolean;
+  readonly onInvited: (
+    email: string,
+    link: { url: string; expiresAt: string; emailed: boolean } | null,
+  ) => void;
 }) {
   const t = useTranslations();
   const ts = useTranslations('admin.staff');
@@ -265,6 +304,7 @@ function InviteForm({
     const checked = check(createInvitationSchema, {
       email: formText(form, 'email').trim(),
       role: formText(form, 'role'),
+      ...(platform ? { sendEmail: form.get('sendEmail') === 'on' } : {}),
     });
     if (!checked.ok) {
       setErrors(checked.errors);
@@ -274,14 +314,14 @@ function InviteForm({
     setFailure(null);
     setBusy(true);
     try {
-      await call(
+      const created = await call(
         api().POST('/api/v1/venues/{venueId}/invitations', {
           params: { path: { venueId } },
           body: checked.data,
         }),
       );
       formElement.reset();
-      onInvited(checked.data.email);
+      onInvited(checked.data.email, created.setupLink);
     } catch (error) {
       setErrors(apiFieldErrors(error) ?? {});
       setFailure(error);
@@ -314,12 +354,18 @@ function InviteForm({
           ))}
         </select>
       </label>
+      {platform ? (
+        <label className="tf-check">
+          <input type="checkbox" name="sendEmail" />
+          <span>{ts('sendEmail')}</span>
+        </label>
+      ) : null}
       <div className="tf-field">
         <span className="tf-field__label" aria-hidden="true">
           &nbsp;
         </span>
         <Button type="submit" busy={busy}>
-          {ts('invite')}
+          {platform ? ts('invitePlatform') : ts('invite')}
         </Button>
       </div>
       {failure === null ? null : (
@@ -338,7 +384,7 @@ function StaffAction({
 }: {
   readonly pending: Pending | null;
   readonly onClose: () => void;
-  readonly onDone: () => void;
+  readonly onDone: (link: ShownSetupLink | null) => void;
 }) {
   const t = useTranslations();
   const ts = useTranslations('admin.staff');
@@ -356,6 +402,16 @@ function StaffAction({
     setBusy(true);
     setError(null);
     try {
+      if (pending.kind === 'loginLink') {
+        const link = await call(
+          api().POST('/api/v1/platform/venues/{venueId}/members/{memberId}/login-link', {
+            params: { path: { venueId, memberId: pending.member.id } },
+            body: {},
+          }),
+        );
+        onDone({ who: pending.member.name, kind: 'login', ...link });
+        return;
+      }
       if (pending.kind === 'revoke') {
         await call(
           api().DELETE('/api/v1/venues/{venueId}/invitations/{invitationId}', {
@@ -375,7 +431,7 @@ function StaffAction({
           );
         }
       }
-      onDone();
+      onDone(null);
     } catch (failure) {
       setError(failure);
     } finally {
@@ -386,32 +442,38 @@ function StaffAction({
   const texts =
     pending === null
       ? { title: '', body: '', confirm: '' }
-      : pending.kind === 'revoke'
+      : pending.kind === 'loginLink'
         ? {
-            title: ts('revokeTitle', { email: pending.invitation.email }),
-            body: '',
-            confirm: ts('revoke'),
+            title: ts('loginLinkTitle', { name: pending.member.name }),
+            body: ts('loginLinkBody'),
+            confirm: ts('loginLink'),
           }
-        : pending.kind === 'remove'
+        : pending.kind === 'revoke'
           ? {
-              title: ts('removeTitle', { name: pending.member.name }),
-              body: ts('removeBody'),
-              confirm: ts('remove'),
+              title: ts('revokeTitle', { email: pending.invitation.email }),
+              body: '',
+              confirm: ts('revoke'),
             }
-          : pending.kind === 'disable'
+          : pending.kind === 'remove'
             ? {
-                title: ts('disableTitle', { name: pending.member.name }),
-                body: ts('disableBody'),
-                confirm: ts('disable'),
+                title: ts('removeTitle', { name: pending.member.name }),
+                body: ts('removeBody'),
+                confirm: ts('remove'),
               }
-            : {
-                title: ts('roleTitle', {
-                  name: pending.member.name,
-                  role: t(`venues.role.${pending.role}`),
-                }),
-                body: ts('roleBody'),
-                confirm: ts('changeRole'),
-              };
+            : pending.kind === 'disable'
+              ? {
+                  title: ts('disableTitle', { name: pending.member.name }),
+                  body: ts('disableBody'),
+                  confirm: ts('disable'),
+                }
+              : {
+                  title: ts('roleTitle', {
+                    name: pending.member.name,
+                    role: t(`venues.role.${pending.role}`),
+                  }),
+                  body: ts('roleBody'),
+                  confirm: ts('changeRole'),
+                };
 
   return (
     <ConfirmDialog

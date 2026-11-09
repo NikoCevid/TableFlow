@@ -508,7 +508,30 @@
       "expired": "Istekla",
       "revoke": "Opozovi",
       "revokeTitle": "Opozvati pozivnicu za {email}?",
-      "noInvitations": "Nema pozivnica na čekanju."
+      "noInvitations": "Nema pozivnica na čekanju.",
+      "invitePlatform": "Dodaj i prikaži link",
+      "invitedLink": "Pozivnica za {email} je izdana. Link i QR kod prikazuju se samo sada.",
+      "sendEmail": "Pošalji i e-mailom (ako je e-mail podešen)",
+      "awaiting": "Čeka prihvat",
+      "loginLink": "Nova prijava",
+      "loginLinkTitle": "Nova prijava za {name}?",
+      "loginLinkBody": "Dosadašnji linkovi prestaju vrijediti i osoba se odjavljuje sa svih uređaja. Novi link vrijedi 24 sata i može se iskoristiti jednom.",
+      "setup": {
+        "titleInvite": "Link za {who}",
+        "titleLogin": "Nova prijava: {who}",
+        "once": "Link i QR kod prikazuju se samo sada. Nakon zatvaranja ne mogu se ponovno vidjeti; po potrebi izdajte novi.",
+        "introInvite": "Osoba skenira QR kod na tabletu ili mobitelu (ili otvori link), postavi lozinku i, ako uloga to traži, drugi faktor. Ako već ima račun, prijavi se njime i prihvati pozivnicu.",
+        "introLogin": "Osoba skenira QR kod na tabletu ili mobitelu (ili otvori link) i postavi novu lozinku. Dosadašnje prijave su odjavljene.",
+        "qrAlt": "QR kod s linkom za {who}",
+        "linkLabel": "Link",
+        "copy": "Kopiraj link",
+        "copied": "Kopirano.",
+        "valid": "Vrijedi do {time}, može se iskoristiti jednom.",
+        "emailed": "Poslan je i e-mailom.",
+        "notEmailed": "Nije poslan e-mailom.",
+        "close": "Zatvori",
+        "done": "Gotovo"
+      }
     },
     "settings": {
       "title": "Postavke lokala",

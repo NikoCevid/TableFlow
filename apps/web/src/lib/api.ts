@@ -59,8 +59,8 @@ export type MemberView = Json<
   paths['/api/v1/venues/{venueId}/members']['get']['responses']['200']
 >[number];
 export type InvitationView = Json<
-  paths['/api/v1/venues/{venueId}/invitations']['post']['responses']['201']
->;
+  paths['/api/v1/venues/{venueId}/invitations']['get']['responses']['200']
+>[number];
 export type PlatformVenue = Json<
   paths['/api/v1/platform/venues']['get']['responses']['200']
 >[number];

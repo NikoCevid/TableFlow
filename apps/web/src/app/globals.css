@@ -1368,3 +1368,26 @@ fieldset.row-actions {
   margin: var(--tf-space-6) auto;
   padding: 0 var(--tf-space-4);
 }
+
+/* ---- Staff links (A-189) ---------------------------------------------------- */
+
+.tf-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  min-height: var(--tf-touch);
+}
+.tf-check input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.setup-link__qr {
+  display: flex;
+  justify-content: center;
+}
+.setup-link__qr img {
+  width: 280px;
+  height: 280px;
+  background: #fff;
+  border-radius: var(--tf-radius);
+}
