@@ -5,7 +5,8 @@ import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { useErrorText } from '../../../../../../components/error-text.tsx';
-import { AUDIT_FAMILIES, actionParts } from '../../../../../../lib/admin/analytics.ts';
+import { useAuditText } from '../../../../../../components/admin/use-audit-text.ts';
+import { AUDIT_FAMILIES } from '../../../../../../lib/admin/analytics.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
 import { type AuditEntry, api, call } from '../../../../../../lib/api.ts';
 import { displayDateTime } from '../../../../../../lib/format.ts';
@@ -108,18 +109,7 @@ export default function AuditPage() {
     }
   };
 
-  const label = (action: string) => {
-    const { family, verb } = actionParts(action);
-    const familyKey = `families.${family}`;
-    const verbKey = `verbs.${verb}`;
-    if (!tl.has(familyKey)) return action;
-    return verb !== '' && tl.has(verbKey)
-      ? `${tl(familyKey)}: ${tl(verbKey)}`
-      : `${tl(familyKey)}: ${verb}`;
-  };
-  const who = (entry: AuditEntry) =>
-    entry.actor?.name ??
-    (entry.actorType === 'STAFF' ? tl('formerMember') : tl(`actor.${entry.actorType}`));
+  const { label, who } = useAuditText();
 
   return (
     <section>

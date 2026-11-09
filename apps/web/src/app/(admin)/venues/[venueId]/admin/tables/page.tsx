@@ -7,7 +7,7 @@ import { Alert, Badge, Button, Dialog, TextField } from '@tableflow/ui';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
-import { ADMIN_ROUTES, useAdmin } from '../../../../../../components/admin/admin-context.tsx';
+import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { ConfirmDialog } from '../../../../../../components/admin/confirm-dialog.tsx';
 import { useFieldError } from '../../../../../../components/admin/use-field-error.ts';
 import { useErrorText } from '../../../../../../components/error-text.tsx';
@@ -43,7 +43,7 @@ export default function TablesPage() {
   const t = useTranslations();
   const tt = useTranslations('admin.tables');
   const errorText = useErrorText();
-  const { venueId } = useAdmin();
+  const { venueId, routes } = useAdmin();
   const { state, reload, reloaded } = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}/tables', { params: { path: { venueId } } })),
     [venueId],
@@ -90,7 +90,7 @@ export default function TablesPage() {
       <div className="admin-section__head">
         <h2>{tt('title')}</h2>
         <div className="row-actions">
-          <Link className="tf-button tf-button--secondary" href={ADMIN_ROUTES.printQr(venueId)}>
+          <Link className="tf-button tf-button--secondary" href={routes.printQr(venueId)}>
             {tt('print')}
           </Link>
           <Button

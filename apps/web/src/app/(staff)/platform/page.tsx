@@ -19,8 +19,9 @@ import { DEFAULT_TIME_ZONE } from '../../../i18n/locales.ts';
 const PAGE = 100;
 
 /**
- * The platform administrator's page: open a venue and invite its owner.
- * Being a platform administrator gives NO access to a venue's data.
+ * The platform's console (A-188): every venue, searched by name, with what
+ * setting it up needs to see; open one to work on it. A new venue is opened
+ * here too. Nothing about any venue's orders, guests or reports.
  */
 export default function PlatformPage() {
   const t = useTranslations();
@@ -57,9 +58,15 @@ function PlatformAdmin() {
   const t = useTranslations();
   const tp = useTranslations('platform');
   const errorText = useErrorText();
+  const [query, setQuery] = useState('');
   const { state, reload } = useResource(
-    () => call(api().GET('/api/v1/platform/venues', { params: { query: { limit: PAGE } } })),
-    [],
+    () =>
+      call(
+        api().GET('/api/v1/platform/venues', {
+          params: { query: { limit: PAGE, ...(query === '' ? {} : { q: query }) } },
+        }),
+      ),
+    [query],
   );
   const [errors, setErrors] = useState<FieldErrors>({});
   const fieldError = useFieldError(errors);
@@ -106,7 +113,7 @@ function PlatformAdmin() {
   return (
     <div className="admin">
       <header className="shell-header">
-        <h1>{tp('title')}</h1>
+        <h1>{tp('console')}</h1>
         <Link className="tf-button tf-button--ghost" href={ROUTES.venues}>
           {t('nav.venues')}
         </Link>
@@ -115,6 +122,76 @@ function PlatformAdmin() {
         </Link>
       </header>
       <main id="content" className="admin__main">
+        <section className="admin-section" aria-labelledby="platform-venues">
+          <h2 id="platform-venues">{tp('venues')}</h2>
+          <form
+            className="platform-search"
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setQuery(formText(new FormData(event.currentTarget), 'q').trim());
+            }}
+          >
+            <TextField label={tp('search')} name="q" type="search" defaultValue={query} />
+            <Button type="submit" variant="secondary">
+              {tp('searchButton')}
+            </Button>
+          </form>
+          {state.status === 'loading' ? <p role="status">{t('common.loading')}</p> : null}
+          {state.status === 'error' ? (
+            <Alert tone="danger" live="alert">
+              {errorText(state.error)}
+            </Alert>
+          ) : null}
+          {state.status === 'ready' && state.value.length === 0 ? (
+            <p>{query === '' ? tp('empty') : tp('noneFound')}</p>
+          ) : null}
+          {state.status === 'ready' && state.value.length > 0 ? (
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">{tp('name')}</th>
+                  <th scope="col">{tp('city')}</th>
+                  <th scope="col">{tp('status')}</th>
+                  <th scope="col">{tp('tables')}</th>
+                  <th scope="col">{tp('plan')}</th>
+                  <th scope="col">{tp('createdAt')}</th>
+                  <th scope="col">{t('common.actions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {state.value.map((venue) => (
+                  <tr key={venue.id} data-testid="platform-venue">
+                    <th scope="row">
+                      {venue.name}
+                      {venue.legalName === null ? null : (
+                        <span className="muted"> · {venue.legalName}</span>
+                      )}
+                    </th>
+                    <td>{venue.city ?? t('common.none')}</td>
+                    <td>
+                      <Badge tone={venue.status === 'ACTIVE' ? 'accent' : 'warning'}>
+                        {t(`platform.statusName.${venue.status}`)}
+                      </Badge>
+                    </td>
+                    <td>{venue.tableCount}</td>
+                    <td>{venue.hasPublishedPlan ? tp('planPublished') : tp('planNone')}</td>
+                    <td>{displayDateTime(venue.createdAt, DEFAULT_TIME_ZONE)}</td>
+                    <td>
+                      <Link
+                        className="tf-button tf-button--primary"
+                        href={ROUTES.platformVenue(venue.id)}
+                        aria-label={tp('openLabel', { name: venue.name })}
+                      >
+                        {tp('open')}
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </section>
         <section className="admin-section" aria-labelledby="platform-create">
           <h2 id="platform-create">{tp('create')}</h2>
           {created === null ? null : (
@@ -154,57 +231,6 @@ function PlatformAdmin() {
               </Button>
             </div>
           </form>
-        </section>
-        <section className="admin-section" aria-labelledby="platform-venues">
-          <h2 id="platform-venues">{tp('venues')}</h2>
-          {state.status === 'loading' ? <p role="status">{t('common.loading')}</p> : null}
-          {state.status === 'error' ? (
-            <Alert tone="danger" live="alert">
-              {errorText(state.error)}
-            </Alert>
-          ) : null}
-          {state.status === 'ready' && state.value.length === 0 ? <p>{tp('empty')}</p> : null}
-          {state.status === 'ready' && state.value.length > 0 ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">{tp('name')}</th>
-                  <th scope="col">{tp('city')}</th>
-                  <th scope="col">{tp('status')}</th>
-                  <th scope="col">{tp('createdAt')}</th>
-                  <th scope="col">{t('common.actions')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.value.map((venue) => (
-                  <tr key={venue.id} data-testid="platform-venue">
-                    <th scope="row">
-                      {venue.name}
-                      {venue.legalName === null ? null : (
-                        <span className="muted"> · {venue.legalName}</span>
-                      )}
-                    </th>
-                    <td>{venue.city ?? t('common.none')}</td>
-                    <td>
-                      <Badge tone={venue.status === 'ACTIVE' ? 'accent' : 'warning'}>
-                        {t(`platform.statusName.${venue.status}`)}
-                      </Badge>
-                    </td>
-                    <td>{displayDateTime(venue.createdAt, DEFAULT_TIME_ZONE)}</td>
-                    <td>
-                      <Link
-                        className="tf-button tf-button--secondary"
-                        href={ROUTES.floorPlanEditor(venue.id)}
-                        aria-label={`${t('floorPlan.title')}: ${venue.name}`}
-                      >
-                        {t('floorPlan.title')}
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : null}
         </section>
       </main>
     </div>

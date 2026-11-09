@@ -3,7 +3,7 @@
 import { ApiError } from '@tableflow/api-client';
 import { Alert, Badge, Button } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { ConfirmDialog } from '../../../../../../components/admin/confirm-dialog.tsx';
 import {
@@ -24,6 +24,7 @@ import {
 } from '../../../../../../lib/api.ts';
 import { apiUrl } from '../../../../../../lib/admin/urls.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
+import { parsePrice, priceInput } from '../../../../../../lib/admin/money-input.ts';
 import { displayMoney } from '../../../../../../lib/format.ts';
 
 type Pending =
@@ -206,7 +207,28 @@ export default function MenuPage() {
                                 <Badge tone="warning">{tm('soldOut')}</Badge>
                               )}
                             </th>
-                            <td>{displayMoney(item.priceGross, currency)}</td>
+                            <td>
+                              <PriceCell
+                                product={item}
+                                busy={busyId === item.id}
+                                onSaved={() => {
+                                  setNotice({
+                                    ok: true,
+                                    text: tm('priceSaved', { name: item.name.hr }),
+                                  });
+                                  reload();
+                                }}
+                                onFailed={(error) => {
+                                  const versionConflict =
+                                    error instanceof ApiError && error.code === 'VERSION_CONFLICT';
+                                  setNotice({
+                                    ok: false,
+                                    text: versionConflict ? t('common.conflict') : errorText(error),
+                                  });
+                                  reload();
+                                }}
+                              />
+                            </td>
                             <td>
                               <div className="row-actions">
                                 <Button
@@ -609,5 +631,103 @@ function PendingAction({
       onConfirm={() => void run()}
       onClose={close}
     />
+  );
+}
+
+/**
+ * The price, edited right in the list: Enter or leaving the field saves it
+ * (If-Match, so a price someone changed meanwhile is not overwritten); Escape
+ * puts it back.
+ */
+function PriceCell({
+  product,
+  busy,
+  onSaved,
+  onFailed,
+}: {
+  readonly product: ProductView;
+  readonly busy: boolean;
+  readonly onSaved: () => void;
+  readonly onFailed: (error: unknown) => void;
+}) {
+  const tm = useTranslations('admin.menu');
+  const { venueId } = useAdmin();
+  const [value, setValue] = useState(priceInput(product.priceGross));
+  const [saving, setSaving] = useState(false);
+  // One save at a time: Enter and then leaving the field must not send twice.
+  const inFlight = useRef(false);
+  const [invalid, setInvalid] = useState(false);
+  const [shown, setShown] = useState(product.priceGross);
+  if (shown !== product.priceGross) {
+    // A new version arrived (a reload): show its price.
+    setShown(product.priceGross);
+    setValue(priceInput(product.priceGross));
+  }
+
+  const save = async () => {
+    if (inFlight.current) return;
+    const price = parsePrice(value);
+    if (price === null) {
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
+    if (price === product.priceGross) return;
+    inFlight.current = true;
+    setSaving(true);
+    try {
+      await call(
+        api().PATCH('/api/v1/venues/{venueId}/products/{productId}', {
+          params: {
+            path: { venueId, productId: product.id },
+            header: { 'If-Match': ifMatch(product.version) },
+          },
+          body: { priceGross: price },
+        }),
+      );
+      onSaved();
+    } catch (error) {
+      setValue(priceInput(product.priceGross));
+      onFailed(error);
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  };
+
+  const errorId = `price-error-${product.id}`;
+  return (
+    <span className="price-cell">
+      <input
+        className="tf-input price-cell__input"
+        inputMode="decimal"
+        aria-label={tm('priceLabel', { name: product.name.hr })}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? errorId : undefined}
+        value={value}
+        // Not disabled while saving: that would take the focus away and save again.
+        readOnly={busy || saving}
+        aria-busy={saving}
+        data-testid="price-input"
+        onChange={(event) => {
+          setValue(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            void save();
+          } else if (event.key === 'Escape') {
+            setValue(priceInput(product.priceGross));
+            setInvalid(false);
+          }
+        }}
+        onBlur={() => void save()}
+      />
+      {invalid ? (
+        <span id={errorId} className="price-cell__error" role="alert">
+          {tm('priceInvalid')}
+        </span>
+      ) : null}
+    </span>
   );
 }

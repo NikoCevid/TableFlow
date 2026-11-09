@@ -31,7 +31,9 @@
     "LAST_OWNER": "Lokal mora imati barem jednog vlasnika.",
     "INTERNAL_ERROR": "Došlo je do greške na poslužitelju. Pokušajte ponovno.",
     "NETWORK": "Nema veze s poslužiteljem. Nije poznato je li zahtjev izvršen; provjerite stanje prije ponavljanja.",
-    "UNKNOWN": "Nešto nije u redu. Nije poznato je li zahtjev izvršen."
+    "UNKNOWN": "Nešto nije u redu. Nije poznato je li zahtjev izvršen.",
+    "notFoundTitle": "Stranica nije pronađena",
+    "home": "Na početnu"
   },
   "login": {
     "title": "Prijava za osoblje",
@@ -431,7 +433,10 @@
       "markAvailable": "Označi dostupno",
       "optional": "neobavezno",
       "imageType": "Dopušteni su samo JPEG, PNG i WebP.",
-      "imageSize": "Slika je prevelika (najviše 10 MB)."
+      "imageSize": "Slika je prevelika (najviše 10 MB).",
+      "priceLabel": "Cijena: {name}",
+      "priceSaved": "Cijena proizvoda {name} je spremljena.",
+      "priceInvalid": "Upišite cijenu, npr. 2,50."
     },
     "tables": {
       "title": "Stolovi i QR kodovi",
@@ -624,7 +629,8 @@
         "modifier": "Modifikatori",
         "media": "Slike",
         "order": "Narudžbe",
-        "auth": "Prijava"
+        "auth": "Prijava",
+        "floor_plan": "Tlocrt"
       },
       "verbs": {
         "created": "dodano",
@@ -642,8 +648,14 @@
         "accepted": "prihvaćeno",
         "uploaded": "učitano",
         "rejected": "odbijeno",
-        "upload_expired": "učitavanje isteklo"
-      }
+        "upload_expired": "učitavanje isteklo",
+        "draft_saved": "nacrt spremljen",
+        "draft_discarded": "nacrt odbačen",
+        "published": "objavljeno",
+        "unlocked": "otključano za uređivanje",
+        "availability_changed": "promijenjena dostupnost"
+      },
+      "platformActor": "Platforma ({name})"
     }
   },
   "account": {
@@ -679,7 +691,7 @@
   },
   "platform": {
     "title": "Platforma",
-    "venues": "Lokali",
+    "venues": "Kafići",
     "create": "Novi lokal",
     "name": "Naziv lokala",
     "ownerEmail": "E-mail vlasnika",
@@ -695,6 +707,57 @@
       "ACTIVE": "Aktivan",
       "SUSPENDED": "Suspendiran",
       "ARCHIVED": "Arhiviran"
+    },
+    "console": "Konzola platforme",
+    "search": "Traži po nazivu",
+    "searchButton": "Traži",
+    "tables": "Stolovi",
+    "plan": "Tlocrt",
+    "planPublished": "objavljen",
+    "planNone": "nema",
+    "open": "Otvori",
+    "openLabel": "Otvori: {name}",
+    "noneFound": "Nema kafića s tim nazivom.",
+    "workspace": {
+      "label": "Radni prostor",
+      "banner": "Uređujete <strong>{venue}</strong> kao administrator platforme",
+      "back": "Popis kafića",
+      "tabs": {
+        "overview": "Pregled",
+        "menu": "Meni i cijene",
+        "tables": "Stolovi i QR",
+        "floorPlans": "Tlocrt",
+        "staff": "Osoblje i prijave",
+        "settings": "Postavke"
+      },
+      "overview": {
+        "title": "Pregled",
+        "intro": "Što kafić ima za rad. Narudžbe, gosti i analitika ovdje se ne prikazuju.",
+        "menu": "Meni",
+        "categories": "Kategorije: {count}",
+        "products": "Proizvodi: {count}",
+        "soldOut": "Rasprodano: {count}",
+        "modifierGroups": "Grupe modifikatora: {count}",
+        "tables": "Stolovi",
+        "tablesTotal": "Stolova: {count}",
+        "withCode": "S QR kodom: {count}",
+        "floorPlans": "Tlocrt",
+        "plansTotal": "Prostora: {count}",
+        "published": "Objavljeno: {count}",
+        "drafts": "U uređivanju: {count}",
+        "staff": "Osoblje",
+        "role": {
+          "OWNER": "Vlasnici: {count}",
+          "MANAGER": "Voditelji: {count}",
+          "WAITER": "Konobari: {count}",
+          "KITCHEN": "Kuhinja: {count}"
+        },
+        "pending": "Pozivnice na čekanju: {count}",
+        "lastChange": "Zadnja promjena platforme",
+        "lastChangeText": "{when} · {who} · {what}",
+        "lastChangeNone": "Platforma još ništa nije mijenjala u ovom kafiću.",
+        "unknownActor": "nepoznat administrator"
+      }
     }
   },
   "floorPlan": {

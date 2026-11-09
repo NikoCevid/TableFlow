@@ -13,7 +13,7 @@ export default function PrintQrPage() {
   const t = useTranslations();
   const tt = useTranslations('admin.tables');
   const errorText = useErrorText();
-  const { venueId, membership } = useAdmin();
+  const { venueId, access } = useAdmin();
   const { state } = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}/tables', { params: { path: { venueId } } })),
     [venueId],
@@ -45,7 +45,7 @@ export default function PrintQrPage() {
               <figure key={table.id} className="qr-card">
                 <img src={qrImageUrl(venueId, table.id)} alt={`${tt('qr')} ${table.number}`} />
                 <figcaption>
-                  <strong>{membership.venueName}</strong>
+                  <strong>{access.venueName}</strong>
                   <br />
                   {tt('number')}: {table.number}
                   {table.name === null ? '' : ` · ${table.name}`}

@@ -113,7 +113,7 @@ function OrderingSwitch() {
   const to = useTranslations('admin.overview');
   const t = useTranslations();
   const errorText = useErrorText();
-  const { venueId, membership } = useAdmin();
+  const { venueId, access } = useAdmin();
   const venue = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}', { params: { path: { venueId } } })),
     [venueId],
@@ -159,7 +159,7 @@ function OrderingSwitch() {
           <strong>{to('pausedTitle')}</strong> {to('pausedBody')}
         </Alert>
       )}
-      {membership.permissions.includes('venue.update') ? (
+      {access.permissions.includes('venue.update') ? (
         <div className="row-actions">
           <Button
             variant={enabled ? 'danger' : 'primary'}

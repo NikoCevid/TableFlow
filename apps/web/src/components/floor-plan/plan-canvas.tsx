@@ -55,8 +55,8 @@ export interface PlanCanvasHandle {
 
 /** A finger moving less than this is a tap, not a drag. */
 const TAP_SLOP_PX = 8;
-/** Handles are this big on the screen, whatever the zoom. */
-const HANDLE_PX = 22;
+/** Handles are this big on the screen (radius, so 46 px across: 44 with room for rounding), whatever the zoom. */
+const HANDLE_PX = 23;
 
 type Gesture =
   | {

@@ -98,7 +98,18 @@ export function AdminShell({
   ];
 
   return (
-    <AdminContext.Provider value={{ me, membership, venueId }}>
+    <AdminContext.Provider
+      value={{
+        me,
+        access: {
+          venueName: membership.venueName,
+          permissions: membership.permissions,
+          role: membership.role,
+        },
+        venueId,
+        routes: ADMIN_ROUTES,
+      }}
+    >
       <div className="admin">
         <header className="shell-header">
           <h1>

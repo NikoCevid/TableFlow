@@ -1,12 +1,11 @@
 'use client';
 
-import { canManageRole } from '@tableflow/shared';
 import { ROLES, type Role } from '@tableflow/types';
 import { createInvitationSchema } from '@tableflow/validation';
 import { Alert, Badge, Button, TextField } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
-import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
+import { mayManageRole, useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { ConfirmDialog } from '../../../../../../components/admin/confirm-dialog.tsx';
 import { useFieldError } from '../../../../../../components/admin/use-field-error.ts';
 import { useErrorText } from '../../../../../../components/error-text.tsx';
@@ -28,7 +27,7 @@ export default function StaffPage() {
   const t = useTranslations();
   const ts = useTranslations('admin.staff');
   const errorText = useErrorText();
-  const { venueId, membership, me } = useAdmin();
+  const { venueId, access, me } = useAdmin();
   const members = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}/members', { params: { path: { venueId } } })),
     [venueId],
@@ -40,9 +39,8 @@ export default function StaffPage() {
   );
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const actor = membership.role;
-  const mayChangeRoles = can(membership, 'member.change_role');
-  const mayInvite = can(membership, 'member.invite');
+  const mayChangeRoles = can(access, 'member.change_role');
+  const mayInvite = can(access, 'member.invite');
   const reloadAll = () => {
     members.reload();
     invitations.reload();
@@ -99,8 +97,8 @@ export default function StaffPage() {
             <tbody>
               {members.state.value.map((member) => {
                 const self = member.userId === me.user.id;
-                const manageable = !self && canManageRole(actor, member.role);
-                const roleChoices = ROLES.filter((role) => canManageRole(actor, role));
+                const manageable = !self && mayManageRole(access, member.role);
+                const roleChoices = ROLES.filter((role) => mayManageRole(access, role));
                 return (
                   <tr key={member.id} data-testid="member-row" data-email={member.email}>
                     <th scope="row">
@@ -177,7 +175,7 @@ export default function StaffPage() {
         </div>
         {mayInvite ? (
           <InviteForm
-            roles={ROLES.filter((role) => canManageRole(actor, role))}
+            roles={ROLES.filter((role) => mayManageRole(access, role))}
             onInvited={(email) => {
               setNotice({ ok: true, text: ts('invited', { email }) });
               invitations.reload();
@@ -212,7 +210,7 @@ export default function StaffPage() {
                     )}
                   </td>
                   <td>
-                    {canManageRole(actor, invitation.role) ? (
+                    {mayManageRole(access, invitation.role) ? (
                       <Button
                         variant="ghost"
                         onClick={() => {

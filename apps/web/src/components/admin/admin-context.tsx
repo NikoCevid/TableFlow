@@ -1,12 +1,37 @@
 'use client';
 
+import { type Permission, canManageRole } from '@tableflow/shared';
+import type { Role } from '@tableflow/types';
 import { createContext, useContext } from 'react';
-import type { Me, Membership } from '../../lib/api.ts';
+import type { Me } from '../../lib/api.ts';
+
+/**
+ * Who uses the administration pages, as far as they need to know: a member of
+ * the venue, or a platform administrator setting it up (A-188), who is never a
+ * member. The server decides on every request; this only shows or hides.
+ */
+export interface AdminAccess {
+  readonly venueName: string;
+  readonly permissions: readonly Permission[];
+  /** The member's role; null for a platform administrator. */
+  readonly role: Role | null;
+}
+
+/** Where the pages link to: the venue's administration, or the platform's workspace. */
+export interface AdminRoutes {
+  readonly overview: (venueId: string) => string;
+  readonly menu: (venueId: string) => string;
+  readonly tables: (venueId: string) => string;
+  readonly printQr: (venueId: string) => string;
+  readonly staff: (venueId: string) => string;
+  readonly settings: (venueId: string) => string;
+}
 
 export interface AdminContextValue {
   readonly me: Me;
-  readonly membership: Membership;
+  readonly access: AdminAccess;
   readonly venueId: string;
+  readonly routes: AdminRoutes;
 }
 
 export const AdminContext = createContext<AdminContextValue | null>(null);
@@ -17,14 +42,34 @@ export function useAdmin(): AdminContextValue {
   return value;
 }
 
+/** May these hands invite, disable or re-role `target`? The platform manages every role. */
+export function mayManageRole(access: AdminAccess, target: Role): boolean {
+  return access.role === null || canManageRole(access.role, target);
+}
+
+const at = (venueId: string, path = '') => `/venues/${encodeURIComponent(venueId)}/admin${path}`;
+const workspace = (venueId: string, path = '') =>
+  `/platform/venues/${encodeURIComponent(venueId)}${path}`;
+
 export const ADMIN_ROUTES = {
-  overview: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin`,
-  menu: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/menu`,
-  tables: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/tables`,
-  printQr: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/tables/print`,
-  staff: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/staff`,
-  settings: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/settings`,
-  orders: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/orders`,
-  analytics: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/analytics`,
-  audit: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin/audit`,
+  overview: (venueId: string) => at(venueId),
+  menu: (venueId: string) => at(venueId, '/menu'),
+  tables: (venueId: string) => at(venueId, '/tables'),
+  printQr: (venueId: string) => at(venueId, '/tables/print'),
+  staff: (venueId: string) => at(venueId, '/staff'),
+  settings: (venueId: string) => at(venueId, '/settings'),
+  orders: (venueId: string) => at(venueId, '/orders'),
+  analytics: (venueId: string) => at(venueId, '/analytics'),
+  audit: (venueId: string) => at(venueId, '/audit'),
+} as const;
+
+/** The platform's workspace of one venue (A-188): no orders, analytics or audit here. */
+export const WORKSPACE_ROUTES = {
+  overview: (venueId: string) => workspace(venueId),
+  menu: (venueId: string) => workspace(venueId, '/menu'),
+  tables: (venueId: string) => workspace(venueId, '/tables'),
+  printQr: (venueId: string) => workspace(venueId, '/tables/print'),
+  floorPlans: (venueId: string) => workspace(venueId, '/floor-plans'),
+  staff: (venueId: string) => workspace(venueId, '/staff'),
+  settings: (venueId: string) => workspace(venueId, '/settings'),
 } as const;

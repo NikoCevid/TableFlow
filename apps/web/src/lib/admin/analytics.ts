@@ -80,6 +80,7 @@ export const AUDIT_FAMILIES = [
   'modifier_group',
   'modifier',
   'media',
+  'floor_plan',
   'order',
 ] as const;
 export type AuditFamily = (typeof AUDIT_FAMILIES)[number];

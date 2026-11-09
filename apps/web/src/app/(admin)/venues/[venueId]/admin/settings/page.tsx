@@ -81,8 +81,8 @@ function SettingsForm({
   const t = useTranslations();
   const ts = useTranslations('admin.settings');
   const errorText = useErrorText();
-  const { membership, venueId } = useAdmin();
-  const legal = can(membership, 'venue.update_legal');
+  const { access, venueId } = useAdmin();
+  const legal = can(access, 'venue.update_legal');
   const [errors, setErrors] = useState<FieldErrors>({});
   const fieldError = useFieldError(errors);
   const [busy, setBusy] = useState(false);
