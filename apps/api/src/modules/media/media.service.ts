@@ -6,12 +6,12 @@ import type { CreateMediaUploadInput, CursorPagination } from '@tableflow/valida
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
 import { apiPath } from '../../common/http/api-paths.ts';
-import type {
-  GuestPrincipal,
-  RequestMeta,
-  StaffPrincipal,
-} from '../../common/http/request-context.ts';
-import { assertStillPermitted } from '../../common/security/staff-access.ts';
+import type { GuestPrincipal, RequestMeta } from '../../common/http/request-context.ts';
+import {
+  type VenueActor,
+  actorTypeOf,
+  assertActorStillPermitted,
+} from '../../common/security/staff-access.ts';
 import { CLOCK, LOGGER, STORAGE_PROVIDER } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
@@ -153,7 +153,7 @@ export class MediaService {
     return this.work.stats;
   }
 
-  private context(principal: StaffPrincipal) {
+  private context(principal: VenueActor) {
     return { venueId: principal.venueId, userId: principal.userId };
   }
 
@@ -192,7 +192,7 @@ export class MediaService {
   /** A live asset of the venue that is PENDING or READY, or NOT_FOUND. */
   private async find(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     mediaId: string,
   ): Promise<MediaRow> {
     const row = await tx.mediaAsset.findFirst({
@@ -215,7 +215,7 @@ export class MediaService {
    */
   private async lock(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     mediaId: string,
   ): Promise<LockedAsset | undefined> {
     const rows = await tx.$queryRaw<
@@ -249,7 +249,7 @@ export class MediaService {
   // ---------------------------------------------------------------------------
 
   /** READY images, newest first. */
-  async list(principal: StaffPrincipal, page: CursorPagination): Promise<MediaPage> {
+  async list(principal: VenueActor, page: CursorPagination): Promise<MediaPage> {
     const rows = await this.db.run(this.context(principal), (tx) =>
       tx.mediaAsset.findMany({
         where: {
@@ -271,7 +271,7 @@ export class MediaService {
     };
   }
 
-  async get(principal: StaffPrincipal, mediaId: string): Promise<MediaView> {
+  async get(principal: VenueActor, mediaId: string): Promise<MediaView> {
     const row = await this.db.run(this.context(principal), (tx) =>
       this.find(tx, principal, mediaId),
     );
@@ -279,7 +279,7 @@ export class MediaService {
   }
 
   /** The bytes of a READY image, for staff of the venue. */
-  async content(principal: StaffPrincipal, mediaId: string): Promise<StoredObject> {
+  async content(principal: VenueActor, mediaId: string): Promise<StoredObject> {
     const row = await this.db.run(this.context(principal), (tx) =>
       tx.mediaAsset.findFirst({
         where: { id: mediaId, venueId: principal.venueId, deletedAt: null, status: 'READY' },
@@ -334,7 +334,7 @@ export class MediaService {
    * target accepts; what the file really is gets decided by `complete`.
    */
   async announce(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     input: CreateMediaUploadInput,
     meta: RequestMeta,
   ): Promise<{ media: MediaView; upload: UploadInstructions }> {
@@ -352,7 +352,7 @@ export class MediaService {
 
     const { row, expired } = await this.db.run(this.context(principal), async (tx) => {
       // Exclusive: serialises announcements of the venue, so the limit is exact.
-      await assertStillPermitted(tx, principal, 'menu.write', 'exclusive');
+      await assertActorStillPermitted(tx, principal, 'menu.write', 'exclusive');
       const closed = await this.expireStaleUploads(tx, principal, now, meta);
       const count = await tx.mediaAsset.count({
         where: { venueId: principal.venueId, deletedAt: null },
@@ -421,7 +421,7 @@ export class MediaService {
    */
   private async expireStaleUploads(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     now: Date,
     meta: RequestMeta,
   ): Promise<string[]> {
@@ -493,7 +493,7 @@ export class MediaService {
    * The bytes are stored as an UNINSPECTED upload; nothing here looks at them.
    */
   async receive(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     mediaId: string,
     contentType: string | undefined,
     declaredLength: number,
@@ -509,7 +509,7 @@ export class MediaService {
 
     const uploadKey = pendingUploadKey(principal.venueId, mediaId);
     await this.db.run(this.context(principal), async (tx) => {
-      await assertStillPermitted(tx, principal, 'menu.write');
+      await assertActorStillPermitted(tx, principal, 'menu.write');
       // The row is locked until the bytes are stored: a deletion of the asset
       // waits, and then removes what was stored, instead of leaving it behind.
       const row = await this.lock(tx, principal, mediaId);
@@ -526,11 +526,7 @@ export class MediaService {
    * acceptable image is refused (VALIDATION_FAILED with a fixed reason) and the
    * asset is closed; the client announces a new upload to try again.
    */
-  async complete(
-    principal: StaffPrincipal,
-    mediaId: string,
-    meta: RequestMeta,
-  ): Promise<MediaView> {
+  async complete(principal: VenueActor, mediaId: string, meta: RequestMeta): Promise<MediaView> {
     const current = await this.db.run(this.context(principal), (tx) =>
       this.find(tx, principal, mediaId),
     );
@@ -555,7 +551,7 @@ export class MediaService {
   }
 
   private async inspectAndStore(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     mediaId: string,
     meta: RequestMeta,
   ): Promise<MediaView> {
@@ -613,7 +609,7 @@ export class MediaService {
     const outcome = await this.db.run(
       this.context(principal),
       async (tx) => {
-        await assertStillPermitted(tx, principal, 'menu.write');
+        await assertActorStillPermitted(tx, principal, 'menu.write');
         const row = await this.lock(tx, principal, mediaId);
         if (row === undefined) return undefined;
         if (row.status === 'PENDING') {
@@ -631,7 +627,7 @@ export class MediaService {
           });
           await this.audit.record(tx, {
             venueId: principal.venueId,
-            actorType: 'STAFF',
+            actorType: actorTypeOf(principal),
             actorUserId: principal.userId,
             action: 'media.uploaded',
             entityType: 'media_asset',
@@ -665,7 +661,7 @@ export class MediaService {
    * returned and nothing is closed.
    */
   private async reject(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     mediaId: string,
     reason: ImageRejectionReason,
     meta: RequestMeta,
@@ -680,7 +676,7 @@ export class MediaService {
       });
       await this.audit.record(tx, {
         venueId: principal.venueId,
-        actorType: 'STAFF',
+        actorType: actorTypeOf(principal),
         actorUserId: principal.userId,
         action: 'media.rejected',
         entityType: 'media_asset',
@@ -701,10 +697,10 @@ export class MediaService {
    * decides, so an attachment racing with the deletion cannot slip through).
    * The stored file is removed: nothing can refer to it any more.
    */
-  async remove(principal: StaffPrincipal, mediaId: string, meta: RequestMeta): Promise<void> {
+  async remove(principal: VenueActor, mediaId: string, meta: RequestMeta): Promise<void> {
     try {
       await this.db.run(this.context(principal), async (tx) => {
-        await assertStillPermitted(tx, principal, 'menu.write');
+        await assertActorStillPermitted(tx, principal, 'menu.write');
         const row = await this.lock(tx, principal, mediaId);
         if (row === undefined) throw new AppError('NOT_FOUND');
         await tx.mediaAsset.updateMany({
@@ -713,7 +709,7 @@ export class MediaService {
         });
         await this.audit.record(tx, {
           venueId: principal.venueId,
-          actorType: 'STAFF',
+          actorType: actorTypeOf(principal),
           actorUserId: principal.userId,
           action: 'media.deleted',
           entityType: 'media_asset',

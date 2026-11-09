@@ -1,5 +1,5 @@
 import type { TransactionClient } from '@tableflow/database';
-import { type Permission, hasPermission } from '@tableflow/shared';
+import { type Permission, hasPermission, platformMayUse } from '@tableflow/shared';
 import type { Role } from '@tableflow/types';
 import { AppError } from '../errors/app-error.ts';
 import type { StaffPrincipal } from '../http/request-context.ts';
@@ -51,8 +51,11 @@ export async function assertStillPermitted(
 }
 
 /**
- * A platform administrator acting on one venue's floor plans and tables: the
- * narrow exception of A-183. Everything else about a venue stays closed to them.
+ * A platform administrator acting on one venue they are not a member of: its
+ * floor plans (A-183) and setting it up within PLATFORM_SETUP_PERMISSIONS
+ * (A-188). NEVER a member: there is no membership row, no member id and no
+ * role, and no service may treat it as one. Orders, guests, events, analytics
+ * and the audit log stay closed.
  */
 export interface PlatformVenueActor {
   readonly platform: true;
@@ -101,6 +104,21 @@ export async function assertActorStillPermitted(
   permission: Permission,
   lock: 'share' | 'exclusive' = 'share',
 ): Promise<void> {
-  if ('platform' in actor) await assertPlatformActorStillAllowed(tx, actor, lock);
-  else await assertStillPermitted(tx, actor, permission, lock);
+  if ('platform' in actor) {
+    // Defence in depth: the guard already refused anything outside the set.
+    if (!platformMayUse(permission)) throw new AppError('NOT_FOUND');
+    await assertPlatformActorStillAllowed(tx, actor, lock);
+  } else {
+    await assertStillPermitted(tx, actor, permission, lock);
+  }
+}
+
+/** The fields every audit entry of an actor's change carries: STAFF or PLATFORM. */
+export function actorAudit<M>(actor: VenueActor, meta: M) {
+  return {
+    venueId: actor.venueId,
+    actorType: actorTypeOf(actor),
+    actorUserId: actor.userId,
+    meta,
+  };
 }

@@ -34,22 +34,18 @@ import {
 import type { Response } from 'express';
 import { z } from 'zod';
 import { requireIfMatchVersion, versionEtag } from '../../common/http/etag.ts';
-import type {
-  RequestMeta,
-  SessionContext,
-  StaffPrincipal,
-} from '../../common/http/request-context.ts';
+import type { RequestMeta, SessionContext } from '../../common/http/request-context.ts';
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
 import {
-  CurrentPrincipal,
+  CurrentActor,
   CurrentSession,
   Meta,
   PlatformAdminOnly,
   RequirePermission,
 } from '../../common/security/policies.ts';
 import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
-import type { PlatformVenueActor } from '../../common/security/staff-access.ts';
+import type { PlatformVenueActor, VenueActor } from '../../common/security/staff-access.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import { TablesService } from '../tables/tables.service.ts';
 import { FloorPlansService } from './floor-plans.service.ts';
@@ -81,7 +77,7 @@ export class FloorPlansController {
     response: publishedFloorPlansSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
-  published(@CurrentPrincipal() principal: StaffPrincipal) {
+  published(@CurrentActor() principal: VenueActor) {
     return this.plans.published(principal);
   }
 }

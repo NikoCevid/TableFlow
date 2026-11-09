@@ -18,9 +18,10 @@ import {
 } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
-import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import type { RequestMeta } from '../../common/http/request-context.ts';
 import {
   type PlatformVenueActor,
+  type VenueActor,
   assertPlatformActorStillAllowed,
 } from '../../common/security/staff-access.ts';
 import { CLOCK } from '../../common/tokens.ts';
@@ -136,7 +137,7 @@ export class FloorPlansService {
   // Staff: the published plans
   // ---------------------------------------------------------------------------
 
-  async published(principal: StaffPrincipal): Promise<PublishedFloorPlans> {
+  async published(principal: VenueActor): Promise<PublishedFloorPlans> {
     const { venueId } = principal;
     return this.db.snapshot({ venueId, userId: principal.userId }, async (tx) => {
       const plans = await tx.floorPlan.findMany({

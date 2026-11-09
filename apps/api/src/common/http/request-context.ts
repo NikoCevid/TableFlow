@@ -1,5 +1,6 @@
 import type { MfaState, Role } from '@tableflow/types';
 import type { Request } from 'express';
+import type { PlatformVenueActor } from '../security/staff-access.ts';
 
 /** The authenticated staff session of the current request. Built by SessionGuard. */
 export interface SessionContext {
@@ -63,6 +64,11 @@ export interface RequestState {
    */
   sessionToken?: unknown;
   principal?: StaffPrincipal;
+  /**
+   * A platform administrator setting up a venue they are not a member of
+   * (A-188). Never a member: no membership row, no member id, no role.
+   */
+  platformActor?: PlatformVenueActor;
   guest?: GuestPrincipal;
   guestProblem?: SessionProblem;
 }

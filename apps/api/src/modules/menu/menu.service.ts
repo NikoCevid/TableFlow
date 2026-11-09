@@ -8,7 +8,8 @@ import {
 import type { I18nText } from '@tableflow/types';
 import { AppError } from '../../common/errors/app-error.ts';
 import { apiPath } from '../../common/http/api-paths.ts';
-import type { GuestPrincipal, StaffPrincipal } from '../../common/http/request-context.ts';
+import type { GuestPrincipal } from '../../common/http/request-context.ts';
+import type { VenueActor } from '../../common/security/staff-access.ts';
 import { sha256Hex } from '../../common/security/tokens.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import {
@@ -94,7 +95,7 @@ export function guestImagePath(imageId: string): string {
 export class MenuService {
   constructor(@Inject(Db) private readonly db: Db) {}
 
-  async staffMenu(principal: StaffPrincipal): Promise<StaffMenuView> {
+  async staffMenu(principal: VenueActor): Promise<StaffMenuView> {
     const where = { venueId: principal.venueId, deletedAt: null };
     return this.db.snapshot(context(principal), async (tx) => {
       const venue = await tx.venue.findFirst({

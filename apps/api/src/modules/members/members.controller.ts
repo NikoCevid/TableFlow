@@ -19,10 +19,11 @@ import {
   type UpdateMemberInput,
   updateMemberSchema,
 } from '@tableflow/validation';
-import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import type { RequestMeta } from '../../common/http/request-context.ts';
+import type { VenueActor } from '../../common/security/staff-access.ts';
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
-import { CurrentPrincipal, Meta, RequirePermission } from '../../common/security/policies.ts';
+import { CurrentActor, Meta, RequirePermission } from '../../common/security/policies.ts';
 import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import { type InvitationView, type MemberView, MembersService } from './members.service.ts';
@@ -39,7 +40,7 @@ export class MembersController {
     response: z.array(memberViewSchema),
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
-  list(@CurrentPrincipal() principal: StaffPrincipal): Promise<MemberView[]> {
+  list(@CurrentActor() principal: VenueActor): Promise<MemberView[]> {
     return this.members.list(principal);
   }
 
@@ -54,7 +55,7 @@ export class MembersController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'LAST_OWNER'],
   })
   update(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('memberId', new UuidParamPipe()) memberId: string,
     @Body(new ZodPipe(updateMemberSchema)) body: UpdateMemberInput,
     @Meta() meta: RequestMeta,
@@ -73,7 +74,7 @@ export class MembersController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'LAST_OWNER'],
   })
   async remove(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('memberId', new UuidParamPipe()) memberId: string,
     @Meta() meta: RequestMeta,
   ): Promise<void> {
@@ -88,7 +89,7 @@ export class MembersController {
     response: z.array(invitationViewSchema),
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
-  listInvitations(@CurrentPrincipal() principal: StaffPrincipal): Promise<InvitationView[]> {
+  listInvitations(@CurrentActor() principal: VenueActor): Promise<InvitationView[]> {
     return this.members.listInvitations(principal);
   }
 
@@ -105,7 +106,7 @@ export class MembersController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'ALREADY_MEMBER', 'CONFLICT', 'RATE_LIMITED'],
   })
   invite(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Body(new ZodPipe(createInvitationSchema)) body: CreateInvitationInput,
     @Meta() meta: RequestMeta,
   ): Promise<InvitationView> {
@@ -123,7 +124,7 @@ export class MembersController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT'],
   })
   async revokeInvitation(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('invitationId', new UuidParamPipe()) invitationId: string,
     @Meta() meta: RequestMeta,
   ): Promise<void> {

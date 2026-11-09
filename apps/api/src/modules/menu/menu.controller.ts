@@ -43,10 +43,11 @@ import {
 } from '@tableflow/validation';
 import type { Response } from 'express';
 import { requireIfMatchVersion, versionEtag } from '../../common/http/etag.ts';
-import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import type { RequestMeta } from '../../common/http/request-context.ts';
+import type { VenueActor } from '../../common/security/staff-access.ts';
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
-import { CurrentPrincipal, Meta, RequirePermission } from '../../common/security/policies.ts';
+import { CurrentActor, Meta, RequirePermission } from '../../common/security/policies.ts';
 import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import { CategoriesService } from './categories.service.ts';
@@ -95,7 +96,7 @@ export class StaffMenuController {
     response: staffMenuSchema,
     errors: READ_ERRORS,
   })
-  get(@CurrentPrincipal() principal: StaffPrincipal): Promise<StaffMenuView> {
+  get(@CurrentActor() principal: VenueActor): Promise<StaffMenuView> {
     return this.menu.staffMenu(principal);
   }
 }
@@ -112,7 +113,7 @@ export class CategoriesController {
     response: z.array(categoryViewSchema),
     errors: READ_ERRORS,
   })
-  list(@CurrentPrincipal() principal: StaffPrincipal): Promise<CategoryView[]> {
+  list(@CurrentActor() principal: VenueActor): Promise<CategoryView[]> {
     return this.categories.list(principal);
   }
 
@@ -129,7 +130,7 @@ export class CategoriesController {
     errors: CREATE_ERRORS,
   })
   async create(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Body(new ZodPipe(createCategorySchema)) body: CreateCategoryInput,
     @Meta() meta: RequestMeta,
     @Res({ passthrough: true }) res: Response,
@@ -146,7 +147,7 @@ export class CategoriesController {
     errors: READ_ERRORS,
   })
   async get(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('categoryId', new UuidParamPipe()) categoryId: string,
     @Res({ passthrough: true }) res: Response,
   ): Promise<CategoryView> {
@@ -165,7 +166,7 @@ export class CategoriesController {
     errors: CHANGE_ERRORS,
   })
   async update(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('categoryId', new UuidParamPipe()) categoryId: string,
     @Headers('if-match') ifMatch: unknown,
     @Body(new ZodPipe(updateCategorySchema)) body: UpdateCategoryInput,
@@ -196,7 +197,7 @@ export class CategoriesController {
     errors: CHANGE_ERRORS,
   })
   async remove(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('categoryId', new UuidParamPipe()) categoryId: string,
     @Headers('if-match') ifMatch: unknown,
     @Meta() meta: RequestMeta,
@@ -219,7 +220,7 @@ export class ProductsController {
     errors: [...READ_ERRORS, 'VALIDATION_FAILED'],
   })
   list(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Query(new ZodPipe(listProductsQuerySchema)) query: ListProductsQuery,
   ): Promise<ProductView[]> {
     return this.products.list(principal, query);
@@ -238,7 +239,7 @@ export class ProductsController {
     errors: CREATE_ERRORS,
   })
   async create(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Body(new ZodPipe(createProductSchema)) body: CreateProductInput,
     @Meta() meta: RequestMeta,
     @Res({ passthrough: true }) res: Response,
@@ -250,7 +251,7 @@ export class ProductsController {
   @RequirePermission('menu.read')
   @ApiDoc({ tag: 'menu', summary: 'One product', response: productViewSchema, errors: READ_ERRORS })
   async get(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('productId', new UuidParamPipe()) productId: string,
     @Res({ passthrough: true }) res: Response,
   ): Promise<ProductView> {
@@ -270,7 +271,7 @@ export class ProductsController {
     errors: CHANGE_ERRORS,
   })
   async update(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('productId', new UuidParamPipe()) productId: string,
     @Headers('if-match') ifMatch: unknown,
     @Body(new ZodPipe(updateProductSchema)) body: UpdateProductInput,
@@ -295,7 +296,7 @@ export class ProductsController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'RATE_LIMITED'],
   })
   setAvailability(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('productId', new UuidParamPipe()) productId: string,
     @Body(new ZodPipe(productAvailabilitySchema)) body: ProductAvailabilityInput,
     @Meta() meta: RequestMeta,
@@ -315,7 +316,7 @@ export class ProductsController {
     errors: CHANGE_ERRORS,
   })
   async remove(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('productId', new UuidParamPipe()) productId: string,
     @Headers('if-match') ifMatch: unknown,
     @Meta() meta: RequestMeta,
@@ -336,7 +337,7 @@ export class ModifierGroupsController {
     response: z.array(modifierGroupViewSchema),
     errors: READ_ERRORS,
   })
-  list(@CurrentPrincipal() principal: StaffPrincipal): Promise<ModifierGroupView[]> {
+  list(@CurrentActor() principal: VenueActor): Promise<ModifierGroupView[]> {
     return this.modifiers.listGroups(principal);
   }
 
@@ -353,7 +354,7 @@ export class ModifierGroupsController {
     errors: CREATE_ERRORS,
   })
   async create(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Body(new ZodPipe(createModifierGroupSchema)) body: CreateModifierGroupInput,
     @Meta() meta: RequestMeta,
     @Res({ passthrough: true }) res: Response,
@@ -370,7 +371,7 @@ export class ModifierGroupsController {
     errors: READ_ERRORS,
   })
   async get(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('groupId', new UuidParamPipe()) groupId: string,
     @Res({ passthrough: true }) res: Response,
   ): Promise<ModifierGroupView> {
@@ -389,7 +390,7 @@ export class ModifierGroupsController {
     errors: CHANGE_ERRORS,
   })
   async update(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('groupId', new UuidParamPipe()) groupId: string,
     @Headers('if-match') ifMatch: unknown,
     @Body(new ZodPipe(updateModifierGroupSchema)) body: UpdateModifierGroupInput,
@@ -421,7 +422,7 @@ export class ModifierGroupsController {
     errors: CHANGE_ERRORS,
   })
   async remove(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('groupId', new UuidParamPipe()) groupId: string,
     @Headers('if-match') ifMatch: unknown,
     @Meta() meta: RequestMeta,
@@ -444,7 +445,7 @@ export class ModifierGroupsController {
     errors: CREATE_ERRORS,
   })
   async createModifier(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('groupId', new UuidParamPipe()) groupId: string,
     @Body(new ZodPipe(createModifierSchema)) body: CreateModifierInput,
     @Meta() meta: RequestMeta,
@@ -462,7 +463,7 @@ export class ModifierGroupsController {
     errors: READ_ERRORS,
   })
   async getModifier(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('groupId', new UuidParamPipe()) groupId: string,
     @Param('modifierId', new UuidParamPipe()) modifierId: string,
     @Res({ passthrough: true }) res: Response,
@@ -482,7 +483,7 @@ export class ModifierGroupsController {
     errors: CHANGE_ERRORS,
   })
   async updateModifier(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('groupId', new UuidParamPipe()) groupId: string,
     @Param('modifierId', new UuidParamPipe()) modifierId: string,
     @Headers('if-match') ifMatch: unknown,
@@ -515,7 +516,7 @@ export class ModifierGroupsController {
     errors: CHANGE_ERRORS,
   })
   async removeModifier(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('groupId', new UuidParamPipe()) groupId: string,
     @Param('modifierId', new UuidParamPipe()) modifierId: string,
     @Headers('if-match') ifMatch: unknown,

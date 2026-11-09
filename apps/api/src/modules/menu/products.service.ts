@@ -8,7 +8,8 @@ import type {
 } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
-import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import type { RequestMeta } from '../../common/http/request-context.ts';
+import type { VenueActor } from '../../common/security/staff-access.ts';
 import { CLOCK } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
@@ -59,7 +60,7 @@ export class ProductsService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async list(principal: StaffPrincipal, query: ListProductsQuery): Promise<ProductView[]> {
+  async list(principal: VenueActor, query: ListProductsQuery): Promise<ProductView[]> {
     const rows = await this.db.run(context(principal), (tx) =>
       tx.product.findMany({
         where: {
@@ -75,13 +76,13 @@ export class ProductsService {
     return rows.map((row) => toProductView(principal.venueId, row));
   }
 
-  async get(principal: StaffPrincipal, productId: string): Promise<ProductView> {
+  async get(principal: VenueActor, productId: string): Promise<ProductView> {
     const row = await this.db.run(context(principal), (tx) => this.find(tx, principal, productId));
     if (row === null) throw new AppError('NOT_FOUND');
     return toProductView(principal.venueId, row);
   }
 
-  private find(tx: TransactionClient, principal: StaffPrincipal, productId: string) {
+  private find(tx: TransactionClient, principal: VenueActor, productId: string) {
     return tx.product.findFirst({
       where: { id: productId, venueId: principal.venueId, deletedAt: null },
       select: PRODUCT_SELECT,
@@ -94,7 +95,7 @@ export class ProductsService {
 
   private async assertCategory(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     categoryId: string,
   ): Promise<void> {
     const category = await tx.category.findFirst({
@@ -107,7 +108,7 @@ export class ProductsService {
   /** The image must be one of this venue's images, processed and not deleted. */
   private async assertImage(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     imageId: string,
   ): Promise<void> {
     const image = await tx.mediaAsset.findFirst({
@@ -121,7 +122,7 @@ export class ProductsService {
 
   private async assertGroups(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     groupIds: readonly string[],
   ): Promise<void> {
     if (groupIds.length === 0) return;
@@ -137,7 +138,7 @@ export class ProductsService {
    */
   private async setGroups(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     productId: string,
     desired: readonly string[],
     now: Date,
@@ -187,7 +188,7 @@ export class ProductsService {
   // ---------------------------------------------------------------------------
 
   async create(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     input: CreateProductInput,
     meta: RequestMeta,
   ): Promise<ProductView> {
@@ -263,7 +264,7 @@ export class ProductsService {
    * old value back unnoticed. Orders already sent are not touched.
    */
   async setAvailability(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     productId: string,
     available: boolean,
     meta: RequestMeta,
@@ -297,7 +298,7 @@ export class ProductsService {
   /** Tells the boards and the guests of the venue to read the menu again. */
   private async announceAvailability(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     productId: string,
     version: number,
     now: Date,
@@ -314,7 +315,7 @@ export class ProductsService {
 
   /** `expectedVersion` is the version the editor read (If-Match); a stale one changes nothing. */
   async update(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     productId: string,
     input: UpdateProductInput,
     expectedVersion: number,
@@ -410,7 +411,7 @@ export class ProductsService {
    * it and keep their own snapshot of its name and price).
    */
   async remove(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     productId: string,
     expectedVersion: number,
     meta: RequestMeta,

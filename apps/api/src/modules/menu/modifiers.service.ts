@@ -9,7 +9,8 @@ import type {
 } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
-import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import type { RequestMeta } from '../../common/http/request-context.ts';
+import type { VenueActor } from '../../common/security/staff-access.ts';
 import { CLOCK } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
@@ -58,7 +59,7 @@ export class ModifiersService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  private findGroup(tx: TransactionClient, principal: StaffPrincipal, groupId: string) {
+  private findGroup(tx: TransactionClient, principal: VenueActor, groupId: string) {
     return tx.modifierGroup.findFirst({
       where: { id: groupId, venueId: principal.venueId, deletedAt: null },
       select: GROUP_SELECT,
@@ -68,7 +69,7 @@ export class ModifiersService {
   /** A live modifier of a live group of this venue. */
   private findModifier(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     groupId: string,
     modifierId: string,
   ) {
@@ -88,7 +89,7 @@ export class ModifiersService {
   // Groups
   // ---------------------------------------------------------------------------
 
-  async listGroups(principal: StaffPrincipal): Promise<ModifierGroupView[]> {
+  async listGroups(principal: VenueActor): Promise<ModifierGroupView[]> {
     const rows = await this.db.run(context(principal), (tx) =>
       tx.modifierGroup.findMany({
         where: { venueId: principal.venueId, deletedAt: null },
@@ -100,7 +101,7 @@ export class ModifiersService {
     return rows.map(toGroupView);
   }
 
-  async getGroup(principal: StaffPrincipal, groupId: string): Promise<ModifierGroupView> {
+  async getGroup(principal: VenueActor, groupId: string): Promise<ModifierGroupView> {
     const row = await this.db.run(context(principal), (tx) =>
       this.findGroup(tx, principal, groupId),
     );
@@ -109,7 +110,7 @@ export class ModifiersService {
   }
 
   async createGroup(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     input: CreateModifierGroupInput,
     meta: RequestMeta,
   ): Promise<ModifierGroupView> {
@@ -158,7 +159,7 @@ export class ModifiersService {
   }
 
   async updateGroup(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     groupId: string,
     input: UpdateModifierGroupInput,
     expectedVersion: number,
@@ -211,7 +212,7 @@ export class ModifiersService {
    * without anyone having edited them).
    */
   async removeGroup(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     groupId: string,
     expectedVersion: number,
     meta: RequestMeta,
@@ -258,7 +259,7 @@ export class ModifiersService {
   // ---------------------------------------------------------------------------
 
   async getModifier(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     groupId: string,
     modifierId: string,
   ): Promise<ModifierView> {
@@ -270,7 +271,7 @@ export class ModifiersService {
   }
 
   async createModifier(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     groupId: string,
     input: CreateModifierInput,
     meta: RequestMeta,
@@ -321,7 +322,7 @@ export class ModifiersService {
   }
 
   async updateModifier(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     groupId: string,
     modifierId: string,
     input: UpdateModifierInput,
@@ -383,7 +384,7 @@ export class ModifiersService {
   }
 
   async removeModifier(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     groupId: string,
     modifierId: string,
     expectedVersion: number,

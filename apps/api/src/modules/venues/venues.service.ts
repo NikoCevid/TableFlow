@@ -7,11 +7,12 @@ import {
 } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
-import type {
-  RequestMeta,
-  SessionContext,
-  StaffPrincipal,
-} from '../../common/http/request-context.ts';
+import type { RequestMeta, SessionContext } from '../../common/http/request-context.ts';
+import {
+  type VenueActor,
+  actorTypeOf,
+  assertPlatformActorStillAllowed,
+} from '../../common/security/staff-access.ts';
 import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
 import { CLOCK } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
@@ -63,7 +64,7 @@ export class VenuesService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async get(principal: StaffPrincipal) {
+  async get(principal: VenueActor) {
     const venue = await this.db.run(
       { venueId: principal.venueId, userId: principal.userId },
       (tx) => tx.venue.findUnique({ where: { id: principal.venueId }, select: VENUE_SELECT }),
@@ -81,7 +82,7 @@ export class VenuesService {
    * has changed since, nothing is written: VERSION_CONFLICT.
    */
   async update(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     input: UpdateVenueInput,
     expectedVersion: number,
     meta: RequestMeta,
@@ -92,20 +93,27 @@ export class VenuesService {
       // Row lock: the before-image and the update cannot interleave with another
       // editor, and membership changes of this venue are serialised with it.
       await tx.$queryRaw`SELECT 1 FROM venues WHERE id = ${principal.venueId}::uuid FOR UPDATE`;
-      // The role as it is now, not as it was when the request was authorised.
-      const actor = await tx.venueMember.findFirst({
-        where: {
-          id: principal.memberId,
-          venueId: principal.venueId,
-          status: 'ACTIVE',
-          deletedAt: null,
-        },
-        select: { role: true },
-      });
-      if (actor === null || !hasPermission(actor.role, 'venue.update'))
-        throw new AppError('FORBIDDEN');
-      if (changesLegal && !hasPermission(actor.role, 'venue.update_legal')) {
-        throw new AppError('FORBIDDEN', { details: { required_permission: 'venue.update_legal' } });
+      if ('platform' in principal) {
+        // The platform sets venues up, legal data included (A-188); never a member.
+        await assertPlatformActorStillAllowed(tx, principal);
+      } else {
+        // The role as it is now, not as it was when the request was authorised.
+        const actor = await tx.venueMember.findFirst({
+          where: {
+            id: principal.memberId,
+            venueId: principal.venueId,
+            status: 'ACTIVE',
+            deletedAt: null,
+          },
+          select: { role: true },
+        });
+        if (actor === null || !hasPermission(actor.role, 'venue.update'))
+          throw new AppError('FORBIDDEN');
+        if (changesLegal && !hasPermission(actor.role, 'venue.update_legal')) {
+          throw new AppError('FORBIDDEN', {
+            details: { required_permission: 'venue.update_legal' },
+          });
+        }
       }
       const before = await tx.venue.findUnique({
         where: { id: principal.venueId },
@@ -133,7 +141,7 @@ export class VenuesService {
       });
       await this.audit.record(tx, {
         venueId: principal.venueId,
-        actorType: 'STAFF',
+        actorType: actorTypeOf(principal),
         actorUserId: principal.userId,
         action: changesLegal ? 'venue.legal_updated' : 'venue.updated',
         entityType: 'venue',

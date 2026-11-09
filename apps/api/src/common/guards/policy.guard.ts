@@ -1,7 +1,7 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Env } from '@tableflow/config';
-import { hasPermission } from '@tableflow/shared';
+import { hasPermission, platformMayUse } from '@tableflow/shared';
 import type { Request, Response } from 'express';
 import { Db } from '../../infra/db/db.service.ts';
 import type { AppLogger } from '../../infra/logging/logger.ts';
@@ -30,8 +30,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  *       - not a member (or malformed id)  -> 404, so venue ids cannot be probed;
  *       - member, venue not ACTIVE        -> 403;
  *       - member without the permission   -> 403.
- *     The principal is built from the membership row. A platform administrator
- *     has no membership and therefore no access to venue routes.
+ *     The principal is built from the membership row.
+ *  8. A platform administrator who is NOT a member gets in only for a
+ *     permission of PLATFORM_SETUP_PERMISSIONS (A-188), as a PlatformVenueActor
+ *     (never a member); for anything else (orders, guests, events, analytics,
+ *     the audit log) the same 404 as anyone outside the venue.
  */
 @Injectable()
 export class PolicyGuard implements CanActivate {
@@ -113,7 +116,13 @@ export class PolicyGuard implements CanActivate {
         select: { id: true, role: true, venue: { select: { status: true } } },
       }),
     );
-    if (membership === null) throw new AppError('NOT_FOUND');
+    if (membership === null) {
+      if (session.isPlatformAdmin && platformMayUse(permission)) {
+        await this.authorisePlatform(req, session, venueId);
+        return;
+      }
+      throw new AppError('NOT_FOUND');
+    }
     if (membership.venue.status !== 'ACTIVE') {
       throw new AppError('FORBIDDEN', { details: { reason: 'venue_inactive' } });
     }
@@ -125,5 +134,22 @@ export class PolicyGuard implements CanActivate {
       memberId: membership.id,
       role: membership.role,
     };
+  }
+
+  /** The platform's way in (A-188): the venue must exist and be active. */
+  private async authorisePlatform(
+    req: Request,
+    session: SessionContext,
+    venueId: string,
+  ): Promise<void> {
+    // Venue-scoped context: RLS shows this venue's row and nothing else.
+    const venue = await this.db.run({ venueId, userId: session.userId }, (tx) =>
+      tx.venue.findFirst({ where: { id: venueId }, select: { status: true } }),
+    );
+    if (venue === null) throw new AppError('NOT_FOUND');
+    if (venue.status !== 'ACTIVE') {
+      throw new AppError('FORBIDDEN', { details: { reason: 'venue_inactive' } });
+    }
+    requestState(req).platformActor = { platform: true, userId: session.userId, venueId };
   }
 }

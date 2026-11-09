@@ -3,7 +3,8 @@ import { MENU_LIMITS, uuidv7 } from '@tableflow/shared';
 import type { CreateCategoryInput, UpdateCategoryInput } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
-import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import type { RequestMeta } from '../../common/http/request-context.ts';
+import type { VenueActor } from '../../common/security/staff-access.ts';
 import { CLOCK } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
@@ -31,7 +32,7 @@ export class CategoriesService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async list(principal: StaffPrincipal): Promise<CategoryView[]> {
+  async list(principal: VenueActor): Promise<CategoryView[]> {
     const rows = await this.db.run(context(principal), (tx) =>
       tx.category.findMany({
         where: { venueId: principal.venueId, deletedAt: null },
@@ -43,7 +44,7 @@ export class CategoriesService {
     return rows.map(toCategoryView);
   }
 
-  async get(principal: StaffPrincipal, categoryId: string): Promise<CategoryView> {
+  async get(principal: VenueActor, categoryId: string): Promise<CategoryView> {
     const row = await this.db.run(context(principal), (tx) =>
       tx.category.findFirst({
         where: { id: categoryId, venueId: principal.venueId, deletedAt: null },
@@ -55,7 +56,7 @@ export class CategoriesService {
   }
 
   async create(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     input: CreateCategoryInput,
     meta: RequestMeta,
   ): Promise<CategoryView> {
@@ -100,7 +101,7 @@ export class CategoriesService {
 
   /** `expectedVersion` is the version the editor read (If-Match); a stale one changes nothing. */
   async update(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     categoryId: string,
     input: UpdateCategoryInput,
     expectedVersion: number,
@@ -155,7 +156,7 @@ export class CategoriesService {
    * silently vanish from the menu. Move or delete them first.
    */
   async remove(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     categoryId: string,
     expectedVersion: number,
     meta: RequestMeta,

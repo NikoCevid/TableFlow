@@ -83,6 +83,33 @@ export function permissionsFor(role: Role): readonly Permission[] {
   return PERMISSIONS.filter((permission) => ROLE_PERMISSIONS[role].has(permission));
 }
 
+/**
+ * What a platform administrator may do on a venue they are not a member of
+ * (A-188): set it up. Its data, settings (legal ones too), staff, tables and QR
+ * codes, the menu with its prices and images. NEVER orders, guests, guest
+ * sessions, events, analytics or the audit log: those permissions are not here,
+ * so every route that needs them stays a 404 for the platform.
+ */
+export const PLATFORM_SETUP_PERMISSIONS: readonly Permission[] = [
+  'venue.read',
+  'venue.update',
+  'venue.update_legal',
+  'member.read',
+  'member.invite',
+  'member.disable',
+  'member.change_role',
+  'table.read',
+  'table.write',
+  'qr.manage',
+  'menu.read',
+  'menu.write',
+  'menu.availability',
+];
+
+export function platformMayUse(permission: Permission): boolean {
+  return PLATFORM_SETUP_PERMISSIONS.includes(permission);
+}
+
 /** Roles that must have MFA enrolled. PLATFORM_ADMIN (a user flag, not a role) must too. */
 export const MFA_REQUIRED_ROLES: readonly Role[] = ['OWNER', 'MANAGER'];
 

@@ -2,8 +2,12 @@ import type { Prisma, TransactionClient } from '@tableflow/database';
 import type { I18nText } from '@tableflow/types';
 import { AppError } from '../../common/errors/app-error.ts';
 import { apiPath } from '../../common/http/api-paths.ts';
-import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
-import { assertStillPermitted } from '../../common/security/staff-access.ts';
+import type { RequestMeta } from '../../common/http/request-context.ts';
+import {
+  type VenueActor,
+  actorTypeOf,
+  assertActorStillPermitted,
+} from '../../common/security/staff-access.ts';
 
 /**
  * Shared by the menu services.
@@ -19,21 +23,21 @@ import { assertStillPermitted } from '../../common/security/staff-access.ts';
  */
 export async function lockMenu(
   tx: TransactionClient,
-  principal: StaffPrincipal,
+  principal: VenueActor,
   permission: 'menu.write' | 'menu.availability' = 'menu.write',
 ): Promise<void> {
-  await assertStillPermitted(tx, principal, permission, 'exclusive');
+  await assertActorStillPermitted(tx, principal, permission, 'exclusive');
 }
 
-export function context(principal: StaffPrincipal) {
+export function context(principal: VenueActor) {
   return { venueId: principal.venueId, userId: principal.userId };
 }
 
-/** The fields every audit entry of a staff action carries. */
-export function staffAudit(principal: StaffPrincipal, meta: RequestMeta) {
+/** The fields every audit entry of a change carries: STAFF, or PLATFORM (A-188). */
+export function staffAudit(principal: VenueActor, meta: RequestMeta) {
   return {
     venueId: principal.venueId,
-    actorType: 'STAFF' as const,
+    actorType: actorTypeOf(principal),
     actorUserId: principal.userId,
     meta,
   };

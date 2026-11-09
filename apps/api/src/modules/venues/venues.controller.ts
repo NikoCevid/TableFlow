@@ -25,15 +25,12 @@ import {
 import type { Response } from 'express';
 import { z } from 'zod';
 import { requireIfMatchVersion, versionEtag } from '../../common/http/etag.ts';
-import type {
-  RequestMeta,
-  SessionContext,
-  StaffPrincipal,
-} from '../../common/http/request-context.ts';
+import type { RequestMeta, SessionContext } from '../../common/http/request-context.ts';
+import type { VenueActor } from '../../common/security/staff-access.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
 import {
   Authenticated,
-  CurrentPrincipal,
+  CurrentActor,
   CurrentSession,
   Meta,
   PlatformAdminOnly,
@@ -70,10 +67,7 @@ export class VenuesController {
     response: venueViewSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
-  async get(
-    @CurrentPrincipal() principal: StaffPrincipal,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  async get(@CurrentActor() principal: VenueActor, @Res({ passthrough: true }) res: Response) {
     const venue = await this.venues.get(principal);
     res.setHeader('ETag', versionEtag(venue.version));
     return venue;
@@ -92,7 +86,7 @@ export class VenuesController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT'],
   })
   async update(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Headers('if-match') ifMatch: unknown,
     @Body(new ZodPipe(updateVenueSchema)) body: UpdateVenueInput,
     @Meta() meta: RequestMeta,

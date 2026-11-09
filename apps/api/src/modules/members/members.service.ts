@@ -11,7 +11,12 @@ import type { MemberStatus, Role } from '@tableflow/types';
 import type { CreateInvitationInput, UpdateMemberInput } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
-import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import type { RequestMeta } from '../../common/http/request-context.ts';
+import {
+  type VenueActor,
+  actorTypeOf,
+  assertPlatformActorStillAllowed,
+} from '../../common/security/staff-access.ts';
 import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
 import { CLOCK } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
@@ -70,7 +75,7 @@ export class MembersService {
     @Inject(RealtimeService) private readonly realtime: RealtimeService,
   ) {}
 
-  private context(principal: StaffPrincipal) {
+  private context(principal: VenueActor) {
     return { venueId: principal.venueId, userId: principal.userId };
   }
 
@@ -89,7 +94,13 @@ export class MembersService {
    * or removed in the meantime, the stale role must not be used for one last
    * privileged action.
    */
-  private async currentRole(tx: TransactionClient, principal: StaffPrincipal): Promise<Role> {
+  private async currentRole(tx: TransactionClient, principal: VenueActor): Promise<Authority> {
+    // A platform administrator is never a member (A-188): its authority is the
+    // platform's, re-checked here, and it manages every role.
+    if ('platform' in principal) {
+      await assertPlatformActorStillAllowed(tx, principal);
+      return 'PLATFORM';
+    }
     const actor = await tx.venueMember.findFirst({
       where: {
         id: principal.memberId,
@@ -104,7 +115,7 @@ export class MembersService {
     return actor.role;
   }
 
-  async list(principal: StaffPrincipal): Promise<MemberView[]> {
+  async list(principal: VenueActor): Promise<MemberView[]> {
     const rows = await this.db.run(this.context(principal), (tx) =>
       tx.venueMember.findMany({
         where: { venueId: principal.venueId, deletedAt: null },
@@ -134,7 +145,7 @@ export class MembersService {
   // ---------------------------------------------------------------------------
 
   async invite(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     input: CreateInvitationInput,
     meta: RequestMeta,
   ): Promise<InvitationView> {
@@ -145,7 +156,7 @@ export class MembersService {
 
     const venueName = await this.db.run(this.context(principal), async (tx) => {
       await this.lockVenue(tx, principal.venueId);
-      if (!canManageRole(await this.currentRole(tx, principal), input.role)) {
+      if (!mayManage(await this.currentRole(tx, principal), input.role)) {
         throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
       }
 
@@ -199,7 +210,7 @@ export class MembersService {
       // The e-mail address stays out of the append-only audit trail.
       await this.audit.record(tx, {
         venueId: principal.venueId,
-        actorType: 'STAFF',
+        actorType: actorTypeOf(principal),
         actorUserId: principal.userId,
         action: 'invitation.created',
         entityType: 'venue_invitation',
@@ -228,7 +239,7 @@ export class MembersService {
   }
 
   /** Pending invitations (not accepted, not revoked). The token is never returned. */
-  async listInvitations(principal: StaffPrincipal): Promise<InvitationView[]> {
+  async listInvitations(principal: VenueActor): Promise<InvitationView[]> {
     const now = this.clock.now();
     const rows = await this.db.run(this.context(principal), (tx) =>
       tx.venueInvitation.findMany({
@@ -241,7 +252,7 @@ export class MembersService {
   }
 
   async revokeInvitation(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     invitationId: string,
     meta: RequestMeta,
   ): Promise<void> {
@@ -253,7 +264,7 @@ export class MembersService {
         select: { id: true, role: true, acceptedAt: true, revokedAt: true },
       });
       if (invitation === null) throw new AppError('NOT_FOUND');
-      if (!canManageRole(actorRole, invitation.role)) {
+      if (!mayManage(actorRole, invitation.role)) {
         throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
       }
       const revoked = await tx.venueInvitation.updateMany({
@@ -265,7 +276,7 @@ export class MembersService {
 
       await this.audit.record(tx, {
         venueId: principal.venueId,
-        actorType: 'STAFF',
+        actorType: actorTypeOf(principal),
         actorUserId: principal.userId,
         action: 'invitation.revoked',
         entityType: 'venue_invitation',
@@ -282,7 +293,7 @@ export class MembersService {
 
   private async target(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     memberId: string,
   ): Promise<TargetMember> {
     const member = await tx.venueMember.findFirst({
@@ -302,7 +313,7 @@ export class MembersService {
    */
   private async revokeInvitationsIssuedBy(
     tx: TransactionClient,
-    principal: StaffPrincipal,
+    principal: VenueActor,
     issuer: TargetMember,
     remainingRole: Role | undefined,
     meta: RequestMeta,
@@ -318,7 +329,7 @@ export class MembersService {
       orderBy: { id: 'asc' },
     });
     for (const invitation of pending) {
-      if (remainingRole !== undefined && canManageRole(remainingRole, invitation.role)) continue;
+      if (remainingRole !== undefined && mayManage(remainingRole, invitation.role)) continue;
       // Guarded: an acceptance that commits first wins, and is not undone.
       const revoked = await tx.venueInvitation.updateMany({
         where: { id: invitation.id, acceptedAt: null, revokedAt: null },
@@ -327,7 +338,7 @@ export class MembersService {
       if (revoked.count !== 1) continue;
       await this.audit.record(tx, {
         venueId: principal.venueId,
-        actorType: 'STAFF',
+        actorType: actorTypeOf(principal),
         actorUserId: principal.userId,
         action: 'invitation.revoked',
         entityType: 'venue_invitation',
@@ -345,15 +356,15 @@ export class MembersService {
    */
   private async assertMayChange(
     tx: TransactionClient,
-    principal: StaffPrincipal,
-    actorRole: Role,
+    principal: VenueActor,
+    actorRole: Authority,
     target: TargetMember,
     losesOwnership: boolean,
   ): Promise<void> {
     const isSelf = target.userId === principal.userId;
     // Authorisation first: someone who may not manage this role learns nothing
     // about the venue's ownership from the answer.
-    if (!isSelf && !canManageRole(actorRole, target.role)) {
+    if (!isSelf && !mayManage(actorRole, target.role)) {
       throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
     }
     if (losesOwnership && target.role === 'OWNER' && target.status === 'ACTIVE') {
@@ -368,7 +379,7 @@ export class MembersService {
   }
 
   async update(
-    principal: StaffPrincipal,
+    principal: VenueActor,
     memberId: string,
     input: UpdateMemberInput,
     meta: RequestMeta,
@@ -392,12 +403,12 @@ export class MembersService {
       );
 
       if (roleChanges) {
-        if (!hasPermission(actorRole, 'member.change_role')) {
+        if (actorRole !== 'PLATFORM' && !hasPermission(actorRole, 'member.change_role')) {
           throw new AppError('FORBIDDEN', {
             details: { required_permission: 'member.change_role' },
           });
         }
-        if (!canManageRole(actorRole, role)) {
+        if (!mayManage(actorRole, role)) {
           throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
         }
       }
@@ -418,7 +429,7 @@ export class MembersService {
       if (roleChanges) {
         await this.audit.record(tx, {
           venueId: principal.venueId,
-          actorType: 'STAFF',
+          actorType: actorTypeOf(principal),
           actorUserId: principal.userId,
           action: 'member.role_changed',
           entityType: 'venue_member',
@@ -431,7 +442,7 @@ export class MembersService {
       if (statusChanges) {
         await this.audit.record(tx, {
           venueId: principal.venueId,
-          actorType: 'STAFF',
+          actorType: actorTypeOf(principal),
           actorUserId: principal.userId,
           action: status === 'DISABLED' ? 'member.disabled' : 'member.enabled',
           entityType: 'venue_member',
@@ -449,7 +460,7 @@ export class MembersService {
   }
 
   /** Soft delete: the membership row stays for history, the person loses access immediately. */
-  async remove(principal: StaffPrincipal, memberId: string, meta: RequestMeta): Promise<void> {
+  async remove(principal: VenueActor, memberId: string, meta: RequestMeta): Promise<void> {
     await this.db.run(this.context(principal), async (tx) => {
       await this.lockVenue(tx, principal.venueId);
       const actorRole = await this.currentRole(tx, principal);
@@ -463,7 +474,7 @@ export class MembersService {
       await this.revokeInvitationsIssuedBy(tx, principal, target, undefined, meta);
       await this.audit.record(tx, {
         venueId: principal.venueId,
-        actorType: 'STAFF',
+        actorType: actorTypeOf(principal),
         actorUserId: principal.userId,
         action: 'member.removed',
         entityType: 'venue_member',
@@ -474,4 +485,12 @@ export class MembersService {
     });
     this.realtime.endMember(memberId);
   }
+}
+
+/** Who decides about members: a member's current role, or the platform (A-188). */
+type Authority = Role | 'PLATFORM';
+
+/** `canManageRole`, with the platform managing every role (it sets venues up). */
+function mayManage(authority: Authority, target: Role): boolean {
+  return authority === 'PLATFORM' || canManageRole(authority, target);
 }

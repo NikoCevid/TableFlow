@@ -2,6 +2,7 @@ import { SetMetadata, createParamDecorator, type ExecutionContext } from '@nestj
 import type { Permission } from '@tableflow/shared';
 import type { Request } from 'express';
 import { AppError } from '../errors/app-error.ts';
+import type { VenueActor } from './staff-access.ts';
 import {
   type GuestPrincipal,
   type RequestMeta,
@@ -86,12 +87,29 @@ export const SessionToken = createParamDecorator(
     requestState(request(context)).sessionToken,
 );
 
-/** The staff principal inside :venueId. Only on @RequirePermission routes. */
+/**
+ * The staff principal inside :venueId: a MEMBER. Only on @RequirePermission
+ * routes. A platform administrator never gets one (A-188), so a route that asks
+ * for it is closed to them whatever its permission.
+ */
 export const CurrentPrincipal = createParamDecorator(
   (_data: unknown, context: ExecutionContext): StaffPrincipal => {
     const principal = requestState(request(context)).principal;
     if (principal === undefined) throw new AppError('FORBIDDEN');
     return principal;
+  },
+);
+
+/**
+ * Whoever acts inside :venueId on a route that sets the venue up: a member, or
+ * a platform administrator within PLATFORM_SETUP_PERMISSIONS (A-188).
+ */
+export const CurrentActor = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): VenueActor => {
+    const state = requestState(request(context));
+    const actor = state.principal ?? state.platformActor;
+    if (actor === undefined) throw new AppError('FORBIDDEN');
+    return actor;
   },
 );
 

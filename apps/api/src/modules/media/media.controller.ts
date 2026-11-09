@@ -25,10 +25,11 @@ import {
 import type { Request, Response } from 'express';
 import { sendImage } from '../../common/http/image-response.ts';
 import { declaredBodyLength, readRawBody } from '../../common/http/raw-body.ts';
-import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import type { RequestMeta } from '../../common/http/request-context.ts';
+import type { VenueActor } from '../../common/security/staff-access.ts';
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
-import { CurrentPrincipal, Meta, RequirePermission } from '../../common/security/policies.ts';
+import { CurrentActor, Meta, RequirePermission } from '../../common/security/policies.ts';
 import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import {
@@ -63,7 +64,7 @@ export class MediaController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED'],
   })
   list(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Query(new ZodPipe(cursorPaginationSchema)) page: CursorPagination,
   ): Promise<MediaPage> {
     return this.media.list(principal, page);
@@ -83,7 +84,7 @@ export class MediaController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'CONFLICT', 'RATE_LIMITED'],
   })
   announce(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Body(new ZodPipe(createMediaUploadSchema)) body: CreateMediaUploadInput,
     @Meta() meta: RequestMeta,
   ): Promise<{ media: MediaView; upload: UploadInstructions }> {
@@ -99,7 +100,7 @@ export class MediaController {
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
   get(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('mediaId', new UuidParamPipe()) mediaId: string,
   ): Promise<MediaView> {
     return this.media.get(principal, mediaId);
@@ -113,7 +114,7 @@ export class MediaController {
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
   async content(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('mediaId', new UuidParamPipe()) mediaId: string,
     @Res() res: Response,
   ): Promise<void> {
@@ -132,7 +133,7 @@ export class MediaController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'CONFLICT', 'RATE_LIMITED'],
   })
   async receive(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('mediaId', new UuidParamPipe()) mediaId: string,
     @Req() req: Request,
   ): Promise<void> {
@@ -158,7 +159,7 @@ export class MediaController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'CONFLICT', 'RATE_LIMITED'],
   })
   complete(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('mediaId', new UuidParamPipe()) mediaId: string,
     @Meta() meta: RequestMeta,
   ): Promise<MediaView> {
@@ -176,7 +177,7 @@ export class MediaController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT', 'RATE_LIMITED'],
   })
   async remove(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('mediaId', new UuidParamPipe()) mediaId: string,
     @Meta() meta: RequestMeta,
   ): Promise<void> {

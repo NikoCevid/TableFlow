@@ -31,10 +31,11 @@ import {
   requireIfMatchVersion,
   versionEtag,
 } from '../../common/http/etag.ts';
-import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
+import type { RequestMeta } from '../../common/http/request-context.ts';
+import type { VenueActor } from '../../common/security/staff-access.ts';
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
-import { CurrentPrincipal, Meta, RequirePermission } from '../../common/security/policies.ts';
+import { CurrentActor, Meta, RequirePermission } from '../../common/security/policies.ts';
 import { RateLimit } from '../../common/security/rate-limit.decorator.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import {
@@ -56,7 +57,7 @@ export class TablesController {
     response: z.array(tableViewSchema),
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
-  list(@CurrentPrincipal() principal: StaffPrincipal): Promise<TableView[]> {
+  list(@CurrentActor() principal: VenueActor): Promise<TableView[]> {
     return this.tables.list(principal);
   }
 
@@ -73,7 +74,7 @@ export class TablesController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT', 'RATE_LIMITED'],
   })
   create(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Body(new ZodPipe(createTableSchema)) body: CreateTableInput,
     @Meta() meta: RequestMeta,
   ): Promise<{ table: TableView; qrCode: NewQrCodeView }> {
@@ -89,7 +90,7 @@ export class TablesController {
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
   async get(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('tableId', new UuidParamPipe()) tableId: string,
     @Res({ passthrough: true }) res: Response,
   ): Promise<TableView> {
@@ -111,7 +112,7 @@ export class TablesController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT', 'CONFLICT'],
   })
   async update(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('tableId', new UuidParamPipe()) tableId: string,
     @Headers('if-match') ifMatch: unknown,
     @Body(new ZodPipe(updateTableSchema)) body: UpdateTableInput,
@@ -142,7 +143,7 @@ export class TablesController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT', 'CONFLICT'],
   })
   async remove(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('tableId', new UuidParamPipe()) tableId: string,
     @Headers('if-match') ifMatch: unknown,
     @Meta() meta: RequestMeta,
@@ -161,7 +162,7 @@ export class TablesController {
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
   async qrCodes(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('tableId', new UuidParamPipe()) tableId: string,
     @Res({ passthrough: true }) res: Response,
   ): Promise<TableQrView> {
@@ -186,7 +187,7 @@ export class TablesController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT', 'RATE_LIMITED'],
   })
   async rotate(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('tableId', new UuidParamPipe()) tableId: string,
     @Headers('if-match') ifMatch: unknown,
     @Body(new ZodPipe(rotateQrSchema)) body: RotateQrInput,
@@ -217,7 +218,7 @@ export class TablesController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT', 'CONFLICT'],
   })
   async revoke(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('tableId', new UuidParamPipe()) tableId: string,
     @Headers('if-match') ifMatch: unknown,
     @Meta() meta: RequestMeta,
@@ -233,7 +234,7 @@ export class TablesController {
     errors: ['NOT_FOUND', 'FORBIDDEN'],
   })
   async qrImage(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentActor() principal: VenueActor,
     @Param('tableId', new UuidParamPipe()) tableId: string,
     @Res() res: Response,
   ): Promise<void> {
