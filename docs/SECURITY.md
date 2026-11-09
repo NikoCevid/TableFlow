@@ -43,11 +43,16 @@ Every route carries exactly one of:
 - The role comes from the **membership row**, looked up by the user id of the
   session. Nothing in the request body, query or headers can supply a role, a
   venue or a user.
-- A platform administrator has no membership and therefore no access to venue
-  routes. The one exception (A-183): `/platform/venues/:venueId/floor-plans...`,
-  a venue's floor plans and tables and nothing else, audited as PLATFORM. RLS
-  does not narrow it further: the API and the module boundary do, each held by a
-  test.
+- A platform administrator has no membership. Two exceptions let them set a
+  venue up, audited as PLATFORM in the venue's own log: its floor plans and
+  tables under `/platform/venues/:venueId/floor-plans...` (A-183), and, on the
+  venue's own routes, only the permissions of `PLATFORM_SETUP_PERMISSIONS`
+  (A-188): venue data and settings, staff, tables and QR codes, the menu. Never
+  orders, guests, guest sessions, events, analytics or the audit log: those
+  routes answer the platform 404 like an outsider, and the realtime staff room is
+  for members only. The platform is never a member (no membership row, no member
+  id). RLS does not narrow it further: the API and the module boundary do, each
+  held by a test generated from the route table.
 - While a second factor is pending, every route answers 403 `MFA_REQUIRED`
   except the MFA endpoints, `GET /auth/me` (which then lists no memberships) and
   logout. This list is pinned by a test generated from the route table.

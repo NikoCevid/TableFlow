@@ -152,8 +152,15 @@ Optimistic concurrency:
 3. A change that changes nothing keeps the version and writes no audit row.
 
 `POST /platform/venues` creates the venue and the first owner's invitation in
-one transaction and mails the invitation. A platform administrator cannot open
-`/venues/:venueId` routes (no membership: 404).
+one transaction and mails the invitation.
+
+A platform administrator who is not a member may use the `/venues/:venueId`
+routes that set a venue up (A-188): those whose permission is in
+`PLATFORM_SETUP_PERMISSIONS` (venue data and settings, legal ones too; members
+and invitations; tables and QR codes; the menu, its images and availability).
+They answer exactly as for the venue's owner, and every change is audited as
+`actor_type = PLATFORM`. Every other venue route (orders, events, analytics, the
+audit log) answers them 404, as for anyone outside the venue.
 
 ## Members and invitations (`/venues/:venueId`)
 

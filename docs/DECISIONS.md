@@ -1111,6 +1111,39 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   "Rasprodano". The title names the venue. In the editor, a waiting table has a
   clock inside its own top (tooltip "čeka objavu") instead of a pill that could
   cover its neighbours.
+- **A-188 The platform sets venues up** (widens the exception of A-183; changes
+  the approved rule "a platform administrator has no access to venue data"). The
+  operator of the platform sets each venue up: its data and settings (legal data
+  included), its staff, tables and QR codes, its menu with prices, modifiers,
+  images and sold-out flags, and its floor plan. **How:** through the venue's own
+  routes (`/venues/:venueId/...`), not copies of them: one implementation,
+  validation, optimistic locking and audit for everyone. PolicyGuard lets a
+  platform administrator who is not a member through only for a permission of
+  `PLATFORM_SETUP_PERMISSIONS` (`packages/shared`): venue.read, venue.update,
+  venue.update_legal, member.read, member.invite, member.disable,
+  member.change_role, table.read, table.write, qr.manage, menu.read, menu.write,
+  menu.availability. The request then carries a `PlatformVenueActor`
+  (`{ platform, userId, venueId }`): **never a member**. No `venue_members` row
+  is ever created for it, it has no member id and no role, and member-only code
+  (`CurrentPrincipal`, `assertStillPermitted`, the realtime handshake) cannot
+  accept it. Inside each transaction the platform's right is checked again (still
+  an administrator, the venue still ACTIVE). In the members rules the platform
+  manages every role, but the last owner stays and nobody can be added without
+  their acceptance. Every change goes to the venue's own `audit_logs` as
+  `actor_type = PLATFORM` with the administrator's user id, so its owner reads it.
+  The second factor guards it as every route the platform reaches. Owners and
+  managers edit their menu, prices and tables as before; the floor plan stays the
+  platform's (A-183). **What the platform does NOT see of a venue**, each a 404
+  like for an outsider: its orders (the list, one order, transitions,
+  acknowledging), its guests and guest sessions, its events (`/events`, the
+  realtime staff room), its analytics and its audit log. Nothing it can read
+  carries an order or a guest session. **Held by tests:** generated from the
+  route table, every venue route whose permission is outside the set answers
+  the platform 404, and within it the platform gets exactly what the venue's
+  owner gets; the set itself is pinned; the guard and the access code read no
+  order, guest, analytics or audit data, and the modules it reaches read orders
+  only to refuse deleting a table that has some. RLS scopes by venue, not by
+  table, as for A-183: the API and these tests hold the line.
 
 ### Configuration
 
