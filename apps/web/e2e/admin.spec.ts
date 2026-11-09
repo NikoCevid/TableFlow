@@ -402,16 +402,19 @@ test('platform administrator opens a venue and invites its owner from the consol
   await page.getByRole('link', { name: 'Platforma' }).click();
   await expect(page.getByRole('heading', { name: 'Konzola platforme', level: 1 })).toBeVisible();
   await expectAccessible(page);
+  // The wizard (A-190): its own spec walks through it; here the checks of step 1.
+  await page.getByRole('link', { name: 'Dodaj kafić' }).click();
   await page.getByLabel('Naziv lokala').fill('E2E Bar');
-  await page.getByLabel('E-mail vlasnika').fill('vlasnik@e2e-bar.test');
   await page.getByLabel('OIB (nije obavezno)').fill('12345678901');
-  await page.getByRole('button', { name: 'Novi lokal' }).click();
+  await page.getByRole('button', { name: 'Dalje' }).click();
   await expect(page.getByText('OIB nije ispravan (kontrolna znamenka).')).toBeVisible();
   await page.getByLabel('OIB (nije obavezno)').fill('');
-  await page.getByRole('button', { name: 'Novi lokal' }).click();
-  await expect(notice(page)).toHaveText(
-    'Lokal „E2E Bar” je otvoren; pozivnica je poslana na vlasnik@e2e-bar.test.',
-  );
+  await page.getByRole('button', { name: 'Dalje' }).click();
+  await page.getByLabel('E-mail vlasnika').fill('vlasnik@e2e-bar.test');
+  await page.getByRole('button', { name: 'Dodaj kafić i prikaži link' }).click();
+  await expect(page.getByRole('dialog', { name: 'Link za vlasnik@e2e-bar.test' })).toBeVisible();
+  await page.getByRole('button', { name: 'Gotovo' }).click();
+  await page.goto('/platform');
   await expect(page.getByTestId('platform-venue').filter({ hasText: 'E2E Bar' })).toBeVisible();
 });
 
