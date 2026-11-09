@@ -91,6 +91,8 @@ export const platformVenuesQuerySchema = z
       .min(0, 'too_small')
       .max(1_000_000, 'too_large')
       .default(0),
+    /** A part of the venue's name, any case (A-188). */
+    q: z.string().trim().max(80, 'too_long').optional(),
   })
   .strict();
 

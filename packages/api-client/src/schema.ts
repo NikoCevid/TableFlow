@@ -260,6 +260,23 @@ export interface paths {
     patch: operations['VenuesController_update'];
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/setup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** What the venue has for being set up (counts) and the last change of the platform (A-188) */
+    get: operations['VenuesController_setup'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/platform/venues': {
     parameters: {
       query?: never;
@@ -267,7 +284,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List venues (basic data only) */
+    /** List venues for the console: basic data, live tables, a published plan; ?q= searches names */
     get: operations['PlatformVenuesController_list'];
     put?: never;
     /** Create a venue and invite its first owner */
@@ -2181,11 +2198,104 @@ export interface operations {
       };
     };
   };
+  VenuesController_setup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            menu: {
+              categories: number;
+              products: number;
+              soldOut: number;
+              modifierGroups: number;
+            };
+            tables: {
+              total: number;
+              withCode: number;
+            };
+            floorPlans: {
+              total: number;
+              published: number;
+              drafts: number;
+            };
+            staff: {
+              OWNER: number;
+              MANAGER: number;
+              WAITER: number;
+              KITCHEN: number;
+              pendingInvitations: number;
+            };
+            lastPlatformChange: {
+              /** Format: date-time */
+              at: string;
+              action: string;
+              entityType: string;
+              actorName: string | null;
+            } | null;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
   PlatformVenuesController_list: {
     parameters: {
       query?: {
         limit?: number;
         offset?: number;
+        q?: string;
       };
       header?: never;
       path?: never;
@@ -2208,6 +2318,8 @@ export interface operations {
             status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
             /** Format: date-time */
             createdAt: string;
+            tableCount: number;
+            hasPublishedPlan: boolean;
           }[];
         };
       };

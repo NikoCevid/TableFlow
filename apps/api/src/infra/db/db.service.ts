@@ -93,6 +93,12 @@ export interface PlatformVenueRow {
   readonly created_at: Date;
 }
 
+/** A venue in the platform's console (A-188): what setting it up needs, nothing of its business. */
+export interface PlatformDirectoryRow extends PlatformVenueRow {
+  readonly table_count: number;
+  readonly has_published_plan: boolean;
+}
+
 export interface NewVenue {
   readonly id: string;
   readonly name: string;
@@ -247,5 +253,26 @@ export class Db {
     return tx.$queryRaw<
       PlatformVenueRow[]
     >`SELECT * FROM platform_list_venues(${limit}::integer, ${offset}::integer)`;
+  }
+
+  /** The console's list (A-188): a part of the name, live tables, a published plan. */
+  async platformVenueDirectory(
+    tx: TransactionClient,
+    query: string | null,
+    limit: number,
+    offset: number,
+  ): Promise<PlatformDirectoryRow[]> {
+    return tx.$queryRaw<PlatformDirectoryRow[]>`
+      SELECT * FROM platform_venue_directory(${query}::text, ${limit}::integer, ${offset}::integer)`;
+  }
+
+  /**
+   * Names of the platform administrators who changed the current venue (A-188),
+   * for its audit log. Read now, never copied into the log.
+   */
+  async auditPlatformActors(tx: TransactionClient): Promise<ReadonlyMap<string, string>> {
+    const rows = await tx.$queryRaw<{ id: string; name: string }[]>`
+      SELECT id, name FROM audit_platform_actors()`;
+    return new Map(rows.map((row) => [row.id, row.name]));
   }
 }

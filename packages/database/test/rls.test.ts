@@ -811,6 +811,8 @@ describe('least privilege of the runtime role', () => {
     const W = { app: false, worker: true, public: false, definer: true };
     const A = { app: true, worker: false, public: false, definer: true };
     expect(result.rows).toEqual([
+      // A-188: names of the platform administrators who changed the current venue.
+      { name: 'audit_platform_actors', ...A },
       { name: 'auth_consume_reset_token', ...A },
       { name: 'auth_create_user', ...A },
       { name: 'auth_find_user_by_email', ...A },
@@ -818,6 +820,8 @@ describe('least privilege of the runtime role', () => {
       { name: 'cleanup_expired_auth', ...W },
       { name: 'platform_create_venue', ...A },
       { name: 'platform_list_venues', ...A },
+      // A-188: the console's list, with table counts and whether a plan is published.
+      { name: 'platform_venue_directory', ...A },
       { name: 'resolve_guest_session', ...A },
       { name: 'resolve_invitation', ...A },
       { name: 'resolve_qr_token', ...A },
@@ -1332,6 +1336,81 @@ describe('platform functions require a platform administrator', () => {
         (await client.query(`SELECT * FROM platform_list_venues(NULL, NULL)`)).rowCount,
       ).toBeGreaterThanOrEqual(3);
     });
+  });
+
+  it('platform_venue_directory: only for the platform; counts tables and published plans; searches names (A-188)', async () => {
+    for (const ctx of [{}, { venueId: a.venueId, userId: a.ownerUserId }, { userId: uuidv7() }]) {
+      expect(
+        await sqlStateOfRejection(
+          inRolledBackContext(db.app, ctx, (client) =>
+            client.query(`SELECT * FROM platform_venue_directory(NULL, 10, 0)`),
+          ),
+        ),
+      ).toBe(E.INSUFFICIENT_PRIVILEGE);
+    }
+    const name =
+      (await db.owner.query<{ name: string }>('SELECT name FROM venues WHERE id = $1', [a.venueId]))
+        .rows[0]?.name ?? '';
+    const tables = Number(
+      (
+        await db.owner.query<{ n: string }>(
+          'SELECT count(*) AS n FROM tables WHERE venue_id = $1 AND deleted_at IS NULL',
+          [a.venueId],
+        )
+      ).rows[0]?.n,
+    );
+    await inContext(db.app, { userId: platformAdminId }, async (client) => {
+      const found = await client.query<{
+        id: string;
+        table_count: number;
+        has_published_plan: boolean;
+      }>(`SELECT * FROM platform_venue_directory($1, 100, 0)`, [`  ${name.toUpperCase()} `]);
+      expect(found.rows.map((row) => row.id)).toContain(a.venueId);
+      expect(found.rows.every((row) => row.id !== b.venueId || name === '')).toBe(true);
+      const row = found.rows.find((candidate) => candidate.id === a.venueId);
+      expect(row?.table_count).toBe(tables);
+      expect(typeof row?.has_published_plan).toBe('boolean');
+      // The search text is plain text: wildcards match nothing special.
+      expect(
+        (await client.query(`SELECT * FROM platform_venue_directory('%', 100, 0)`)).rowCount,
+      ).toBe(0);
+      expect(
+        (await client.query(`SELECT * FROM platform_venue_directory(NULL, 100, 0)`)).rowCount,
+      ).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it("audit_platform_actors: names of the current venue's platform actors only (A-188)", async () => {
+    const actor = uuidv7();
+    await db.owner.query(
+      `INSERT INTO users (id, email, name, is_platform_admin) VALUES ($1, $2, 'Platforma Ana', true)`,
+      [actor, `${actor}@example.test`],
+    );
+    await db.owner.query(
+      `INSERT INTO audit_logs (id, venue_id, actor_type, actor_user_id, action, entity_type)
+       VALUES ($1, $2, 'PLATFORM', $3, 'table.created', 'table')`,
+      [uuidv7(), a.venueId, actor],
+    );
+    const names = (ctx: { venueId?: string; userId?: string }) =>
+      inContext(
+        db.app,
+        ctx,
+        async (client) =>
+          (
+            await client.query<{ id: string; name: string }>(
+              'SELECT * FROM audit_platform_actors()',
+            )
+          ).rows,
+      );
+    expect(await names({ venueId: a.venueId, userId: a.ownerUserId })).toContainEqual({
+      id: actor,
+      name: 'Platforma Ana',
+    });
+    // Another venue, or no venue: nobody.
+    expect(await names({ venueId: b.venueId, userId: b.ownerUserId })).not.toContainEqual(
+      expect.objectContaining({ id: actor }),
+    );
+    expect(await names({ userId: a.ownerUserId })).toEqual([]);
   });
 });
 

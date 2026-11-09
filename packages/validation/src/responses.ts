@@ -472,6 +472,50 @@ export const platformVenueSchema = z
     city: z.string().nullable(),
     status: z.enum(VENUE_STATUSES),
     createdAt: isoDateTime,
+    /** Live tables (A-188). */
+    tableCount: z.number().int(),
+    /** At least one floor plan is published. */
+    hasPublishedPlan: z.boolean(),
+  })
+  .strict();
+
+/**
+ * What a venue has for being set up (A-188): counts only, and the last change
+ * the platform made. Nothing about orders or guests.
+ */
+export const venueSetupSchema = z
+  .object({
+    menu: z
+      .object({
+        categories: z.number().int(),
+        products: z.number().int(),
+        soldOut: z.number().int(),
+        modifierGroups: z.number().int(),
+      })
+      .strict(),
+    tables: z.object({ total: z.number().int(), withCode: z.number().int() }).strict(),
+    floorPlans: z
+      .object({ total: z.number().int(), published: z.number().int(), drafts: z.number().int() })
+      .strict(),
+    staff: z
+      .object({
+        OWNER: z.number().int(),
+        MANAGER: z.number().int(),
+        WAITER: z.number().int(),
+        KITCHEN: z.number().int(),
+        pendingInvitations: z.number().int(),
+      })
+      .strict(),
+    lastPlatformChange: z
+      .object({
+        at: isoDateTime,
+        action: z.string(),
+        entityType: z.string(),
+        /** The administrator's name, as it is now (null: no longer known). */
+        actorName: z.string().nullable(),
+      })
+      .strict()
+      .nullable(),
   })
   .strict();
 
@@ -513,3 +557,4 @@ export type EventPageDto = z.infer<typeof eventPageSchema>;
 export type GuestSessionViewDto = z.infer<typeof guestSessionViewSchema>;
 export type GuestMenuDto = z.infer<typeof guestMenuSchema>;
 export type GuestOrderViewDto = z.infer<typeof guestOrderViewSchema>;
+export type VenueSetupDto = z.infer<typeof venueSetupSchema>;

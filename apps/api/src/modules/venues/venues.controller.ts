@@ -20,6 +20,7 @@ import {
   type PlatformVenuesQuery,
   type UpdateVenueInput,
   updateVenueSchema,
+  venueSetupSchema,
   venueViewSchema,
 } from '@tableflow/validation';
 import type { Response } from 'express';
@@ -71,6 +72,19 @@ export class VenuesController {
     const venue = await this.venues.get(principal);
     res.setHeader('ETag', versionEtag(venue.version));
     return venue;
+  }
+
+  @Get(':venueId/setup')
+  @RequirePermission('venue.update')
+  @ApiDoc({
+    tag: 'venues',
+    summary:
+      'What the venue has for being set up (counts) and the last change of the platform (A-188)',
+    response: venueSetupSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN'],
+  })
+  setup(@CurrentActor() principal: VenueActor) {
+    return this.venues.setup(principal);
   }
 
   @Patch(':venueId')
@@ -126,7 +140,8 @@ export class PlatformVenuesController {
   @PlatformAdminOnly()
   @ApiDoc({
     tag: 'platform',
-    summary: 'List venues (basic data only)',
+    summary:
+      'List venues for the console: basic data, live tables, a published plan; ?q= searches names',
     query: platformVenuesQuerySchema,
     response: z.array(platformVenueSchema),
     errors: ['FORBIDDEN'],
@@ -135,6 +150,6 @@ export class PlatformVenuesController {
     @CurrentSession() session: SessionContext,
     @Query(new ZodPipe(platformVenuesQuerySchema)) query: PlatformVenuesQuery,
   ) {
-    return this.venues.listAsPlatformAdmin(session, query.limit, query.offset);
+    return this.venues.listAsPlatformAdmin(session, query);
   }
 }

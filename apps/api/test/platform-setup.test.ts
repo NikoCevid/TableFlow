@@ -265,9 +265,76 @@ describe('what the platform never sees', () => {
       }
     }
     expect(uses).toEqual([
+      // The overview: the platform's last change, PLATFORM entries only (test below).
+      'venues/venues.service.ts: tx.auditLog.findFirst',
       'tables/tables.service.ts: ../orders/order-visibility',
       'tables/tables.service.ts: tx.order.count',
     ]);
+  });
+});
+
+describe('the console (E2)', () => {
+  it('lists venues with a search by name, their live tables and whether a plan is published', async () => {
+    const v = await venue();
+    const table = await admin.post(`${v.url}/tables`).set(browser).send({ number: 'L1' });
+    expect(table.status).toBe(201);
+    const name = (await admin.get(v.url)).body.name as string;
+    const found = await admin.get(`${API}/platform/venues`).query({ q: name.toLowerCase() });
+    expect(found.status).toBe(200);
+    const row = (
+      found.body as { id: string; tableCount: number; hasPublishedPlan: boolean }[]
+    ).find((candidate) => candidate.id === v.venueId);
+    expect(row).toMatchObject({
+      tableCount: expect.any(Number) as unknown,
+      hasPublishedPlan: false,
+    });
+    const none = await admin.get(`${API}/platform/venues`).query({ q: 'nema-takvog-kafica' });
+    expect(none.body).toEqual([]);
+    // Staff of a venue cannot list venues.
+    const owner = await signIn(t, v.owner.email);
+    expect((await owner.get(`${API}/platform/venues`)).status).toBe(403);
+  });
+
+  it("the overview counts what the venue has and names the platform's last change, PLATFORM entries only", async () => {
+    const v = await venue();
+    const empty = await admin.get(`${v.url}/setup`);
+    expect(empty.status).toBe(200);
+    expect(empty.body.lastPlatformChange).toBeNull();
+    expect(empty.body.staff).toMatchObject({ OWNER: 1, MANAGER: 1, WAITER: 1, KITCHEN: 1 });
+
+    expect((await admin.post(`${v.url}/tables`).set(browser).send({ number: 'O1' })).status).toBe(
+      201,
+    );
+    // A later change by the owner is not the platform's.
+    const owner = await signIn(t, v.owner.email);
+    expect((await owner.post(`${v.url}/tables`).set(browser).send({ number: 'O2' })).status).toBe(
+      201,
+    );
+    const after = await admin.get(`${v.url}/setup`);
+    // A new table comes with its QR code: that is the last thing the platform did.
+    expect(after.body.lastPlatformChange).toMatchObject({
+      action: 'qr.created',
+      entityType: 'qr_code',
+      actorName: 'Platform',
+    });
+    expect(after.body.tables.total).toBeGreaterThanOrEqual(2);
+    // The owner reads it too; a waiter does not.
+    expect((await owner.get(`${v.url}/setup`)).body.lastPlatformChange.actorName).toBe('Platform');
+    const waiter = await signIn(t, v.waiter.email);
+    expect((await waiter.get(`${v.url}/setup`)).status).toBe(403);
+  });
+
+  it("the owner's audit log names the platform's changes: actor PLATFORM with the administrator's name", async () => {
+    const v = await venue();
+    await admin.post(`${v.url}/tables`).set(browser).send({ number: 'A1' });
+    const owner = await signIn(t, v.owner.email);
+    const audit = await owner.get(`${v.url}/audit`).query({ action: 'table' });
+    expect(audit.status).toBe(200);
+    expect(audit.body.items[0]).toMatchObject({
+      action: 'table.created',
+      actorType: 'PLATFORM',
+      actor: { id: adminId, name: 'Platform' },
+    });
   });
 });
 

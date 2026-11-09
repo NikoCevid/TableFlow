@@ -58,10 +58,26 @@ export class AuditLogService {
           before: true,
           after: true,
           requestId: true,
+          actorUserId: true,
           actorUser: { select: { id: true, name: true } },
         },
       });
       const items = rows.slice(0, query.limit);
+      // A platform administrator is not a member: RLS hides their user row from
+      // the venue's staff. Their name is read now (A-188), never copied.
+      const platform = items.some((row) => row.actorType === 'PLATFORM' && row.actorUser === null)
+        ? await this.db.auditPlatformActors(tx)
+        : new Map<string, string>();
+      const actorOf = (row: (typeof items)[number]) => {
+        if (row.actorUser !== null) return { id: row.actorUser.id, name: row.actorUser.name };
+        const name =
+          row.actorType === 'PLATFORM' && row.actorUserId !== null
+            ? platform.get(row.actorUserId)
+            : undefined;
+        return name === undefined || row.actorUserId === null
+          ? null
+          : { id: row.actorUserId, name };
+      };
       return {
         items: items.map((row): AuditEntry => ({
           id: row.id,
@@ -70,7 +86,7 @@ export class AuditLogService {
           entityType: row.entityType,
           entityId: row.entityId,
           actorType: row.actorType,
-          actor: row.actorUser === null ? null : { id: row.actorUser.id, name: row.actorUser.name },
+          actor: actorOf(row),
           before: row.before ?? null,
           after: row.after ?? null,
           requestId: row.requestId,

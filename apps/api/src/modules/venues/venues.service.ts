@@ -3,6 +3,7 @@ import { INVITATION_TTL_DAYS, hasPermission, uuidv7 } from '@tableflow/shared';
 import {
   type CreateVenueInput,
   type UpdateVenueInput,
+  type VenueSetupDto,
   VENUE_LEGAL_FIELDS,
 } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
@@ -17,7 +18,7 @@ import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts'
 import { CLOCK } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { BackgroundTasks } from '../../infra/background-tasks.service.ts';
-import { Db, type PlatformVenueRow } from '../../infra/db/db.service.ts';
+import { Db, type PlatformDirectoryRow } from '../../infra/db/db.service.ts';
 import { Mailer } from '../../infra/email/mailer.service.ts';
 
 const VENUE_SELECT = {
@@ -52,6 +53,8 @@ export interface PlatformVenueView {
   readonly city: string | null;
   readonly status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
   readonly createdAt: Date;
+  readonly tableCount: number;
+  readonly hasPublishedPlan: boolean;
 }
 
 @Injectable()
@@ -209,19 +212,86 @@ export class VenuesService {
 
   async listAsPlatformAdmin(
     session: SessionContext,
-    limit: number,
-    offset: number,
+    query: { readonly limit: number; readonly offset: number; readonly q?: string | undefined },
   ): Promise<PlatformVenueView[]> {
     const rows = await this.db.run({ userId: session.userId }, (tx) =>
-      this.db.platformListVenues(tx, limit, offset),
+      this.db.platformVenueDirectory(tx, query.q ?? null, query.limit, query.offset),
     );
-    return rows.map((row: PlatformVenueRow) => ({
+    return rows.map((row: PlatformDirectoryRow) => ({
       id: row.id,
       name: row.name,
       legalName: row.legal_name,
       city: row.city,
       status: row.status,
       createdAt: row.created_at,
+      tableCount: row.table_count,
+      hasPublishedPlan: row.has_published_plan,
     }));
+  }
+
+  /**
+   * What the venue has for being set up (A-188): counts, and the last change the
+   * PLATFORM made, read from the venue's audit log for PLATFORM entries only.
+   * Nothing about orders or guests.
+   */
+  async setup(actor: VenueActor): Promise<VenueSetupDto> {
+    const venueId = actor.venueId;
+    return this.db.snapshot({ venueId, userId: actor.userId }, async (tx) => {
+      const live = { venueId, deletedAt: null };
+      const [categories, products, soldOut, modifierGroups, tables, withCode] = await Promise.all([
+        tx.category.count({ where: live }),
+        tx.product.count({ where: live }),
+        tx.product.count({ where: { ...live, available: false } }),
+        tx.modifierGroup.count({ where: live }),
+        tx.table.count({ where: live }),
+        tx.table.count({ where: { ...live, qrCodes: { some: { status: 'ACTIVE' } } } }),
+      ]);
+      const plans = await tx.floorPlan.findMany({
+        where: live,
+        select: { publishedNumber: true, state: true },
+      });
+      const members = await tx.venueMember.groupBy({
+        by: ['role'],
+        where: { ...live, status: 'ACTIVE' },
+        _count: { _all: true },
+      });
+      const pendingInvitations = await tx.venueInvitation.count({
+        where: { venueId, acceptedAt: null, revokedAt: null, expiresAt: { gt: this.clock.now() } },
+      });
+      const last = await tx.auditLog.findFirst({
+        where: { venueId, actorType: 'PLATFORM' },
+        orderBy: { id: 'desc' },
+        select: { createdAt: true, action: true, entityType: true, actorUserId: true },
+      });
+      const names =
+        last === null ? new Map<string, string>() : await this.db.auditPlatformActors(tx);
+      const byRole = (role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN') =>
+        members.find((row) => row.role === role)?._count._all ?? 0;
+      return {
+        menu: { categories, products, soldOut, modifierGroups },
+        tables: { total: tables, withCode },
+        floorPlans: {
+          total: plans.length,
+          published: plans.filter((plan) => plan.publishedNumber !== null).length,
+          drafts: plans.filter((plan) => plan.state === 'UNLOCKED').length,
+        },
+        staff: {
+          OWNER: byRole('OWNER'),
+          MANAGER: byRole('MANAGER'),
+          WAITER: byRole('WAITER'),
+          KITCHEN: byRole('KITCHEN'),
+          pendingInvitations,
+        },
+        lastPlatformChange:
+          last === null
+            ? null
+            : {
+                at: last.createdAt.toISOString(),
+                action: last.action,
+                entityType: last.entityType,
+                actorName: last.actorUserId === null ? null : (names.get(last.actorUserId) ?? null),
+              },
+      };
+    });
   }
 }

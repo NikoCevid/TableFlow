@@ -415,24 +415,34 @@ describe('platform administration', () => {
     expect(after.rows[0]?.n).toBe(before.rows[0]?.n);
   });
 
-  it('lists venues with basic data only, and validates paging', async () => {
+  it('lists venues with basic data and what setting them up needs only, and validates paging', async () => {
     const response = await admin.get(`${API}/platform/venues?limit=2&offset=0`);
     expect(response.status).toBe(200);
     expect(response.body).toHaveLength(2);
+    // A-188: live tables and a published plan for the console; nothing of its business.
     expect(Object.keys(response.body[0]).sort()).toEqual([
       'city',
       'createdAt',
+      'hasPublishedPlan',
       'id',
       'legalName',
       'name',
       'status',
+      'tableCount',
     ]);
     const all = await admin.get(`${API}/platform/venues`);
     expect((all.body as { id: string }[]).map((row) => row.id)).toEqual(
       expect.arrayContaining([a.venueId, b.venueId]),
     );
 
-    for (const query of ['limit=0', 'limit=101', 'offset=-1', 'limit=abc', 'page=2']) {
+    for (const query of [
+      'limit=0',
+      'limit=101',
+      'offset=-1',
+      'limit=abc',
+      'page=2',
+      `q=${'x'.repeat(81)}`,
+    ]) {
       expect((await admin.get(`${API}/platform/venues?${query}`)).status, query).toBe(422);
     }
   });
