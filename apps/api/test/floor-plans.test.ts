@@ -327,22 +327,26 @@ describe('optimistic concurrency', () => {
     expect((await platform.get(`${s.base}/${plan.id}`)).body.version).toBe(1);
   });
 
-  it('the audit of a save holds only what changed, before and after', async () => {
+  it('saving the draft is not audited: the editor saves it by itself after every change', async () => {
     const s = await scene();
     const plan = await s.plan();
+    const before = (await audit(plan.id)).map((entry) => entry.action);
     const stays = tableElement(await s.tableFor(), 100);
     const moves = tableElement(await s.tableFor(), 300);
     const first = await s.save(plan.id, plan.version, [stays, moves]);
-    const moved = { ...moves, x: 400 };
-    await s.save(plan.id, first.body.version as number, [stays, moved]);
-    const entry = (await audit(plan.id)).at(-1);
-    expect(entry).toMatchObject({
-      action: 'floor_plan.draft_saved',
-      actor_type: 'PLATFORM',
-      actor_user_id: platformId,
-      before: { elements: [moves] },
-      after: { elements: [moved] },
-    });
+    expect(first.status).toBe(200);
+    const second = await s.save(plan.id, first.body.version as number, [
+      stays,
+      { ...moves, x: 400 },
+    ]);
+    expect(second.body).toMatchObject({ changed: true });
+    expect((await audit(plan.id)).map((entry) => entry.action)).toEqual(before);
+    // Publishing is audited, as unlocking and discarding are.
+    await s.act(plan.id, 'publish', second.body.version as number);
+    expect((await audit(plan.id)).map((entry) => entry.action)).toEqual([
+      ...before,
+      'floor_plan.published',
+    ]);
   });
 });
 

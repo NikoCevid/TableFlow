@@ -16,7 +16,8 @@ import { ROUTES } from '../../../lib/navigation.ts';
 import { useStaffSession } from '../../../lib/use-staff-session.ts';
 import { DEFAULT_TIME_ZONE } from '../../../i18n/locales.ts';
 
-const PAGE = 100;
+/** Venues per page of the list. */
+const PAGE = 25;
 
 /**
  * The platform's console (A-188): every venue, searched by name, with what
@@ -59,15 +60,21 @@ function PlatformAdmin() {
   const tp = useTranslations('platform');
   const errorText = useErrorText();
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  // One more than a page: whether there is a next one.
   const { state, reload } = useResource(
     () =>
       call(
         api().GET('/api/v1/platform/venues', {
-          params: { query: { limit: PAGE, ...(query === '' ? {} : { q: query }) } },
+          params: {
+            query: { limit: PAGE + 1, offset: page * PAGE, ...(query === '' ? {} : { q: query }) },
+          },
         }),
       ),
-    [query],
+    [query, page],
   );
+  const venues = state.status === 'ready' ? state.value.slice(0, PAGE) : [];
+  const hasNext = state.status === 'ready' && state.value.length > PAGE;
   const [errors, setErrors] = useState<FieldErrors>({});
   const fieldError = useFieldError(errors);
   const [busy, setBusy] = useState(false);
@@ -130,6 +137,7 @@ function PlatformAdmin() {
             onSubmit={(event) => {
               event.preventDefault();
               setQuery(formText(new FormData(event.currentTarget), 'q').trim());
+              setPage(0);
             }}
           >
             <TextField label={tp('search')} name="q" type="search" defaultValue={query} />
@@ -143,24 +151,24 @@ function PlatformAdmin() {
               {errorText(state.error)}
             </Alert>
           ) : null}
-          {state.status === 'ready' && state.value.length === 0 ? (
+          {state.status === 'ready' && venues.length === 0 ? (
             <p>{query === '' ? tp('empty') : tp('noneFound')}</p>
           ) : null}
-          {state.status === 'ready' && state.value.length > 0 ? (
+          {venues.length > 0 ? (
             <table className="data-table">
               <thead>
                 <tr>
                   <th scope="col">{tp('name')}</th>
-                  <th scope="col">{tp('city')}</th>
+                  <th scope="col">{tp('cityColumn')}</th>
                   <th scope="col">{tp('status')}</th>
                   <th scope="col">{tp('tables')}</th>
                   <th scope="col">{tp('plan')}</th>
-                  <th scope="col">{tp('createdAt')}</th>
+                  <th scope="col">{tp('addedAt')}</th>
                   <th scope="col">{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody>
-                {state.value.map((venue) => (
+                {venues.map((venue) => (
                   <tr key={venue.id} data-testid="platform-venue">
                     <th scope="row">
                       {venue.name}
@@ -191,6 +199,29 @@ function PlatformAdmin() {
               </tbody>
             </table>
           ) : null}
+          {page === 0 && !hasNext ? null : (
+            <nav className="platform-pages" aria-label={tp('pages')}>
+              <Button
+                variant="secondary"
+                disabled={page === 0}
+                onClick={() => {
+                  setPage((n) => Math.max(0, n - 1));
+                }}
+              >
+                {tp('previous')}
+              </Button>
+              <span>{tp('page', { page: page + 1 })}</span>
+              <Button
+                variant="secondary"
+                disabled={!hasNext}
+                onClick={() => {
+                  setPage((n) => n + 1);
+                }}
+              >
+                {tp('next')}
+              </Button>
+            </nav>
+          )}
         </section>
         <section className="admin-section" aria-labelledby="platform-create">
           <h2 id="platform-create">{tp('create')}</h2>

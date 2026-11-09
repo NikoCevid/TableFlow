@@ -13,7 +13,6 @@ import {
   EMPTY_FLOOR_PLAN_DOCUMENT,
   FLOOR_PLAN_LIMITS,
   type FloorPlanDocument,
-  type FloorPlanElement,
   type UpdateFloorPlanInput,
 } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
@@ -88,30 +87,6 @@ const tablesOf = (document: FloorPlanDocument) =>
   document.elements.flatMap((element) =>
     element.type === 'table' ? [{ tableId: element.tableId, elementId: element.id }] : [],
   );
-
-/** What a save changed: the elements as they were and as they are now. */
-function changedElements(before: FloorPlanDocument, after: FloorPlanDocument) {
-  const byId = (elements: readonly FloorPlanElement[]) =>
-    new Map(elements.map((element) => [element.id, element]));
-  const old = byId(before.elements);
-  const current = byId(after.elements);
-  const differs = (element: FloorPlanElement, other: FloorPlanElement | undefined) =>
-    !isDeepStrictEqual(element, other);
-  const size = (document: FloorPlanDocument) => ({
-    width: document.width,
-    height: document.height,
-  });
-  return {
-    before: {
-      ...size(before),
-      elements: before.elements.filter((element) => differs(element, current.get(element.id))),
-    },
-    after: {
-      ...size(after),
-      elements: after.elements.filter((element) => differs(element, old.get(element.id))),
-    },
-  } as unknown as { before: Prisma.InputJsonObject; after: Prisma.InputJsonObject };
-}
 
 /**
  * The spaces of a venue and their layouts (A-183).
@@ -432,13 +407,12 @@ export class FloorPlansService {
     });
   }
 
-  /** Replaces the draft. The same document again changes nothing. */
+  /** Replaces the draft. The same document again changes nothing. Not audited. */
   async saveDraft(
     actor: PlatformVenueActor,
     planId: string,
     document: FloorPlanDocument,
     expectedVersion: number,
-    meta: RequestMeta,
   ): Promise<{ changed: boolean; version: number }> {
     return this.db.run(this.context(actor), async (tx) => {
       // Exclusive: two drafts saved at once cannot both claim one table.
@@ -465,9 +439,9 @@ export class FloorPlansService {
         where: { id: planId, venueId: actor.venueId, deletedAt: null },
         data: { version },
       });
-      await this.record(tx, actor, meta, 'floor_plan.draft_saved', planId, {
-        ...changedElements(before, document),
-      });
+      // Not audited: the editor saves the draft by itself after every change, and
+      // staff never see a draft. What is audited is unlocking, publishing,
+      // discarding and the tables (A-183).
       return { changed: true, version };
     });
   }

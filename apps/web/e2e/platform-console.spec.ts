@@ -1,6 +1,14 @@
 import { mkdirSync } from 'node:fs';
 import { type Page, expect, test } from '@playwright/test';
-import { demoVenueId, enrolMfa, expectAccessible, extraUser, query, signIn } from './support.ts';
+import {
+  demoVenueId,
+  enrolMfa,
+  expectAccessible,
+  extraUser,
+  query,
+  signIn,
+  sql,
+} from './support.ts';
 
 /**
  * The platform console (A-188, phase E2): the list of venues, the workspace of
@@ -54,6 +62,33 @@ test('the console lists venues with tables and plans, and searches them by name'
   await expect(demo).toBeVisible();
   await expectAccessible(page);
   await page.screenshot({ path: shot('10-platform-list.png') });
+
+  // Columns say what they hold.
+  await expect(page.getByRole('columnheader')).toContainText([
+    'Naziv lokala',
+    'Grad',
+    'Status',
+    'Stolovi',
+    'Tlocrt',
+    'Dodan',
+  ]);
+
+  // More venues than a page: the list goes on to the next one.
+  await sql(
+    `INSERT INTO venues (id, name, city) SELECT tf_uuidv7(), 'Straničenje ' || lpad(g::text, 2, '0'), 'Split'
+       FROM generate_series(1, 26) AS g`,
+  );
+  await page.getByLabel('Traži po nazivu').fill('straničenje');
+  await page.getByRole('button', { name: 'Traži' }).click();
+  await expect(page.getByTestId('platform-venue')).toHaveCount(25);
+  const pages = page.getByRole('navigation', { name: 'Stranice popisa' });
+  await expect(pages.getByRole('button', { name: 'Prethodna' })).toBeDisabled();
+  await pages.getByRole('button', { name: 'Sljedeća' }).click();
+  await expect(pages).toContainText('Stranica 2');
+  await expect(page.getByTestId('platform-venue')).toHaveCount(1);
+  await expect(pages.getByRole('button', { name: 'Sljedeća' })).toBeDisabled();
+  await pages.getByRole('button', { name: 'Prethodna' }).click();
+  await expect(page.getByTestId('platform-venue')).toHaveCount(25);
 });
 
 test('the workspace: setup tabs only, prices edited in the list, the overview names the change', async ({
@@ -66,6 +101,9 @@ test('the workspace: setup tabs only, prices edited in the list, the overview na
   await signIn(page, admin.email);
   await enrolMfa(page);
   await page.goto('/platform');
+  // Other venues may come first; the search finds it on the first page.
+  await page.getByLabel('Traži po nazivu').fill('demo');
+  await page.getByRole('button', { name: 'Traži' }).click();
   await page.getByRole('link', { name: 'Otvori: Kafić Demo' }).click();
   await expect(page.getByTestId('workspace-banner')).toContainText(
     'Uređujete Kafić Demo kao administrator platforme',

@@ -277,7 +277,7 @@ venue 404; a venue that is not active 403. Every change is audited as
 | `PATCH /:planId`                | `If-Match` | `{ name?, sortOrder? }`   | 200 detail                                                                                                |
 | `DELETE /:planId`               | `If-Match` |                           | 204 (soft); its tables stay                                                                               |
 | `POST /:planId/unlock`          | `If-Match` |                           | 200 `{ changed, plan }`: a draft starts from the published version                                        |
-| `PUT /:planId/draft`            | `If-Match` | the document              | 200 `{ changed, version }`; the same document again: `changed: false`                                     |
+| `PUT /:planId/draft`            | `If-Match` | the document              | 200 `{ changed, version }`; the same document again: `changed: false`; not audited                        |
 | `POST /:planId/publish`         | `If-Match` |                           | 200 `{ changed, plan }`: the draft becomes the published version, LOCKED                                  |
 | `POST /:planId/discard-draft`   | `If-Match` |                           | 200 `{ changed, plan }`: back to the published version, LOCKED                                            |
 | `GET /tables`                   |            |                           | 200 the venue's tables                                                                                    |

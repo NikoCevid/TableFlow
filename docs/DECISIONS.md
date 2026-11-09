@@ -1082,7 +1082,10 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   new space is 12 m × 8 m; the room's size can be changed, never below what is
   placed in it. In the editor a waiting table is drawn faded with a dashed edge and
   a "čeka objavu" pill, explained by a legend (active, waiting, selected); its
-  tools are icon buttons with a name and a tooltip, 44×44 px at least.
+  tools are icon buttons with a name and a tooltip, 44×44 px at least. Saving the
+  draft, which the editor does by itself after every change, is **not** audited
+  (an early version did, against this decision; removed after review): unlocking,
+  publishing, discarding and the tables are.
 - **A-187 The board by tables.** A venue with a published floor plan opens the
   waiter's board on it ("Tlocrt"); "Popis" keeps the columns, with the same
   orders, and a venue without a plan opens on the list. Nothing new on the server:

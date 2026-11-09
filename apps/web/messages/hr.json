@@ -758,7 +758,13 @@
         "lastChangeNone": "Platforma još ništa nije mijenjala u ovom kafiću.",
         "unknownActor": "nepoznat administrator"
       }
-    }
+    },
+    "cityColumn": "Grad",
+    "addedAt": "Dodan",
+    "previous": "Prethodna",
+    "next": "Sljedeća",
+    "page": "Stranica {page}",
+    "pages": "Stranice popisa"
   },
   "floorPlan": {
     "title": "Tlocrt",

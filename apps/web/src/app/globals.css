@@ -1263,6 +1263,12 @@ fieldset.row-actions {
 .platform-search .tf-field {
   flex: 1 1 14rem;
 }
+.platform-pages {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-3);
+  margin-top: var(--tf-space-3);
+}
 .ws {
   display: flex;
   flex-direction: column;

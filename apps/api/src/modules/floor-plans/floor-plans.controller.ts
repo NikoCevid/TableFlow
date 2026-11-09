@@ -370,7 +370,7 @@ export class PlatformFloorPlansController {
   @ApiDoc({
     ifMatch: true,
     tag: 'floor-plans',
-    summary: 'Save the draft of an unlocked floor plan. Requires If-Match.',
+    summary: 'Save the draft of an unlocked floor plan (not audited). Requires If-Match.',
     body: floorPlanDocumentSchema,
     response: floorPlanDraftSavedSchema,
     errors: [...ERRORS],
@@ -381,7 +381,6 @@ export class PlatformFloorPlansController {
     @Param('planId', new UuidParamPipe()) planId: string,
     @Headers('if-match') ifMatch: unknown,
     @Body(new ZodPipe(floorPlanDocumentSchema)) body: FloorPlanDocument,
-    @Meta() meta: RequestMeta,
     @Res({ passthrough: true }) res: Response,
   ) {
     const saved = await this.plans.saveDraft(
@@ -389,7 +388,6 @@ export class PlatformFloorPlansController {
       planId,
       body,
       requireIfMatchVersion(ifMatch),
-      meta,
     );
     res.setHeader('ETag', versionEtag(saved.version));
     return saved;
