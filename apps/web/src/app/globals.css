@@ -1396,3 +1396,57 @@ fieldset.row-actions {
   margin: 0;
   font-weight: 600;
 }
+
+/* ---- Venue wizard (A-190) ---------------------------------------------------- */
+
+.wizard {
+  max-width: 48rem;
+}
+.wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wizard-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  min-height: var(--tf-touch);
+  padding: 0 var(--tf-space-3);
+  border: 1px solid var(--tf-border);
+  border-radius: 999px;
+  color: var(--tf-text-muted);
+  font-weight: 600;
+}
+.wizard-steps li[aria-current='step'] {
+  border-color: var(--tf-accent);
+  background: var(--tf-accent);
+  color: var(--tf-accent-text);
+}
+.wizard-steps li.wizard-steps__done {
+  color: var(--tf-text);
+}
+.wizard-steps__number {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  border: 1px solid currentcolor;
+  font-size: var(--tf-text-sm);
+}
+.menu-copy fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.ws-next {
+  margin-top: var(--tf-space-3);
+}
+.ws-next h3 {
+  margin: 0 0 var(--tf-space-1);
+  font-size: var(--tf-text-md);
+}

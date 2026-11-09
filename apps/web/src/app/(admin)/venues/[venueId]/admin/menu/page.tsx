@@ -13,6 +13,7 @@ import {
   ProductDialog,
 } from '../../../../../../components/admin/menu-dialogs.tsx';
 import { useErrorText } from '../../../../../../components/error-text.tsx';
+import { MenuCopyForm } from '../../../../../../components/platform/menu-copy-form.tsx';
 import {
   type CategoryView,
   type ModifierGroupView,
@@ -42,7 +43,7 @@ export default function MenuPage() {
   const t = useTranslations();
   const tm = useTranslations('admin.menu');
   const errorText = useErrorText();
-  const { venueId } = useAdmin();
+  const { venueId, access } = useAdmin();
   const { state, reload, reloaded } = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}/menu', { params: { path: { venueId } } })),
     [venueId],
@@ -122,6 +123,24 @@ export default function MenuPage() {
         <Alert tone="danger" live="alert">
           {errorText(state.error)}
         </Alert>
+      ) : null}
+      {menu !== null &&
+      access.role === null &&
+      menu.categories.length === 0 &&
+      menu.products.length === 0 &&
+      menu.modifierGroups.length === 0 ? (
+        // The platform sets a new venue up: its empty menu can be copied (A-190).
+        <section className="admin-section tf-card" aria-labelledby="menu-copy-title">
+          <h3 id="menu-copy-title">{tm('copyTitle')}</h3>
+          <MenuCopyForm
+            venueId={venueId}
+            submitLabel={tm('copyNow')}
+            onCopied={() => {
+              setNotice({ ok: true, text: tm('copied') });
+              reload();
+            }}
+          />
+        </section>
       ) : null}
       {menu === null ? null : (
         <>

@@ -1,13 +1,10 @@
 'use client';
 
 import { Alert, Badge, Button, TextField } from '@tableflow/ui';
-import { createVenueSchema } from '@tableflow/validation';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { type SubmitEvent, useState } from 'react';
-import { useFieldError } from '../../../components/admin/use-field-error.ts';
+import { useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
-import { type FieldErrors, apiFieldErrors, check, textOrNull } from '../../../lib/admin/form.ts';
 import { useResource } from '../../../lib/admin/use-resource.ts';
 import { api, call } from '../../../lib/api.ts';
 import { displayDateTime } from '../../../lib/format.ts';
@@ -62,7 +59,7 @@ function PlatformAdmin() {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   // One more than a page: whether there is a next one.
-  const { state, reload } = useResource(
+  const { state } = useResource(
     () =>
       call(
         api().GET('/api/v1/platform/venues', {
@@ -75,48 +72,6 @@ function PlatformAdmin() {
   );
   const venues = state.status === 'ready' ? state.value.slice(0, PAGE) : [];
   const hasNext = state.status === 'ready' && state.value.length > PAGE;
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const fieldError = useFieldError(errors);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [created, setCreated] = useState<string | null>(null);
-
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    const optional = (name: string) => {
-      const value = textOrNull(formText(form, name));
-      return value === null ? {} : { [name]: value };
-    };
-    const checked = check(createVenueSchema, {
-      name: formText(form, 'name').trim(),
-      ownerEmail: formText(form, 'ownerEmail').trim(),
-      ...optional('city'),
-      ...optional('legalName'),
-      ...optional('oib'),
-    });
-    if (!checked.ok) {
-      setErrors(checked.errors);
-      return;
-    }
-    setErrors({});
-    setError(null);
-    setCreated(null);
-    setBusy(true);
-    try {
-      const venue = await call(api().POST('/api/v1/platform/venues', { body: checked.data }));
-      formElement.reset();
-      setCreated(tp('created', { name: venue.name, email: venue.ownerInvitation.email }));
-      reload();
-    } catch (failure) {
-      setErrors(apiFieldErrors(failure) ?? {});
-      setError(failure);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <div className="admin">
       <header className="shell-header">
@@ -130,7 +85,12 @@ function PlatformAdmin() {
       </header>
       <main id="content" className="admin__main">
         <section className="admin-section" aria-labelledby="platform-venues">
-          <h2 id="platform-venues">{tp('venues')}</h2>
+          <div className="admin-section__head">
+            <h2 id="platform-venues">{tp('venues')}</h2>
+            <Link className="tf-button tf-button--primary" href={ROUTES.platformNew}>
+              {tp('wizard.add')}
+            </Link>
+          </div>
           <form
             className="platform-search"
             role="search"
@@ -222,46 +182,6 @@ function PlatformAdmin() {
               </Button>
             </nav>
           )}
-        </section>
-        <section className="admin-section" aria-labelledby="platform-create">
-          <h2 id="platform-create">{tp('create')}</h2>
-          {created === null ? null : (
-            <Alert tone="success" live="status" className="board-notice">
-              {created}
-            </Alert>
-          )}
-          {error === null ? null : (
-            <Alert tone="danger" live="alert" className="board-notice">
-              {errorText(error)}
-            </Alert>
-          )}
-          <form className="tf-stack" onSubmit={(e) => void submit(e)} noValidate>
-            <div className="form-grid">
-              <TextField label={tp('name')} name="name" required error={fieldError('name')} />
-              <TextField
-                label={tp('ownerEmail')}
-                name="ownerEmail"
-                type="email"
-                inputMode="email"
-                required
-                error={fieldError('ownerEmail')}
-              />
-              <TextField label={tp('city')} name="city" error={fieldError('city')} />
-              <TextField label={tp('legalName')} name="legalName" error={fieldError('legalName')} />
-              <TextField
-                label={tp('oib')}
-                name="oib"
-                inputMode="numeric"
-                maxLength={11}
-                error={fieldError('oib')}
-              />
-            </div>
-            <div>
-              <Button type="submit" busy={busy}>
-                {tp('create')}
-              </Button>
-            </div>
-          </form>
         </section>
       </main>
     </div>

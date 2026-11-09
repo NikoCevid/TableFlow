@@ -436,7 +436,10 @@
       "imageSize": "Slika je prevelika (najviše 10 MB).",
       "priceLabel": "Cijena: {name}",
       "priceSaved": "Cijena proizvoda {name} je spremljena.",
-      "priceInvalid": "Upišite cijenu, npr. 2,50."
+      "priceInvalid": "Upišite cijenu, npr. 2,50.",
+      "copyTitle": "Kopiraj meni iz drugog kafića",
+      "copyNow": "Kopiraj meni",
+      "copied": "Meni je kopiran. Kopija je samostalna: promjene ovdje ne mijenjaju izvorni kafić."
     },
     "tables": {
       "title": "Stolovi i QR kodovi",
@@ -780,7 +783,10 @@
         "lastChange": "Zadnja promjena platforme",
         "lastChangeText": "{when} · {who} · {what}",
         "lastChangeNone": "Platforma još ništa nije mijenjala u ovom kafiću.",
-        "unknownActor": "nepoznat administrator"
+        "unknownActor": "nepoznat administrator",
+        "nextTitle": "Što je još ostalo",
+        "nextOwner": "Pozvati prvog vlasnika",
+        "nextMenu": "Napraviti ili kopirati meni"
       }
     },
     "cityColumn": "Grad",
@@ -788,7 +794,44 @@
     "previous": "Prethodna",
     "next": "Sljedeća",
     "page": "Stranica {page}",
-    "pages": "Stranice popisa"
+    "pages": "Stranice popisa",
+    "copy": {
+      "how": "Meni",
+      "empty": "Prazan meni (unosim ga sam/a)",
+      "copy": "Kopiraj iz drugog kafića",
+      "from": "Iz kafića",
+      "withPrices": "S cijenama",
+      "withoutPricesHint": "Bez cijena svi proizvodi dobivaju cijenu 0 i ostaju skriveni dok im ne upišete cijenu.",
+      "withImages": "Sa slikama",
+      "sourceUntouched": "Izvorni kafić se ne mijenja. Kopija je samostalna: kasnije promjene u jednom kafiću ne diraju drugi."
+    },
+    "wizard": {
+      "add": "Dodaj kafić",
+      "title": "Dodaj kafić",
+      "steps": "Koraci",
+      "step": {
+        "venue": "Podaci lokala",
+        "owner": "Prvi vlasnik",
+        "menu": "Meni",
+        "done": "Gotovo"
+      },
+      "address": "Adresa (nije obavezno)",
+      "next": "Dalje",
+      "back": "Natrag",
+      "create": "Dodaj kafić i prikaži link",
+      "newLink": "Novi link za vlasnika",
+      "ownerIntro": "{name} se dodaje kad pozovete prvog vlasnika. Pozivnica vrijedi 24 sata; link i QR kod prikazuju se samo jednom.",
+      "ownerCreated": "Kafić je dodan. Pozivnica za {email} vrijedi do {time}.",
+      "menuIntro": "Meni možete unijeti sami ili kopirati iz drugog kafića i zatim urediti.",
+      "doneTitle": "{name} je dodan",
+      "doneOwner": "Pozivnica za vlasnika ({email}) vrijedi do {time}.",
+      "doneNoOwner": "Vlasnik još nije pozvan.",
+      "doneMenuEmpty": "Meni je prazan: unesite ga u radnom prostoru.",
+      "doneMenuAlready": "Meni je već kopiran.",
+      "doneMenuCopied": "Meni je kopiran: {categories} kategorija, {products} proizvoda, {images} slika.",
+      "doneMenuCopiedNoPrices": "Meni je kopiran bez cijena: {categories} kategorija, {products} proizvoda (skriveni dok ne upišete cijene), {images} slika.",
+      "openWorkspace": "Otvori radni prostor"
+    }
   },
   "floorPlan": {
     "title": "Tlocrt",

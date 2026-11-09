@@ -1,6 +1,7 @@
 'use client';
 
 import { Alert } from '@tableflow/ui';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { DEFAULT_TIME_ZONE } from '../../i18n/locales.ts';
 import { useResource } from '../../lib/admin/use-resource.ts';
@@ -19,7 +20,7 @@ export function WorkspaceOverview() {
   const t = useTranslations();
   const to = useTranslations('platform.workspace.overview');
   const errorText = useErrorText();
-  const { venueId } = useAdmin();
+  const { venueId, routes } = useAdmin();
   const { label } = useAuditText();
   const { state } = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}/setup', { params: { path: { venueId } } })),
@@ -43,6 +44,30 @@ export function WorkspaceOverview() {
         <h2 id="ws-overview-title">{to('title')}</h2>
       </div>
       <p className="muted">{to('intro')}</p>
+
+      {setup.menu.categories + setup.menu.products === 0 ||
+      setup.staff.OWNER + setup.staff.pendingInvitations === 0 ? (
+        // A wizard stopped half way goes on from here (A-190).
+        <section
+          className="ws-next tf-card"
+          aria-labelledby="ws-next-title"
+          data-testid="next-steps"
+        >
+          <h3 id="ws-next-title">{to('nextTitle')}</h3>
+          <ul>
+            {setup.staff.OWNER + setup.staff.pendingInvitations === 0 ? (
+              <li>
+                <Link href={routes.staff(venueId)}>{to('nextOwner')}</Link>
+              </li>
+            ) : null}
+            {setup.menu.categories + setup.menu.products === 0 ? (
+              <li>
+                <Link href={routes.menu(venueId)}>{to('nextMenu')}</Link>
+              </li>
+            ) : null}
+          </ul>
+        </section>
+      ) : null}
 
       <section
         className="ws-last"
