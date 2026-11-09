@@ -417,13 +417,15 @@ test('the editor tells a waiting table from a live one, with a legend and named 
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
 
-  // A new table waits for the publication, and looks it.
+  // A new table waits for the publication, and looks it. Armed first: the hint
+  // it shows above the plan moves the plan, so the plan is measured after it.
+  await page.locator('[data-kind="table_square"]').scrollIntoViewIfNeeded();
+  await page.locator('[data-kind="table_square"]').tap();
+  await expect(page.getByText('Dodirnite mjesto na tlocrtu: Kvadratni stol')).toBeVisible();
   const transform = (await canvas(page).locator('> g').first().getAttribute('transform')) ?? '';
   const [, vx, vy, scale] =
     /translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/.exec(transform)?.map(Number) ?? [];
   const stage = await boxOf(canvas(page));
-  await page.locator('[data-kind="table_square"]').scrollIntoViewIfNeeded();
-  await page.locator('[data-kind="table_square"]').tap();
   await page.touchscreen.tap(
     stage.x + (vx ?? 0) + 690 * (scale ?? 1),
     stage.y + (vy ?? 0) + 420 * (scale ?? 1),
