@@ -128,13 +128,13 @@ Notes:
 
 ## Venues
 
-| Method and path          | Access                 | Body / query                                   | Success                                                                                |
-| ------------------------ | ---------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `GET /venues`            | signed in              |                                                | 200 list of the caller's active memberships                                            |
-| `GET /venues/:venueId`   | `venue.read`           |                                                | 200 venue, `ETag: "<version>"`                                                         |
-| `PATCH /venues/:venueId` | `venue.update`         | any subset of the settings, **`If-Match`**     | 200 venue, new `ETag`                                                                  |
-| `POST /platform/venues`  | platform administrator | `{ name, ownerEmail, ...optional legal data }` | 201 `{ id, name, ownerInvitation }`                                                    |
-| `GET /platform/venues`   | platform administrator | `?limit=1..100&offset=0..&q=`                  | 200 `[{ id, name, legalName, city, status, createdAt, tableCount, hasPublishedPlan }]` |
+| Method and path          | Access                 | Body / query                                                    | Success                                                                                |
+| ------------------------ | ---------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /venues`            | signed in              |                                                                 | 200 list of the caller's active memberships                                            |
+| `GET /venues/:venueId`   | `venue.read`           |                                                                 | 200 venue, `ETag: "<version>"`                                                         |
+| `PATCH /venues/:venueId` | `venue.update`         | any subset of the settings, **`If-Match`**                      | 200 venue, new `ETag`                                                                  |
+| `POST /platform/venues`  | platform administrator | `{ id?, name, ownerEmail, sendEmail?, ...optional legal data }` | 201 `{ id, name, ownerInvitation, setupLink }`                                         |
+| `GET /platform/venues`   | platform administrator | `?limit=1..100&offset=0..&q=`                                   | 200 `[{ id, name, legalName, city, status, createdAt, tableCount, hasPublishedPlan }]` |
 
 `PATCH` fields: `name`, `address`, `city`, `postalCode`, `contactEmail`,
 `contactPhone`, `timezone`, `acceptanceMode` (`AUTO` | `MANUAL`),
@@ -152,7 +152,18 @@ Optimistic concurrency:
 3. A change that changes nothing keeps the version and writes no audit row.
 
 `POST /platform/venues` creates the venue and the first owner's invitation in
-one transaction and mails the invitation.
+one transaction (A-189, A-190): the invitation lasts 24 hours and its link comes
+back once in `setupLink`; it is mailed only with `sendEmail: true` and real mail
+set up. With `id` the request may be repeated: the same id is the same venue,
+its owner's pending invitation replaced and a new link answered; an id another
+venue has is 409 `venue_id_taken`.
+
+`POST /platform/venues/:venueId/menu/copy { fromVenueId, withPrices, withImages }`
+(platform administrator, `platformWritePerUser`): 201 `{ categories, products,
+modifierGroups, modifiers, images, withPrices }`. Copies the source's menu into
+this venue's empty one as new rows (images as new files; without prices every
+price is 0 and every product hidden), in one transaction; the source never
+changes. 409 `menu_not_empty` or `same_venue`; 404 for an unknown source.
 
 A platform administrator who is not a member may use the `/venues/:venueId`
 routes that set a venue up (A-188): those whose permission is in

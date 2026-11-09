@@ -387,6 +387,16 @@ no mark on status change) are all caught.
   `apps/web/e2e/platform-staff.spec.ts` (project `console`): add a waiter, the
   panel with QR and link once, the waiter sets a password on their own device,
   "Nova prijava" signs them out and a new password works. Screenshots 14-16.
+- `apps/api/test/menu-copy.test.ts` (A-190): a copy with prices and images (new
+  ids, new files with the same bytes, nothing referring to the source, the source
+  exactly as before, a new price in the copy leaves the source alone, the menu
+  version rises, one audit entry), without prices (0 and hidden), into a menu
+  that is not empty (409, nothing changed), a failure in the middle (no row, no
+  file, no version, no audit), platform only, unknown source, the venue itself;
+  opening a venue twice with one id, and twice at once: one venue, one pending
+  invitation, the first link dead. `apps/web/e2e/platform-wizard.spec.ts`: the
+  whole wizard with a second send of step 2, and a wizard stopped half way
+  finished from the workspace. Screenshots 17-20.
 - `apps/api/test/http.test.ts`: `X-Frame-Options: DENY`, server timeouts.
 - `apps/api/test/chaos.test.ts`: starts its own `redis-server`, kills it in the
   middle of the service, checks orders are still taken, events wait and are

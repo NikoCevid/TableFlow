@@ -1185,6 +1185,31 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   considered and not introduced: no recovery channel, easier to guess and to
   enumerate, and the sign-in and its rate limits are per e-mail; a venue alias
   address (e.g. `konobar1@kafic.hr`) does the job.
+- **A-190 "Dodaj kafić" and copying a menu.** A wizard of four steps replaces
+  the old form: the venue's data; its first owner (`POST /platform/venues`
+  opens the venue and the owner's 24-hour invitation together, the link and QR
+  code shown once); its menu, empty or copied from another venue; done, with
+  "Otvori radni prostor". **No doubles:** the wizard chooses the venue's id once
+  and sends it; the same id again (a lost answer, a second click, going back) is
+  the same venue, its owner's pending invitation replaced (still one) and a new
+  link answered; two at the same moment end the same way; an id another venue
+  has is 409 `venue_id_taken`. Stopped half way, the venue is on the list and its
+  workspace finishes it: the overview lists what is left, and the menu tab offers
+  the copy while the menu is empty. **The copy**
+  (`POST /platform/venues/:venueId/menu/copy`, the only route that touches two
+  venues, so platform only): categories, products, modifier groups, modifiers and
+  their links, with prices or without (then every price is 0 and every product
+  hidden, so a guest never sees a free product), with images or without. The
+  source is read in one snapshot and never changed; the target gets new rows
+  with new ids in ONE transaction under its menu lock, so it is all or nothing,
+  and nothing in it refers to the source. Images are copied as **new files**
+  under the target's media prefix (a new asset that becomes READY as an upload
+  does): a reference would cross tenants (the composite foreign key forbids it)
+  and break when the source deletes its file; files written for a copy that did
+  not commit are deleted. Only into an empty menu: 409 `menu_not_empty`
+  otherwise, so a repeat copies nothing twice. The menu's version rises (guests
+  see the new menu); one audit entry `menu.copied` with counts, naming no other
+  venue.
 
 ### Configuration
 

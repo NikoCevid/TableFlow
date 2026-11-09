@@ -62,6 +62,9 @@ Every route carries exactly one of:
   of another venue, older links retired, every session ended, rate limited and
   audited without the token. A link is a bearer credential while it lives; a
   second factor stays required for accounts that have one.
+- Copying a menu between venues (A-190) is a platform route only: no member of
+  either venue can read the other's menu. The copy holds nothing of the source:
+  new ids, images as new files under the target's prefix.
 - While a second factor is pending, every route answers 403 `MFA_REQUIRED`
   except the MFA endpoints, `GET /auth/me` (which then lists no memberships) and
   logout. This list is pinned by a test generated from the route table.
