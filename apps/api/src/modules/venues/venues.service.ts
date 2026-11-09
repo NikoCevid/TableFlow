@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { INVITATION_TTL_DAYS, hasPermission, uuidv7 } from '@tableflow/shared';
+import { PLATFORM_LINK_TTL_HOURS, hasPermission, uuidv7 } from '@tableflow/shared';
+import { DB_ERROR_CODES, sqlStateOf } from '@tableflow/database';
 import {
   type CreateVenueInput,
   type UpdateVenueInput,
@@ -164,16 +165,69 @@ export class VenuesService {
    * function, the only way a venue can be created) and invites its first owner,
    * in ONE transaction.
    */
+  /**
+   * Opens a venue and invites its first owner (A-189, A-190): the invitation
+   * lasts 24 hours and its link comes back once (mailed only when asked and the
+   * mail is set up). The same venue sent again (the same `id`, after a lost
+   * answer or a second click) makes no second venue and no second pending
+   * invitation: the owner's invitation is replaced and its new link answered.
+   */
   async createAsPlatformAdmin(session: SessionContext, input: CreateVenueInput, meta: RequestMeta) {
-    const venueId = uuidv7();
+    const venueId = input.id ?? uuidv7();
+    const { ownerEmail, sendEmail, id: _id, ...venue } = input;
+    try {
+      return await this.openVenue(session, venueId, ownerEmail, venue, sendEmail === true, meta);
+    } catch (error) {
+      // The same venue at the same moment: the other request made it, this one
+      // goes on as a repeat.
+      if (input.id === undefined || sqlStateOf(error) !== DB_ERROR_CODES.UNIQUE_VIOLATION) {
+        throw error;
+      }
+      return this.openVenue(session, venueId, ownerEmail, venue, sendEmail === true, meta);
+    }
+  }
+
+  private async openVenue(
+    session: SessionContext,
+    venueId: string,
+    ownerEmail: string,
+    venue: Omit<CreateVenueInput, 'ownerEmail' | 'sendEmail' | 'id'>,
+    sendEmail: boolean,
+    meta: RequestMeta,
+  ) {
     const invitationId = uuidv7();
     const token = generateOpaqueToken();
     const now = this.clock.now();
-    const expiresAt = new Date(now.getTime() + INVITATION_TTL_DAYS * 86_400_000);
-    const { ownerEmail, ...venue } = input;
+    const expiresAt = new Date(now.getTime() + PLATFORM_LINK_TTL_HOURS * 3_600_000);
 
     await this.db.run({ venueId, userId: session.userId }, async (tx) => {
-      await this.db.platformCreateVenue(tx, { id: venueId, ...venue });
+      const existing = await tx.venue.findUnique({
+        where: { id: venueId },
+        select: { name: true },
+      });
+      if (existing === null) {
+        await this.db.platformCreateVenue(tx, { id: venueId, ...venue });
+        await this.audit.record(tx, {
+          venueId,
+          actorType: 'PLATFORM',
+          actorUserId: session.userId,
+          action: 'venue.created',
+          entityType: 'venue',
+          entityId: venueId,
+          after: { name: venue.name, owner_invitation_id: invitationId },
+          meta,
+        });
+      } else if (existing.name !== venue.name) {
+        // Another venue already has this id: not a repeat.
+        throw new AppError('CONFLICT', { details: { reason: 'venue_id_taken' } });
+      } else {
+        // A repeat: the venue stays, the owner's pending invitation is replaced.
+        await tx.$queryRaw`SELECT 1 FROM venues WHERE id = ${venueId}::uuid FOR UPDATE`;
+        await tx.venueInvitation.updateMany({
+          where: { venueId, email: ownerEmail, acceptedAt: null, revokedAt: null },
+          data: { revokedAt: now },
+        });
+      }
       await tx.venueInvitation.createMany({
         data: [
           {
@@ -192,21 +246,25 @@ export class VenuesService {
         venueId,
         actorType: 'PLATFORM',
         actorUserId: session.userId,
-        action: 'venue.created',
-        entityType: 'venue',
-        entityId: venueId,
-        after: { name: venue.name, owner_invitation_id: invitationId },
+        action: 'invitation.created',
+        entityType: 'venue_invitation',
+        entityId: invitationId,
+        after: { role: 'OWNER' },
         meta,
       });
     });
 
-    this.background.run('owner_invitation_email', () =>
-      this.mailer.sendInvitation(ownerEmail, token, venue.name),
-    );
+    const mail = sendEmail && this.mailer.delivers;
+    if (mail) {
+      this.background.run('owner_invitation_email', () =>
+        this.mailer.sendInvitation(ownerEmail, token, venue.name, 'platform'),
+      );
+    }
     return {
       id: venueId,
       name: venue.name,
       ownerInvitation: { id: invitationId, email: ownerEmail, expiresAt },
+      setupLink: { url: this.mailer.invitationLink(token), expiresAt, emailed: mail },
     };
   }
 

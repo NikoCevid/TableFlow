@@ -10,7 +10,6 @@ import {
   createUser,
   createVenue,
   signIn,
-  tokenFromLastEmail,
 } from './support/harness.ts';
 
 let t: TestApp;
@@ -353,8 +352,13 @@ describe('platform administration', () => {
         email: 'novi.vlasnik@example.test',
         expiresAt: expect.any(String),
       },
+      // A-189: the owner's link, once; 24 hours; not mailed unless asked.
+      setupLink: { url: expect.any(String), expiresAt: expect.any(String), emailed: false },
     });
     const venueId = response.body.id as string;
+    const left = Date.parse(response.body.setupLink.expiresAt as string) - t.clock.now().getTime();
+    expect(left).toBeLessThanOrEqual(24 * 3_600_000);
+    expect(left).toBeGreaterThan(24 * 3_600_000 - 5000);
 
     const row = await t.db.owner.query(
       `SELECT name, legal_name, oib, city, status, currency, country, timezone, acceptance_mode FROM venues WHERE id = $1`,
@@ -378,11 +382,13 @@ describe('platform administration', () => {
     }>(`SELECT action, actor_type, actor_user_id FROM audit_logs WHERE venue_id = $1`, [venueId]);
     expect(audit.rows).toEqual([
       { action: 'venue.created', actor_type: 'PLATFORM', actor_user_id: adminId },
+      { action: 'invitation.created', actor_type: 'PLATFORM', actor_user_id: adminId },
     ]);
 
-    // The invited person becomes the OWNER.
+    // The invited person becomes the OWNER, through the link (nothing was mailed).
     await t.drain();
-    const token = tokenFromLastEmail(t, 'novi.vlasnik@example.test');
+    expect(t.emails.lastTo('novi.vlasnik@example.test')).toBeUndefined();
+    const token = (response.body.setupLink.url as string).split('#token=')[1] ?? '';
     const accepted = await t
       .request()
       .post(`${API}/auth/invitations/accept`)

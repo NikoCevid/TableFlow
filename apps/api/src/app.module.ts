@@ -83,6 +83,8 @@ import {
   StaffMenuController,
 } from './modules/menu/menu.controller.ts';
 import { MenuService } from './modules/menu/menu.service.ts';
+import { PlatformMenuController } from './modules/menu/menu-copy.controller.ts';
+import { MenuCopyService } from './modules/menu/menu-copy.service.ts';
 import { ModifiersService } from './modules/menu/modifiers.service.ts';
 import { ProductsService } from './modules/menu/products.service.ts';
 import { GuestOrdersController } from './modules/orders/guest-orders.controller.ts';
@@ -308,6 +310,7 @@ export class AppModule {
         PlatformVenuesController,
         MembersController,
         PlatformMembersController,
+        PlatformMenuController,
         TablesController,
         FloorPlansController,
         PlatformFloorPlansController,
@@ -334,6 +337,7 @@ export class AppModule {
         FloorPlansService,
         MediaService,
         MenuService,
+        MenuCopyService,
         CategoriesService,
         ProductsService,
         ModifiersService,

@@ -552,6 +552,20 @@ export const createdVenueSchema = z
     id: uuid,
     name: z.string(),
     ownerInvitation: z.object({ id: uuid, email: z.string(), expiresAt: isoDateTime }).strict(),
+    /** The owner's link, shown once (A-189): a new one when the same venue is sent again. */
+    setupLink: z.object({ url: z.string(), expiresAt: isoDateTime, emailed: z.boolean() }).strict(),
+  })
+  .strict();
+
+/** What a menu copy made (A-190): counts only. */
+export const menuCopiedSchema = z
+  .object({
+    categories: z.number().int(),
+    products: z.number().int(),
+    modifierGroups: z.number().int(),
+    modifiers: z.number().int(),
+    images: z.number().int(),
+    withPrices: z.boolean(),
   })
   .strict();
 

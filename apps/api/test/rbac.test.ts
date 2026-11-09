@@ -189,6 +189,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /platform/venues/:venueId/floor-plans/:planId/unlock": "platform_admin limits[floorPlanWritePerUser/user]",
           "POST /platform/venues/:venueId/floor-plans/tables": "platform_admin limits[qrGeneratePerUser/user]",
           "POST /platform/venues/:venueId/members/:memberId/login-link": "platform_admin limits[loginLinkPerUser/user]",
+          "POST /platform/venues/:venueId/menu/copy": "platform_admin limits[platformWritePerUser/user]",
           "POST /venues/:venueId/categories": "permission(menu.write) limits[menuWritePerUser/user]",
           "POST /venues/:venueId/invitations": "permission(member.invite) limits[invitePerUser/user]",
           "POST /venues/:venueId/media": "permission(menu.write) limits[mediaWritePerUser/user]",
@@ -223,7 +224,7 @@ describe('policy coverage (deny by default)', () => {
     );
   });
 
-  it('a platform route names a venue only for its floor plans and login links (A-183, A-189)', () => {
+  it('a platform route names a venue only for its floor plans, login links and the menu copy (A-183, A-189, A-190)', () => {
     const exception = routes.filter(
       (route) => route.path.startsWith('/platform/') && route.path.includes(':venueId'),
     );
@@ -234,7 +235,9 @@ describe('policy coverage (deny by default)', () => {
           (route) =>
             !route.path.startsWith('/platform/venues/:venueId/floor-plans') &&
             // A-189: a new login link for a member, platform only.
-            route.path !== '/platform/venues/:venueId/members/:memberId/login-link',
+            route.path !== '/platform/venues/:venueId/members/:memberId/login-link' &&
+            // A-190: copying another venue's menu, the one route that touches two venues.
+            route.path !== '/platform/venues/:venueId/menu/copy',
         )
         .map(label),
     ).toEqual([]);

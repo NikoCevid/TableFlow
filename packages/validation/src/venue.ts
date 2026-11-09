@@ -1,6 +1,13 @@
 import { ACCEPTANCE_MODES } from '@tableflow/types';
 import { z } from 'zod';
-import { emailSchema, oibSchema, singleLineText, timeZoneSchema, typeError } from './primitives.ts';
+import {
+  emailSchema,
+  oibSchema,
+  singleLineText,
+  timeZoneSchema,
+  typeError,
+  uuidSchema,
+} from './primitives.ts';
 
 /** Limits mirror the CHECK constraints on `venues`. */
 export const VENUE_LIMITS = {
@@ -73,8 +80,28 @@ export const createVenueSchema = z
     postalCode: singleLineText(1, 16).optional(),
     contactEmail: emailSchema.optional(),
     contactPhone: singleLineText(3, 32).optional(),
+    /**
+     * Chosen by the wizard once (A-190): sending the same venue again, after a
+     * lost answer or a second click, makes no second venue and no second
+     * pending invitation.
+     */
+    id: uuidSchema.optional(),
+    /** Mail the owner's invitation too, when the e-mail is set up (A-189). */
+    sendEmail: z.boolean().optional(),
   })
   .strict();
+
+/** Copying another venue's menu into this one (A-190). */
+export const copyMenuSchema = z
+  .object({
+    fromVenueId: uuidSchema,
+    /** Without prices every price is 0 and every product starts hidden. */
+    withPrices: z.boolean(),
+    /** Images are copied as new files of this venue. */
+    withImages: z.boolean(),
+  })
+  .strict();
+export type CopyMenuInput = z.infer<typeof copyMenuSchema>;
 
 /** GET /platform/venues. Offset paging: a small, administrator-only list. */
 export const platformVenuesQuerySchema = z
