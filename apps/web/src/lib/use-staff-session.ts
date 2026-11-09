@@ -12,6 +12,14 @@ export type StaffSession =
   | { readonly status: 'error'; readonly error: unknown; readonly retry: () => void };
 
 /**
+ * The user asked to sign out: a session read still on its way (React reads it
+ * twice in development) answers "unauthenticated" after the logout, and must
+ * not send the browser to "sign in and come back here" over the sign-out's own
+ * "sign in". Cleared by the next session that is read.
+ */
+let signingOut = false;
+
+/**
  * The signed-in staff user, for pages that need one. Sends the browser to
  * sign in, or to finish the second factor, when that is what the server says.
  * The server checks every request anyway; this only picks the right page.
@@ -31,6 +39,7 @@ export function useStaffSession(): StaffSession {
     call(api().GET('/api/v1/auth/me')).then(
       (me) => {
         if (cancelled) return;
+        signingOut = false;
         const step = stepFor(me);
         if (step !== 'ready') {
           router.replace(routeForStep(step, pathname));
@@ -44,7 +53,7 @@ export function useStaffSession(): StaffSession {
           error instanceof ApiError &&
           (error.code === 'UNAUTHENTICATED' || error.code === 'SESSION_EXPIRED')
         ) {
-          router.replace(withNext(ROUTES.login, pathname));
+          router.replace(signingOut ? ROUTES.login : withNext(ROUTES.login, pathname));
           return;
         }
         setState({ status: 'error', error, retry });
@@ -65,13 +74,17 @@ export function useStaffSession(): StaffSession {
  * page says that signing out did not happen.
  */
 export async function signOut(navigate: (path: string) => void): Promise<void> {
+  signingOut = true;
   try {
     await call(api().POST('/api/v1/auth/logout'));
   } catch (error) {
     const gone =
       error instanceof ApiError &&
       (error.code === 'UNAUTHENTICATED' || error.code === 'SESSION_EXPIRED');
-    if (!gone) throw error;
+    if (!gone) {
+      signingOut = false;
+      throw error;
+    }
   }
   navigate(ROUTES.login);
 }
