@@ -38,7 +38,7 @@ export default defineConfig({
       // Staff: tablet first.
       name: 'tablet',
       testIgnore:
-        /(guest|admin|floor-plan|board-plan|plan-journey|onboarding-journey|platform-(console|staff|wizard))\.spec\.ts/,
+        /(guest|admin|floor-plan|board-plan|plan-journey|onboarding-journey|redesign-shots|platform-(console|staff|wizard))\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1180, height: 820 },
@@ -98,6 +98,17 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1280, height: 800 },
+        ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
+      },
+    },
+    {
+      // Before/after screenshots of the redesign (A-191): skipped unless
+      // REDESIGN_SHOTS is set; last, on the data the other specs left.
+      name: 'shots',
+      testMatch: /redesign-shots\.spec\.ts/,
+      dependencies: ['console'],
+      use: {
+        ...devices['Desktop Chrome'],
         ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
       },
     },

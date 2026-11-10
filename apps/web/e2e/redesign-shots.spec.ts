@@ -1,0 +1,206 @@
+import { mkdirSync } from 'node:fs';
+import { type Browser, type Page, devices, expect, test } from '@playwright/test';
+import { API, WEB_ORIGIN } from './env.ts';
+import {
+  Guest,
+  card,
+  demoVenueId,
+  enrolMfa,
+  extraUser,
+  openBoardAsWaiter,
+  query,
+  rotateCode,
+  seed,
+  signIn,
+  staffApi,
+  tableWithCode,
+} from './support.ts';
+
+/**
+ * Screenshots for the redesign's before/after review (A-191), not a test of
+ * behaviour: skipped unless REDESIGN_SHOTS names the folder to write to
+ * (docs/design/screens/redesign/<REDESIGN_SHOTS>/), optionally only the sets in
+ * REDESIGN_SETS (comma separated: auth, guest, board, admin, platform). Staff
+ * screens on a 1366×1024 tablet, guest screens on a 390×844 phone.
+ *
+ *   REDESIGN_SHOTS=a-before REDESIGN_SETS=auth,guest pnpm exec playwright test --project shots
+ */
+const folder = process.env.REDESIGN_SHOTS;
+const sets = new Set((process.env.REDESIGN_SETS ?? 'auth,guest,board,admin,platform').split(','));
+test.skip(folder === undefined, 'REDESIGN_SHOTS is not set');
+test.describe.configure({ mode: 'serial' });
+
+const TABLET = { viewport: { width: 1366, height: 1024 }, hasTouch: true };
+const PHONE = {
+  ...devices['iPhone 13'],
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 1,
+};
+
+function out(name: string): string {
+  const dir = new URL(
+    `../../../docs/design/screens/redesign/${folder ?? 'none'}/`,
+    import.meta.url,
+  );
+  mkdirSync(dir, { recursive: true });
+  return new URL(`${name}.png`, dir).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+}
+
+/** Waits for the page to settle (data, fonts) before it is taken. */
+async function shoot(page: Page, name: string, fullPage = false): Promise<void> {
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  await page.screenshot({ path: out(name), fullPage, animations: 'disabled' });
+}
+
+async function device(browser: Browser, kind: 'tablet' | 'phone'): Promise<Page> {
+  const context = await browser.newContext({
+    ...(kind === 'tablet' ? TABLET : PHONE),
+    baseURL: WEB_ORIGIN,
+    locale: 'hr-HR',
+    timezoneId: 'Europe/Zagreb',
+  });
+  return context.newPage();
+}
+
+/** Open orders other specs left, cancelled as a waiter would: only ours show. */
+async function clearBoard(venueId: string): Promise<void> {
+  const open = await query<{ id: string; version: number }>(
+    `SELECT id, version FROM orders WHERE venue_id = $1 AND status NOT IN ('DELIVERED', 'CANCELLED')`,
+    [venueId],
+  );
+  const waiter = await staffApi(seed.waiter);
+  try {
+    for (const order of open) {
+      await waiter.api.post(`${API}/venues/${venueId}/orders/${order.id}/transitions`, {
+        headers: { 'If-Match': `"${String(order.version)}"` },
+        data: { to: 'CANCELLED', reason: 'Snimke redizajna' },
+      });
+    }
+  } finally {
+    await waiter.api.dispose();
+  }
+}
+
+test('auth', async ({ browser }) => {
+  test.skip(!sets.has('auth'));
+  for (const kind of ['tablet', 'phone'] as const) {
+    const page = await device(browser, kind);
+    await page.goto('/login');
+    await expect(page.getByRole('button', { name: 'Prijava' })).toBeVisible();
+    await shoot(page, `login-${kind}`);
+    await page.context().close();
+  }
+});
+
+test('guest', async ({ browser }) => {
+  test.skip(!sets.has('guest'));
+  const venueId = await demoVenueId();
+  const { token } = await tableWithCode(venueId, `R${String(Date.now()).slice(-5)}`);
+  const page = await device(browser, 'phone');
+  await page.goto(`/t/${token}`);
+  await expect(page).toHaveURL(/\/menu$/);
+  await shoot(page, 'guest-menu');
+  await shoot(page, 'guest-menu-full', true);
+  await page.getByRole('button', { name: 'Odaberi: Macchiato' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Macchiato' });
+  await expect(dialog).toBeVisible();
+  await shoot(page, 'guest-product');
+  await dialog.getByRole('button', { name: /^Dodaj u košaricu/ }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('link', { name: 'Košarica (1)' }).click();
+  await expect(page.getByRole('button', { name: /^Pošalji narudžbu/ })).toBeVisible();
+  await shoot(page, 'guest-cart');
+  await page.getByRole('button', { name: /^Pošalji narudžbu/ }).click();
+  await expect(page.getByTestId('guest-order-status')).toHaveText('Narudžba je poslana');
+  await shoot(page, 'guest-order');
+  await page.context().close();
+});
+
+test('board', async ({ browser }) => {
+  test.skip(!sets.has('board'));
+  const venueId = await demoVenueId();
+  await clearBoard(venueId);
+  const page = await device(browser, 'tablet');
+  await openBoardAsWaiter(page, true, 'plan');
+  const response = await page.request.get(`${API}/venues/${venueId}/floor-plans`);
+  const body = (await response.json()) as {
+    plans: { document: { elements: { type: string; tableId?: string }[] } }[];
+    tables: { id: string; number: string }[];
+  };
+  const ids = new Set(
+    body.plans.flatMap((plan) => plan.document.elements.map((element) => element.tableId)),
+  );
+  const [fresh, accepted] = body.tables.filter((table) => ids.has(table.id));
+  if (fresh === undefined || accepted === undefined) throw new Error('two placed tables needed');
+  const guestA = await Guest.seatAt(await rotateCode(venueId, fresh.id));
+  const guestB = await Guest.seatAt(await rotateCode(venueId, accepted.id));
+  try {
+    await guestA.order(2);
+    const toAccept = await guestB.order(1);
+    const table = (number: string) =>
+      page.getByTestId('plan-canvas').locator(`[data-type="table"][data-number="${number}"]`);
+    await expect(table(fresh.number).locator('.tf-fp-table--new')).toHaveCount(1);
+    await table(accepted.number).click();
+    await card(page, toAccept.number).getByRole('button', { name: 'Prihvati' }).click();
+    await expect(table(accepted.number).locator('.tf-fp-table--accepted')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await shoot(page, 'board-plan');
+    await table(fresh.number).click();
+    await expect(page.getByTestId('board-table-panel')).toBeVisible();
+    await shoot(page, 'board-panel');
+    await page.keyboard.press('Escape');
+    await page
+      .getByRole('group', { name: 'Prikaz' })
+      .getByRole('button', { name: 'Popis' })
+      .click();
+    await expect(page.locator('[data-column="PENDING"]')).toBeVisible();
+    await shoot(page, 'board-list');
+  } finally {
+    await guestA.dispose();
+    await guestB.dispose();
+    await page.context().close();
+  }
+});
+
+test('admin', async ({ browser }) => {
+  test.skip(!sets.has('admin'));
+  const venueId = await demoVenueId();
+  const owner = await extraUser('owner', `shots${String(Date.now())}`);
+  const page = await device(browser, 'tablet');
+  await signIn(page, owner.email);
+  await enrolMfa(page);
+  for (const [path, name] of [
+    ['', 'admin-overview'],
+    ['/menu', 'admin-menu'],
+    ['/orders', 'admin-orders'],
+    ['/staff', 'admin-staff'],
+  ] as const) {
+    await page.goto(`/venues/${venueId}/admin${path}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await shoot(page, name);
+  }
+  await page.context().close();
+});
+
+test('platform', async ({ browser }) => {
+  test.skip(!sets.has('platform'));
+  const venueId = await demoVenueId();
+  const admin = await extraUser('platform', `shots${String(Date.now())}`);
+  const page = await device(browser, 'tablet');
+  await signIn(page, admin.email);
+  await enrolMfa(page);
+  for (const [path, name] of [
+    ['/platform', 'platform-list'],
+    ['/platform/new', 'platform-wizard'],
+    [`/platform/venues/${venueId}`, 'platform-workspace'],
+    [`/platform/venues/${venueId}/floor-plans`, 'platform-editor'],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await shoot(page, name);
+  }
+  await page.context().close();
+});
