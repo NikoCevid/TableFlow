@@ -58,14 +58,19 @@ test('signing out without a network does not pretend: the session stays and says
   await expect(page).toHaveURL(/\/login$/);
 });
 
-test('an owner must set up the second factor first; the codes are shown once', async ({ page }) => {
+test('an owner signs in with a password alone, turns the optional second factor on and off (A-192)', async ({
+  page,
+}) => {
   await signIn(page, seed.owner);
-  await expect(page).toHaveURL(/\/mfa\/setup/);
+  await expect(page).toHaveURL(/\/venues$/);
   await expectAccessible(page);
-  // Nothing else opens before the factor is set up.
-  await page.goto('/venues');
-  await expect(page).toHaveURL(/\/mfa\/setup/);
 
+  // "Moj račun": off, and turned on with the usual enrolment; the codes are shown once.
+  await page.goto('/account');
+  const section = page.getByRole('region', { name: 'Dvostruka potvrda' });
+  await expect(section).toContainText('Isključena');
+  await section.getByRole('link', { name: 'Uključi dvostruku potvrdu' }).click();
+  await expect(page).toHaveURL(/\/mfa\/setup\?next=%2Faccount$/);
   await page.getByRole('button', { name: 'Započni postavljanje' }).click();
   await expect(page.getByRole('img', { name: /QR kod/ })).toBeVisible();
   const secret = (await page.getByTestId('mfa-secret').textContent())?.trim() ?? '';
@@ -77,14 +82,17 @@ test('an owner must set up the second factor first; the codes are shown once', a
   await expect(codes).toHaveCount(10);
   await expect(codes.first()).toHaveText(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/);
   const recoveryCode = (await codes.first().textContent())?.trim() ?? '';
+  const secondRecoveryCode = (await codes.nth(1).textContent())?.trim() ?? '';
   const proceed = page.getByRole('button', { name: 'Nastavi' });
   await expect(proceed).toBeDisabled();
   await page.getByLabel('Spremio/la sam kodove za oporavak').check();
   await proceed.click();
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(section).toContainText('Uključena');
   await expectAccessible(page);
 
   // The owner opens the administration of the demo venue.
+  await page.goto('/venues');
   await page.getByRole('link', { name: 'Administracija' }).click();
   await expect(page).toHaveURL(/\/venues\/[0-9a-f-]{36}\/admin$/);
   await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
@@ -111,4 +119,29 @@ test('an owner must set up the second factor first; the codes are shown once', a
   await page.getByLabel('Kod za oporavak').fill(recoveryCode);
   await page.getByRole('button', { name: 'Potvrdi' }).click();
   await expect(alert(page)).toHaveText('Kod nije ispravan. Pokušajte ponovno.');
+  await page.getByLabel('Kod za oporavak').fill(secondRecoveryCode);
+  await page.getByRole('button', { name: 'Potvrdi' }).click();
+  await expect(page).toHaveURL(/\/venues$/);
+  // The next time step: newer than the one the enrolment used, and in the window.
+  const next = () =>
+    new TOTP({ secret, digits: 6, period: 30, algorithm: 'SHA1' }).generate({
+      timestamp: Date.now() + 30_000,
+    });
+
+  // Turned off with the password and a current code; the next sign-in asks for none.
+  await page.goto('/account');
+  await section.getByLabel('Lozinka', { exact: true }).fill(seed.password);
+  await section.getByLabel('Kod iz aplikacije').fill('000000');
+  await section.getByRole('button', { name: 'Isključi dvostruku potvrdu' }).click();
+  await expect(section.locator('.tf-alert[role="alert"]')).toBeVisible();
+  await expect(section).toContainText('Uključena');
+  await section.getByLabel('Kod iz aplikacije').fill(next());
+  await section.getByRole('button', { name: 'Isključi dvostruku potvrdu' }).click();
+  await expect(section).toContainText('Dvostruka potvrda je isključena');
+  await expect(section).toContainText('Isključena');
+  await expectAccessible(page);
+  await page.goto('/venues');
+  await page.getByRole('button', { name: 'Odjava' }).click();
+  await signIn(page, seed.owner);
+  await expect(page).toHaveURL(/\/venues$/);
 });

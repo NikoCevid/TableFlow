@@ -14,6 +14,7 @@ import type {
   ChangePasswordInput,
   LoginInput,
   ResetPasswordInput,
+  MfaDisableInput,
 } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
@@ -24,6 +25,7 @@ import { AuditService } from '../../infra/audit/audit.service.ts';
 import { BackgroundTasks } from '../../infra/background-tasks.service.ts';
 import { Db, type InvitationRow } from '../../infra/db/db.service.ts';
 import { Mailer } from '../../infra/email/mailer.service.ts';
+import { MfaService } from './mfa.service.ts';
 import { PasswordService } from './password.service.ts';
 import { RealtimeService } from '../realtime/realtime.service.ts';
 import { type CreatedSession, SessionService } from './session.service.ts';
@@ -81,6 +83,7 @@ export class AuthService {
     @Inject(BackgroundTasks) private readonly background: BackgroundTasks,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(RealtimeService) private readonly realtime: RealtimeService,
+    @Inject(MfaService) private readonly mfa: MfaService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -299,28 +302,12 @@ export class AuthService {
     // Before anything is counted: a rejected NEW password is not a failed attempt.
     this.passwords.assertPolicy(input.newPassword, session.email);
 
-    const attempt = await this.reserveAttempt(session.userId, this.clock.now());
-    const currentOk =
-      attempt === undefined
-        ? (await this.passwords.verifyDummy(input.currentPassword), false)
-        : await this.passwords.verify(attempt.passwordHash, input.currentPassword);
-    if (attempt === undefined || !currentOk) {
-      await this.db.run({ userId: session.userId }, (tx) =>
-        this.audit.record(tx, {
-          actorType: 'STAFF',
-          actorUserId: session.userId,
-          action: 'auth.password_change_failed',
-          entityType: 'user',
-          entityId: session.userId,
-          after: {
-            reason: attempt === undefined ? 'locked' : 'bad_password',
-            ...(attempt?.lockedNow === true ? { account_locked: true } : {}),
-          },
-          meta,
-        }),
-      );
-      throw new AppError('INVALID_CREDENTIALS');
-    }
+    const attempt = await this.checkCurrentPassword(
+      session,
+      input.currentPassword,
+      'auth.password_change_failed',
+      meta,
+    );
 
     const passwordHash = await this.passwords.hash(input.newPassword);
 
@@ -358,6 +345,60 @@ export class AuthService {
     // Changed by a concurrent request in the meantime: the verified password is no longer current.
     if (!changed) throw new AppError('INVALID_CREDENTIALS');
     this.realtime.endUserSessions(session.userId, session.sessionId);
+  }
+
+  /**
+   * Turns the person's own optional second factor off (A-192): the password
+   * first (counted like a sign-in), then a current code; every other session
+   * ends. A platform administrator's factor is required and stays (409).
+   */
+  async disableMfa(
+    session: SessionContext,
+    input: MfaDisableInput,
+    meta: RequestMeta,
+  ): Promise<void> {
+    if (session.mfaRequired) {
+      throw new AppError('CONFLICT', { details: { reason: 'mfa_required_for_account' } });
+    }
+    await this.checkCurrentPassword(session, input.password, 'auth.mfa_disable_failed', meta);
+    await this.mfa.disable(session, input.code, meta);
+    this.realtime.endUserSessions(session.userId, session.sessionId);
+  }
+
+  /**
+   * The signed-in person's current password, counted against the same lock as
+   * a sign-in. A failure is audited under `failedAction` and answers
+   * INVALID_CREDENTIALS; success answers the verified hash.
+   */
+  private async checkCurrentPassword(
+    session: SessionContext,
+    password: string,
+    failedAction: 'auth.password_change_failed' | 'auth.mfa_disable_failed',
+    meta: RequestMeta,
+  ): Promise<{ passwordHash: string; lockedNow: boolean }> {
+    const attempt = await this.reserveAttempt(session.userId, this.clock.now());
+    const currentOk =
+      attempt === undefined
+        ? (await this.passwords.verifyDummy(password), false)
+        : await this.passwords.verify(attempt.passwordHash, password);
+    if (attempt === undefined || !currentOk) {
+      await this.db.run({ userId: session.userId }, (tx) =>
+        this.audit.record(tx, {
+          actorType: 'STAFF',
+          actorUserId: session.userId,
+          action: failedAction,
+          entityType: 'user',
+          entityId: session.userId,
+          after: {
+            reason: attempt === undefined ? 'locked' : 'bad_password',
+            ...(attempt?.lockedNow === true ? { account_locked: true } : {}),
+          },
+          meta,
+        }),
+      );
+      throw new AppError('INVALID_CREDENTIALS');
+    }
+    return attempt;
   }
 
   /**

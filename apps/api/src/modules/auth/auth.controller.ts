@@ -18,6 +18,8 @@ import {
   type MfaEnrollConfirmInput,
   mfaEnrollConfirmSchema,
   mfaEnrollmentSchema,
+  type MfaDisableInput,
+  mfaDisableSchema,
   type MfaVerifyInput,
   mfaVerifySchema,
   recoveryCodesSchema,
@@ -216,6 +218,29 @@ export class AuthController {
     @Meta() meta: RequestMeta,
   ): Promise<void> {
     await this.mfa.verify(session, body, meta);
+  }
+
+  @Post('mfa/disable')
+  @HttpCode(204)
+  @Authenticated()
+  @RateLimit(
+    { rule: 'mfaVerifyPerSession', by: 'session', onLimiterFailure: 'open' },
+    { rule: 'mfaVerifyPerUser', by: 'user', onLimiterFailure: 'open' },
+  )
+  @ApiDoc({
+    tag: 'auth',
+    summary:
+      'Turn the optional second factor off with the password and a current code; signs out all other sessions (A-192). Not for a platform administrator.',
+    body: mfaDisableSchema,
+    status: 204,
+    errors: ['INVALID_CREDENTIALS', 'MFA_INVALID_CODE', 'CONFLICT', 'RATE_LIMITED'],
+  })
+  async disableMfa(
+    @CurrentSession() session: SessionContext,
+    @Body(new ZodPipe(mfaDisableSchema)) body: MfaDisableInput,
+    @Meta() meta: RequestMeta,
+  ): Promise<void> {
+    await this.auth.disableMfa(session, body, meta);
   }
 
   @Post('invitations/preview')

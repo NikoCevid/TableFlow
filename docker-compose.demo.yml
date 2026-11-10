@@ -11,7 +11,8 @@
 #
 # Every value is the public development default of .env.example, except the
 # host names (Compose service names) and MFA_ENFORCEMENT=false (demo only, so
-# every seeded user can sign in without a second factor). APP_ENV is
+# the platform admin signs in without a second factor too; owners and managers
+# need none anyway, A-192). APP_ENV is
 # development: packages/config would refuse all of this in staging/production.
 name: tableflow-demo
 

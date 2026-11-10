@@ -815,6 +815,8 @@ describe('least privilege of the runtime role', () => {
       { name: 'audit_platform_actors', ...A },
       { name: 'auth_consume_reset_token', ...A },
       { name: 'auth_create_user', ...A },
+      // A-192: a person turns their own optional second factor off.
+      { name: 'auth_disable_mfa', ...A },
       { name: 'auth_find_user_by_email', ...A },
       { name: 'auth_resolve_session', ...A },
       { name: 'cleanup_expired_auth', ...W },

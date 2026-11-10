@@ -52,7 +52,7 @@
     "useTotp": "Koristi kod iz aplikacije",
     "verify": "Potvrdi",
     "setupTitle": "Postavljanje dvostruke potvrde",
-    "setupIntro": "Za vašu ulogu obavezna je potvrda drugim faktorom. Trebat će vam aplikacija za autentifikaciju (npr. Google Authenticator, Microsoft Authenticator, Aegis).",
+    "setupIntro": "Dvostruka potvrda štiti vaš račun: uz lozinku pri prijavi upisujete i kod iz aplikacije za autentifikaciju (npr. Google Authenticator, Microsoft Authenticator, Aegis).",
     "setupStart": "Započni postavljanje",
     "scan": "Skenirajte QR kod aplikacijom za autentifikaciju.",
     "qrAlt": "QR kod za dodavanje TableFlow računa u aplikaciju za autentifikaciju",
@@ -687,15 +687,16 @@
         "login_succeeded": "uspješna prijava",
         "login_failed": "neuspjela prijava",
         "logout": "odjava",
-        "mfa_enabled": "uključena prijava u dva koraka",
-        "mfa_disabled": "isključena prijava u dva koraka",
+        "mfa_enabled": "uključena dvostruka potvrda",
+        "mfa_disabled": "isključena dvostruka potvrda",
         "mfa_verified": "potvrđen kod",
         "mfa_failed": "pogrešan kod",
         "mfa_recovery_used": "iskorišten kod za oporavak",
         "password_changed": "promijenjena lozinka",
         "password_change_failed": "neuspjela promjena lozinke",
         "password_reset_requested": "zatražena nova lozinka",
-        "password_reset_completed": "postavljena nova lozinka"
+        "password_reset_completed": "postavljena nova lozinka",
+        "mfa_disable_failed": "neuspjelo isključivanje dvostruke potvrde"
       },
       "platformActor": "Platforma ({name})"
     }
@@ -730,7 +731,21 @@
     "email": "E-mail",
     "toVenues": "Na moje lokale",
     "inviteFinishSignIn": "Prvo dovršite prijavu (drugi korak), pa ponovno otvorite poveznicu iz e-maila.",
-    "inviteSummary": "Pozvani ste u {venue} kao {role} · vrijedi do {time}"
+    "inviteSummary": "Pozvani ste u {venue} kao {role} · vrijedi do {time}",
+    "mfa": {
+      "title": "Dvostruka potvrda",
+      "required": "Za administratore platforme dvostruka potvrda je obavezna i ne može se isključiti.",
+      "on": "Uključena: pri prijavi upisujete i kod iz aplikacije za autentifikaciju.",
+      "off": "Isključena. Možete je uključiti za dodatnu zaštitu računa: pri prijavi upisivat ćete i kod iz aplikacije za autentifikaciju.",
+      "enable": "Uključi dvostruku potvrdu",
+      "disableIntro": "Za isključivanje upišite lozinku i trenutni kod iz aplikacije. Ostali uređaji bit će odjavljeni.",
+      "password": "Lozinka",
+      "code": "Kod iz aplikacije",
+      "disable": "Isključi dvostruku potvrdu",
+      "disabled": "Dvostruka potvrda je isključena. Ostali uređaji su odjavljeni.",
+      "stateOn": "Uključena",
+      "stateOff": "Isključena"
+    }
   },
   "platform": {
     "title": "Platforma",

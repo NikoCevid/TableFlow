@@ -167,7 +167,7 @@ test('the evening: published, a guest orders on the phone, the waiter accepts on
 test('an owner cannot change a floor plan through the API either', async ({ page }) => {
   const owner = await extraUser('owner', `ja${String(Date.now())}`);
   await signIn(page, owner.email);
-  await enrolMfa(page);
+  await expect(page).toHaveURL(/\/venues$/);
   const base = `${API}/platform/venues/${venueId}/floor-plans`;
   const headers = { Origin: WEB_ORIGIN };
   // With the second factor, so the answer is about the role, not the factor.

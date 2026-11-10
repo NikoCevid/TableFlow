@@ -90,7 +90,7 @@ describe('RBAC matrix', () => {
   });
 
   it('MFA is mandatory for OWNER and MANAGER only', () => {
-    expect(ROLES.filter(roleRequiresMfa)).toEqual(['OWNER', 'MANAGER']);
+    expect(ROLES.filter(roleRequiresMfa)).toEqual([]);
   });
 });
 

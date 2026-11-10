@@ -4,6 +4,7 @@ import { Alert, Button, TextField } from '@tableflow/ui';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
+import { MfaSection } from '../../../components/account/mfa-section.tsx';
 import { useFieldError } from '../../../components/admin/use-field-error.ts';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { newPasswordErrors } from '../../../lib/account/password.ts';
@@ -69,7 +70,7 @@ export default function AccountPage() {
   }
 
   return (
-    <main id="content" className="auth-page">
+    <main id="content" className="auth-page account-page">
       <form
         method="post"
         className="tf-card auth-card tf-stack"
@@ -125,6 +126,7 @@ export default function AccountPage() {
           <Link href={ROUTES.venues}>{tn('venues')}</Link>
         </p>
       </form>
+      <MfaSection me={session.me} />
     </main>
   );
 }

@@ -28,6 +28,9 @@ const totpCode = z.string().regex(/^[0-9]{6}$/, 'invalid_code');
 
 export const mfaEnrollConfirmSchema = z.object({ code: totpCode }).strict();
 
+/** Turning one's own optional second factor off (A-192): the password and a current code. */
+export const mfaDisableSchema = z.object({ password: passwordInput, code: totpCode }).strict();
+
 /** Exactly one of `code` (TOTP) or `recoveryCode`. */
 export const mfaVerifySchema = z.union([
   z.object({ code: totpCode }).strict(),
@@ -74,6 +77,7 @@ export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type MfaEnrollConfirmInput = z.infer<typeof mfaEnrollConfirmSchema>;
 export type MfaVerifyInput = z.infer<typeof mfaVerifySchema>;
+export type MfaDisableInput = z.infer<typeof mfaDisableSchema>;
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
 export type AcceptInvitationExistingInput = z.infer<typeof acceptInvitationExistingSchema>;
 export type CreateInvitationInput = z.infer<typeof createInvitationSchema>;

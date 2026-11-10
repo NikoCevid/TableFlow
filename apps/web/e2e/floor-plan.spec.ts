@@ -354,7 +354,7 @@ test('a waiter sees the published plan, with nothing to move or add', async ({ p
 test('an owner has no editor: not in the administration, refused on the page', async ({ page }) => {
   const owner = await extraUser('owner', `fp${String(Date.now())}`);
   await signIn(page, owner.email);
-  await enrolMfa(page);
+  await expect(page).toHaveURL(/\/venues$/);
   await page.goto(`/venues/${venueId}/admin`);
   await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Tlocrt/ })).toHaveCount(0);

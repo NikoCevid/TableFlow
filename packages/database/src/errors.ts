@@ -32,6 +32,10 @@ export const DB_ERROR_CODES = {
   LOGIN_LINK_PLATFORM_ADMIN: 'TF013',
   /** A new login link is never issued for someone who belongs to another venue too. */
   LOGIN_LINK_OTHER_VENUES: 'TF014',
+  /** A platform administrator's second factor is required and cannot be turned off (A-192). */
+  MFA_REQUIRED_FOR_ACCOUNT: 'TF015',
+  /** There is no confirmed second factor to turn off. */
+  MFA_NOT_ENROLLED: 'TF016',
   /** Order version compare-and-swap lost (standard serialization_failure). */
   VERSION_CONFLICT: '40001',
   /** Caller is not a platform administrator (standard insufficient_privilege). */

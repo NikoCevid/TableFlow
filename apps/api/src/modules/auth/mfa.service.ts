@@ -20,10 +20,12 @@ import { CLOCK, ENV } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import {
+  DB_ERROR_CODES,
   type MfaKeyring,
   decryptMfaSecret,
   encryptMfaSecret,
   mfaKeyring,
+  sqlStateOf,
 } from '@tableflow/database';
 import { SessionService } from './session.service.ts';
 
@@ -197,6 +199,77 @@ export class MfaService {
         : await this.verifyRecoveryCode(session, input.recoveryCode, meta);
     if (!ok) {
       await this.recordFailure(session, method, attempt.lockedNow, meta);
+      throw new AppError('MFA_INVALID_CODE');
+    }
+  }
+
+  /**
+   * Turns the optional second factor off (A-192) with a current TOTP code (not
+   * a recovery code), after the caller checked the password. The code goes
+   * through the same reservation, lock and replay protection as a sign-in;
+   * then the factor and its recovery codes are deleted and every other session
+   * of the person ends, in one transaction. A platform administrator's factor
+   * is required and stays.
+   */
+  async disable(session: SessionContext, code: string, meta: RequestMeta): Promise<void> {
+    if (session.mfaRequired) {
+      throw new AppError('CONFLICT', { details: { reason: 'mfa_required_for_account' } });
+    }
+    const attempt = await this.reserveAttempt(session.userId);
+    if (attempt.kind === 'locked') {
+      await this.recordFailure(session, 'locked', false, meta);
+      throw new AppError('RATE_LIMITED', {
+        details: { reason: 'mfa_locked', retry_after_seconds: attempt.retryAfterSeconds },
+        headers: { 'Retry-After': String(attempt.retryAfterSeconds) },
+      });
+    }
+    if (attempt.kind === 'not_enrolled') {
+      throw new AppError('CONFLICT', { details: { reason: 'mfa_not_enrolled' } });
+    }
+
+    let ok: boolean;
+    try {
+      ok = await this.db.run({ userId: session.userId }, async (tx) => {
+        const secret = decryptMfaSecret(attempt.secretEncrypted, this.key, session.userId);
+        const step = this.matchingStep(secret, session.email, code);
+        if (step === undefined) return false;
+        const accepted = await tx.$executeRaw`
+          UPDATE mfa_factors
+             SET last_used_step = ${BigInt(step)}, failed_attempts = 0, locked_until = NULL
+           WHERE id = ${attempt.factorId}::uuid
+             AND (last_used_step IS NULL OR last_used_step < ${BigInt(step)})`;
+        if (accepted !== 1) return false;
+
+        const codes = await this.db.disableOwnMfa(tx);
+        const revoked = await this.sessions.revokeAll(
+          tx,
+          session.userId,
+          'mfa_disabled',
+          session.sessionId,
+        );
+        await this.audit.record(tx, {
+          actorType: 'STAFF',
+          actorUserId: session.userId,
+          action: 'auth.mfa_disabled',
+          entityType: 'user',
+          entityId: session.userId,
+          after: { recovery_codes_removed: codes, other_sessions_revoked: revoked },
+          meta,
+        });
+        return true;
+      });
+    } catch (error) {
+      const state = sqlStateOf(error);
+      if (state === DB_ERROR_CODES.MFA_REQUIRED_FOR_ACCOUNT) {
+        throw new AppError('CONFLICT', { details: { reason: 'mfa_required_for_account' } });
+      }
+      if (state === DB_ERROR_CODES.MFA_NOT_ENROLLED) {
+        throw new AppError('CONFLICT', { details: { reason: 'mfa_not_enrolled' } });
+      }
+      throw error;
+    }
+    if (!ok) {
+      await this.recordFailure(session, 'disable_code', attempt.lockedNow, meta);
       throw new AppError('MFA_INVALID_CODE');
     }
   }

@@ -277,6 +277,16 @@ export class Db {
     return userId;
   }
 
+  /**
+   * Turns the transaction's user's own second factor off (A-192), through the
+   * one function allowed to delete it: never a platform administrator's.
+   * Answers how many recovery codes went with it.
+   */
+  async disableOwnMfa(tx: TransactionClient): Promise<number> {
+    const rows = await tx.$queryRaw<{ codes: number }[]>`SELECT auth_disable_mfa() AS codes`;
+    return rows[0]?.codes ?? 0;
+  }
+
   /** The console's list (A-188): a part of the name, live tables, a published plan. */
   async platformVenueDirectory(
     tx: TransactionClient,

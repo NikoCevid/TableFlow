@@ -23,6 +23,20 @@
   width: min(28rem, 100%);
   padding: var(--tf-space-6);
 }
+.account-page {
+  align-content: center;
+  gap: var(--tf-space-5);
+}
+.account-mfa__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tf-space-2);
+}
+.account-mfa__head h2 {
+  margin: 0;
+}
 .auth-card h1 {
   margin: 0;
   font-family: var(--tf-font-display);

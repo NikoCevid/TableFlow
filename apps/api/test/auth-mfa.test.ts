@@ -46,12 +46,20 @@ const me = async (agent: Agent) =>
 const verify = (agent: Agent, body: Record<string, string>) =>
   agent.post(`${API}/auth/mfa/verify`).set(browser).send(body);
 
-/** A new MANAGER of the venue (a role that requires MFA). */
+/** A new MANAGER of the venue (a second factor is optional for the role since A-192). */
 async function newManager(): Promise<TestUser> {
   counter += 1;
   const user = await createUser(t, `manager${counter}@example.test`, `Manager ${counter}`);
   await addMember(t, venue.venueId, user.id, 'MANAGER');
   return user;
+}
+
+/** A new platform administrator: the one account that must have a second factor. */
+async function newAdmin(): Promise<TestUser> {
+  counter += 1;
+  return createUser(t, `admin${counter}@example.test`, `Admin ${counter}`, {
+    platformAdmin: true,
+  });
 }
 
 /** Enrols the user and returns the secret, the recovery codes and the (verified) agent. */
@@ -73,20 +81,33 @@ async function enrol(
   return { agent, secret, recoveryCodes: confirm.body.recoveryCodes as string[] };
 }
 
-describe('MFA is mandatory for OWNER, MANAGER and platform administrators', () => {
-  it('an owner without a factor is forced to enrol before anything else', async () => {
-    const agent = await signIn(t, venue.owner.email);
+describe('MFA is mandatory only for platform administrators (A-192)', () => {
+  it('an owner and a manager sign in with e-mail and password alone', async () => {
+    for (const person of [venue.owner, venue.manager]) {
+      const agent = await signIn(t, person.email);
+      const view = await me(agent);
+      expect(view.mfa).toEqual({ state: 'NOT_REQUIRED', enrolled: false, required: false });
+      expect(view.memberships.length).toBeGreaterThan(0);
+      for (const path of [
+        `/venues`,
+        `/venues/${venue.venueId}`,
+        `/venues/${venue.venueId}/members`,
+      ]) {
+        expect((await agent.get(`${API}${path}`)).status, `${person.email} ${path}`).toBe(200);
+      }
+    }
+  });
+
+  it('a platform administrator without a factor gets MFA_REQUIRED for everything but enrolment', async () => {
+    const admin = await newAdmin();
+    const agent = await signIn(t, admin.email);
     expect(await me(agent)).toEqual({
       user: expect.any(Object),
       mfa: { state: 'ENROLLMENT_REQUIRED', enrolled: false, required: true },
-      memberships: [], // nothing about the venues until the second factor is in place
+      memberships: [],
     });
 
-    for (const path of [
-      `/venues`,
-      `/venues/${venue.venueId}`,
-      `/venues/${venue.venueId}/members`,
-    ]) {
+    for (const path of [`/venues`, `/platform/venues`, `/venues/${venue.venueId}`]) {
       const response = await agent.get(`${API}${path}`);
       expect(response.status, path).toBe(403);
       expect(response.body.error).toMatchObject({
@@ -121,20 +142,19 @@ describe('MFA is mandatory for OWNER, MANAGER and platform administrators', () =
     expect((await agent.get(`${API}/platform/venues`)).body.error.code).toBe('MFA_REQUIRED');
   });
 
-  it('a waiter promoted to manager must enrol on the very next request of an existing session', async () => {
+  it('a waiter promoted to manager still needs none, on the next request of the same session', async () => {
     const user = await createUser(t, 'promoted@example.test');
     const memberId = await addMember(t, venue.venueId, user.id, 'WAITER');
     const agent = await signIn(t, user.email);
     expect((await agent.get(`${API}/venues/${venue.venueId}`)).status).toBe(200);
 
     await t.db.owner.query(`UPDATE venue_members SET role = 'MANAGER' WHERE id = $1`, [memberId]);
-    const response = await agent.get(`${API}/venues/${venue.venueId}`);
-    expect(response.status).toBe(403);
-    expect(response.body.error.details.mfa_state).toBe('ENROLLMENT_REQUIRED');
+    expect((await agent.get(`${API}/venues/${venue.venueId}`)).status).toBe(200);
+    expect((await me(agent)).mfa.required).toBe(false);
   });
 
   it('logout and me stay available while the factor is pending', async () => {
-    const agent = await signIn(t, venue.manager.email);
+    const agent = await signIn(t, (await newAdmin()).email);
     expect((await agent.get(`${API}/auth/me`)).status).toBe(200);
     expect((await agent.post(`${API}/auth/logout`).set(browser)).status).toBe(204);
   });
@@ -151,7 +171,9 @@ describe('a pending second factor blocks every route except the reviewed few (ge
   };
 
   it.each(['ENROLLMENT_REQUIRED', 'VERIFICATION_REQUIRED'] as const)('%s', async (state) => {
-    const user = await newManager();
+    // Enrolment is forced on a platform administrator only; verification on
+    // anyone who turned a factor on (here a manager, for whom it is optional).
+    const user = state === 'ENROLLMENT_REQUIRED' ? await newAdmin() : await newManager();
     if (state === 'VERIFICATION_REQUIRED') await enrol(user);
     // Staff routes only: guest routes do not look at a staff session at all (see rbac.test.ts).
     const routes = listRoutes(t.app).filter(
@@ -206,8 +228,12 @@ describe('enrolment', () => {
       /^v2\.[0-9a-f]{16}\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{22}$/,
     );
     expect(stored.rows[0]?.secret_encrypted).not.toContain(secret);
-    // Still pending: nothing is unlocked yet.
-    expect((await me(agent)).mfa.state).toBe('ENROLLMENT_REQUIRED');
+    // Still pending: an optional factor asks for nothing until it is confirmed.
+    expect((await me(agent)).mfa).toEqual({
+      state: 'NOT_REQUIRED',
+      enrolled: false,
+      required: false,
+    });
   });
 
   it('a wrong code does not confirm; the right one does and returns 10 recovery codes', async () => {
@@ -222,7 +248,7 @@ describe('enrolment', () => {
       .send({ code: '000000' });
     expect(wrong.status).toBe(401);
     expect(wrong.body.error.code).toBe('MFA_INVALID_CODE');
-    expect((await me(agent)).mfa.state).toBe('ENROLLMENT_REQUIRED');
+    expect((await me(agent)).mfa.state).toBe('NOT_REQUIRED');
 
     const confirm = await agent
       .post(`${API}/auth/mfa/enroll/confirm`)
@@ -236,7 +262,7 @@ describe('enrolment', () => {
 
     // The enrolling session is verified at once, and the venue is now reachable.
     expect(await me(agent)).toMatchObject({
-      mfa: { state: 'VERIFIED', enrolled: true, required: true },
+      mfa: { state: 'VERIFIED', enrolled: true, required: false },
     });
     expect((await agent.get(`${API}/venues/${venue.venueId}/members`)).status).toBe(200);
 
@@ -652,12 +678,12 @@ describe('enrolment under concurrency', () => {
       (await t.db.owner.query(`SELECT 1 FROM mfa_recovery_codes WHERE user_id = $1`, [user.id]))
         .rowCount,
     ).toBe(0);
-    expect((await me(agent)).mfa.state).toBe('ENROLLMENT_REQUIRED');
+    expect((await me(agent)).mfa.state).toBe('NOT_REQUIRED');
   });
 });
 
-describe('accepting an invitation into a role that needs a second factor', () => {
-  it('answers with the NEW state of the session: enrolment required, no memberships listed', async () => {
+describe('accepting an invitation as an existing user (A-192: no step for a second factor)', () => {
+  it('answers with the NEW state of the session: a manager now, still no second factor, the venue listed', async () => {
     counter += 1;
     const other = await createVenue(t, `Promo${String(counter)}`);
     const user = await createUser(t, `promoted${String(counter)}@example.test`);
@@ -677,11 +703,13 @@ describe('accepting an invitation into a role that needs a second factor', () =>
       .send({ token });
     expect(response.status).toBe(200);
     expect(response.body.mfa).toEqual({
-      state: 'ENROLLMENT_REQUIRED',
+      state: 'NOT_REQUIRED',
       enrolled: false,
-      required: true,
+      required: false,
     });
-    expect(response.body.memberships).toEqual([]);
+    expect(response.body.memberships).toContainEqual(
+      expect.objectContaining({ venueId: other.venueId, role: 'MANAGER' }),
+    );
     expect(response.body).toEqual(await me(agent));
   });
 });
@@ -748,5 +776,98 @@ describe('recovery codes', () => {
     expect(
       (await verify(aliceAgent, { recoveryCode: aliceMfa.recoveryCodes[0] ?? '' })).status,
     ).toBe(204);
+  });
+});
+
+describe('an optional second factor (A-192)', () => {
+  const disable = (agent: Agent, body: Record<string, unknown>) =>
+    agent.post(`${API}/auth/mfa/disable`).set(browser).send(body);
+  const factors = async (userId: string) =>
+    Number(
+      (
+        await t.db.owner.query<{ n: string }>(
+          `SELECT (SELECT count(*) FROM mfa_factors WHERE user_id = $1)
+                + (SELECT count(*) FROM mfa_recovery_codes WHERE user_id = $1) AS n`,
+          [userId],
+        )
+      ).rows[0]?.n,
+    );
+
+  it('once a manager turned it on, every new sign-in asks for the code', async () => {
+    const user = await newManager();
+    await enrol(user);
+    const agent = await signIn(t, user.email);
+    expect((await me(agent)).mfa).toEqual({
+      state: 'VERIFICATION_REQUIRED',
+      enrolled: true,
+      required: false,
+    });
+    expect((await agent.get(`${API}/venues/${venue.venueId}`)).body.error.code).toBe(
+      'MFA_REQUIRED',
+    );
+  });
+
+  it('turning it off takes the password and a current code; other sessions end', async () => {
+    const user = await newManager();
+    const { agent, secret } = await enrol(user);
+    const other = await signIn(t, user.email);
+
+    const wrongPassword = await disable(agent, {
+      password: 'not-the-password',
+      code: totpCode(t, secret),
+    });
+    expect(wrongPassword.status).toBe(401);
+    expect(wrongPassword.body.error.code).toBe('INVALID_CREDENTIALS');
+    const wrongCode = await disable(agent, { password: PASSWORD, code: '000000' });
+    expect(wrongCode.status).toBe(401);
+    expect(wrongCode.body.error.code).toBe('MFA_INVALID_CODE');
+    expect((await disable(agent, { password: PASSWORD })).status).toBe(422);
+    expect(await factors(user.id)).toBe(11);
+
+    const code = totpCode(t, secret);
+    expect((await disable(agent, { password: PASSWORD, code })).status).toBe(204);
+    expect(await factors(user.id)).toBe(0);
+    expect((await me(agent)).mfa).toEqual({
+      state: 'NOT_REQUIRED',
+      enrolled: false,
+      required: false,
+    });
+    expect((await other.get(`${API}/auth/me`)).status).toBe(401);
+    expect((await me(await signIn(t, user.email))).mfa.state).toBe('NOT_REQUIRED');
+    expect(
+      await auditActions(
+        t,
+        `actor_user_id = $1 AND action IN ('auth.mfa_disabled', 'auth.mfa_disable_failed', 'auth.mfa_failed')`,
+        [user.id],
+      ),
+    ).toEqual(['auth.mfa_disable_failed', 'auth.mfa_failed', 'auth.mfa_disabled']);
+  });
+
+  it('a code already used cannot turn it off', async () => {
+    const user = await newManager();
+    const { secret } = await enrol(user);
+    const agent = await signIn(t, user.email);
+    const code = totpCode(t, secret);
+    expect((await verify(agent, { code })).status).toBe(204);
+    const replay = await disable(agent, { password: PASSWORD, code });
+    expect(replay.status).toBe(401);
+    expect(replay.body.error.code).toBe('MFA_INVALID_CODE');
+    expect(await factors(user.id)).toBe(11);
+  });
+
+  it("a platform administrator's factor is required and stays", async () => {
+    const admin = await newAdmin();
+    const { agent, secret } = await enrol(admin);
+    const response = await disable(agent, { password: PASSWORD, code: totpCode(t, secret) });
+    expect(response.status).toBe(409);
+    expect(response.body.error.details).toEqual({ reason: 'mfa_required_for_account' });
+    expect(await factors(admin.id)).toBe(11);
+  });
+
+  it('without a factor there is nothing to turn off', async () => {
+    const agent = await signIn(t, venue.waiter.email);
+    const response = await disable(agent, { password: PASSWORD, code: '123456' });
+    expect(response.status).toBe(409);
+    expect(response.body.error.details).toEqual({ reason: 'mfa_not_enrolled' });
   });
 });

@@ -41,8 +41,9 @@ async function main(): Promise<void> {
       console.log(`  ${role.padEnd(14)} ${email}`);
     console.log(`  password       ${SEED_DEV_PASSWORD}`);
     console.log(
-      '  MFA            owner, manager and platform admin must enrol TOTP on first sign-in\n' +
-        '                 unless MFA_ENFORCEMENT=false (development/test only).',
+      '  MFA            the platform admin must enrol TOTP on first sign-in unless\n' +
+        '                 MFA_ENFORCEMENT=false (development/test only); for everyone\n' +
+        '                 else it is optional ("Moj račun", A-192).',
     );
     console.log('\nDevelopment QR URLs (DEV ONLY - these tokens are public):');
     for (const { tableNumber, token } of result.qrTokens) {

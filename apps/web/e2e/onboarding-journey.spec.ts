@@ -73,10 +73,9 @@ test('a new venue, from the wizard to its first accepted order', async ({ page, 
   expect(venueId).not.toBe('');
   await platformSeesNoOrders();
 
-  // 2. The owner accepts on their own device: a password, then the second factor.
+  // 2. The owner accepts on their own device: a password, and in (no second factor, A-192).
   const owner = await acceptInvitation(browser, ownerLink, 'Vlasnica Uvod', 'vlasnicina-lozinka-1');
   try {
-    await enrolMfa(owner.page);
     await expect(owner.page.getByRole('heading', { name: 'Odaberite lokal' })).toBeVisible();
     await expect(owner.page.getByText(venueName)).toBeVisible();
   } finally {

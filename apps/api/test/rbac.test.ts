@@ -174,6 +174,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /auth/invitations/preview": "public limits[acceptInvitationPerIp/ip]",
           "POST /auth/login": "public limits[loginPerIp/ip,loginPerEmail/email]",
           "POST /auth/logout": "authenticated pending-mfa-ok",
+          "POST /auth/mfa/disable": "authenticated limits[mfaVerifyPerSession/session,mfaVerifyPerUser/user]",
           "POST /auth/mfa/enroll/confirm": "authenticated pending-mfa-ok limits[mfaVerifyPerSession/session,mfaVerifyPerUser/user]",
           "POST /auth/mfa/enroll/start": "authenticated pending-mfa-ok",
           "POST /auth/mfa/verify": "authenticated pending-mfa-ok limits[mfaVerifyPerSession/session,mfaVerifyPerUser/user]",

@@ -171,7 +171,7 @@ test('admin', async ({ browser }) => {
   const owner = await extraUser('owner', `shots${String(Date.now())}`);
   const page = await device(browser, 'tablet');
   await signIn(page, owner.email);
-  await enrolMfa(page);
+  await expect(page).toHaveURL(/\/venues$/);
   for (const [path, name] of [
     ['', 'admin-overview'],
     ['/menu', 'admin-menu'],

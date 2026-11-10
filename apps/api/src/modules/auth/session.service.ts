@@ -13,7 +13,8 @@ import { generateOpaqueToken, isOpaqueToken, sha256Hex } from '../../common/secu
 import { CLOCK, ENV } from '../../common/tokens.ts';
 import { Db, type SessionRow } from '../../infra/db/db.service.ts';
 
-export type RevocationReason = 'logout' | 'password_changed' | 'password_reset' | 'user_disabled';
+export type RevocationReason =
+  'logout' | 'password_changed' | 'password_reset' | 'user_disabled' | 'mfa_disabled';
 
 export interface CreatedSession {
   /** The cookie value. Returned once; only its hash is stored. */

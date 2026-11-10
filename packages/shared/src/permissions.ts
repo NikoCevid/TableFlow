@@ -110,8 +110,12 @@ export function platformMayUse(permission: Permission): boolean {
   return PLATFORM_SETUP_PERMISSIONS.includes(permission);
 }
 
-/** Roles that must have MFA enrolled. PLATFORM_ADMIN (a user flag, not a role) must too. */
-export const MFA_REQUIRED_ROLES: readonly Role[] = ['OWNER', 'MANAGER'];
+/**
+ * Roles that must have MFA enrolled: none since A-192. Only a platform
+ * administrator (a user flag, not a role) must; for everyone else a second
+ * factor is optional (asked for once they turned it on).
+ */
+export const MFA_REQUIRED_ROLES: readonly Role[] = [];
 
 export function roleRequiresMfa(role: Role): boolean {
   return MFA_REQUIRED_ROLES.includes(role);

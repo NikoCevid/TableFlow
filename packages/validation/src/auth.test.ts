@@ -5,6 +5,7 @@ import {
   createInvitationSchema,
   loginSchema,
   mfaEnrollConfirmSchema,
+  mfaDisableSchema,
   mfaVerifySchema,
   resetPasswordSchema,
   updateMemberSchema,
@@ -56,6 +57,13 @@ describe('MFA schemas', () => {
     for (const code of ['12345', '1234567', '12345a', ' 123456', 123456, '']) {
       expect(ok(mfaEnrollConfirmSchema, { code })).toBe(false);
     }
+  });
+
+  it('turning the second factor off takes the password and a current code', () => {
+    expect(ok(mfaDisableSchema, { password: 'x', code: '123456' })).toBe(true);
+    expect(ok(mfaDisableSchema, { password: '', code: '123456' })).toBe(false);
+    expect(ok(mfaDisableSchema, { password: 'x' })).toBe(false);
+    expect(ok(mfaDisableSchema, { password: 'x', recoveryCode: 'ABCDE-FGHJK' })).toBe(false);
   });
 
   it('verify takes exactly one of code or recoveryCode', () => {

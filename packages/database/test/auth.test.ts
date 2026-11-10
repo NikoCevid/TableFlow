@@ -505,12 +505,12 @@ describe('auth_resolve_session()', () => {
       is_platform_admin: false,
       revoked_at: null,
       mfa_verified_at: null,
-      role_requires_mfa: true, // OWNER
+      role_requires_mfa: false, // an OWNER needs none since A-192
       mfa_enrolled: true,
     });
   });
 
-  it('role_requires_mfa: OWNER and MANAGER yes, WAITER no', async () => {
+  it('role_requires_mfa: no venue role requires it (A-192), an enrolled factor still shows', async () => {
     expect((await resolve(waiterAuth.sessionTokenHash))[0]).toMatchObject({
       role_requires_mfa: false,
       mfa_enrolled: true,
@@ -518,7 +518,8 @@ describe('auth_resolve_session()', () => {
 
     const managerAuth = await createAuthFixture(db.owner, b.managerUserId);
     expect((await resolve(managerAuth.sessionTokenHash))[0]).toMatchObject({
-      role_requires_mfa: true,
+      role_requires_mfa: false,
+      mfa_enrolled: true,
     });
   });
 
@@ -550,7 +551,7 @@ describe('auth_resolve_session()', () => {
     });
   });
 
-  it('role_requires_mfa follows live membership changes (promotion, disabling, removal)', async () => {
+  it('role_requires_mfa follows the platform flag alone, live; a promotion to manager changes nothing', async () => {
     const userId = await newUser('promoted');
     const memberId = uuidv7();
     const hash = randomTokenHash();
@@ -567,14 +568,60 @@ describe('auth_resolve_session()', () => {
 
     expect(await requires()).toBe(false);
     await db.owner.query(`UPDATE venue_members SET role = 'MANAGER' WHERE id = $1`, [memberId]);
+    expect(await requires()).toBe(false);
+    await db.owner.query(`UPDATE users SET is_platform_admin = true WHERE id = $1`, [userId]);
     expect(await requires()).toBe(true);
-    await db.owner.query(`UPDATE venue_members SET status = 'DISABLED' WHERE id = $1`, [memberId]);
+    await db.owner.query(`UPDATE users SET is_platform_admin = false WHERE id = $1`, [userId]);
     expect(await requires()).toBe(false);
-    await db.owner.query(
-      `UPDATE venue_members SET status = 'ACTIVE', deleted_at = now() WHERE id = $1`,
-      [memberId],
-    );
-    expect(await requires()).toBe(false);
+  });
+
+  it("auth_disable_mfa: only the transaction's own user, never a platform administrator (A-192)", async () => {
+    const userId = await newUser('optional-mfa');
+    await createAuthFixture(db.owner, userId);
+    const otherId = await newUser('other-mfa');
+    await createAuthFixture(db.owner, otherId);
+    const rows = async (table: string, id: string) =>
+      Number(
+        (await db.owner.query(`SELECT count(*) AS n FROM ${table} WHERE user_id = $1`, [id]))
+          .rows[0]?.n,
+      );
+
+    // Without a user in the transaction: refused.
+    expect(
+      await sqlStateOfRejection(
+        inRolledBackContext(db.app, {}, (client) => client.query(`SELECT auth_disable_mfa()`)),
+      ),
+    ).toBe(E.INSUFFICIENT_PRIVILEGE);
+
+    // The user's own factor and recovery codes go; nobody else's.
+    const removed = await inContext(db.app, { userId }, async (client) => {
+      const result = await client.query<{ codes: number }>(`SELECT auth_disable_mfa() AS codes`);
+      return result.rows[0]?.codes;
+    });
+    expect(removed).toBe(1);
+    expect(await rows('mfa_factors', userId)).toBe(0);
+    expect(await rows('mfa_recovery_codes', userId)).toBe(0);
+    expect(await rows('mfa_factors', otherId)).toBe(1);
+
+    // Nothing left to turn off.
+    expect(
+      await sqlStateOfRejection(
+        inRolledBackContext(db.app, { userId }, (client) =>
+          client.query(`SELECT auth_disable_mfa()`),
+        ),
+      ),
+    ).toBe(E.MFA_NOT_ENROLLED);
+
+    // A platform administrator's factor is required and stays.
+    await db.owner.query(`UPDATE users SET is_platform_admin = true WHERE id = $1`, [otherId]);
+    expect(
+      await sqlStateOfRejection(
+        inRolledBackContext(db.app, { userId: otherId }, (client) =>
+          client.query(`SELECT auth_disable_mfa()`),
+        ),
+      ),
+    ).toBe(E.MFA_REQUIRED_FOR_ACCOUNT);
+    expect(await rows('mfa_factors', otherId)).toBe(1);
   });
 
   it('a pending (unconfirmed) factor does not count as enrolled', async () => {

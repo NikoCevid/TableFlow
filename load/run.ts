@@ -61,7 +61,7 @@ const env = {
   LOG_LEVEL: 'warn',
   IP_HASH_SECRET: required('IP_HASH_SECRET'),
   MFA_ENCRYPTION_KEY: required('MFA_ENCRYPTION_KEY'),
-  // The load test signs staff in without a second factor (development only).
+  // Staff need no second factor (A-192); kept off so nothing in the run asks for one.
   MFA_ENFORCEMENT: 'false',
   TRUST_PROXY_HOPS: '0',
   EMAIL_PROVIDER: 'console',

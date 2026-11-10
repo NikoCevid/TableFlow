@@ -45,9 +45,8 @@ test.describe.serial('venue administration (manager)', () => {
     await context.close();
   });
 
-  test('the manager reaches the administration after setting up the second factor', async () => {
+  test('the manager reaches the administration with a password alone (A-192)', async () => {
     await signIn(page, seed.manager);
-    await enrolMfa(page);
     await expect(page).toHaveURL(/\/venues$/);
     await page.getByRole('link', { name: 'Administracija' }).click();
     await expect(page).toHaveURL(/\/venues\/[0-9a-f-]{36}\/admin$/);
