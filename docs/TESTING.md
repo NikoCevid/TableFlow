@@ -409,6 +409,16 @@ no mark on status change) are all caught.
   writes the redesign's screenshots to `docs/design/screens/redesign/<folder>/`
   (staff on a 1366×1024 tablet, guests on a 390×844 phone; `REDESIGN_SETS` picks
   among auth, guest, board, admin, platform).
+- `apps/web/src/lib/guest/search.test.ts` and the last test of
+  `apps/web/e2e/guest.spec.ts` (A-191 b): the guest's search of the loaded menu,
+  without diacritics ("cijedena" finds "Cijeđena naranča"), a count, a kind
+  word and "Očisti pretragu" when nothing matches, axe clean, and no request
+  sent for it.
+- `apps/web/src/lib/contrast.test.ts`: the palette's contrast promises read
+  from the tokens (text 4.5:1, control edges and the focus ring 3:1 on every
+  surface).
+- `apps/web/src/lib/admin/audit-labels.test.ts`: every audit action the API
+  records has a Croatian family and verb.
 - `apps/web/src/no-hardcoded-colours.test.ts`: the web app's CSS and code hold
   no colour of their own (hex, `rgb()`, `hsl()`); colours come from
   `@tableflow/ui`.

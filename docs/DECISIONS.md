@@ -1249,6 +1249,34 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   **Open item:** a manual "Noćni način" for the board alone, later: one class on
   the page that redefines the semantic tokens (surfaces, text, accent, warning),
   as `.tf-theme-dark` does today; not implemented.
+  **Phase b (the guest, Figma 06-11; screenshots `redesign/b-after/`, named as
+  the frames):** the menu's bar with the venue and the table as a pill, every
+  other page a back arrow ("Meni"), its name and a strip with the venue and the
+  table; "Moje narudžbe" always in the bar (the table shows once per page). A
+  Lora greeting, a **search of the loaded menu in the browser** (name and
+  description, in the guest's language and Croatian, case and diacritics
+  ignored, đ included, every word must match; a count and a kind word when
+  nothing matches; nothing is sent: `lib/guest/search.ts`), categories as
+  chips, products in a list with a picture or a placeholder (`ProductImage`:
+  sand, the initial in Lora, a line icon) and a round 44 px "+" named "Dodaj
+  {name}", disabled with "Rasprodano" when sold out. The basket bar
+  "Košarica · N · iznos" at the bottom of the menu while the basket holds
+  something; the header no longer links an empty basket. The product is a
+  `Dialog` sheet over the whole phone (picture, Lora name, price, choice cards
+  with "Odaberite jedno" / "Neobavezno" and the surcharge, quantity and "Dodaj
+  · iznos" in reach). The basket: lines with picture, choices, quantity and
+  "Ukloni", "Dodaj još nešto", the note for the staff with a counter, a sand
+  summary with "Ukupno (informativno)" only and "Plaća se konobaru · narudžba
+  nije račun". Sent: a tick, a Lora title, "Čeka prihvat", the order's card,
+  "Što slijedi?", "Prati narudžbu" and "Natrag na meni". Followed: our two
+  steps only (sent, accepted; or cancelled as the end), the items, what is paid
+  to the waiter, "Uživo · ažurirano upravo". Everything else stays: realtime,
+  the retry on `busy_try_again`, the idempotency key, the price-changed and
+  unavailable messages, an ended session. **Not done, would change the API:** a
+  note per product (Figma 08; the API takes one note per order, up to 280
+  characters, which the basket keeps) and the reason of a cancellation on the
+  guest's page (the guest's view of an order does not carry it; a rejection
+  and a cancellation both read "Otkazano").
 - **A-192 A second factor is required only of platform administrators**
   (the product owner's decision; **changes specification 7.4**, which required
   it of OWNER and MANAGER too). Owners, managers, waiters and the kitchen sign
