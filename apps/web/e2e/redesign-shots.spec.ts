@@ -95,27 +95,66 @@ test('auth', async ({ browser }) => {
   }
 });
 
+/** The guest's six screens, named as the Figma frames they answer (06-11). */
 test('guest', async ({ browser }) => {
   test.skip(!sets.has('guest'));
   const venueId = await demoVenueId();
   const { token } = await tableWithCode(venueId, `R${String(Date.now()).slice(-5)}`);
   const page = await device(browser, 'phone');
+  const both = async (name: string) => {
+    await shoot(page, name);
+    await shoot(page, `${name}-full`, true);
+  };
   await page.goto(`/t/${token}`);
   await expect(page).toHaveURL(/\/menu$/);
-  await shoot(page, 'guest-menu');
-  await shoot(page, 'guest-menu-full', true);
-  await page.getByRole('button', { name: 'Odaberi: Macchiato' }).click();
+  // Something in the basket first, so the basket bar shows as in Figma.
+  await page.getByRole('button', { name: 'Dodaj Espresso', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Espresso' })
+    .getByRole('button', { name: /^Dodaj ·/ })
+    .click();
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  await both('06-guest-menu-home');
+
+  await page.getByRole('searchbox', { name: 'Pretraži meni' }).fill('kava');
+  await expect(page.getByTestId('search-count')).toBeVisible();
+  await both('07-guest-search');
+  await page.getByRole('searchbox', { name: 'Pretraži meni' }).fill('');
+
+  await page.getByRole('button', { name: 'Dodaj Macchiato', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Macchiato' });
   await expect(dialog).toBeVisible();
-  await shoot(page, 'guest-product');
-  await dialog.getByRole('button', { name: /^Dodaj u košaricu/ }).click();
+  await dialog.getByLabel(/^Zobeno mlijeko/).check();
+  await dialog.getByRole('button', { name: 'Povećaj količinu' }).click();
+  await both('08-guest-customize');
+  await dialog.getByRole('button', { name: /^Dodaj ·/ }).click();
   await expect(dialog).toBeHidden();
-  await page.getByRole('link', { name: 'Košarica (1)' }).click();
+
+  await page.getByRole('link', { name: /^Košarica · 3 ·/ }).click();
   await expect(page.getByRole('button', { name: /^Pošalji narudžbu/ })).toBeVisible();
-  await shoot(page, 'guest-cart');
+  await page.getByLabel('Napomena za osoblje (nije obavezno)').fill('Molim bez šećera.');
+  await both('09-guest-review-order');
+
   await page.getByRole('button', { name: /^Pošalji narudžbu/ }).click();
   await expect(page.getByTestId('guest-order-status')).toHaveText('Narudžba je poslana');
-  await shoot(page, 'guest-order');
+  await both('10-guest-order-placed');
+
+  // The waiter accepts it; the guest follows it.
+  const orderId = new URL(page.url()).pathname.split('/').pop() ?? '';
+  const [row] = await query<{ version: number }>('SELECT version FROM orders WHERE id = $1', [
+    orderId,
+  ]);
+  const waiter = await staffApi(seed.waiter);
+  try {
+    await waiter.transition(venueId, orderId, row?.version ?? 0, 'CONFIRMED');
+  } finally {
+    await waiter.api.dispose();
+  }
+  await page.getByRole('link', { name: 'Prati narudžbu' }).click();
+  await expect(page.getByTestId('guest-order-status')).toHaveText('Narudžba je prihvaćena');
+  await both('11-guest-order-tracking');
   await page.context().close();
 });
 

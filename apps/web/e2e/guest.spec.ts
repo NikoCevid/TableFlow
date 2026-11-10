@@ -4,11 +4,13 @@ import {
   alert,
   card,
   column,
+  demoVenueId,
   expectAccessible,
   openBoardAsWaiter,
   query,
   seed,
   sql,
+  tableWithCode,
 } from './support.ts';
 
 /** Tables 3..7 are the guest specs' (the board specs use 0..2). */
@@ -24,14 +26,14 @@ async function scan(page: Page, index: number) {
 }
 
 async function addToCart(page: Page, product: string, choice?: string, quantity = 1) {
-  await page.getByRole('button', { name: `Odaberi: ${product}` }).click();
+  await page.getByRole('button', { name: `Dodaj ${product}`, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: product });
   await expect(dialog).toBeVisible();
   if (choice !== undefined) await dialog.getByLabel(new RegExp(`^${choice}`)).check();
   for (let n = 1; n < quantity; n += 1) {
     await dialog.getByRole('button', { name: 'Povećaj količinu' }).click();
   }
-  await dialog.getByRole('button', { name: /^Dodaj u košaricu/ }).click();
+  await dialog.getByRole('button', { name: /^Dodaj ·/ }).click();
   await expect(dialog).toBeHidden();
 }
 
@@ -63,11 +65,11 @@ test.describe('guest', () => {
     await expectAccessible(page);
 
     await addToCart(page, 'Cappuccino', 'Zobeno mlijeko', 2);
-    await expect(page.getByRole('link', { name: 'Košarica (2)' })).toBeVisible();
-    await page.getByRole('link', { name: 'Košarica (2)' }).click();
+    await expect(page.getByRole('link', { name: /^Košarica · 2 ·/ })).toBeVisible();
+    await page.getByRole('link', { name: /^Košarica · 2 ·/ }).click();
     await expect(page.getByTestId('cart-line')).toContainText('Zobeno mlijeko');
     await expect(page.getByTestId('cart-total')).toHaveText('5,80 €');
-    await page.getByLabel('Napomena za konobara (nije obavezno)').fill('Bez šećera');
+    await page.getByLabel('Napomena za osoblje (nije obavezno)').fill('Bez šećera');
     await expectAccessible(page);
     await orderButton(page).click();
 
@@ -77,7 +79,7 @@ test.describe('guest', () => {
     await expect(page.getByText('Bez šećera')).toBeVisible();
     await expectAccessible(page);
     const number = Number(
-      ((await page.getByRole('heading', { level: 1 }).textContent()) ?? '').replace(/\D/g, ''),
+      ((await page.getByTestId('guest-order-number').textContent()) ?? '').replace(/\D/g, ''),
     );
 
     // The waiter, on a tablet, accepts it.
@@ -96,7 +98,9 @@ test.describe('guest', () => {
     // The basket is empty again, the order is in the guest's list.
     await page.getByRole('link', { name: 'Moje narudžbe', exact: true }).click();
     await expect(page.getByTestId('guest-order')).toHaveCount(1);
-    await expect(page.getByRole('link', { name: 'Košarica', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Meni', exact: true }).click();
+    await expect(page.getByTestId('product').first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Košarica/ })).toHaveCount(0);
     // No URL the browser was on carried the token, except the scanned one itself.
     expect(new Set(seen.filter((url) => url.includes(tokenOf(3))))).toEqual(
       new Set([`${new URL(page.url()).origin}/t/${tokenOf(3)}`]),
@@ -137,7 +141,9 @@ test.describe('guest', () => {
 
       // No reload on the guest's phone.
       await expect(product).toContainText('Rasprodano');
-      await expect(product.getByRole('button', { name: `Odaberi: ${juice}` })).toHaveCount(0);
+      await expect(
+        product.getByRole('button', { name: `Dodaj ${juice}`, exact: true }),
+      ).toBeDisabled();
       await page.getByRole('link', { name: /^Košarica/ }).click();
       await expect(page.getByTestId('cart-line')).toContainText('Više nije dostupno');
       await expect(orderButton(page)).toBeDisabled();
@@ -152,7 +158,7 @@ test.describe('guest', () => {
       await orderButton(page).click();
       await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\?placed=1$/);
       const number = Number(
-        ((await page.getByRole('heading', { level: 1 }).textContent()) ?? '').replace(/\D/g, ''),
+        ((await page.getByTestId('guest-order-number').textContent()) ?? '').replace(/\D/g, ''),
       );
 
       // Seen while taking the order: tap the line. The order itself stays as it is.
@@ -164,7 +170,9 @@ test.describe('guest', () => {
       await page.getByRole('link', { name: 'Meni', exact: true }).click();
       await expect(product).toContainText('Rasprodano');
       await staff.getByRole('button', { name: 'Poništi' }).click();
-      await expect(product.getByRole('button', { name: `Odaberi: ${juice}` })).toBeVisible();
+      await expect(
+        product.getByRole('button', { name: `Dodaj ${juice}`, exact: true }),
+      ).toBeEnabled();
     } finally {
       await staffContext.close();
       await sql(
@@ -180,9 +188,17 @@ test.describe('guest', () => {
     });
     await scan(page, 4);
     await expect.poll(() => sockets.length).toBe(1);
-    for (const link of [/^Košarica/, /^Moje narudžbe$/, /^Meni$/, /^Košarica/, /^Meni$/]) {
+    // Something in the basket, so the basket bar is there to take.
+    await addToCart(page, 'Espresso');
+    for (const [link, url] of [
+      [/^Košarica/, /\/cart$/],
+      [/^Moje narudžbe$/, /\/orders$/],
+      [/^Meni$/, /\/menu$/],
+      [/^Košarica/, /\/cart$/],
+      [/^Meni$/, /\/menu$/],
+    ] as const) {
       await page.getByRole('link', { name: link }).click();
-      await expect(page.getByRole('link', { name: link })).toBeVisible();
+      await expect(page).toHaveURL(url);
     }
     await expect(page.getByTestId('product').first()).toBeVisible();
     // Long enough for a socket a page opened to have shown up.
@@ -472,5 +488,39 @@ test.describe('guest', () => {
     await expect(page.getByText('Stol 6').first()).toBeVisible();
     await page.getByRole('link', { name: 'Moje narudžbe', exact: true }).click();
     await expect(page.getByText('Još niste naručili.')).toBeVisible();
+  });
+});
+
+test.describe('guest search (A-191)', () => {
+  test('searches the loaded menu in the browser: no diacritics needed, a count, a kind word when nothing matches', async ({
+    page,
+  }) => {
+    const { token } = await tableWithCode(await demoVenueId(), `S${String(Date.now()).slice(-5)}`);
+    const searched: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('search') || request.url().includes('q='))
+        searched.push(request.url());
+    });
+    await page.goto(`/t/${token}`);
+    await expect(page).toHaveURL(/\/menu$/);
+    const search = page.getByRole('searchbox', { name: 'Pretraži meni' });
+
+    await search.fill('cijedena');
+    await expect(page.getByTestId('search-count')).toHaveText('1 rezultat za „cijedena”');
+    await expect(page.getByTestId('product')).toHaveCount(1);
+    await expect(page.getByTestId('product')).toContainText('Cijeđena naranča');
+    await expectAccessible(page);
+
+    await search.fill('KAVA');
+    await expect(page.getByTestId('product').filter({ hasText: 'Bijela kava' })).toHaveCount(1);
+
+    await search.fill('pizza');
+    await expect(page.getByText('Nismo pronašli ništa za „pizza”.')).toBeVisible();
+    await expect(page.getByTestId('product')).toHaveCount(0);
+    await expectAccessible(page);
+    await page.getByRole('button', { name: 'Očisti pretragu' }).first().click();
+    await expect(search).toHaveValue('');
+    await expect(page.getByRole('navigation', { name: 'Kategorije' })).toBeVisible();
+    expect(searched).toEqual([]);
   });
 });

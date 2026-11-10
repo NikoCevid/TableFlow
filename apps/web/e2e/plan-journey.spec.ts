@@ -121,12 +121,12 @@ test('the evening: published, a guest orders on the phone, the waiter accepts on
   try {
     await guest.goto(`/t/${await rotateCode(venueId, table.id)}`);
     await expect(guest).toHaveURL(/\/menu$/);
-    await guest.getByRole('button', { name: 'Odaberi: Macchiato' }).click();
+    await guest.getByRole('button', { name: 'Dodaj Macchiato', exact: true }).click();
     await guest
       .getByRole('dialog', { name: 'Macchiato' })
-      .getByRole('button', { name: /^Dodaj u košaricu/ })
+      .getByRole('button', { name: /^Dodaj ·/ })
       .click();
-    await guest.getByRole('link', { name: 'Košarica (1)' }).click();
+    await guest.getByRole('link', { name: /^Košarica · 1 ·/ }).click();
     await guest.getByRole('button', { name: /^Pošalji narudžbu/ }).click();
     const status = guest.getByTestId('guest-order-status');
     await expect(status).toHaveText('Narudžba je poslana');

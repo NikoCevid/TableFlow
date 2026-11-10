@@ -35,10 +35,10 @@ const countRows = async (text: string, params: unknown[]) =>
   Number((await query<{ n: string }>(text, params))[0]?.n);
 
 async function addEspresso(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Odaberi: Espresso' }).click();
+  await page.getByRole('button', { name: 'Dodaj Espresso', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Espresso' })
-    .getByRole('button', { name: /^Dodaj u košaricu/ })
+    .getByRole('button', { name: /^Dodaj ·/ })
     .click();
   await page.getByRole('link', { name: /^Košarica/ }).click();
 }
