@@ -15,6 +15,13 @@ export interface DialogProps {
    * field would bring up the keyboard over what the dialog shows.
    */
   readonly focusTitle?: boolean;
+  /**
+   * `sheet`: over the whole screen on a phone (a bottom sheet to the edges),
+   * its content scrolling between the title and the actions, which stay in
+   * reach. `media` goes above the title (a product's picture).
+   */
+  readonly variant?: 'default' | 'sheet';
+  readonly media?: ReactNode;
 }
 
 /**
@@ -30,6 +37,8 @@ export function Dialog({
   actions,
   closeLabel,
   focusTitle = false,
+  variant = 'default',
+  media,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -55,7 +64,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="tf-dialog"
+      className={variant === 'sheet' ? 'tf-dialog tf-dialog--sheet' : 'tf-dialog'}
       aria-labelledby={titleId}
       onClose={() => {
         if (wanted.current) onClose();
@@ -78,6 +87,7 @@ export function Dialog({
     >
       {open ? (
         <>
+          {media === undefined ? null : <div className="tf-dialog__media">{media}</div>}
           <div className="tf-dialog__head">
             <h2 className="tf-dialog__title" id={titleId} ref={heading} tabIndex={-1}>
               {title}
@@ -86,7 +96,7 @@ export function Dialog({
               <IconButton icon="close" label={closeLabel} iconOnly onClick={onClose} />
             )}
           </div>
-          {children}
+          {variant === 'sheet' ? <div className="tf-dialog__body">{children}</div> : children}
           {actions === undefined ? null : <div className="tf-dialog__actions">{actions}</div>}
         </>
       ) : null}

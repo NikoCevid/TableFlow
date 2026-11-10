@@ -11,6 +11,7 @@ export { Button, type ButtonProps, type ButtonVariant } from './button.tsx';
 export { Dialog, type DialogProps } from './dialog.tsx';
 export { TextAreaField, TextField } from './field.tsx';
 export { Icon, IconButton, type IconButtonProps, type IconName } from './icon.tsx';
+export { ProductImage } from './product-image.tsx';
 export { Switch, type SwitchProps } from './switch.tsx';
 export {
   FloorPlanDefs,
