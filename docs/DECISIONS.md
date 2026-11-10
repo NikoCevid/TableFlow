@@ -1199,7 +1199,9 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   (`POST /platform/venues/:venueId/menu/copy`, the only route that touches two
   venues, so platform only): categories, products, modifier groups, modifiers and
   their links, with prices or without (then every price is 0 and every product
-  hidden, so a guest never sees a free product), with images or without. The
+  hidden, so a guest never sees a free product), with images or without. Hidden
+  is copied; sold out is the source's state of the day and is not: every copied
+  product and modifier starts on offer. The
   source is read in one snapshot and never changed; the target gets new rows
   with new ids in ONE transaction under its menu lock, so it is all or nothing,
   and nothing in it refers to the source. Images are copied as **new files**

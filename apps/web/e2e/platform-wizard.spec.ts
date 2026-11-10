@@ -1,6 +1,14 @@
 import { mkdirSync } from 'node:fs';
 import { type Page, expect, test } from '@playwright/test';
-import { demoVenueId, enrolMfa, expectAccessible, extraUser, query, signIn } from './support.ts';
+import {
+  demoVenueId,
+  enrolMfa,
+  expectAccessible,
+  extraUser,
+  query,
+  signIn,
+  sql,
+} from './support.ts';
 
 /**
  * A-190: "Dodaj kafić", the wizard: the venue's data, its first owner (a link
@@ -73,7 +81,12 @@ test('the wizard: venue, owner with a link once, menu copied from Kafić Demo, d
   ).toBe(1);
   await page.getByRole('button', { name: 'Dalje' }).click();
 
-  // 3. The menu, copied from Kafić Demo with prices and images.
+  // 3. The menu, copied from Kafić Demo with prices and images. Espresso is sold
+  // out there today: the copy starts with it on offer all the same.
+  await sql(
+    `UPDATE products SET available = false WHERE venue_id = $1 AND name_i18n->>'hr' = 'Espresso'`,
+    [demo],
+  );
   await expect(steps.locator('[aria-current="step"]')).toContainText('Meni');
   await page.getByLabel('Kopiraj iz drugog kafića').check();
   await page.getByLabel('Iz kafića').selectOption({ label: 'Kafić Demo · Zagreb' });
@@ -84,6 +97,18 @@ test('the wizard: venue, owner with a link once, menu copied from Kafić Demo, d
   await page.getByRole('button', { name: 'Dalje' }).click();
 
   // 4. Done.
+  await expect(page.getByTestId('wizard-done')).toBeVisible();
+  await sql(
+    `UPDATE products SET available = true WHERE venue_id = $1 AND name_i18n->>'hr' = 'Espresso'`,
+    [demo],
+  );
+  expect(
+    await countRows(
+      `SELECT count(*) AS n FROM products p JOIN venues v ON v.id = p.venue_id
+        WHERE v.name = $1 AND p.available = false`,
+      [name],
+    ),
+  ).toBe(0);
   const done = page.getByTestId('wizard-done');
   await expect(done).toContainText(`${name} je dodan`);
   await expect(done).toContainText(`Pozivnica za vlasnika (${owner})`);

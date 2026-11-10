@@ -85,7 +85,8 @@ const json = (value: Prisma.JsonValue) => value as Prisma.InputJsonValue;
  *  - Images are new files under the target's media prefix (a reference to the
  *    source's file would cross tenants and break when the source deletes it).
  *  - Without prices every price is 0 and every product starts hidden: no guest
- *    ever sees a free product.
+ *    ever sees a free product. Hidden (active) is copied; sold out (available)
+ *    is the source's state of the day and is not: everything starts on offer.
  *  - The whole copy is ONE transaction on the target, under its menu lock: all
  *    or nothing. Files written for a copy that did not commit are deleted.
  *  - A menu that is not empty is refused (409 menu_not_empty): a repeated
@@ -295,7 +296,8 @@ export class MenuCopyService {
           nameI18n: json(modifier.nameI18n),
           priceDeltaGross: input.withPrices ? modifier.priceDeltaGross : 0,
           active: modifier.active,
-          available: modifier.available,
+          // Sold out is the source's state of the day, not part of its menu.
+          available: true,
           sortOrder: modifier.sortOrder,
           createdAt: now,
         })),
@@ -314,7 +316,8 @@ export class MenuCopyService {
           priceGross: input.withPrices ? product.priceGross : 0,
           // Without prices nothing is on offer until it is priced.
           active: input.withPrices ? product.active : false,
-          available: product.available,
+          // Sold out is the source's state of the day, not part of its menu.
+          available: true,
           sortOrder: product.sortOrder,
           createdAt: now,
         })),

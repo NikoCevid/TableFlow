@@ -247,6 +247,45 @@ describe('copying a menu', () => {
     expect(audit.rowCount).toBe(0);
   });
 
+  it("sold out is the source's state of the day and is not copied; hidden is", async () => {
+    // In the source: one product sold out, its modifier too, another product hidden.
+    const products = (
+      await t.db.owner.query<{ id: string; name_i18n: unknown }>(
+        'SELECT id, name_i18n FROM products WHERE venue_id = $1 AND deleted_at IS NULL ORDER BY id',
+        [source.venueId],
+      )
+    ).rows;
+    const soldOut = products[0];
+    const hidden = products[1];
+    await t.db.owner.query('UPDATE products SET available = false WHERE id = $1', [soldOut?.id]);
+    await t.db.owner.query('UPDATE products SET active = false WHERE id = $1', [hidden?.id]);
+    await t.db.owner.query('UPDATE modifiers SET available = false WHERE venue_id = $1', [
+      source.venueId,
+    ]);
+    try {
+      const target = await emptyVenue();
+      expect(
+        (await copy(target, { fromVenueId: source.venueId, withPrices: true, withImages: false }))
+          .status,
+      ).toBe(201);
+      const after = await menuOf(target);
+      expect(after.products.every((row) => row.available === true)).toBe(true);
+      expect(after.modifiers.every((row) => row.available === true)).toBe(true);
+      const copyOf = (name: unknown) =>
+        after.products.find((row) => JSON.stringify(row.name_i18n) === JSON.stringify(name));
+      expect(copyOf(hidden?.name_i18n)?.active).toBe(false);
+      expect(copyOf(soldOut?.name_i18n)?.active).toBe(true);
+    } finally {
+      await t.db.owner.query(
+        'UPDATE products SET available = true, active = true WHERE id IN ($1, $2)',
+        [soldOut?.id, hidden?.id],
+      );
+      await t.db.owner.query('UPDATE modifiers SET available = true WHERE venue_id = $1', [
+        source.venueId,
+      ]);
+    }
+  });
+
   it('who and what: platform only; an unknown source, or the venue itself, is refused', async () => {
     const target = await emptyVenue();
     const owner = await signIn(t, source.owner.email);
