@@ -105,7 +105,13 @@
   --tf-violet-soft: #f0e7ef;
   --tf-bar: #2e2a25;
   --tf-bar-text: #f7f5ef;
-  --tf-focus: #1f6feb;
+  /*
+   * Focus: a double ring, dark green outside and white inside, so it shows on
+   * every surface (dark green >= 9:1 on the light ones, white >= 7.6:1 on the
+   * accent and the dark bar).
+   */
+  --tf-focus: #1e3f2f;
+  --tf-focus-inner: #ffffff;
   /* A QR code is always printed and shown on white, for any camera. */
   --tf-qr-bg: #ffffff;
   --tf-print-bg: #ffffff;
@@ -193,6 +199,7 @@ input[type='radio'] {
 :focus-visible {
   outline: 3px solid var(--tf-focus);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--tf-focus-inner);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1117,4 +1124,5 @@ textarea.tf-input {
   --tf-info-soft: #1c2c40;
   --tf-info: #a9c8f0;
   --tf-focus: #79aaff;
+  --tf-focus-inner: #0e1620;
 }
