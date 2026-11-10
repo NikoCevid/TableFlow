@@ -1,5 +1,6 @@
 import '@tableflow/ui/tokens.css';
 import './globals.css';
+import { THEME } from '@tableflow/ui/theme';
 import type { Metadata, Viewport } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -20,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#1d5c4a',
+  themeColor: THEME.browserBar,
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

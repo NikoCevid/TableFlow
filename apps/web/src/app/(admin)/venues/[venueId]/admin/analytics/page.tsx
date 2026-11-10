@@ -225,7 +225,7 @@ function Figures({
             </div>
             <details>
               <summary>{ta('hoursCaption')}</summary>
-              <table className="data-table">
+              <table className="tf-table">
                 <caption className="tf-visually-hidden">{ta('hoursCaption')}</caption>
                 <thead>
                   <tr>
@@ -254,7 +254,7 @@ function Figures({
         {data.topProducts.length === 0 ? (
           <p>{ta('noProducts')}</p>
         ) : (
-          <table className="data-table" data-testid="top-products">
+          <table className="tf-table" data-testid="top-products">
             <thead>
               <tr>
                 <th scope="col">{ta('product')}</th>
@@ -278,7 +278,7 @@ function Figures({
       {data.days.length > 1 ? (
         <section className="admin-section" aria-labelledby="analytics-days">
           <h3 id="analytics-days">{ta('days')}</h3>
-          <table className="data-table">
+          <table className="tf-table">
             <thead>
               <tr>
                 <th scope="col">{ta('day')}</th>

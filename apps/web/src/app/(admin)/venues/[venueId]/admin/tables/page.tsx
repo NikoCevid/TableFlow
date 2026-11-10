@@ -130,7 +130,7 @@ export default function TablesPage() {
       ) : null}
       {state.status === 'ready' && state.value.length === 0 ? <p>{tt('empty')}</p> : null}
       {state.status === 'ready' && state.value.length > 0 ? (
-        <table className="data-table">
+        <table className="tf-table">
           <thead>
             <tr>
               <th scope="col">{tt('number')}</th>

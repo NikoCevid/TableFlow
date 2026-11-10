@@ -1,3 +1,4 @@
+import { THEME } from '@tableflow/ui/theme';
 import type { MetadataRoute } from 'next';
 
 /** Installable waiter dashboard (tablet home screen). */
@@ -10,8 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: '/',
     display: 'standalone',
     orientation: 'any',
-    background_color: '#f6f6f4',
-    theme_color: '#1d5c4a',
+    background_color: THEME.browserBar,
+    theme_color: THEME.accent,
     lang: 'hr',
     icons: [
       { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },

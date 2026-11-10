@@ -200,7 +200,7 @@ export default function MenuPage() {
                   {products.length === 0 ? (
                     <p className="muted">{tm('emptyCategory')}</p>
                   ) : (
-                    <table className="data-table">
+                    <table className="tf-table">
                       <thead>
                         <tr>
                           <th scope="col">{tm('image')}</th>
@@ -359,7 +359,7 @@ export default function MenuPage() {
                 {grp.modifiers.length === 0 ? (
                   <p className="muted">{tm('empty')}</p>
                 ) : (
-                  <table className="data-table">
+                  <table className="tf-table">
                     <thead>
                       <tr>
                         <th scope="col">{tm('modifierName')}</th>

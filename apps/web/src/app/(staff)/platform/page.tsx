@@ -115,7 +115,7 @@ function PlatformAdmin() {
             <p>{query === '' ? tp('empty') : tp('noneFound')}</p>
           ) : null}
           {venues.length > 0 ? (
-            <table className="data-table">
+            <table className="tf-table">
               <thead>
                 <tr>
                   <th scope="col">{tp('name')}</th>

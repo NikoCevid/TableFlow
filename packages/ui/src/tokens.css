@@ -1,45 +1,129 @@
 /*
- * TableFlow design tokens and base components.
+ * TableFlow design tokens and base components (A-191: the redesign's warm,
+ * light style; Lora for display, Inter for everything else).
  *
  * Everything visual is a CSS variable: a venue brand or a redesign replaces
  * these values without touching any component or any logic. Components use
- * only the variables below.
+ * only the variables below. The apps use the variables and these classes and
+ * never a colour of their own (a test checks it).
+ *
+ * Light only for now. A night mode for the board alone (open item of A-191)
+ * would be one class on the page that redefines the semantic tokens below
+ * (bg, surface, text, accent, warning, ...), as `.tf-theme-dark` does today.
  */
 
-:root {
-  color-scheme: light dark;
+/* ---- Fonts (self-hosted, SIL OFL 1.1: fonts/OFL-*.txt) -------------------- */
 
-  /* Neutrals */
-  --tf-bg: #f6f6f4;
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../fonts/inter-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../fonts/inter-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url('../fonts/lora-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url('../fonts/lora-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* While a font loads: a local face sized like it, so the text does not jump. */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial');
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+  size-adjust: 107.12%;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --tf-bg: #f7f5ef;
+  /* Side bar, the guest's page */
+  --tf-surface-2: #fcfbf8;
   --tf-surface: #ffffff;
-  --tf-surface-muted: #efefec;
-  --tf-border: #d4d4cf;
-  --tf-text: #1c1c1a;
-  --tf-text-muted: #55554f;
+  /* Sand: table heads, columns, summaries, quiet pills */
+  --tf-surface-muted: #f3eddf;
+  --tf-sand-2: #eee9df;
+  /* A thin edge of a card; form controls take the strong one (3:1, WCAG 1.4.11) */
+  --tf-border: #e4ded2;
+  --tf-border-strong: #8c8476;
+
+  /* Text */
+  --tf-text: #2b2722;
+  --tf-text-muted: #6b6458;
 
   /* Accent and states (each pair meets WCAG AA for text on its background) */
-  --tf-accent: #1d5c4a;
+  --tf-accent: #315c45;
+  --tf-accent-hover: #244a37;
   --tf-accent-text: #ffffff;
-  --tf-accent-soft: #dcebe5;
+  --tf-accent-soft: #e8efe7;
   /* Accent as text on a soft accent background. */
-  --tf-accent-ink: #1d5c4a;
+  --tf-accent-ink: #315c45;
   --tf-danger: #a3221b;
   --tf-danger-text: #ffffff;
   --tf-danger-soft: #f8dedb;
-  --tf-warning: #7a4d00;
-  --tf-warning-soft: #fbecc9;
-  --tf-info-soft: #dde8f6;
-  --tf-info: #1f4a7a;
+  --tf-warning: #8a5a12;
+  --tf-warning-soft: #fbedd2;
+  /* The edge of what needs attention now (a new order) */
+  --tf-warning-line: #d9a441;
+  --tf-info: #2f5566;
+  --tf-info-soft: #e6eff3;
+  --tf-violet: #6a3f63;
+  --tf-violet-soft: #f0e7ef;
+  --tf-bar: #2e2a25;
+  --tf-bar-text: #f7f5ef;
   --tf-focus: #1f6feb;
+  /* A QR code is always printed and shown on white, for any camera. */
+  --tf-qr-bg: #ffffff;
+  --tf-print-bg: #ffffff;
+  --tf-print-text: #000000;
+  --tf-backdrop: rgb(43 39 34 / 0.45);
 
   /* Type */
   --tf-font:
-    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+    'Inter', 'Inter Fallback', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --tf-font-display: 'Lora', Georgia, 'Times New Roman', serif;
   --tf-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --tf-text-xs: 0.75rem;
   --tf-text-sm: 0.875rem;
   --tf-text-md: 1rem;
   --tf-text-lg: 1.25rem;
   --tf-text-xl: 1.625rem;
+  --tf-text-2xl: 2rem;
+  --tf-text-display: 2.5rem;
 
   /* Space, shape */
   --tf-space-1: 0.25rem;
@@ -48,35 +132,16 @@
   --tf-space-4: 1rem;
   --tf-space-5: 1.5rem;
   --tf-space-6: 2rem;
-  --tf-radius: 0.5rem;
+  --tf-space-7: 2.5rem;
+  --tf-radius: 0.625rem;
   --tf-radius-lg: 0.875rem;
-  --tf-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 8px rgb(0 0 0 / 0.06);
+  --tf-radius-xl: 1.25rem;
+  --tf-radius-pill: 999px;
+  --tf-shadow: 0 1px 2px rgb(43 39 34 / 0.04);
+  --tf-shadow-lifted: 0 12px 40px rgb(43 39 34 / 0.18);
 
   /* Touch targets: at least 44 px (WCAG 2.2, 2.5.8 and platform guidance) */
   --tf-touch: 2.75rem;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --tf-bg: #141413;
-    --tf-surface: #1e1e1c;
-    --tf-surface-muted: #2a2a27;
-    --tf-border: #3d3d39;
-    --tf-text: #f0f0ec;
-    --tf-text-muted: #b5b5ad;
-    --tf-accent: #6cc3a5;
-    --tf-accent-text: #0d1f19;
-    --tf-accent-soft: #1d3a31;
-    --tf-accent-ink: #6cc3a5;
-    --tf-danger: #ff8d84;
-    --tf-danger-text: #2a0806;
-    --tf-danger-soft: #4a1e1a;
-    --tf-warning: #f3c35b;
-    --tf-warning-soft: #3d2f10;
-    --tf-info-soft: #1c2c40;
-    --tf-info: #a9c8f0;
-    --tf-focus: #79aaff;
-  }
 }
 
 *,
@@ -93,6 +158,36 @@ body {
   font-family: var(--tf-font);
   font-size: var(--tf-text-md);
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  font-weight: 650;
+}
+a {
+  color: var(--tf-accent-ink);
+}
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--tf-accent);
+}
+
+/* The serif for display: page titles of the guest, the sign-in card, a product. */
+.tf-display {
+  font-family: var(--tf-font-display);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.tf-eyebrow {
+  font-size: var(--tf-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--tf-text-muted);
 }
 
 :focus-visible {
@@ -136,8 +231,12 @@ body {
   border-radius: var(--tf-radius);
   font: inherit;
   font-weight: 600;
+  line-height: 1.25;
   cursor: pointer;
   text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 .tf-button[disabled],
 .tf-button[aria-disabled='true'] {
@@ -148,10 +247,16 @@ body {
   background: var(--tf-accent);
   color: var(--tf-accent-text);
 }
+.tf-button--primary:hover:not([disabled]) {
+  background: var(--tf-accent-hover);
+}
 .tf-button--secondary {
   background: var(--tf-surface);
   color: var(--tf-text);
-  border-color: var(--tf-border);
+  border-color: var(--tf-border-strong);
+}
+.tf-button--secondary:hover:not([disabled]) {
+  background: var(--tf-surface-2);
 }
 .tf-button--danger {
   background: var(--tf-danger);
@@ -160,6 +265,9 @@ body {
 .tf-button--ghost {
   background: transparent;
   color: var(--tf-text);
+}
+.tf-button--ghost:hover:not([disabled]) {
+  background: var(--tf-sand-2);
 }
 .tf-button--block {
   width: 100%;
@@ -175,6 +283,7 @@ body {
 }
 
 /* ---- Switch ---------------------------------------------------------------- */
+/* Off says so in amber (sold out is what the floor must notice); on is green. */
 
 .tf-switch {
   display: inline-flex;
@@ -184,8 +293,8 @@ body {
   min-height: var(--tf-touch);
   min-width: 9rem;
   padding: var(--tf-space-1) var(--tf-space-3) var(--tf-space-1) var(--tf-space-1);
-  border: 1px solid var(--tf-warning);
-  border-radius: 999px;
+  border: 1px solid var(--tf-warning-line);
+  border-radius: var(--tf-radius-pill);
   background: var(--tf-warning-soft);
   color: var(--tf-warning);
   font: inherit;
@@ -195,8 +304,8 @@ body {
 .tf-switch--on {
   flex-direction: row;
   border-color: var(--tf-accent);
-  background: var(--tf-accent-soft);
-  color: var(--tf-accent-ink);
+  background: var(--tf-accent);
+  color: var(--tf-accent-text);
 }
 .tf-switch[disabled] {
   opacity: 0.55;
@@ -207,7 +316,12 @@ body {
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
-  background: currentcolor;
+  background: var(--tf-surface);
+  border: 1px solid var(--tf-warning-line);
+  box-shadow: var(--tf-shadow);
+}
+.tf-switch--on .tf-switch__thumb {
+  border-color: transparent;
 }
 
 /* ---- Fields ---------------------------------------------------------------- */
@@ -219,6 +333,7 @@ body {
 }
 .tf-field__label {
   font-weight: 600;
+  font-size: var(--tf-text-sm);
 }
 .tf-field__hint {
   color: var(--tf-text-muted);
@@ -229,14 +344,22 @@ body {
   font-size: var(--tf-text-sm);
   font-weight: 600;
 }
-.tf-input {
+.tf-input,
+.tf-select {
   min-height: var(--tf-touch);
   padding: var(--tf-space-2) var(--tf-space-3);
-  border: 1px solid var(--tf-border);
+  border: 1px solid var(--tf-border-strong);
   border-radius: var(--tf-radius);
   background: var(--tf-surface);
   color: var(--tf-text);
   font: inherit;
+}
+.tf-input::placeholder {
+  color: var(--tf-text-muted);
+}
+.tf-input:focus-visible,
+.tf-select:focus-visible {
+  border-color: var(--tf-accent);
 }
 .tf-input[aria-invalid='true'] {
   border-color: var(--tf-danger);
@@ -246,12 +369,12 @@ textarea.tf-input {
   resize: vertical;
 }
 
-/* ---- Alert ----------------------------------------------------------------- */
+/* ---- Alert, toast ---------------------------------------------------------- */
 
 .tf-alert {
   padding: var(--tf-space-3) var(--tf-space-4);
   border-radius: var(--tf-radius);
-  border-left: 4px solid;
+  border: 1px solid;
 }
 .tf-alert--closable {
   display: flex;
@@ -261,6 +384,29 @@ textarea.tf-input {
 }
 .tf-alert__body {
   flex: 1;
+}
+.tf-alert--info {
+  background: var(--tf-info-soft);
+  border-color: var(--tf-info-soft);
+  color: var(--tf-info);
+}
+.tf-alert--warning {
+  background: var(--tf-warning-soft);
+  border-color: var(--tf-warning-line);
+  color: var(--tf-warning);
+}
+.tf-alert--danger {
+  background: var(--tf-danger-soft);
+  border-color: var(--tf-danger);
+  color: var(--tf-danger);
+}
+.tf-alert--success {
+  background: var(--tf-accent-soft);
+  border-color: var(--tf-accent-soft);
+  color: var(--tf-accent-ink);
+}
+.tf-alert a {
+  color: inherit;
 }
 .tf-toast-region {
   position: fixed;
@@ -273,44 +419,40 @@ textarea.tf-input {
 .tf-toast {
   max-width: min(32rem, calc(100vw - 2rem));
   padding: var(--tf-space-3) var(--tf-space-4);
-  border-radius: var(--tf-radius);
-  border-left: 4px solid var(--tf-accent);
-  background: var(--tf-surface);
-  color: var(--tf-text);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 0.35);
+  border-radius: var(--tf-radius-lg);
+  background: var(--tf-bar);
+  color: var(--tf-bar-text);
+  box-shadow: var(--tf-shadow-lifted);
   font-weight: 600;
-}
-.tf-alert--info {
-  background: var(--tf-info-soft);
-  border-color: var(--tf-info);
-}
-.tf-alert--warning {
-  background: var(--tf-warning-soft);
-  border-color: var(--tf-warning);
-}
-.tf-alert--danger {
-  background: var(--tf-danger-soft);
-  border-color: var(--tf-danger);
-}
-.tf-alert--success {
-  background: var(--tf-accent-soft);
-  border-color: var(--tf-accent);
 }
 
 /* ---- Badge ----------------------------------------------------------------- */
 
 .tf-badge {
-  display: inline-block;
-  padding: 0 var(--tf-space-2);
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: var(--tf-radius-pill);
   font-size: var(--tf-text-sm);
-  font-weight: 700;
-  background: var(--tf-surface-muted);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.tf-badge--dot::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: currentcolor;
+}
+.tf-badge--neutral {
+  background: var(--tf-sand-2);
   color: var(--tf-text);
 }
 .tf-badge--danger {
-  background: var(--tf-danger);
-  color: var(--tf-danger-text);
+  background: var(--tf-danger-soft);
+  color: var(--tf-danger);
 }
 .tf-badge--warning {
   background: var(--tf-warning-soft);
@@ -318,17 +460,155 @@ textarea.tf-input {
 }
 .tf-badge--accent {
   background: var(--tf-accent-soft);
-  color: var(--tf-text);
+  color: var(--tf-accent-ink);
+}
+.tf-badge--info {
+  background: var(--tf-info-soft);
+  color: var(--tf-info);
+}
+.tf-badge--violet {
+  background: var(--tf-violet-soft);
+  color: var(--tf-violet);
 }
 
-/* ---- Card ------------------------------------------------------------------ */
+/* ---- Card, stat ------------------------------------------------------------ */
 
 .tf-card {
   background: var(--tf-surface);
   border: 1px solid var(--tf-border);
   border-radius: var(--tf-radius-lg);
   box-shadow: var(--tf-shadow);
-  padding: var(--tf-space-4);
+  padding: var(--tf-space-5);
+}
+.tf-card--sand {
+  background: var(--tf-surface-muted);
+  border-color: transparent;
+  box-shadow: none;
+}
+.tf-card--highlight {
+  border: 2px solid var(--tf-warning-line);
+}
+.tf-stat {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--tf-space-3);
+  padding: var(--tf-space-4) var(--tf-space-5);
+  background: var(--tf-surface);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+}
+.tf-stat__icon {
+  display: inline-flex;
+  color: var(--tf-text-muted);
+  padding-top: 0.125rem;
+}
+.tf-stat__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.tf-stat__label {
+  font-size: var(--tf-text-sm);
+}
+.tf-stat__hint {
+  font-size: var(--tf-text-xs);
+  color: var(--tf-text-muted);
+}
+.tf-stat__value {
+  font-size: var(--tf-text-xl);
+  font-weight: 650;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.tf-stat--attention .tf-stat__icon,
+.tf-stat--attention .tf-stat__hint {
+  color: var(--tf-warning);
+}
+
+/* ---- Chip, segmented ------------------------------------------------------- */
+
+.tf-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tf-space-2);
+  min-height: var(--tf-touch);
+  padding: 0 var(--tf-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--tf-radius-pill);
+  background: var(--tf-sand-2);
+  color: var(--tf-text);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tf-chip[aria-pressed='true'],
+.tf-chip[aria-current='page'],
+.tf-chip[aria-selected='true'] {
+  background: var(--tf-accent);
+  color: var(--tf-accent-text);
+  font-weight: 650;
+}
+.tf-segmented {
+  display: inline-flex;
+  gap: 0.125rem;
+  padding: 0.25rem;
+  border-radius: var(--tf-radius-pill);
+  background: var(--tf-sand-2);
+}
+.tf-segmented__option {
+  min-height: calc(var(--tf-touch) - 0.5rem);
+  min-width: var(--tf-touch);
+  padding: 0 var(--tf-space-4);
+  border: 0;
+  border-radius: var(--tf-radius-pill);
+  background: transparent;
+  color: var(--tf-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.tf-segmented__option[aria-pressed='true'] {
+  background: var(--tf-surface);
+  color: var(--tf-accent-ink);
+  font-weight: 650;
+  box-shadow: 0 1px 3px rgb(43 39 34 / 0.12);
+}
+
+/* ---- Table ----------------------------------------------------------------- */
+
+.tf-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--tf-surface);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+  overflow: hidden;
+}
+.tf-table th,
+.tf-table td {
+  padding: var(--tf-space-3) var(--tf-space-4);
+  border-bottom: 1px solid var(--tf-border);
+  text-align: left;
+  vertical-align: middle;
+}
+.tf-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.tf-table tbody th {
+  font-weight: 600;
+}
+.tf-table thead th {
+  background: var(--tf-surface-muted);
+  font-size: var(--tf-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tf-text-muted);
 }
 
 /* ---- Dialog ---------------------------------------------------------------- */
@@ -336,14 +616,24 @@ textarea.tf-input {
 .tf-dialog {
   width: min(32rem, calc(100vw - 2rem));
   border: none;
-  border-radius: var(--tf-radius-lg);
+  border-radius: var(--tf-radius-xl);
   padding: var(--tf-space-5);
   background: var(--tf-surface);
   color: var(--tf-text);
-  box-shadow: 0 10px 40px rgb(0 0 0 / 0.3);
+  box-shadow: var(--tf-shadow-lifted);
 }
 .tf-dialog::backdrop {
-  background: rgb(0 0 0 / 0.45);
+  background: var(--tf-backdrop);
+}
+/* On a phone: a sheet from the bottom, the thumb's reach. */
+@media (max-width: 40rem) {
+  .tf-dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    margin: auto 0 0;
+    border-radius: var(--tf-radius-xl) var(--tf-radius-xl) 0 0;
+  }
 }
 .tf-dialog__head {
   display: flex;
@@ -376,6 +666,151 @@ textarea.tf-input {
 }
 .tf-stack--tight {
   gap: var(--tf-space-2);
+}
+
+/* ---- App shell ------------------------------------------------------------- */
+
+.tf-shell {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'top top'
+    'nav main';
+  min-height: 100dvh;
+}
+.tf-shell--bare {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'top'
+    'main';
+}
+.tf-shell__top {
+  grid-area: top;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-3) var(--tf-space-5);
+  min-height: 4.5rem;
+  padding: var(--tf-space-2) var(--tf-space-5);
+  background: var(--tf-surface);
+  border-bottom: 1px solid var(--tf-border);
+}
+.tf-shell__brand {
+  display: flex;
+  align-items: center;
+}
+.tf-shell__brand a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tf-touch);
+  color: var(--tf-accent-ink);
+  text-decoration: none;
+}
+.tf-shell__context {
+  flex: 1;
+  min-width: 0;
+}
+.tf-shell__context h1 {
+  margin: 0;
+  font-size: var(--tf-text-md);
+  font-weight: 650;
+}
+.tf-shell__context p {
+  margin: 0;
+  font-size: var(--tf-text-sm);
+  color: var(--tf-text-muted);
+}
+.tf-shell__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+  margin-left: auto;
+}
+.tf-shell__nav {
+  grid-area: nav;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-4);
+  padding: var(--tf-space-5) var(--tf-space-3);
+  background: var(--tf-surface-2);
+  border-right: 1px solid var(--tf-border);
+}
+.tf-shell__nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--tf-space-1);
+}
+.tf-shell__nav a {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-3);
+  min-height: 3rem;
+  padding: 0 var(--tf-space-3);
+  border-radius: var(--tf-radius);
+  color: var(--tf-text);
+  text-decoration: none;
+}
+.tf-shell__nav a:hover {
+  background: var(--tf-sand-2);
+}
+.tf-shell__nav a[aria-current='page'] {
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent-ink);
+  font-weight: 650;
+}
+.tf-shell__nav-foot {
+  margin-top: auto;
+}
+.tf-shell__main {
+  grid-area: main;
+  min-width: 0;
+  padding: var(--tf-space-6);
+}
+@media (max-width: 64rem) {
+  .tf-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'top'
+      'nav'
+      'main';
+  }
+  .tf-shell__nav {
+    flex-direction: row;
+    padding: var(--tf-space-2) var(--tf-space-4);
+    border-right: 0;
+    border-bottom: 1px solid var(--tf-border);
+    overflow-x: auto;
+  }
+  .tf-shell__nav ul {
+    grid-auto-flow: column;
+  }
+  .tf-shell__nav a {
+    white-space: nowrap;
+  }
+  .tf-shell__nav-foot {
+    display: none;
+  }
+  .tf-shell__main {
+    padding: var(--tf-space-5) var(--tf-space-4);
+  }
+}
+
+.tf-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  color: var(--tf-accent-ink);
+}
+.tf-wordmark__name {
+  font-family: var(--tf-font-display);
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--tf-text);
 }
 
 /* ---- Floor plan ------------------------------------------------------------ */
@@ -421,6 +856,8 @@ textarea.tf-input {
   --tf-fp-pending: #cbd5e1;
   --tf-fp-pill: #1e293b;
   --tf-fp-pill-text: #e2e8f0;
+  --tf-fp-grid: rgb(255 255 255 / 0.06);
+  --tf-fp-handle-hit: rgb(96 165 250 / 0.18);
 }
 
 .tf-fp-canvas {
@@ -656,8 +1093,16 @@ textarea.tf-input {
   color-scheme: dark;
   --tf-bg: #0e1620;
   --tf-surface: #172230;
+  --tf-surface-2: #121c28;
   --tf-surface-muted: #1f2b3a;
+  --tf-sand-2: #1f2b3a;
   --tf-border: #2f3d4f;
+  --tf-border-strong: #6b7a8c;
+  --tf-accent-hover: #166534;
+  --tf-warning-line: #fbbf24;
+  --tf-bar: #eef2f6;
+  --tf-bar-text: #0e1620;
+  --tf-backdrop: rgb(0 0 0 / 0.6);
   --tf-text: #eef2f6;
   --tf-text-muted: #a9b6c4;
   --tf-accent: #15803d;

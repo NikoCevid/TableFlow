@@ -93,7 +93,7 @@ export default function StaffPage() {
           </Alert>
         ) : null}
         {members.state.status === 'ready' ? (
-          <table className="data-table">
+          <table className="tf-table">
             <thead>
               <tr>
                 <th scope="col">{ts('name')}</th>
@@ -210,7 +210,7 @@ export default function StaffPage() {
           <p>{ts('noInvitations')}</p>
         ) : null}
         {invitations.state.status === 'ready' && invitations.state.value.length > 0 ? (
-          <table className="data-table">
+          <table className="tf-table">
             <thead>
               <tr>
                 <th scope="col">{ts('email')}</th>

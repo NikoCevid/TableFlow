@@ -3,6 +3,9 @@
  * calls, no texts of its own (every label comes in translated).
  */
 export { Alert, type AlertProps, type AlertTone, Toast } from './alert.tsx';
+export { AppShell, Wordmark } from './app-shell.tsx';
+export { Card, StatCard } from './card.tsx';
+export { Chip, Segmented } from './chip.tsx';
 export { Badge, type BadgeTone } from './badge.tsx';
 export { Button, type ButtonProps, type ButtonVariant } from './button.tsx';
 export { Dialog, type DialogProps } from './dialog.tsx';

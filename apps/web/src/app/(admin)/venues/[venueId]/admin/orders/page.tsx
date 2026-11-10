@@ -160,7 +160,7 @@ export default function AdminOrdersPage() {
       ) : null}
       {first !== null && items.length === 0 ? <p>{to('empty')}</p> : null}
       {items.length > 0 ? (
-        <table className="data-table">
+        <table className="tf-table">
           <thead>
             <tr>
               <th scope="col">{to('number')}</th>

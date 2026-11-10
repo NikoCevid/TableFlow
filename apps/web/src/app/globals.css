@@ -20,29 +20,35 @@
   padding: var(--tf-space-4);
 }
 .auth-card {
-  width: min(26rem, 100%);
+  width: min(28rem, 100%);
+  padding: var(--tf-space-6);
 }
 .auth-card h1 {
   margin: 0;
-  font-size: var(--tf-text-xl);
+  font-family: var(--tf-font-display);
+  font-size: var(--tf-text-2xl);
+  font-weight: 500;
+  letter-spacing: -0.015em;
 }
 
 .shell-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--tf-space-3);
-  padding: var(--tf-space-3) var(--tf-space-4);
+  gap: var(--tf-space-2) var(--tf-space-3);
+  min-height: 4.5rem;
+  padding: var(--tf-space-2) var(--tf-space-5);
   background: var(--tf-surface);
   border-bottom: 1px solid var(--tf-border);
 }
 .shell-header h1 {
   margin: 0;
   font-size: var(--tf-text-lg);
+  font-weight: 650;
   margin-right: auto;
 }
 .shell-main {
-  padding: var(--tf-space-4);
+  padding: var(--tf-space-5);
 }
 
 .venue-list {
@@ -64,7 +70,7 @@
   display: flex;
   justify-content: center;
   padding: var(--tf-space-3);
-  background: #fff;
+  background: var(--tf-qr-bg);
   border-radius: var(--tf-radius);
 }
 .secret {
@@ -482,9 +488,9 @@
   }
 }
 .admin__nav {
-  background: var(--tf-surface);
+  background: var(--tf-surface-2);
   border-right: 1px solid var(--tf-border);
-  padding: var(--tf-space-3);
+  padding: var(--tf-space-5) var(--tf-space-3);
 }
 .admin__nav ul {
   list-style: none;
@@ -501,15 +507,18 @@
   border-radius: var(--tf-radius);
   color: var(--tf-text);
   text-decoration: none;
-  font-weight: 600;
+}
+.admin__nav a:hover {
+  background: var(--tf-sand-2);
 }
 .admin__nav a[aria-current='page'] {
-  background: var(--tf-accent);
-  color: var(--tf-accent-text);
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent-ink);
+  font-weight: 650;
 }
 .admin__main {
-  padding: var(--tf-space-5);
-  max-width: 72rem;
+  padding: var(--tf-space-6);
+  max-width: 76rem;
 }
 .admin-section {
   margin-bottom: var(--tf-space-6);
@@ -525,24 +534,6 @@
 .admin-section__head h2,
 .admin-section__head h3 {
   margin: 0;
-}
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--tf-surface);
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-lg);
-}
-.data-table th,
-.data-table td {
-  padding: var(--tf-space-2) var(--tf-space-3);
-  border-bottom: 1px solid var(--tf-border);
-  text-align: left;
-  vertical-align: middle;
-}
-.data-table th {
-  font-size: var(--tf-text-sm);
-  color: var(--tf-text-muted);
 }
 .row-actions {
   display: flex;
@@ -585,15 +576,6 @@ fieldset.row-actions {
   object-fit: cover;
   border-radius: var(--tf-radius);
 }
-.tf-select {
-  min-height: var(--tf-touch);
-  padding: var(--tf-space-2) var(--tf-space-3);
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius);
-  background: var(--tf-surface);
-  color: var(--tf-text);
-  font: inherit;
-}
 
 /* ---- Printing QR codes ---------------------------------------------------- */
 
@@ -625,8 +607,8 @@ fieldset.row-actions {
     display: block;
   }
   body {
-    background: #fff;
-    color: #000;
+    background: var(--tf-print-bg);
+    color: var(--tf-print-text);
   }
 }
 
@@ -949,7 +931,7 @@ fieldset.row-actions {
   stroke-dasharray: 8 6;
 }
 .plan-grid {
-  stroke: rgb(255 255 255 / 0.06);
+  stroke: var(--tf-fp-grid);
   stroke-width: 1;
   fill: none;
   pointer-events: none;
@@ -958,7 +940,7 @@ fieldset.row-actions {
   cursor: pointer;
 }
 .plan-handle__hit {
-  fill: rgb(96 165 250 / 0.18);
+  fill: var(--tf-fp-handle-hit);
 }
 .plan-handle__dot {
   fill: var(--tf-fp-handle);
@@ -1388,7 +1370,7 @@ fieldset.row-actions {
 .setup-link__qr img {
   width: 280px;
   height: 280px;
-  background: #fff;
+  background: var(--tf-qr-bg);
   border-radius: var(--tf-radius);
 }
 

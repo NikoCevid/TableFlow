@@ -153,7 +153,7 @@ export default function AuditPage() {
       ) : null}
       {first !== null && items.length === 0 ? <p>{tl('empty')}</p> : null}
       {items.length > 0 ? (
-        <table className="data-table">
+        <table className="tf-table">
           <thead>
             <tr>
               <th scope="col">{tl('time')}</th>
