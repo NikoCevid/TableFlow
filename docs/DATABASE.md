@@ -344,7 +344,7 @@ Authentication (second migration):
 | Function                                  | Input                         | Returns / does                                                                                                                                     |
 | ----------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `auth_find_user_by_email(email)`          | a lower-case e-mail           | the user, its status and credential state (0 or 1 row). The only lookup keyed by something guessable; rate limited and timing-equalised by the API |
-| `auth_resolve_session(hash)`              | SHA-256 hex of a cookie token | the session and user, plus `role_requires_mfa` (any active OWNER/MANAGER membership, or platform administrator) and `mfa_enrolled`                 |
+| `auth_resolve_session(hash)`              | SHA-256 hex of a cookie token | the session and user, plus `role_requires_mfa` (the platform administrator flag, A-192) and `mfa_enrolled`                                         |
 | `auth_create_user(id, email, name, hash)` | a new account                 | inserts the user and its credential. Reachable only through an invitation                                                                          |
 | `auth_consume_reset_token(hash)`          | SHA-256 hex of a reset token  | atomically marks it used and returns the user id, or nothing                                                                                       |
 | `cleanup_expired_auth()`                  |                               | deletes sessions 30 days after they ended and reset tokens 7 days after expiry                                                                     |
@@ -409,6 +409,6 @@ to run unless `APP_ENV` is `development` or `test`**, because the development
 QR tokens and the password are public. The command prints the sign-in data; the
 password is defined in `src/seed/dev-seed.ts` and nowhere else.
 
-The seed does not enrol a second factor: owner, manager and the platform
-administrator enrol TOTP on first sign-in (or set `MFA_ENFORCEMENT=false`
-locally).
+The seed does not enrol a second factor: the platform administrator enrols
+TOTP on first sign-in (or set `MFA_ENFORCEMENT=false` locally); for owner and
+manager it is optional (A-192).

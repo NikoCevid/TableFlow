@@ -44,8 +44,10 @@ Every item is a yes, or the pilot does not start.
 - [ ] Wi-Fi coverage at every table area and at the board.
 - [ ] A dedicated tablet (or phone) for the board: always on charge, screen
       lock off while the board is open, a recent browser.
-- [ ] Owner and managers enrolled with a second factor; recovery codes kept
-      somewhere safe (Q-07: there is no self-service reset of a lost factor).
+- [ ] Owner and managers have strong passwords of their own. A second factor
+      is optional for them (A-192): offer it ("Moj račun"); whoever turns it on
+      keeps the recovery codes somewhere safe (Q-07: there is no self-service
+      reset of a lost factor).
 - [ ] Staff trained (below), the fallback sheet printed and at the bar.
 
 ## Onboarding a venue (about two hours, on site)
@@ -54,8 +56,8 @@ The platform administrator does it in the **platform console** (README, "Adding
 a new venue"), with the owner present. Nobody types a password for anyone else.
 
 1. **Venue and owner**: "Dodaj kafić" → the venue's data → the owner's e-mail.
-   The owner scans the QR code shown once (24 hours) on their phone, sets a
-   password and enrols the second factor there and then. Legal data (legal name,
+   The owner scans the QR code shown once (24 hours) on their phone and sets a
+   password; a second factor is optional ("Moj račun"). Legal data (legal name,
    OIB) in the wizard or later in "Postavke".
 2. **Menu**: copy a similar venue's menu (with or without prices) or start
    empty, then fix it in "Meni i cijene": categories, products with prices

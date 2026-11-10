@@ -61,8 +61,9 @@ pnpm dev:web              # web app on http://localhost:3000 (staff: /login)
 
 `pnpm db:seed` prints the demo users, their development password and the
 development QR URLs: open one on a phone (or a narrow browser window) to
-order as a guest. The waiter (`waiter@kafic-demo.test`) signs in without a
-second factor on `/login`; owner and manager set up TOTP on first sign-in.
+order as a guest. Owner, manager and waiter sign in on `/login` with e-mail
+and password (a second factor is optional, in "Moj račun"); the platform
+administrator sets up TOTP on first sign-in (A-192).
 Uploaded images are kept in `.data/storage` in development.
 
 Without Docker, or on a network where the Prisma engine cannot be downloaded,
@@ -74,8 +75,9 @@ The whole app in Docker on http://localhost:3000, for **local manual testing
 only** (A-178). Needs only Docker Desktop; no Node.js, pnpm or `.env`.
 
 > **MFA is not enforced in the demo** (`MFA_ENFORCEMENT=false`, set only in
-> `docker-compose.demo.yml`), so owner, manager and platform admin sign in
-> with the password alone. Never use this setup for anything but local testing.
+> `docker-compose.demo.yml`), so the platform admin signs in with the password
+> alone too (owner and manager need no second factor anyway, A-192). Never use
+> this setup for anything but local testing.
 
 - **Windows:** double-click `scripts/demo/start.bat` (stop: `scripts/demo/stop.bat`).
 - **macOS:** double-click `scripts/demo/start.command` (stop: `stop.command`).

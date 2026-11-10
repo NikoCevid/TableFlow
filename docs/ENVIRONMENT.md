@@ -21,7 +21,7 @@ Copy `.env.example` to `.env` for local development. `.env` is git-ignored.
 | `LOG_LEVEL`                          |           | `info`          | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`.                                                                     |
 | `IP_HASH_SECRET`                     |    yes    |                 | HMAC key for hashing IP addresses. At least 32 characters. Raw IPs are never stored.                                              |
 | `MFA_ENCRYPTION_KEY`                 |    yes    |                 | AES-256-GCM key for TOTP secrets: base64 of exactly 32 bytes (`openssl rand -base64 32`).                                         |
-| `MFA_ENFORCEMENT`                    |           | `true`          | `true` or `false`. May be `false` only in development and test.                                                                   |
+| `MFA_ENFORCEMENT`                    |           | `true`          | `true` or `false`: the second factor of platform administrators (A-192). May be `false` only in development and test.             |
 | `SESSION_IDLE_MINUTES`               |           | `720`           | Sliding idle timeout (5-1440). Must not exceed the absolute limit.                                                                |
 | `SESSION_ABSOLUTE_HOURS`             |           | `168`           | Absolute session lifetime (1-720).                                                                                                |
 | `TRUST_PROXY_HOPS`                   |           | `0`             | Number of trusted reverse proxies (0-10). Must match the real topology (see below).                                               |
@@ -189,9 +189,10 @@ pnpm db:migrate && pnpm db:seed     # or db:migrate:offline
 pnpm dev:api                        # http://localhost:3001/api/v1, docs at /api/docs
 ```
 
-`pnpm db:seed` prints the demo users and the development password. Owner,
-manager and the platform administrator must enrol a TOTP authenticator on first
-sign-in; set `MFA_ENFORCEMENT=false` in `.env` to skip that locally.
+`pnpm db:seed` prints the demo users and the development password. The
+platform administrator must enrol a TOTP authenticator on first sign-in (owner
+and manager need none, A-192); set `MFA_ENFORCEMENT=false` in `.env` to skip
+that locally.
 `EMAIL_PROVIDER=console` prints mail (including reset and invitation links) to
 the terminal instead of sending it.
 

@@ -1213,7 +1213,7 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   see the new menu); one audit entry `menu.copied` with counts, naming no other
   venue.
   **End to end (E5):** `apps/web/e2e/onboarding-journey.spec.ts` runs a new venue
-  from the wizard (menu copied) through the owner's password and second factor,
+  from the wizard (menu copied) through the owner's password (no second factor since A-192),
   the platform's floor plan with its table, a waiter added by link, to a guest's
   order accepted on the board; at every step the platform's requests for the
   venue's orders and events answer 404.
@@ -1249,6 +1249,26 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   **Open item:** a manual "Noćni način" for the board alone, later: one class on
   the page that redefines the semantic tokens (surfaces, text, accent, warning),
   as `.tf-theme-dark` does today; not implemented.
+- **A-192 A second factor is required only of platform administrators**
+  (the product owner's decision; **changes specification 7.4**, which required
+  it of OWNER and MANAGER too). Owners, managers, waiters and the kitchen sign
+  in with e-mail and password; there is no step to set up a factor at the first
+  sign-in or after accepting an invitation. A factor stays available to
+  everyone as an option in "Moj račun": turned on with the usual enrolment
+  (once on, every sign-in asks for the code), turned off with
+  `POST /auth/mfa/disable { password, code }` (the password counted like a
+  sign-in, the code through the usual lockout and replay protection, other
+  sessions end, audited `auth.mfa_disabled`). A platform administrator's
+  factor stays required and cannot be turned off (the database refuses it too,
+  TF015). Migration `20261111120000_mfa_platform_only`: `auth_resolve_session()`
+  replaced (`role_requires_mfa` is the platform flag alone) and
+  `auth_disable_mfa()`, the one SECURITY DEFINER function that deletes a
+  factor, only the transaction's own user's; factors already enrolled stay and
+  keep working. `MFA_ENFORCEMENT` must still be true in staging and production
+  and now means "required of platform administrators"; the demo keeps it false
+  (for the platform admin only, since owners and managers need none).
+  `MFA_REQUIRED_ROLES` is empty. Accepted risk, in SECURITY.md: an owner's or
+  manager's account rests on the password unless they turn the factor on.
 
 ### Configuration
 

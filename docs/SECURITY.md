@@ -113,15 +113,36 @@ its inline snapshot test is the reviewed specification.
   still active and not deleted.
 - Revoked by: logout, password change (every other session), password reset
   (every session), disabling or deleting the user.
-- The MFA state of a session is recomputed from live data on every request, so a
-  promotion to manager demands a second factor on the very next request.
+- The MFA state of a session is recomputed from live data on every request, so
+  making someone a platform administrator demands a second factor on the very
+  next request.
 
 ## Second factor (TOTP)
 
-- Mandatory for OWNER, MANAGER and platform administrators; the database
-  computes `role_requires_mfa`. `MFA_ENFORCEMENT=false` is accepted only in
-  development and test, and never switches off verification for a user who has
-  a factor.
+- **Mandatory only for platform administrators** (A-192, replacing
+  specification 7.4, which required it of OWNER and MANAGER too); the database
+  computes `role_requires_mfa` (now the platform flag alone). Owners, managers,
+  waiters and the kitchen sign in with e-mail and password; nothing asks them
+  to enrol, at first sign-in or after an invitation.
+- **Optional for everyone else**, in "Moj račun": turned on with the usual
+  enrolment; once on, every sign-in asks for the code, exactly as for a
+  required factor. Turned off with `POST /auth/mfa/disable { password, code }`:
+  the password is counted like a sign-in, the code goes through the same
+  lockout and replay protection (a recovery code does not turn it off), then
+  the factor and its recovery codes are deleted by `auth_disable_mfa()`, the
+  one function allowed to (the runtime role never deletes from the auth
+  tables), for the transaction's own user only and never for a platform
+  administrator (TF015, 409 `mfa_required_for_account`); every other session
+  of the person ends; audited `auth.mfa_disabled`.
+- `MFA_ENFORCEMENT=false` is accepted only in development and test (it now
+  means "not even the platform administrator"); in staging and production it
+  must stay true. It never switches off verification for a user who has a
+  factor.
+- **Accepted risk**: an owner's or manager's account is protected by the
+  password alone unless they turn the factor on; the owner sees the venue's
+  reports and staff, the manager its menu and orders. Mitigations: the
+  password policy, the per-account and per-IP lockouts, sessions ended on a
+  password change, the audit log.
 - RFC 6238, SHA-1, 6 digits, 30 s, window of one step either side.
 - The secret is stored encrypted with AES-256-GCM (`MFA_ENCRYPTION_KEY`),
   bound to the user id as additional authenticated data: a ciphertext copied to
@@ -134,8 +155,11 @@ its inline snapshot test is the reviewed specification.
 - **Lockout**: 5 consecutive failed verifications lock the factor for 15
   minutes (TOTP and recovery codes alike), counted before the code is evaluated
   and stored in the database.
-- A confirmed factor cannot be replaced through the API. There is no
-  self-service reset of a lost factor yet (DECISIONS.md Q-07).
+- A confirmed factor cannot be replaced through the API (it can be turned off
+  and on again, with the password and a current code). There is no
+  self-service reset of a lost factor yet (DECISIONS.md Q-07); for an owner or
+  a manager the platform's "Nova prijava" sets a new password, not a new
+  factor.
 
 ## Rate limits
 

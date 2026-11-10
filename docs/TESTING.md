@@ -222,8 +222,10 @@ real API, the real worker and a production build of the web app, and drives
 Chromium as a tablet (1180x820, touch). Specs:
 
 - sign-in: accessible page, wrong password, `?next=` round trip, signing out
-  offline does not pretend, owner enrolment of the second factor (QR, codes
-  shown once, recovery code works once);
+  offline does not pretend, the owner in with a password alone, turning the
+  optional second factor on in "Moj račun" (QR, codes shown once), the next
+  sign-in asking for it, a recovery code working once, and turning it off with
+  the password and a current code (A-192);
 - board: a guest order appears live and is moved to DELIVERED while the
   guest sees each status; rejection with confirmation; a waiter cannot cancel
   a started order; the alarm after the venue threshold and the escalation
@@ -399,7 +401,7 @@ no mark on status change) are all caught.
   finished from the workspace. Screenshots 17-20.
 - `apps/web/e2e/onboarding-journey.spec.ts` (E5, project `console`): one test, a
   new venue from nothing to its first accepted order (wizard with a copied menu,
-  the owner's password and second factor, the floor plan published with its
+  the owner's password (no second factor, A-192), the floor plan published with its
   table, a waiter added by link, the board, a guest on a phone), checking at every
   step that the platform sees none of the venue's orders.
 - `apps/web/e2e/redesign-shots.spec.ts` (A-191, project `shots`, last): not a
