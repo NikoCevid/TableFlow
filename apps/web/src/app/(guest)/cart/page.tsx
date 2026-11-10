@@ -2,7 +2,7 @@
 
 import { ApiError, callWithResponse } from '@tableflow/api-client';
 import { uuidv7 } from '@tableflow/shared';
-import { Alert, Button, TextAreaField } from '@tableflow/ui';
+import { Alert, Button, Icon, ProductImage, TextAreaField } from '@tableflow/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -10,10 +10,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.tsx';
 import { QuantityStepper } from '../../../components/guest/quantity-stepper.tsx';
-import { type GuestMenu, type GuestSession, api } from '../../../lib/api.ts';
+import { API_ORIGIN, type GuestMenu, type GuestSession, api } from '../../../lib/api.ts';
 import { displayMoney } from '../../../lib/format.ts';
 import { retryWhileBusy } from '../../../lib/guest/busy-retry.ts';
-import { NOTE_MAX } from '../../../lib/guest/cart.ts';
+import { NOTE_MAX, itemCount } from '../../../lib/guest/cart.ts';
 import { findProduct } from '../../../lib/guest/catalog.ts';
 import { type PendingCheckout, newPending, samePurchase } from '../../../lib/guest/checkout.ts';
 import { loadPending, savePending } from '../../../lib/guest/checkout-store.ts';
@@ -30,8 +30,10 @@ import { localized } from '../../../lib/guest/text.ts';
 import { useMenuLocale } from '../../../lib/guest/use-locale.ts';
 import { useGuestMenu } from '../../../lib/guest/use-guest-menu.ts';
 
+/** The basket (Figma 09): what is in it, a note, the informative total, send. */
 export default function CartPage() {
-  return <GuestShell>{(session) => <CartView session={session} />}</GuestShell>;
+  const t = useTranslations('guest.cart');
+  return <GuestShell title={t('title')}>{(session) => <CartView session={session} />}</GuestShell>;
 }
 
 function CartView({ session }: { readonly session: GuestSession }) {
@@ -202,7 +204,7 @@ function Checkout({
   if (cart.lines.length === 0 && pending === null) {
     return (
       <div className="tf-stack">
-        <h1>{t('cart.title')}</h1>
+        <h1 className="tf-display guest-page-title">{t('cart.heading')}</h1>
         {notice?.kind === 'earlier' ? <EarlierOrder notice={notice} /> : null}
         <p>{t('cart.empty')}</p>
         <div>
@@ -226,7 +228,10 @@ function Checkout({
 
   return (
     <div className="tf-stack">
-      <h1>{t('cart.title')}</h1>
+      <div>
+        <h1 className="tf-display guest-page-title">{t('cart.heading')}</h1>
+        <p className="muted">{t('cart.subtitle', { count: itemCount(cart) })}</p>
+      </div>
       {pending === null ? null : (
         <Alert tone="warning" live="alert">
           <strong>{t('cart.pendingTitle')}</strong> {t('cart.pendingBody')}
@@ -247,57 +252,74 @@ function Checkout({
           return (
             <li
               key={line.key}
-              className={`tf-card cart-line${problem === undefined ? '' : ' cart-line--problem'}`}
+              className={`cart-line${problem === undefined ? '' : ' cart-line--problem'}`}
               data-testid="cart-line"
               aria-describedby={problem === undefined ? undefined : problemId}
             >
-              <div className="cart-line__top">
-                <div>
-                  <strong id={`l-${line.key}`}>{name}</strong>
-                  {modifierNames === undefined || modifierNames.length === 0 ? null : (
-                    <div className="muted">{modifierNames.join(', ')}</div>
+              <ProductImage
+                src={
+                  product?.imagePath === undefined || product.imagePath === null
+                    ? null
+                    : `${API_ORIGIN}${product.imagePath}`
+                }
+                name={name}
+                size="lg"
+              />
+              <div className="cart-line__body">
+                <div className="cart-line__top">
+                  <div>
+                    <strong id={`l-${line.key}`}>{name}</strong>
+                    {modifierNames === undefined || modifierNames.length === 0 ? null : (
+                      <div className="muted cart-line__mods">{modifierNames.join(' · ')}</div>
+                    )}
+                  </div>
+                  {pricedLine === undefined ? null : (
+                    <span className="price">
+                      {displayMoney(pricedLine.lineTotalGross, menu.currency)}
+                    </span>
                   )}
                 </div>
-                {pricedLine === undefined ? null : (
-                  <span className="price">
-                    {displayMoney(pricedLine.lineTotalGross, menu.currency)}
-                  </span>
+                {problem === undefined ? null : (
+                  <p className="tf-field__error" id={problemId}>
+                    {problem === 'unavailable' ? t('cart.unavailableLine') : t('cart.invalidLine')}
+                  </p>
                 )}
-              </div>
-              {problem === undefined ? null : (
-                <p className="tf-field__error" id={problemId}>
-                  {problem === 'unavailable' ? t('cart.unavailableLine') : t('cart.invalidLine')}
-                </p>
-              )}
-              <div className="cart-line__actions">
-                <QuantityStepper
-                  value={line.quantity}
-                  labelledBy={`l-${line.key}`}
-                  disabled={locked}
-                  onChange={(quantity) => {
-                    edit();
-                    dispatch({ type: 'setQuantity', key: line.key, quantity });
-                  }}
-                />
-                <Button
-                  variant="ghost"
-                  disabled={locked}
-                  aria-describedby={problem === undefined ? undefined : problemId}
-                  onClick={() => {
-                    edit();
-                    dispatch({ type: 'remove', key: line.key });
-                  }}
-                >
-                  {t('cart.remove', { name })}
-                </Button>
+                <div className="cart-line__actions">
+                  <QuantityStepper
+                    value={line.quantity}
+                    labelledBy={`l-${line.key}`}
+                    disabled={locked}
+                    onChange={(quantity) => {
+                      edit();
+                      dispatch({ type: 'setQuantity', key: line.key, quantity });
+                    }}
+                  />
+                  <Button
+                    variant="ghost"
+                    className="cart-line__remove"
+                    disabled={locked}
+                    aria-label={t('cart.remove', { name })}
+                    aria-describedby={problem === undefined ? undefined : problemId}
+                    onClick={() => {
+                      edit();
+                      dispatch({ type: 'remove', key: line.key });
+                    }}
+                  >
+                    {t('cart.removeShort')}
+                  </Button>
+                </div>
               </div>
             </li>
           );
         })}
       </ul>
+      <Link className="tf-button tf-button--secondary tf-button--block" href={GUEST_ROUTES.menu}>
+        <Icon name="plus" />
+        {t('cart.addMore')}
+      </Link>
       <TextAreaField
         label={t('cart.note')}
-        hint={t('cart.noteHint')}
+        hint={t('cart.noteCount', { count: cart.note.length, max: NOTE_MAX })}
         value={cart.note}
         maxLength={NOTE_MAX}
         disabled={locked}
@@ -306,13 +328,18 @@ function Checkout({
           dispatch({ type: 'note', note: event.currentTarget.value });
         }}
       />
-      <div className="cart-total">
-        <span>{t('cart.total')}</span>
-        <span data-testid="cart-total">
-          {total === null ? '—' : displayMoney(total, menu.currency)}
-        </span>
-      </div>
-      <p className="muted">{t('payNote')}</p>
+      <section className="tf-card tf-card--sand guest-summary" aria-label={t('cart.summary')}>
+        <div className="cart-total">
+          <span>{t('cart.total')}</span>
+          <span data-testid="cart-total">
+            {total === null ? '—' : displayMoney(total, menu.currency)}
+          </span>
+        </div>
+        <p className="guest-summary__pay">
+          <Icon name="info" />
+          <span>{t('payShort')}</span>
+        </p>
+      </section>
       {notice?.kind === 'price' ? (
         <Alert tone="warning" live="alert">
           <strong>{t('cart.priceChangedTitle')}</strong>{' '}

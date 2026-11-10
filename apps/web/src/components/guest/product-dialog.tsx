@@ -1,10 +1,15 @@
 'use client';
 
 import { isSelectionValid } from '@tableflow/shared';
-import { Button, Dialog } from '@tableflow/ui';
+import { Badge, Button, Dialog, ProductImage } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
-import type { GuestMenu, GuestModifierGroup, GuestProduct } from '../../lib/api.ts';
+import {
+  API_ORIGIN,
+  type GuestMenu,
+  type GuestModifierGroup,
+  type GuestProduct,
+} from '../../lib/api.ts';
 import { displayMoney } from '../../lib/format.ts';
 import { EMPTY_CART } from '../../lib/guest/cart.ts';
 import { priceCart } from '../../lib/guest/pricing.ts';
@@ -15,9 +20,10 @@ import { QuantityStepper } from './quantity-stepper.tsx';
 type Choices = Readonly<Record<string, readonly string[]>>;
 
 /**
- * Choosing quantity and modifiers of one product. The rules (min/max per
- * group, what can be chosen) and the price come from the shared rules the
- * server uses; the server checks everything again when the order is sent.
+ * Choosing quantity and modifiers of one product (Figma 08: a sheet over the
+ * whole phone). The rules (min/max per group, what can be chosen) and the
+ * price come from the shared rules the server uses; the server checks
+ * everything again when the order is sent.
  */
 export function ProductDialog({
   menu,
@@ -53,18 +59,32 @@ export function ProductDialog({
           lines: [{ key: 'x', productId: product.id, modifierIds, quantity }],
         });
   const total = priced?.ok === true ? priced.totalGross : null;
+  const name = product === null ? '' : localized(product.name, locale);
 
   return (
     <Dialog
       open={product !== null}
-      title={product === null ? '' : localized(product.name, locale)}
+      title={name}
+      variant="sheet"
+      closeLabel={t('close')}
+      media={
+        product === null ? undefined : (
+          <ProductImage
+            src={product.imagePath === null ? null : `${API_ORIGIN}${product.imagePath}`}
+            name={name}
+            size="wide"
+          />
+        )
+      }
       onClose={close}
       actions={
         <>
-          <Button variant="secondary" onClick={close}>
-            {t('cancel')}
-          </Button>
+          <span className="tf-field__label tf-visually-hidden" id="quantity-label">
+            {t('quantity')}
+          </span>
+          <QuantityStepper value={quantity} labelledBy="quantity-label" onChange={setQuantity} />
           <Button
+            className="product-sheet__add"
             disabled={total === null}
             onClick={() => {
               if (product === null || total === null) return;
@@ -80,8 +100,13 @@ export function ProductDialog({
       }
     >
       {product === null ? null : (
-        <div className="tf-stack">
-          {product.description === null ? null : <p>{localized(product.description, locale)}</p>}
+        <div className="tf-stack product-sheet">
+          <p className="product-sheet__price price">
+            {displayMoney(product.priceGross, menu.currency)}
+          </p>
+          {product.description === null ? null : (
+            <p className="muted">{localized(product.description, locale)}</p>
+          )}
           {groups.map((group) => (
             <ChoiceGroup
               key={group.id}
@@ -93,12 +118,6 @@ export function ProductDialog({
               }}
             />
           ))}
-          <div className="tf-field">
-            <span className="tf-field__label" id="quantity-label">
-              {t('quantity')}
-            </span>
-            <QuantityStepper value={quantity} labelledBy="quantity-label" onChange={setQuantity} />
-          </div>
         </div>
       )}
     </Dialog>
@@ -122,11 +141,15 @@ function ChoiceGroup({
   const name = useId();
   const single = group.maxSelect === 1;
   const rule =
-    group.minSelect === group.maxSelect
-      ? t('ruleExactly', { count: group.minSelect })
+    group.minSelect === 1 && group.maxSelect === 1
+      ? t('ruleOne')
       : group.minSelect === 0
-        ? t('ruleUpTo', { max: group.maxSelect })
-        : t('ruleRange', { min: group.minSelect, max: group.maxSelect });
+        ? group.maxSelect === 1
+          ? t('ruleOptional')
+          : t('ruleOptionalMax', { max: group.maxSelect })
+        : group.minSelect === group.maxSelect
+          ? t('ruleExactly', { count: group.minSelect })
+          : t('ruleRange', { min: group.minSelect, max: group.maxSelect });
   const full = selected.length >= group.maxSelect;
 
   const price = (delta: number) =>
@@ -134,62 +157,65 @@ function ChoiceGroup({
 
   return (
     <fieldset className="choice-group">
-      <legend>
-        {localized(group.name, locale)} <span className="muted">({rule})</span>
+      <legend className="choice-group__legend">
+        <span className="choice-group__name">{localized(group.name, locale)}</span>{' '}
+        <span className="choice-group__rule">({rule})</span>
       </legend>
-      {single && group.minSelect === 0 ? (
-        <label className="choice">
-          <input
-            type="radio"
-            name={name}
-            checked={selected.length === 0}
-            onChange={() => {
-              onChange([]);
-            }}
-          />
-          {t('none')}
-        </label>
-      ) : null}
-      {group.modifiers.map((modifier) => {
-        const checked = selected.includes(modifier.id);
-        const label = (
-          <>
-            {localized(modifier.name, locale)}
-            {modifier.available ? null : <span className="muted"> ({tm('soldOut')})</span>}
-            {price(modifier.priceDeltaGross)}
-          </>
-        );
-        return single ? (
-          <label key={modifier.id} className="choice">
+      <div className="choice-group__options">
+        {single && group.minSelect === 0 ? (
+          <label className="choice">
             <input
               type="radio"
               name={name}
-              checked={checked}
-              disabled={!modifier.available}
+              checked={selected.length === 0}
               onChange={() => {
-                onChange([modifier.id]);
+                onChange([]);
               }}
             />
-            {label}
+            <span className="choice__name">{t('none')}</span>
           </label>
-        ) : (
-          <label key={modifier.id} className="choice">
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={!modifier.available || (!checked && full)}
-              onChange={(event) => {
-                onChange(
-                  event.currentTarget.checked
-                    ? [...selected, modifier.id]
-                    : selected.filter((id) => id !== modifier.id),
-                );
-              }}
-            />
-            {label}
-          </label>
-        );
-      })}
+        ) : null}
+        {group.modifiers.map((modifier) => {
+          const checked = selected.includes(modifier.id);
+          const label = (
+            <>
+              <span className="choice__name">{localized(modifier.name, locale)}</span>
+              {modifier.available ? null : <Badge tone="warning">{tm('soldOut')}</Badge>}
+              {price(modifier.priceDeltaGross)}
+            </>
+          );
+          return single ? (
+            <label key={modifier.id} className="choice">
+              <input
+                type="radio"
+                name={name}
+                checked={checked}
+                disabled={!modifier.available}
+                onChange={() => {
+                  onChange([modifier.id]);
+                }}
+              />
+              {label}
+            </label>
+          ) : (
+            <label key={modifier.id} className="choice">
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={!modifier.available || (!checked && full)}
+                onChange={(event) => {
+                  onChange(
+                    event.currentTarget.checked
+                      ? [...selected, modifier.id]
+                      : selected.filter((id) => id !== modifier.id),
+                  );
+                }}
+              />
+              {label}
+            </label>
+          );
+        })}
+      </div>
     </fieldset>
   );
 }

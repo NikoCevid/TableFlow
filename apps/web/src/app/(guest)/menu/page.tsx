@@ -1,21 +1,26 @@
 'use client';
 
-import { Alert, Badge, Button } from '@tableflow/ui';
+import { Alert, Badge, Button, Icon, ProductImage } from '@tableflow/ui';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
-import { GuestShell } from '../../../components/guest/guest-shell.tsx';
+import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.tsx';
 import { ProductDialog } from '../../../components/guest/product-dialog.tsx';
 import { API_ORIGIN, type GuestMenu, type GuestProduct } from '../../../lib/api.ts';
 import { displayMoney } from '../../../lib/format.ts';
+import { itemCount } from '../../../lib/guest/cart.ts';
 import { findProduct } from '../../../lib/guest/catalog.ts';
 import { useGuest } from '../../../lib/guest/guest-context.tsx';
+import { priceCart } from '../../../lib/guest/pricing.ts';
+import { searchMenu } from '../../../lib/guest/search.ts';
 import { localized } from '../../../lib/guest/text.ts';
 import { useMenuLocale } from '../../../lib/guest/use-locale.ts';
 import { useGuestMenu } from '../../../lib/guest/use-guest-menu.ts';
 
+/** The menu (Figma 06) and its search (07), with the basket bar while something is in it. */
 export default function MenuPage() {
-  return <GuestShell>{() => <MenuView />}</GuestShell>;
+  return <GuestShell home>{() => <MenuView />}</GuestShell>;
 }
 
 function MenuView() {
@@ -43,6 +48,8 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
   const locale = useMenuLocale();
   const { dispatch } = useGuest();
   const [open, setOpen] = useState<GuestProduct | null>(null);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<string | null>(null);
   const [added, setAdded] = useState<{ readonly name: string; readonly count: number } | null>(
     null,
   );
@@ -55,20 +62,54 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
       count: (current?.count ?? 0) + 1,
     }));
   };
+  const choose = (product: GuestProduct) => {
+    setAdded(null);
+    setOpen(product);
+  };
 
-  if (menu.categories.length === 0) return <p>{t('menu.empty')}</p>;
   const stillOpen = open === null ? undefined : findProduct(menu, open.id);
+  const searching = query.trim() !== '';
+  const hits = searching ? searchMenu(menu, query, locale) : [];
 
   return (
     <>
-      <h1 className="tf-visually-hidden">{t('menu.title')}</h1>
-      <nav aria-label={t('menu.categories')} className="menu-categories">
-        {menu.categories.map((category) => (
-          <a key={category.id} className="guest-nav__link" href={`#c-${category.id}`}>
-            {localized(category.name, locale)}
-          </a>
-        ))}
-      </nav>
+      <div className="guest-hero">
+        <p className="tf-eyebrow guest-hero__eyebrow">{t('menu.eyebrow')}</p>
+        <h1 className="tf-display guest-hero__title">{t('menu.greeting')}</h1>
+        <p className="muted">{t('menu.intro')}</p>
+      </div>
+      <div role="search" className="guest-search">
+        <label className="tf-visually-hidden" htmlFor="menu-search">
+          {t('menu.searchLabel')}
+        </label>
+        <span className="guest-search__icon" aria-hidden="true">
+          <Icon name="search" />
+        </span>
+        <input
+          id="menu-search"
+          className="tf-input guest-search__input"
+          type="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          placeholder={t('menu.searchPlaceholder')}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+          }}
+        />
+        {searching ? (
+          <button
+            type="button"
+            className="guest-search__clear"
+            aria-label={t('menu.clearSearch')}
+            onClick={() => {
+              setQuery('');
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        ) : null}
+      </div>
       <p role="status" className="tf-visually-hidden">
         {added === null
           ? ''
@@ -79,50 +120,86 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
           {t('product.added', { name: added.name })}
         </Alert>
       )}
-      {menu.categories.map((category) => (
-        <section
-          key={category.id}
-          id={`c-${category.id}`}
-          className="menu-section"
-          aria-labelledby={`h-${category.id}`}
-        >
-          <h2 id={`h-${category.id}`}>{localized(category.name, locale)}</h2>
-          <ul className="product-list">
-            {category.products.map((product) => {
-              const name = localized(product.name, locale);
-              return (
-                <li key={product.id} className="tf-card product-card" data-testid="product">
-                  <div>
-                    <h3>{name}</h3>
-                    {product.description === null ? null : (
-                      <p className="muted">{localized(product.description, locale)}</p>
-                    )}
-                    <p className="price">{displayMoney(product.priceGross, menu.currency)}</p>
-                  </div>
-                  <div className="product-card__side">
-                    {product.imagePath === null ? null : (
-                      <img src={`${API_ORIGIN}${product.imagePath}`} alt="" loading="lazy" />
-                    )}
-                    {product.available ? (
-                      <Button
-                        aria-label={`${t('menu.choose')}: ${name}`}
-                        onClick={() => {
-                          setAdded(null);
-                          setOpen(product);
-                        }}
-                      >
-                        {t('menu.choose')}
-                      </Button>
-                    ) : (
-                      <Badge tone="warning">{t('menu.soldOut')}</Badge>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+      {menu.categories.length === 0 ? (
+        <p>{t('menu.empty')}</p>
+      ) : searching ? (
+        <section aria-labelledby="results-title" className="menu-section">
+          <h2 id="results-title" className="tf-display guest-section-title">
+            {t('menu.resultsTitle')}
+          </h2>
+          <p className="muted" role="status" data-testid="search-count">
+            {t('menu.results', { count: hits.length, query: query.trim() })}
+          </p>
+          {hits.length === 0 ? (
+            <div className="guest-no-results tf-card tf-card--sand">
+              <p>
+                <strong>{t('menu.noResults', { query: query.trim() })}</strong>
+              </p>
+              <p className="muted">{t('menu.noResultsHint')}</p>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setQuery('');
+                }}
+              >
+                {t('menu.clearSearch')}
+              </Button>
+            </div>
+          ) : (
+            <ul className="product-list">
+              {hits.map((hit) => (
+                <ProductCard
+                  key={hit.product.id}
+                  product={hit.product}
+                  currency={menu.currency}
+                  onChoose={choose}
+                />
+              ))}
+            </ul>
+          )}
         </section>
-      ))}
+      ) : (
+        <>
+          <nav aria-label={t('menu.categories')} className="menu-categories">
+            {menu.categories.map((c, index) => (
+              <a
+                key={c.id}
+                className="tf-chip"
+                href={`#c-${c.id}`}
+                aria-current={(category ?? menu.categories[0]?.id) === c.id ? 'true' : undefined}
+                onClick={() => {
+                  setCategory(c.id);
+                }}
+                data-index={index}
+              >
+                {localized(c.name, locale)}
+              </a>
+            ))}
+          </nav>
+          {menu.categories.map((c) => (
+            <section
+              key={c.id}
+              id={`c-${c.id}`}
+              className="menu-section"
+              aria-labelledby={`h-${c.id}`}
+            >
+              <h2 id={`h-${c.id}`} className="tf-display guest-section-title">
+                {localized(c.name, locale)}
+              </h2>
+              <ul className="product-list">
+                {c.products.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    currency={menu.currency}
+                    onChoose={choose}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
+      )}
       <ProductDialog
         menu={menu}
         // Sold out while the guest was choosing: the live product says so, and it closes.
@@ -132,6 +209,85 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
           setOpen(null);
         }}
       />
+      <BasketBar menu={menu} />
     </>
+  );
+}
+
+function ProductCard({
+  product,
+  currency,
+  onChoose,
+}: {
+  readonly product: GuestProduct;
+  readonly currency: string;
+  readonly onChoose: (product: GuestProduct) => void;
+}) {
+  const t = useTranslations('guest.menu');
+  const locale = useMenuLocale();
+  const name = localized(product.name, locale);
+  return (
+    <li
+      className={`product-card${product.available ? '' : ' product-card--sold-out'}`}
+      data-testid="product"
+    >
+      <ProductImage
+        src={product.imagePath === null ? null : `${API_ORIGIN}${product.imagePath}`}
+        name={name}
+      />
+      <div className="product-card__text">
+        <h3>{name}</h3>
+        {product.description === null ? null : (
+          <p className="muted product-card__description">
+            {localized(product.description, locale)}
+          </p>
+        )}
+        <p className="product-card__price">
+          <span className="price">{displayMoney(product.priceGross, currency)}</span>
+          {product.available ? null : <Badge tone="warning">{t('soldOut')}</Badge>}
+        </p>
+      </div>
+      <Button
+        variant="secondary"
+        className="tf-button--round product-card__add"
+        aria-label={t('add', { name })}
+        title={t('add', { name })}
+        disabled={!product.available}
+        onClick={() => {
+          onChoose(product);
+        }}
+      >
+        <Icon name="plus" />
+      </Button>
+    </li>
+  );
+}
+
+/** "Košarica · 2 · 5,80 €", at the bottom of the screen while the basket holds something. */
+function BasketBar({ menu }: { readonly menu: GuestMenu }) {
+  const t = useTranslations('guest.nav');
+  const { cart } = useGuest();
+  const count = itemCount(cart);
+  if (count === 0) return null;
+  const priced = priceCart(menu, cart);
+  const total = priced.ok ? displayMoney(priced.totalGross, menu.currency) : '—';
+  return (
+    <div className="guest-basket-bar">
+      <Link
+        href={GUEST_ROUTES.cart}
+        className="guest-basket-bar__link"
+        aria-label={t('cartBar', { count, total })}
+      >
+        <span className="guest-basket-bar__count" aria-hidden="true">
+          {count}
+        </span>
+        <span className="guest-basket-bar__label" aria-hidden="true">
+          {t('cartBarLabel')}
+        </span>
+        <span className="guest-basket-bar__total" aria-hidden="true">
+          {total}
+        </span>
+      </Link>
+    </div>
   );
 }

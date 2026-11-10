@@ -1,12 +1,11 @@
 'use client';
 
-import { Alert, Button } from '@tableflow/ui';
+import { Alert, Button, Icon } from '@tableflow/ui';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import type { GuestSession } from '../../lib/api.ts';
-import { itemCount } from '../../lib/guest/cart.ts';
 import { useGuest } from '../../lib/guest/guest-context.tsx';
 import { useErrorText } from '../error-text.tsx';
 
@@ -17,15 +16,25 @@ export const GUEST_ROUTES = {
   order: (orderId: string) => `/orders/${encodeURIComponent(orderId)}`,
 } as const;
 
-/** Header, navigation and the "pay the waiter" note of every guest page. */
+/**
+ * The frame of every guest page (A-191, Figma 06-11). The menu (`home`): the
+ * venue's name and the table as a pill. Every other page: back to the menu, the
+ * page's name, and a strip under it with the venue and the table. "Moje
+ * narudžbe" is always one tap away; the "pay the waiter" note closes the page.
+ */
 export function GuestShell({
   children,
+  home = false,
+  title,
 }: {
   readonly children: (session: GuestSession) => ReactNode;
+  readonly home?: boolean;
+  /** The page's name in the top bar (not its heading). */
+  readonly title?: string;
 }) {
   const t = useTranslations('guest');
   const errorText = useErrorText();
-  const { state, reload, cart } = useGuest();
+  const { state, reload } = useGuest();
   const pathname = usePathname();
 
   if (state.status === 'loading') {
@@ -50,32 +59,45 @@ export function GuestShell({
   if (state.status === 'none') return <NoSession expired={state.expired} />;
 
   const session = state.session;
-  const count = itemCount(cart);
-  const link = (href: string, label: string) => (
+  const table = tableLabel(t('table', { number: session.table.number }), session.table.name);
+  const orders = (
     <Link
-      href={href}
-      className="guest-nav__link"
-      aria-current={pathname === href ? 'page' : undefined}
+      href={GUEST_ROUTES.orders}
+      className="guest-top__link"
+      aria-current={pathname === GUEST_ROUTES.orders ? 'page' : undefined}
     >
-      {label}
+      <Icon name="list" />
+      <span>{t('nav.orders')}</span>
     </Link>
   );
 
   return (
-    <>
-      <header className="guest-header">
-        <div className="guest-header__venue">
-          <strong>{session.venue.name}</strong>
-          <span>
-            {tableLabel(t('table', { number: session.table.number }), session.table.name)}
-          </span>
-        </div>
-        <nav aria-label={t('nav.label')} className="guest-nav">
-          {link(GUEST_ROUTES.menu, t('nav.menu'))}
-          {link(GUEST_ROUTES.cart, count === 0 ? t('nav.cart') : t('nav.cartCount', { count }))}
-          {link(GUEST_ROUTES.orders, t('nav.orders'))}
-        </nav>
-      </header>
+    <div className="guest">
+      {home ? (
+        <header className="guest-top guest-top--home">
+          <span className="guest-top__venue">{session.venue.name}</span>
+          <span className="guest-top__table">{table}</span>
+          <nav aria-label={t('nav.label')} className="guest-top__nav">
+            {orders}
+          </nav>
+        </header>
+      ) : (
+        <header className="guest-top">
+          <div className="guest-top__bar">
+            <Link href={GUEST_ROUTES.menu} className="guest-top__back" aria-label={t('nav.menu')}>
+              <Icon name="back" />
+            </Link>
+            <span className="guest-top__title">{title}</span>
+            <nav aria-label={t('nav.label')} className="guest-top__nav">
+              {orders}
+            </nav>
+          </div>
+          <div className="guest-strip">
+            <span>{t('strip', { venue: session.venue.name })}</span>
+            <strong>{table}</strong>
+          </div>
+        </header>
+      )}
       <main id="content" className="guest-main">
         {session.orderingEnabled ? null : (
           <Alert tone="warning" className="board-notice">
@@ -83,11 +105,9 @@ export function GuestShell({
           </Alert>
         )}
         {children(session)}
+        <p className="guest-footer">{t('payNote')}</p>
       </main>
-      <footer className="guest-footer">
-        <p>{t('payNote')}</p>
-      </footer>
-    </>
+    </div>
   );
 }
 
@@ -102,8 +122,11 @@ export function NoSession({ expired }: { readonly expired: boolean }) {
   const t = useTranslations('guest.noSession');
   return (
     <main id="content" className="guest-main guest-empty tf-stack">
-      <h1>{t('title')}</h1>
-      <p>{expired ? t('expired') : t('body')}</p>
+      <span className="guest-empty__icon" aria-hidden="true">
+        <Icon name="qr" size={28} />
+      </span>
+      <h1 className="tf-display">{t('title')}</h1>
+      <p className="muted">{expired ? t('expired') : t('body')}</p>
     </main>
   );
 }

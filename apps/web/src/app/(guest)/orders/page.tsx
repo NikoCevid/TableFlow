@@ -10,7 +10,8 @@ import { guestStatus, isOpen } from '../../../lib/guest/order-status.ts';
 import { useGuestOrderList } from '../../../lib/guest/use-guest-orders.ts';
 
 export default function GuestOrdersPage() {
-  return <GuestShell>{() => <OrderList />}</GuestShell>;
+  const t = useTranslations('guest.orders');
+  return <GuestShell title={t('title')}>{() => <OrderList />}</GuestShell>;
 }
 
 function OrderList() {
@@ -19,7 +20,7 @@ function OrderList() {
   const { state } = useGuestOrderList();
   return (
     <div className="tf-stack">
-      <h1>{t('title')}</h1>
+      <h1 className="tf-display guest-page-title">{t('title')}</h1>
       {state.status === 'loading' ? <p role="status">{t('loadingList')}</p> : null}
       {state.status === 'error' ? (
         <Alert tone="danger" live="alert">
@@ -42,7 +43,16 @@ function OrderList() {
                   <br />
                   <span className="muted">{displayMoney(order.totalGross, order.currency)}</span>
                 </span>
-                <Badge tone={isOpen(order.status) ? 'accent' : 'neutral'}>
+                <Badge
+                  tone={
+                    guestStatus(order.status) === 'PENDING'
+                      ? 'warning'
+                      : isOpen(order.status)
+                        ? 'accent'
+                        : 'neutral'
+                  }
+                  dot
+                >
                   {t(`status.${guestStatus(order.status)}`)}
                 </Badge>
               </Link>

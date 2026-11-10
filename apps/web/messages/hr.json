@@ -218,7 +218,9 @@
       "cart": "Košarica",
       "cartCount": "Košarica ({count})",
       "orders": "Moje narudžbe",
-      "label": "Navigacija"
+      "label": "Navigacija",
+      "cartBar": "Košarica · {count} · {total}",
+      "cartBarLabel": "Košarica"
     },
     "table": "Stol {number}",
     "payNote": "Plaćate konobaru, kao i inače. Narudžba nije račun.",
@@ -228,7 +230,18 @@
       "categories": "Kategorije",
       "soldOut": "Rasprodano",
       "empty": "Meni je trenutno prazan.",
-      "choose": "Odaberi"
+      "choose": "Odaberi",
+      "eyebrow": "Naručite sa stola",
+      "greeting": "Što vam možemo donijeti?",
+      "intro": "Odaberite, pošaljite, a konobar donosi. Plaćate kao i inače.",
+      "searchLabel": "Pretraži meni",
+      "searchPlaceholder": "Traži…",
+      "clearSearch": "Očisti pretragu",
+      "resultsTitle": "Rezultati pretrage",
+      "results": "{count, plural, one {# rezultat} few {# rezultata} other {# rezultata}} za „{query}”",
+      "noResults": "Nismo pronašli ništa za „{query}”.",
+      "noResultsHint": "Pokušajte s drugom riječju ili pregledajte kategorije.",
+      "add": "Dodaj {name}"
     },
     "product": {
       "quantity": "Količina",
@@ -238,18 +251,21 @@
       "ruleRange": "Odaberite od {min} do {max}",
       "ruleUpTo": "{max, plural, one {Po želji, najviše #} few {Po želji, najviše #} other {Po želji, najviše #}}",
       "none": "Bez",
-      "add": "Dodaj u košaricu · {total}",
+      "add": "Dodaj · {total}",
       "added": "Dodano u košaricu: {name}",
       "cancel": "Odustani",
-      "incomplete": "Odaberite sve što je obavezno."
+      "incomplete": "Odaberite sve što je obavezno.",
+      "ruleOne": "Odaberite jedno",
+      "ruleOptional": "Neobavezno",
+      "ruleOptionalMax": "Neobavezno · najviše {max}",
+      "close": "Zatvori"
     },
     "cart": {
       "title": "Košarica",
       "empty": "Košarica je prazna.",
       "toMenu": "Natrag na meni",
       "remove": "Ukloni {name}",
-      "note": "Napomena za konobara (nije obavezno)",
-      "noteHint": "Najviše 280 znakova.",
+      "note": "Napomena za osoblje (nije obavezno)",
       "total": "Ukupno (informativno)",
       "order": "Pošalji narudžbu · {total}",
       "unavailableLine": "Više nije dostupno. Uklonite stavku ili je promijenite.",
@@ -269,7 +285,13 @@
       "earlierReceived": "Vaša prethodna narudžba #{number} je primljena. Košarica se u međuvremenu promijenila: provjerite je prije novog slanja.",
       "earlierLink": "Pogledaj narudžbu #{number}",
       "sessionChanged": "Ovaj je preglednik u međuvremenu prebačen za drugi stol. Provjerite stol i košaricu prije slanja.",
-      "retryMenu": "Učitaj meni ponovno"
+      "retryMenu": "Učitaj meni ponovno",
+      "heading": "Vaša narudžba",
+      "subtitle": "{count, plural, one {# stavka} few {# stavke} other {# stavki}}",
+      "addMore": "Dodaj još nešto",
+      "noteCount": "{count} / {max}",
+      "removeShort": "Ukloni",
+      "summary": "Sažetak"
     },
     "orders": {
       "title": "Moje narudžbe",
@@ -295,8 +317,34 @@
       "orderMore": "Naruči još",
       "already": "Ova je narudžba već bila primljena (prethodni pokušaj je uspio).",
       "loading": "Učitavanje narudžbe…",
-      "loadingList": "Učitavanje narudžbi…"
-    }
+      "loadingList": "Učitavanje narudžbi…",
+      "placedTitle": "Hvala, narudžba je stigla.",
+      "placedIntro": "Konobar je vidi odmah i uskoro će je prihvatiti.",
+      "pill": {
+        "PENDING": "Čeka prihvat",
+        "CONFIRMED": "Prihvaćeno",
+        "CANCELLED": "Otkazano"
+      },
+      "yourOrder": "Vaša narudžba",
+      "placedAt": "Poslano u {time}",
+      "nextTitle": "Što slijedi?",
+      "nextBody": "Konobar će potvrditi narudžbu, a ovdje ćete vidjeti kad je prihvaćena. Ne trebate naručivati ponovno.",
+      "track": "Prati narudžbu",
+      "backToMenu": "Natrag na meni",
+      "journey": "Tijek narudžbe",
+      "stepSent": "Poslano",
+      "stepSentBody": "{time} · konobar je vidi",
+      "stepAccepted": "Prihvaćeno",
+      "stepAcceptedBody": "Konobar je prihvatio narudžbu.",
+      "stepWaiting": "Čeka da je konobar prihvati.",
+      "stepCancelled": "Otkazano",
+      "stepCancelledBody": "Za pitanja se obratite konobaru.",
+      "liveUpdated": "Uživo · ažurirano upravo",
+      "toPay": "Plaća se konobaru (informativno)",
+      "heading": "Narudžba"
+    },
+    "strip": "{venue} · na stolu",
+    "payShort": "Plaća se konobaru · narudžba nije račun"
   },
   "validation": {
     "required": "Obavezno polje.",
