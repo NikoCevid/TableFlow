@@ -1217,6 +1217,38 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   the platform's floor plan with its table, a waiter added by link, to a guest's
   order accepted on the board; at every step the platform's requests for the
   venue's orders and events answer 404.
+- **A-191 Redesign: the Figma style, not its features.** The look comes from
+  the Figma file (`docs/design/screens/figma/`, staff 01-05 on a 1366×1024
+  tablet, guest 06-11 on a 390 px phone): warm light surfaces (page `#F7F5EF`,
+  side bar `#FCFBF8`, cards white, sand `#F3EDDF`/`#EEE9DF`), dark green accent
+  `#315C45` with its soft `#E8EFE7`, amber `#FBEDD2` for what needs attention,
+  blue, violet and a dark bar `#2E2A25`; Lora (display) and Inter (everything
+  else), both SIL OFL 1.1, self-hosted woff2 (latin and latin-ext, with
+  `unicode-range`) in `packages/ui/fonts/` with their licences; Lucide line
+  icons (ISC) through `Icon` only; rounded cards with a thin edge, pill badges
+  and chips. Not taken: anything about payment, receipts, tax or service charge
+  (an order is not a receipt), the Preparing/Ready/Served steps (ours are new →
+  accepted, or rejected/cancelled), calls for a bill or water, guests, seated
+  time, ETA, moving or editing a table or an order, printing tickets, stations,
+  English texts, `$` and its brand. Where a Figma colour misses WCAG AA the
+  nearest that passes is used: secondary text `#6B6458` (Figma about `#8F877A`,
+  3.3:1), amber text `#8A5A12` (Figma about `#9A6A1E`, 4.1:1); form controls'
+  edges `#8C8476` (3:1 against the page). Everything goes through
+  `packages/ui` (tokens, `AppShell`, `Card`, `StatCard`, `Chip`, `Segmented`,
+  `.tf-table`, the restyled `Button`, `Badge`, `Alert`, `Toast`, `Dialog` (a
+  bottom sheet on a phone), fields, `Switch`); `apps/web` has no colour of its
+  own (`no-hardcoded-colours.test.ts`); the few the browser needs outside CSS
+  (`theme-color`, the manifest) are `@tableflow/ui/theme`. **Light only**: the
+  automatic dark mode by system setting is gone; the board's own dark theme
+  stays until phase c makes it light like Figma 01. Done in phases: (a) tokens,
+  fonts, icons, base components; (b) guest (with a search of the loaded menu);
+  (c) board and floor plan; (d) owner's admin; (e) platform and editor; before
+  and after screenshots of each in `docs/design/screens/redesign/`
+  (`e2e/redesign-shots.spec.ts`, only with `REDESIGN_SHOTS`). Only the look
+  changes: no logic, API, database, permission or flow.
+  **Open item:** a manual "Noćni način" for the board alone, later: one class on
+  the page that redefines the semantic tokens (surfaces, text, accent, warning),
+  as `.tf-theme-dark` does today; not implemented.
 
 ### Configuration
 

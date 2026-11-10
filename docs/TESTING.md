@@ -402,6 +402,14 @@ no mark on status change) are all caught.
   the owner's password and second factor, the floor plan published with its
   table, a waiter added by link, the board, a guest on a phone), checking at every
   step that the platform sees none of the venue's orders.
+- `apps/web/e2e/redesign-shots.spec.ts` (A-191, project `shots`, last): not a
+  test of behaviour; skipped unless `REDESIGN_SHOTS=<folder>` is set, then it
+  writes the redesign's screenshots to `docs/design/screens/redesign/<folder>/`
+  (staff on a 1366×1024 tablet, guests on a 390×844 phone; `REDESIGN_SETS` picks
+  among auth, guest, board, admin, platform).
+- `apps/web/src/no-hardcoded-colours.test.ts`: the web app's CSS and code hold
+  no colour of their own (hex, `rgb()`, `hsl()`); colours come from
+  `@tableflow/ui`.
 - `apps/api/test/http.test.ts`: `X-Frame-Options: DENY`, server timeouts.
 - `apps/api/test/chaos.test.ts`: starts its own `redis-server`, kills it in the
   middle of the service, checks orders are still taken, events wait and are
