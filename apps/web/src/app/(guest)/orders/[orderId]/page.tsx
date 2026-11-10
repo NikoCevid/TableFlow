@@ -20,7 +20,7 @@ import { useGuestOrder } from '../../../../lib/guest/use-guest-orders.ts';
 export default function GuestOrderPage() {
   const t = useTranslations('guest.orders');
   return (
-    <GuestShell title={t('heading')}>
+    <GuestShell title={t('heading')} payNote={false}>
       {() => (
         <Suspense>
           <OrderView />
@@ -221,6 +221,7 @@ function LiveLine({ order, live }: { readonly order: GuestOrder; readonly live: 
 
 function OrderCard({ order }: { readonly order: GuestOrder }) {
   const t = useTranslations('guest.orders');
+  const tg = useTranslations('guest');
   return (
     <section aria-labelledby="items-title" className="tf-card guest-order-card">
       <div className="guest-order-card__head">
@@ -261,9 +262,13 @@ function OrderCard({ order }: { readonly order: GuestOrder }) {
         </p>
       )}
       <div className="cart-total">
-        <span>{t('toPay')}</span>
+        <span>{t('total')}</span>
         <span>{displayMoney(order.totalGross, order.currency)}</span>
       </div>
+      <p className="guest-summary__pay">
+        <Icon name="info" />
+        <span>{tg('payShort')}</span>
+      </p>
     </section>
   );
 }

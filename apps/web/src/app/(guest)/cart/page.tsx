@@ -33,7 +33,11 @@ import { useGuestMenu } from '../../../lib/guest/use-guest-menu.ts';
 /** The basket (Figma 09): what is in it, a note, the informative total, send. */
 export default function CartPage() {
   const t = useTranslations('guest.cart');
-  return <GuestShell title={t('title')}>{(session) => <CartView session={session} />}</GuestShell>;
+  return (
+    <GuestShell title={t('title')} payNote={false}>
+      {(session) => <CartView session={session} />}
+    </GuestShell>
+  );
 }
 
 function CartView({ session }: { readonly session: GuestSession }) {

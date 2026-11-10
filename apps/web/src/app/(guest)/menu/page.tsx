@@ -1,9 +1,9 @@
 'use client';
 
-import { Alert, Badge, Button, Icon, ProductImage } from '@tableflow/ui';
+import { Alert, Badge, Button, Icon, ProductImage, Toast } from '@tableflow/ui';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.tsx';
 import { ProductDialog } from '../../../components/guest/product-dialog.tsx';
@@ -67,6 +67,17 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
     setOpen(product);
   };
 
+  // Gone after 2 s; the next add (even of the same thing) is announced again.
+  useEffect(() => {
+    if (added === null) return;
+    const timer = setTimeout(() => {
+      setAdded(null);
+    }, 2000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [added]);
+
   const stillOpen = open === null ? undefined : findProduct(menu, open.id);
   const searching = query.trim() !== '';
   const hits = searching ? searchMenu(menu, query, locale) : [];
@@ -110,16 +121,6 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
           </button>
         ) : null}
       </div>
-      <p role="status" className="tf-visually-hidden">
-        {added === null
-          ? ''
-          : `${t('product.added', { name: added.name })} (${String(added.count)})`}
-      </p>
-      {added === null ? null : (
-        <Alert tone="success" live="none" className="board-notice">
-          {t('product.added', { name: added.name })}
-        </Alert>
-      )}
       {menu.categories.length === 0 ? (
         <p>{t('menu.empty')}</p>
       ) : searching ? (
@@ -210,6 +211,15 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
         }}
       />
       <BasketBar menu={menu} />
+      <Toast
+        message={
+          added === null
+            ? null
+            : added.count > 1
+              ? `${t('product.added', { name: added.name })} (${String(added.count)})`
+              : t('product.added', { name: added.name })
+        }
+      />
     </>
   );
 }

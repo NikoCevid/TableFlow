@@ -1272,11 +1272,15 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   steps only (sent, accepted; or cancelled as the end), the items, what is paid
   to the waiter, "Uživo · ažurirano upravo". Everything else stays: realtime,
   the retry on `busy_try_again`, the idempotency key, the price-changed and
-  unavailable messages, an ended session. **Not done, would change the API:** a
-  note per product (Figma 08; the API takes one note per order, up to 280
-  characters, which the basket keeps) and the reason of a cancellation on the
-  guest's page (the guest's view of an order does not carry it; a rejection
-  and a cancellation both read "Otkazano").
+  unavailable messages, an ended session. After review: "Plaća se konobaru ·
+  narudžba nije račun" once per screen (the basket and the order in their
+  summary, the menu at the bottom), and "Dodano u košaricu" a toast that moves
+  nothing and goes after 2 s.
+  **Open items (would change the API, not now):** a note per product (Figma 08;
+  the API takes one note per order, up to 280 characters, which the basket
+  keeps) and the reason of a cancellation on the guest's page (the guest's view
+  of an order does not carry it; a rejection and a cancellation both read
+  "Otkazano").
 - **A-192 A second factor is required only of platform administrators**
   (the product owner's decision; **changes specification 7.4**, which required
   it of OWNER and MANAGER too). Owners, managers, waiters and the kitchen sign
@@ -1285,8 +1289,9 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   everyone as an option in "Moj račun": turned on with the usual enrolment
   (once on, every sign-in asks for the code), turned off with
   `POST /auth/mfa/disable { password, code }` (the password counted like a
-  sign-in, the code through the usual lockout and replay protection, other
-  sessions end, audited `auth.mfa_disabled`). A platform administrator's
+  sign-in, the code through the usual lockout and replay protection, every
+  other session of the person signed out, deliberately and confirmed in
+  review, audited `auth.mfa_disabled`). A platform administrator's
   factor stays required and cannot be turned off (the database refuses it too,
   TF015). Migration `20261111120000_mfa_platform_only`: `auth_resolve_session()`
   replaced (`role_requires_mfa` is the platform flag alone) and

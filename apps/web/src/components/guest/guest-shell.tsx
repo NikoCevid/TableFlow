@@ -26,11 +26,14 @@ export function GuestShell({
   children,
   home = false,
   title,
+  payNote = true,
 }: {
   readonly children: (session: GuestSession) => ReactNode;
   readonly home?: boolean;
   /** The page's name in the top bar (not its heading). */
   readonly title?: string;
+  /** "Plaćate konobaru…" at the bottom; off where the page's summary says it (once per screen). */
+  readonly payNote?: boolean;
 }) {
   const t = useTranslations('guest');
   const errorText = useErrorText();
@@ -105,7 +108,7 @@ export function GuestShell({
           </Alert>
         )}
         {children(session)}
-        <p className="guest-footer">{t('payNote')}</p>
+        {payNote ? <p className="guest-footer">{t('payNote')}</p> : null}
       </main>
     </div>
   );
