@@ -1212,6 +1212,11 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   otherwise, so a repeat copies nothing twice. The menu's version rises (guests
   see the new menu); one audit entry `menu.copied` with counts, naming no other
   venue.
+  **End to end (E5):** `apps/web/e2e/onboarding-journey.spec.ts` runs a new venue
+  from the wizard (menu copied) through the owner's password and second factor,
+  the platform's floor plan with its table, a waiter added by link, to a guest's
+  order accepted on the board; at every step the platform's requests for the
+  venue's orders and events answer 404.
 
 ### Configuration
 

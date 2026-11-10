@@ -50,24 +50,37 @@ Every item is a yes, or the pilot does not start.
 
 ## Onboarding a venue (about two hours, on site)
 
-1. **Account**: platform admin creates the venue (`POST /platform/venues`);
-   the owner accepts the invitation, sets a password, enrols the second
-   factor. Legal data (legal name, OIB) entered by the owner.
-2. **Settings**: acceptance mode (MANUAL is the default: staff accept each
+The platform administrator does it in the **platform console** (README, "Adding
+a new venue"), with the owner present. Nobody types a password for anyone else.
+
+1. **Venue and owner**: "Dodaj kafić" → the venue's data → the owner's e-mail.
+   The owner scans the QR code shown once (24 hours) on their phone, sets a
+   password and enrols the second factor there and then. Legal data (legal name,
+   OIB) in the wizard or later in "Postavke".
+2. **Menu**: copy a similar venue's menu (with or without prices) or start
+   empty, then fix it in "Meni i cijene": categories, products with prices
+   (gross, as on the venue's price list), modifiers, photos. Check every price
+   against the cash register's price list together with the owner: the order
+   total is only informative, but guests will compare it with the receipt.
+3. **Settings**: acceptance mode (MANUAL is the default: staff accept each
    order), guest session length, alarm for unaccepted orders.
-3. **Menu**: categories, products with prices (gross, as on the venue's
-   price list), modifiers, photos. Check every price against the cash
-   register's price list together with the owner: the order total is only
-   informative, but guests will compare it with the receipt.
-4. **Tables and QR codes**: create tables with the numbers the staff use;
-   print the QR codes, place them, scan **every** code once with a phone to
-   check it opens the right table.
-5. **Staff**: invite managers and waiters; each signs in on the board device.
-6. **Training (30 min)**: accept → in preparation → ready → delivered;
-   cancelling (with reason); what the alarm means; what guests see; the
-   fallback sheet (runbooks/venue-fallback.md), including the "stop ordering"
-   switch. Do a full round with real phones: order, accept, deliver.
+4. **Floor plan and tables**: in "Tlocrt", lay the room out and add its tables
+   with the numbers the staff use (each gets its QR code), then "Zaključaj i
+   objavi". Print the QR codes ("Stolovi i QR"), place them, scan **every** code
+   once with a phone to check it opens the right table.
+5. **Staff**: in "Osoblje i prijave" add each manager and waiter; each scans
+   their link once on the board tablet or their phone and sets a password.
+   Someone who forgot theirs gets "Nova prijava" (it signs them out everywhere).
+6. **Training (30 min)**: the board by tables and the list; accept, reject,
+   cancel (with reason); sold out from a table's panel and from "Ponuda"; what
+   the alarm means; what guests see; the fallback sheet
+   (runbooks/venue-fallback.md), including the "stop ordering" switch. Do a full
+   round with real phones: order, accept, deliver.
 7. **Support contact** written on the fallback sheet.
+
+The platform can keep setting the venue up afterwards (menu, tables, floor plan,
+staff), audited as "Platforma (name)" in the owner's log; it never sees the
+venue's orders, guests or reports.
 
 ## Manual check on a real tablet (floor plan and board)
 

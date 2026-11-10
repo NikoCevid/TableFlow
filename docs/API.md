@@ -191,6 +191,26 @@ lastPlatformChange: { at, action, entityType, actorName } | null }`. Counts
 venue; 404 `INVITATION_INVALID` for an unknown, used, revoked or expired one. The
 token travels in the body, never in a URL.
 
+## Onboarding a venue: the calls in order (A-188 to A-190)
+
+What the console's wizard and workspace call, for a platform administrator with
+a second factor:
+
+1. `POST /platform/venues { id, name, ownerEmail, ... }`: the venue and the
+   owner's invitation (`setupLink` once; repeat with the same `id` safely).
+2. `POST /platform/venues/:venueId/menu/copy` (optional): the menu.
+3. `POST /platform/venues/:venueId/floor-plans`, `.../floor-plans/tables`,
+   `PUT .../:planId/draft`, `POST .../:planId/publish`: the floor plan and its
+   tables, which go live on publishing.
+4. `POST /venues/:venueId/invitations { email, role }`: each member of staff
+   (`setupLink` once); `POST /platform/venues/:venueId/members/:memberId/login-link`
+   for a new login later.
+5. Settings, menu, tables and QR codes on the venue's own routes, within
+   `PLATFORM_SETUP_PERMISSIONS`.
+
+The people then use `POST /auth/invitations/preview` and
+`POST /auth/invitations/accept` (and the second factor if their role needs it).
+
 ## Members and invitations (`/venues/:venueId`)
 
 | Method and path                        | Permission       | Body                                | Success                             |
