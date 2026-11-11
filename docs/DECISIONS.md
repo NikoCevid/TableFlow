@@ -1317,6 +1317,27 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   so their content looks the same there; its frame is phase e. Not taken
   from 05: payments, receipts, tax, export, "Print receipt". Behaviour,
   texts and accessible names unchanged.
+  **Phase e (the platform, narrow widths, printing; screenshots
+  `redesign/e-after/`):** the console, the wizard and a venue's workspace in
+  the same `AppShell` (`PlatformFrame`), with a rail like the board's: the
+  same `h1` ("Konzola platforme", "Dodaj kafić") and the same links on the
+  right ("Lokali" or "Popis kafića", "Moj račun"; no sign-out or person was
+  added, there was none); the workspace's tabs ("Radni prostor") on the side
+  with icons, the amber "Uređujete … kao administrator platforme" above each
+  page. The board's plan tools stay one row: the spaces' chips narrower and,
+  when they do not fit, scrolled sideways; the waiting pill and the zoom keep
+  their place. A count's label stays on one line from 72rem (so "Stolovi s
+  narudžbom" at 1280 px) and wraps between words below. A rail shell keeps
+  its rail down to 48rem (a 1024×768 tablet held sideways would lose the
+  plan's height to a row of sections); the administration still turns its
+  sections into a scrolling row below 64rem. Taken at 1280×800 and 1024×768
+  (`narrow` set). Two older CSS faults fixed: the editor's narrower columns
+  below 1100 px overrode a locked plan's single column (the plan was squeezed
+  into 9.5rem), and the print rule of one table's code (A-186) hid every
+  printed page, so the QR sheet printed blank; it now applies only while a
+  `.qr-print` is on the page. Printing the sheet shows neither bar
+  (`admin.spec.ts`, `print-qr-admin.png`). Behaviour, texts and accessible
+  names unchanged.
   **Open items (would change the API, not now):** a note per product (Figma 08;
   the API takes one note per order, up to 280 characters, which the basket
   keeps) and the reason of a cancellation on the guest's page (the guest's view
