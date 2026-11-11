@@ -85,6 +85,7 @@ export function OfferPanel({
       onClose={onClose}
       closeLabel={t('close')}
       focusTitle={coarse}
+      className="offer-dialog"
     >
       <div className="tf-stack offer-panel">
         {notice}
@@ -104,8 +105,8 @@ export function OfferPanel({
         {menu === null ? <p role="status">{t('loading')}</p> : null}
         {menu !== null && sections.length === 0 ? <p>{t('none')}</p> : null}
         {sections.map((section) => (
-          <section key={section.id} aria-label={section.name}>
-            <h3>{section.name}</h3>
+          <section key={section.id} aria-label={section.name} className="offer-section">
+            <h3 className="offer-section__title">{section.name}</h3>
             <ul className="offer-list">
               {section.products.map((product) => (
                 <li

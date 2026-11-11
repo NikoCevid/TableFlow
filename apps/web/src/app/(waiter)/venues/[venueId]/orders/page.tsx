@@ -10,6 +10,7 @@ export default function OrdersPage() {
   const { venueId } = useParams<{ venueId: string }>();
   return (
     <StaffShell
+      chrome={false}
       title={t('board.title')}
       titleFor={(me) => {
         const venue = me.memberships.find((m) => m.venueId === venueId)?.venueName;
@@ -23,7 +24,12 @@ export default function OrdersPage() {
         return membership === undefined ? (
           <p role="alert">{t('errors.NOT_FOUND')}</p>
         ) : (
-          <OrdersBoardView key={venueId} venueId={venueId} />
+          <OrdersBoardView
+            key={venueId}
+            venueId={venueId}
+            me={me}
+            title={t('board.pageTitle', { venue: membership.venueName })}
+          />
         );
       }}
     </StaffShell>

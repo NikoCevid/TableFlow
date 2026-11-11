@@ -100,7 +100,8 @@
       "markSoldOut": "Označi kao rasprodano",
       "nowSoldOut": "{name}: rasprodano",
       "nowAvailable": "{name}: opet dostupno",
-      "undo": "Poništi"
+      "undo": "Poništi",
+      "nav": "Ponuda"
     },
     "columns": {
       "PENDING": "Nove",
@@ -192,9 +193,23 @@
         "offPlan": "izvan tlocrta",
         "waiting": "{count, plural, one {# narudžba čeka prihvat} few {# narudžbe čekaju prihvat} other {# narudžbi čeka prihvat}}",
         "none": "Za ovaj stol trenutačno nema narudžbi.",
-        "footer": "Gost plaća konobaru · narudžba nije račun"
-      }
-    }
+        "footer": "Gost plaća konobaru · narudžba nije račun",
+        "newQr": "Nova QR narudžba",
+        "newCount": "{count, plural, one {# nova} few {# nove} other {# novih}}"
+      },
+      "hint": "Dodirnite stol za njegove narudžbe."
+    },
+    "navLabel": "Ploča",
+    "stats": {
+      "label": "Sažetak",
+      "new": "Nove narudžbe",
+      "newHint": "{count, plural, =0 {sve je prihvaćeno} one {čeka prihvat} few {čekaju prihvat} other {čeka prihvat}}",
+      "accepted": "Prihvaćene",
+      "acceptedHint": "u radu",
+      "tables": "Stolovi s narudžbom",
+      "tablesHint": "na tlocrtu sada"
+    },
+    "home": "Moji lokali"
   },
   "guest": {
     "landing": {

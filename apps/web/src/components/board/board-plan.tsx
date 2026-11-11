@@ -1,6 +1,6 @@
 'use client';
 
-import { FloorPlanShape, IconButton } from '@tableflow/ui';
+import { Badge, FloorPlanShape, Icon, IconButton } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import type { StaffOrder } from '../../lib/api.ts';
@@ -25,6 +25,8 @@ export function BoardPlan({
   selectedTableId,
   onSelectTable,
   renderOrder,
+  header,
+  tools,
 }: {
   readonly published: PublishedFloorPlans;
   readonly space: Space;
@@ -33,6 +35,10 @@ export function BoardPlan({
   readonly selectedTableId: string | null;
   readonly onSelectTable: (tableId: string | null) => void;
   readonly renderOrder: (order: StaffOrder) => ReactNode;
+  /** Above the plan's card (the board's counts). */
+  readonly header?: ReactNode;
+  /** The left of the plan's tool bar (the spaces, what waits); the zoom is on its right. */
+  readonly tools?: ReactNode;
 }) {
   const t = useTranslations('board.plan');
   const tf = useTranslations('floorPlan');
@@ -111,88 +117,97 @@ export function BoardPlan({
   return (
     <div className={`board-plan${selectedTableId === null ? '' : ' board-plan--panel'}`}>
       <div className="board-plan__main">
-        <div className="board-plan__stage">
-          <PlanCanvas
-            key={space.id}
-            ref={canvas}
-            document={document}
-            tables={tables}
-            editable={false}
-            selectable
-            selectedId={selectedElement?.id ?? null}
-            label={t('canvas', { name: space.name })}
-            elementLabel={label}
-            captions={{
-              bar: tf('captions.bar'),
-              wc: tf('captions.wc'),
-              kitchen: tf('captions.kitchen'),
-            }}
-            onSelect={(id) => {
-              const element = document.elements.find((candidate) => candidate.id === id);
-              onSelectTable(element?.type === 'table' ? element.tableId : null);
-            }}
-          />
-          <div className="board-plan__zoom">
-            <IconButton
-              icon="zoom-out"
-              label={tf('zoomOut')}
-              iconOnly
-              onClick={() => canvas.current?.zoom(1 / 1.25)}
-            />
-            <IconButton
-              icon="zoom-in"
-              label={tf('zoomIn')}
-              iconOnly
-              onClick={() => canvas.current?.zoom(1.25)}
-            />
-            <IconButton
-              icon="fit"
-              label={tf('fit')}
-              iconOnly
-              onClick={() => canvas.current?.fit()}
+        {header}
+        <div className="board-plan__card">
+          <div className="board-plan__tools">
+            {tools}
+            <div className="board-plan__zoom">
+              <IconButton
+                icon="zoom-out"
+                label={tf('zoomOut')}
+                iconOnly
+                onClick={() => canvas.current?.zoom(1 / 1.25)}
+              />
+              <IconButton
+                icon="zoom-in"
+                label={tf('zoomIn')}
+                iconOnly
+                onClick={() => canvas.current?.zoom(1.25)}
+              />
+              <IconButton
+                icon="fit"
+                label={tf('fit')}
+                iconOnly
+                onClick={() => canvas.current?.fit()}
+              />
+            </div>
+          </div>
+          <div className="board-plan__stage">
+            <PlanCanvas
+              key={space.id}
+              ref={canvas}
+              document={document}
+              tables={tables}
+              editable={false}
+              selectable
+              selectedId={selectedElement?.id ?? null}
+              label={t('canvas', { name: space.name })}
+              elementLabel={label}
+              captions={{
+                bar: tf('captions.bar'),
+                wc: tf('captions.wc'),
+                kitchen: tf('captions.kitchen'),
+              }}
+              onSelect={(id) => {
+                const element = document.elements.find((candidate) => candidate.id === id);
+                onSelectTable(element?.type === 'table' ? element.tableId : null);
+              }}
             />
           </div>
-        </div>
-        {away.length === 0 ? null : (
-          <section className="board-plan__away" aria-labelledby="board-away-title">
-            <h2 id="board-away-title">{t('offPlan')}</h2>
-            <ul>
-              {away.map((state) => (
-                <li key={state.tableId}>
-                  <button
-                    type="button"
-                    className={`board-away board-away--${state.tone}`}
-                    aria-pressed={state.tableId === selectedTableId}
-                    onClick={() => {
-                      onSelectTable(state.tableId);
-                    }}
-                    data-testid="off-plan-table"
-                  >
-                    <strong>{t('tableTitle', { number: state.number })}</strong>
-                    <span>{stateText(state)}</span>
-                  </button>
+          {away.length === 0 ? null : (
+            <section className="board-plan__away" aria-labelledby="board-away-title">
+              <h2 id="board-away-title">{t('offPlan')}</h2>
+              <ul>
+                {away.map((state) => (
+                  <li key={state.tableId}>
+                    <button
+                      type="button"
+                      className={`board-away board-away--${state.tone}`}
+                      aria-pressed={state.tableId === selectedTableId}
+                      onClick={() => {
+                        onSelectTable(state.tableId);
+                      }}
+                      data-testid="off-plan-table"
+                    >
+                      <strong>{t('tableTitle', { number: state.number })}</strong>
+                      <span>{stateText(state)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <div className="board-plan__foot">
+            <ul className="board-legend" aria-label={t('legendTitle')}>
+              {(['new', 'accepted', 'free'] as const).map((tone) => (
+                <li key={tone}>
+                  <svg viewBox="-14 -14 68 68" aria-hidden="true">
+                    <FloorPlanShape
+                      type="table"
+                      w={40}
+                      h={40}
+                      shape="round"
+                      tone={tone}
+                      {...(tone === 'accepted' ? { mark: 'check' as const } : {})}
+                    />
+                  </svg>
+                  {t(`legend.${tone}`)}
                 </li>
               ))}
             </ul>
-          </section>
-        )}
-        <ul className="board-legend" aria-label={t('legendTitle')}>
-          {(['new', 'accepted', 'free'] as const).map((tone) => (
-            <li key={tone}>
-              <svg viewBox="-14 -14 68 68" aria-hidden="true">
-                <FloorPlanShape
-                  type="table"
-                  w={40}
-                  h={40}
-                  shape="round"
-                  tone={tone}
-                  {...(tone === 'accepted' ? { mark: 'check' as const } : {})}
-                />
-              </svg>
-              {t(`legend.${tone}`)}
-            </li>
-          ))}
-        </ul>
+            <p className="meta">{t('hint')}</p>
+          </div>
+        </div>
       </div>
 
       {selectedTableId === null ? null : (
@@ -242,6 +257,7 @@ function TablePanel({
     };
   }, [onClose]);
 
+  const pending = state?.pendingCount ?? 0;
   const facts = [
     spaceName ?? t('panel.offPlan'),
     ...(info?.capacity === null || info?.capacity === undefined
@@ -250,10 +266,19 @@ function TablePanel({
   ].join(' · ');
   return (
     <aside
-      className="board-panel"
+      className={`board-panel${pending > 0 ? ' board-panel--new' : ''}`}
       aria-labelledby="board-panel-title"
       data-testid="board-table-panel"
     >
+      {pending > 0 ? (
+        <p className="board-panel__eyebrow">
+          <Icon name="qr" />
+          <span>{t('panel.newQr')}</span>
+          <Badge tone="warning" dot>
+            {t('panel.newCount', { count: pending })}
+          </Badge>
+        </p>
+      ) : null}
       <header className="board-panel__head">
         <div>
           <h2 id="board-panel-title" ref={heading} tabIndex={-1}>

@@ -1,7 +1,7 @@
 'use client';
 
 import { isTerminal } from '@tableflow/shared';
-import { Badge, Button } from '@tableflow/ui';
+import { Badge, Button, Icon } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { type StaffOrder, type TransitionTarget, isTransitionTarget } from '../../lib/api.ts';
@@ -108,8 +108,12 @@ export function OrderCard({
         ))}
       </ul>
       {order.guestNote === null ? null : (
-        <p>
-          <strong>{t('note')}:</strong> {order.guestNote}
+        <p className="order-note">
+          <Icon name="note" size={18} />
+          <span>
+            <span className="tf-visually-hidden">{t('note')}: </span>
+            {order.guestNote}
+          </span>
         </p>
       )}
       {order.cancelReason === null ? null : (
@@ -117,8 +121,9 @@ export function OrderCard({
           <strong>{t('cancelReason')}:</strong> {order.cancelReason}
         </p>
       )}
-      <p className="meta">
-        {t('total')}: {displayMoney(order.totalGross, order.currency)}
+      <p className="order-card__total">
+        <span>{t('total')}</span>
+        <strong>{displayMoney(order.totalGross, order.currency)}</strong>
       </p>
       {forward.length === 0 && !canCancel && !canAcknowledge ? null : (
         <div className="order-actions">
@@ -130,6 +135,7 @@ export function OrderCard({
                 onMove(order, to);
               }}
             >
+              {to === 'CONFIRMED' ? <Icon name="check" /> : null}
               {t(`action.${to}`)}
             </Button>
           ))}
