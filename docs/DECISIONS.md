@@ -1103,8 +1103,8 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   orders that no published plan places have their own strip. The plans are read
   again on `floor_plan.changed`, live or found by a catch-up or the 15 s polling,
   and after every full reload (`OrdersSync` now tells of events that are not
-  orders, once each). The board and the staff's plan are always dark
-  (`.tf-theme-dark` on the page, tokens in `packages/ui`). After review: a
+  orders, once each). The board and the staff's plan were always dark
+  (`.tf-theme-dark`); since A-191 c they are light like the rest of the app. After review: a
   success is a toast (`Toast`, an always-present polite live region) that moves
   nothing and goes after 3 s, while an error stays until closed; the pill says
   "upravo" under a minute; the panel's cards drop the table badge and are tighter
@@ -1248,7 +1248,8 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   changes: no logic, API, database, permission or flow.
   **Open item:** a manual "Noćni način" for the board alone, later: one class on
   the page that redefines the semantic tokens (surfaces, text, accent, warning),
-  as `.tf-theme-dark` does today; not implemented.
+  (as `.tf-theme-dark` did until phase c) and the `--tf-fp-*` ones; not
+  implemented.
   **Phase b (the guest, Figma 06-11; screenshots `redesign/b-after/`, named as
   the frames):** the menu's bar with the venue and the table as a pill, every
   other page a back arrow ("Meni"), its name and a strip with the venue and the
@@ -1276,6 +1277,30 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   narudžba nije račun" once per screen (the basket and the order in their
   summary, the menu at the bottom), and "Dodano u košaricu" a toast that moves
   nothing and goes after 2 s.
+  **Phase c (the board and the plan as staff see it, Figma 01-04; screenshots
+  `redesign/c-after/`, and 5-9 renewed):** light, like the rest of the app (the
+  board's dark theme and `useDarkTheme` are gone). The board draws its own
+  `AppShell`: the venue and the last refresh on top with "Uživo", the alarm's
+  bell, refresh and the person (`StaffAccount`: initials, name, "Lokali",
+  "Odjava"); on the side "Tlocrt", "Popis" (with the count of new orders) and
+  "Ponuda"; below 85rem (a 1280 px tablet) the side bar is a rail, icon above
+  name. Three `StatCard`s from what the board already has: new orders
+  (amber while any wait), accepted ones, tables with an order. The plan in a
+  card with its tools (spaces, "Čeka prihvat", zoom) and its legend; the floor
+  light as Figma 01 (sand floor, grey rooms, the dark bar, soft tables). The
+  states never by colour alone: a new order amber with a thick edge (3.8:1),
+  a pulsing ring and a pill with the count; accepted green with a tick; free
+  white with a 3.7:1 edge. The alarm as visible as before: amber, the ring
+  (still, not hidden, with less motion), the sound, the pill, the red banner
+  when an order waits too long (`alarm-far.png`: the whole screen at a third of
+  its size, as from 2-3 m; `alarm-reduced-motion.png`). A table's panel as
+  Figma 01/02: "Nova QR narudžba" with the count, amber while something waits,
+  the table, the orders with their lines, the guest's note in amber, the
+  informative total, accept, reject and cancel as the server allows, "Označi
+  kao rasprodano" on a line; two short orders still fit at 1280×800 (the e2e
+  check stands). "Popis" as Figma 03: the two columns, new and accepted, then
+  the finished ones. "Ponuda" as Figma 04: a wide dialog with the products as a
+  table's rows and their switch. Behaviour unchanged.
   **Open items (would change the API, not now):** a note per product (Figma 08;
   the API takes one note per order, up to 280 characters, which the basket
   keeps) and the reason of a cancellation on the guest's page (the guest's view

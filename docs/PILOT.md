@@ -112,9 +112,10 @@ second phone as the guest. Note the device, OS and browser version.
       orders; the board says it is offline; Wi-Fi back on: within 30 s it says
       "Uživo" and shows the order, without a reload. Publish a changed plan
       (platform admin) while it is off: it shows once back.
-- [ ] **New order seen from afar**: from 3 m away, a new table (orange, pill,
-      pulsing ring) is told apart from an accepted one (teal, tick) and a
-      free one, in the venue's real light.
+- [ ] **New order seen from afar**: from 3 m away, a new table (amber with a
+      thick edge, a pill with the count, a pulsing ring) is told apart from an
+      accepted one (green, tick) and a free one (white), on the light board, in
+      the venue's real light (A-191 c; `docs/design/screens/redesign/c-after/alarm-far.png`).
 
 ## Running the pilot
 
