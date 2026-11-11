@@ -1341,47 +1341,12 @@
   text-decoration: none;
 }
 
-/* ---- Admin (desktop first) --------------------------------------------------- */
+/* ---- Venue administration (A-191 d; the frame as the board's, Figma 01/05) --- */
 
-.admin__body {
-  display: grid;
-  grid-template-columns: 14rem 1fr;
-  min-height: calc(100dvh - 4rem);
+.admin-shell .tf-shell__main > * {
+  max-width: 76rem;
 }
-@media (max-width: 52rem) {
-  .admin__body {
-    grid-template-columns: 1fr;
-  }
-}
-.admin__nav {
-  background: var(--tf-surface-2);
-  border-right: 1px solid var(--tf-border);
-  padding: var(--tf-space-5) var(--tf-space-3);
-}
-.admin__nav ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--tf-space-1);
-}
-.admin__nav a {
-  display: flex;
-  align-items: center;
-  min-height: var(--tf-touch);
-  padding: 0 var(--tf-space-3);
-  border-radius: var(--tf-radius);
-  color: var(--tf-text);
-  text-decoration: none;
-}
-.admin__nav a:hover {
-  background: var(--tf-sand-2);
-}
-.admin__nav a[aria-current='page'] {
-  background: var(--tf-accent-soft);
-  color: var(--tf-accent-ink);
-  font-weight: 650;
-}
+/* The platform's pages still use the old main until phase e. */
 .admin__main {
   padding: var(--tf-space-6);
   max-width: 76rem;
@@ -1400,6 +1365,116 @@
 .admin-section__head h2,
 .admin-section__head h3 {
   margin: 0;
+}
+/* The page's own title, as Figma 05's: the display serif, large and light. */
+.admin-title {
+  margin: 0;
+  font-family: var(--tf-font-display);
+  font-size: var(--tf-text-2xl);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+section > .admin-title,
+div > .admin-title:first-child {
+  margin-bottom: var(--tf-space-3);
+}
+.admin-section__head:has(> .admin-title) {
+  margin-bottom: var(--tf-space-3);
+}
+.admin-section > h3,
+.admin-section__head h3 {
+  font-size: var(--tf-text-lg);
+  font-weight: 650;
+}
+/* Filters above a list: one white card, the fields in a row (Figma 05). */
+.form-grid.admin-filters {
+  align-items: end;
+  padding: var(--tf-space-4) var(--tf-space-5);
+  background: var(--tf-surface);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.admin-filters .tf-field > .tf-button {
+  align-self: flex-start;
+}
+/* A group of settings: a white card, its legend as the card's title. */
+.admin-fieldset {
+  padding: var(--tf-space-4) var(--tf-space-5) var(--tf-space-5);
+  background: var(--tf-surface);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+}
+.admin-fieldset > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--tf-space-2);
+  padding: 0;
+  font-size: var(--tf-text-lg);
+  font-weight: 650;
+}
+/* Actions in a table's row: tighter, so a row keeps them on one line where it can. */
+.tf-table .row-actions {
+  gap: var(--tf-space-1);
+}
+.tf-table .row-actions .tf-button {
+  padding-inline: var(--tf-space-3);
+}
+@media (min-width: 82rem) {
+  .tf-table .row-actions {
+    flex-wrap: nowrap;
+  }
+  .tf-table .row-actions .tf-button {
+    white-space: nowrap;
+  }
+}
+/* A menu category: its name, its actions and its products in one card. */
+.admin-category {
+  background: var(--tf-surface);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+  box-shadow: var(--tf-shadow);
+  overflow: hidden;
+}
+.admin-category > .admin-section__head {
+  margin: 0;
+  padding: var(--tf-space-3) var(--tf-space-5);
+}
+.admin-category > .admin-section__head h4 {
+  margin: 0;
+  font-family: var(--tf-font-display);
+  font-size: var(--tf-text-lg);
+  font-weight: 500;
+}
+.admin-category > p {
+  margin: 0;
+  padding: 0 var(--tf-space-5) var(--tf-space-4);
+}
+.admin-category > .tf-table {
+  border: 0;
+  border-top: 1px solid var(--tf-border);
+  border-radius: 0;
+}
+.admin-category .tf-table td:first-child {
+  width: 4.5rem;
+}
+/* A product's own picture, the size of the placeholder beside it. */
+.admin-category .thumb {
+  display: block;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--tf-radius);
+}
+/* Small grey text under a cell's main value ("#5" / its business day). */
+.admin-cell__sub {
+  display: block;
+  font-size: var(--tf-text-xs);
+  font-weight: 400;
+  color: var(--tf-text-muted);
+}
+.tf-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .row-actions {
   display: flex;
@@ -1429,12 +1504,38 @@ fieldset.row-actions {
 }
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
   gap: var(--tf-space-3);
+  margin: var(--tf-space-4) 0;
 }
-.stat {
-  font-size: var(--tf-text-xl);
-  font-weight: 700;
+/* A count as the board's StatCard, kept as <dt>/<dd>: the label with its icon
+   on the left, the value large on the right, a note under the label. */
+.admin-stat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--tf-space-3);
+  row-gap: var(--tf-space-1);
+  box-shadow: var(--tf-shadow);
+}
+.admin-stat__label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--tf-space-3);
+  font-size: var(--tf-text-sm);
+}
+.admin-stat .tf-stat__value {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin: 0;
+  font-size: var(--tf-text-2xl);
+}
+.admin-stat__note {
+  grid-column: 1;
+  margin: 0;
+  padding-left: calc(1.25rem + var(--tf-space-3));
+  font-size: var(--tf-text-xs);
+  color: var(--tf-warning);
 }
 .thumb {
   width: 3rem;
@@ -1462,15 +1563,20 @@ fieldset.row-actions {
   height: 12rem;
 }
 @media print {
-  .admin__nav,
+  .tf-shell__top,
+  .tf-shell__nav,
   .shell-header,
   .ws-banner,
   .ws-tabs,
   .no-print {
     display: none !important;
   }
-  .admin__body {
+  .tf-shell {
     display: block;
+    min-height: 0;
+  }
+  .tf-shell__main {
+    padding: 0;
   }
   body {
     background: var(--tf-print-bg);

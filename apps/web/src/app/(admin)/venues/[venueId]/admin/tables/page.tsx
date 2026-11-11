@@ -88,7 +88,7 @@ export default function TablesPage() {
   return (
     <section>
       <div className="admin-section__head">
-        <h2>{tt('title')}</h2>
+        <h2 className="admin-title">{tt('title')}</h2>
         <div className="row-actions">
           <Link className="tf-button tf-button--secondary" href={routes.printQr(venueId)}>
             {tt('print')}

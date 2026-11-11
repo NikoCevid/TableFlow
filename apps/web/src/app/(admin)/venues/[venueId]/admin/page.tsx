@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Button } from '@tableflow/ui';
+import { Alert, Button, Icon, type IconName } from '@tableflow/ui';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -43,13 +43,13 @@ export default function AdminOverviewPage() {
 
   return (
     <section>
-      <OrderingSwitch />
       <div className="admin-section__head">
-        <h2>{to('title')}</h2>
+        <h2 className="admin-title">{to('title')}</h2>
         <Link className="tf-button tf-button--secondary" href={ADMIN_ROUTES.orders(venueId)}>
           {t('admin.nav.orders')}
         </Link>
       </div>
+      <OrderingSwitch />
       {state.status === 'loading' ? <p role="status">{t('common.loading')}</p> : null}
       {state.status === 'error' ? (
         <Alert tone="danger" live="alert">
@@ -58,9 +58,15 @@ export default function AdminOverviewPage() {
       ) : null}
       {state.status === 'ready' ? (
         <dl className="stat-grid">
-          <Stat label={to('pending')} value={state.value.pending} />
+          <Stat
+            label={to('pending')}
+            value={state.value.pending}
+            icon="bell"
+            attention={state.value.pending !== '0'}
+          />
           <Stat
             label={to('tables')}
+            icon="qr"
             value={String(state.value.tables)}
             note={
               state.value.tablesPaused === 0
@@ -70,6 +76,7 @@ export default function AdminOverviewPage() {
           />
           <Stat
             label={to('products')}
+            icon="offer"
             value={String(state.value.products)}
             note={
               state.value.soldOut === 0
@@ -86,20 +93,30 @@ export default function AdminOverviewPage() {
   );
 }
 
+/** One count, in the look of the board's StatCard, kept as a term and its value. */
 function Stat({
   label,
   value,
+  icon,
   note,
+  attention = false,
 }: {
   readonly label: string;
   readonly value: string;
+  readonly icon: IconName;
   readonly note?: string | undefined;
+  readonly attention?: boolean;
 }) {
   return (
-    <div className="tf-card">
-      <dt>{label}</dt>
-      <dd className="stat">{value}</dd>
-      {note === undefined ? null : <dd className="muted">{note}</dd>}
+    <div className={`tf-stat admin-stat${attention ? ' tf-stat--attention' : ''}`}>
+      <dt className="admin-stat__label">
+        <span className="tf-stat__icon">
+          <Icon name={icon} />
+        </span>
+        {label}
+      </dt>
+      <dd className="tf-stat__value">{value}</dd>
+      {note === undefined ? null : <dd className="admin-stat__note">{note}</dd>}
     </div>
   );
 }

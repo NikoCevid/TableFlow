@@ -72,7 +72,7 @@ export default function StaffPage() {
 
   return (
     <div>
-      <h2>{ts('title')}</h2>
+      <h2 className="admin-title">{ts('title')}</h2>
       {notice === null ? null : (
         <Alert
           tone={notice.ok ? 'success' : 'danger'}

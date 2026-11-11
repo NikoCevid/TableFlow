@@ -114,10 +114,14 @@ export default function AuditPage() {
   return (
     <section>
       <div className="admin-section__head">
-        <h2>{tl('title')}</h2>
+        <h2 className="admin-title">{tl('title')}</h2>
       </div>
       <p className="muted">{tl('intro')}</p>
-      <form className="form-grid admin-section" onSubmit={apply} aria-label={tl('show')}>
+      <form
+        className="form-grid admin-section admin-filters"
+        onSubmit={apply}
+        aria-label={tl('show')}
+      >
         <label className="tf-field">
           <span className="tf-field__label">{tl('family')}</span>
           <select className="tf-select" name="action" defaultValue={filters.action}>

@@ -107,10 +107,14 @@ export default function AdminOrdersPage() {
   return (
     <section>
       <div className="admin-section__head">
-        <h2>{to('title')}</h2>
+        <h2 className="admin-title">{to('title')}</h2>
       </div>
       <p className="muted">{to('notReceipt')}</p>
-      <form className="form-grid admin-section" onSubmit={apply} aria-label={to('filter')}>
+      <form
+        className="form-grid admin-section admin-filters"
+        onSubmit={apply}
+        aria-label={to('filter')}
+      >
         <label className="tf-field">
           <span className="tf-field__label">{to('status')}</span>
           <select className="tf-select" name="status" defaultValue={filters.status}>
@@ -167,7 +171,9 @@ export default function AdminOrdersPage() {
               <th scope="col">{to('time')}</th>
               <th scope="col">{to('table')}</th>
               <th scope="col">{to('status')}</th>
-              <th scope="col">{to('total')}</th>
+              <th scope="col" className="num">
+                {to('total')}
+              </th>
               <th scope="col">{t('common.actions')}</th>
             </tr>
           </thead>
@@ -175,7 +181,7 @@ export default function AdminOrdersPage() {
             {items.map((order) => (
               <tr key={order.id} data-testid="admin-order-row" data-order-number={order.number}>
                 <th scope="row">
-                  #{order.number} <span className="muted">{order.businessDate}</span>
+                  #{order.number} <span className="admin-cell__sub">{order.businessDate}</span>
                 </th>
                 <td>{displayTime(order.createdAt, timeZone)}</td>
                 <td>{order.table.number}</td>
@@ -184,7 +190,7 @@ export default function AdminOrdersPage() {
                     {t(`board.status.${order.status}`)}
                   </Badge>
                 </td>
-                <td>{displayMoney(order.totalGross, order.currency)}</td>
+                <td className="num">{displayMoney(order.totalGross, order.currency)}</td>
                 <td>
                   <Button
                     variant="secondary"

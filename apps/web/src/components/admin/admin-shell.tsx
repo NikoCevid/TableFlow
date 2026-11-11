@@ -1,17 +1,22 @@
 'use client';
 
-import { Alert, Button } from '@tableflow/ui';
+import { Alert, AppShell, Button, Icon, type IconName, Wordmark } from '@tableflow/ui';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ROUTES } from '../../lib/navigation.ts';
 import { can, canAdminister } from '../../lib/admin/permissions.ts';
-import { signOut, useStaffSession } from '../../lib/use-staff-session.ts';
+import { useStaffSession } from '../../lib/use-staff-session.ts';
+import { StaffAccount } from '../staff-shell.tsx';
 import { useErrorText } from '../error-text.tsx';
 import { ADMIN_ROUTES, AdminContext } from './admin-context.tsx';
 
-/** Header, side navigation and the member's context for every admin page (desktop first). */
+/**
+ * The frame of every admin page (A-191 d): the AppShell as on the board, with
+ * the venue on top, the board, "Moj račun" and the person on the right, and the
+ * sections with their icons on the side. The member's context for the pages.
+ */
 export function AdminShell({
   venueId,
   children,
@@ -22,9 +27,7 @@ export function AdminShell({
   const t = useTranslations();
   const errorText = useErrorText();
   const session = useStaffSession();
-  const router = useRouter();
   const pathname = usePathname();
-  const [logoutError, setLogoutError] = useState<unknown>(null);
 
   if (session.status === 'loading') {
     return (
@@ -58,41 +61,53 @@ export function AdminShell({
     );
   }
 
-  const items: { href: string; label: string; show: boolean }[] = [
-    { href: ADMIN_ROUTES.overview(venueId), label: t('admin.nav.overview'), show: true },
+  const items: { href: string; label: string; icon: IconName; show: boolean }[] = [
+    {
+      href: ADMIN_ROUTES.overview(venueId),
+      label: t('admin.nav.overview'),
+      icon: 'plan',
+      show: true,
+    },
     {
       href: ADMIN_ROUTES.menu(venueId),
       label: t('admin.nav.menu'),
+      icon: 'offer',
       show: can(membership, 'menu.write'),
     },
     {
       href: ADMIN_ROUTES.tables(venueId),
       label: t('admin.nav.tables'),
+      icon: 'qr',
       show: can(membership, 'table.write'),
     },
     {
       href: ADMIN_ROUTES.staff(venueId),
       label: t('admin.nav.staff'),
+      icon: 'users',
       show: can(membership, 'member.read'),
     },
     {
       href: ADMIN_ROUTES.settings(venueId),
       label: t('admin.nav.settings'),
+      icon: 'settings',
       show: can(membership, 'venue.update'),
     },
     {
       href: ADMIN_ROUTES.orders(venueId),
       label: t('admin.nav.orders'),
+      icon: 'list',
       show: can(membership, 'order.read'),
     },
     {
       href: ADMIN_ROUTES.analytics(venueId),
       label: t('admin.nav.analytics'),
+      icon: 'chart',
       show: can(membership, 'analytics.read'),
     },
     {
       href: ADMIN_ROUTES.audit(venueId),
       label: t('admin.nav.audit'),
+      icon: 'audit',
       show: can(membership, 'audit.read'),
     },
   ];
@@ -110,59 +125,48 @@ export function AdminShell({
         routes: ADMIN_ROUTES,
       }}
     >
-      <div className="admin">
-        <header className="shell-header">
+      <AppShell
+        className="admin-shell"
+        brand={
+          <Link href={ROUTES.venues} aria-label={t('board.home')}>
+            <Wordmark name="TableFlow" />
+          </Link>
+        }
+        context={
           <h1>
             {membership.venueName} · {t('admin.title')}
           </h1>
-          <Link className="tf-button tf-button--ghost" href={ROUTES.orders(venueId)}>
-            {t('admin.nav.board')}
-          </Link>
-          <Link className="tf-button tf-button--ghost" href={ROUTES.venues}>
-            {t('nav.venues')}
-          </Link>
-          <Link className="tf-button tf-button--ghost" href={ROUTES.account}>
-            {t('nav.account')}
-          </Link>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setLogoutError(null);
-              signOut((path) => {
-                router.replace(path);
-              }).catch(setLogoutError);
-            }}
-          >
-            {t('nav.logout')}
-          </Button>
-        </header>
-        <div className="admin__body">
-          <nav className="admin__nav" aria-label={t('admin.nav.label')}>
-            <ul>
-              {items
-                .filter((item) => item.show)
-                .map((item) => (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      aria-current={pathname === item.href ? 'page' : undefined}
-                    >
-                      {item.label}
-                    </Link>
-                  </li>
-                ))}
-            </ul>
-          </nav>
-          <main id="content" className="admin__main">
-            {logoutError === null ? null : (
-              <Alert tone="danger" live="alert" className="board-notice">
-                {t('nav.logoutFailed')} {errorText(logoutError)}
-              </Alert>
-            )}
-            {children}
-          </main>
-        </div>
-      </div>
+        }
+        actions={
+          <>
+            <Link className="tf-button tf-button--ghost" href={ROUTES.orders(venueId)}>
+              <Icon name="plan" />
+              {t('admin.nav.board')}
+            </Link>
+            <Link className="tf-button tf-button--ghost" href={ROUTES.account}>
+              {t('nav.account')}
+            </Link>
+            <StaffAccount me={me} />
+          </>
+        }
+        navLabel={t('admin.nav.label')}
+        nav={
+          <ul>
+            {items
+              .filter((item) => item.show)
+              .map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} aria-current={pathname === item.href ? 'page' : undefined}>
+                    <Icon name={item.icon} />
+                    <span>{item.label}</span>
+                  </Link>
+                </li>
+              ))}
+          </ul>
+        }
+      >
+        {children}
+      </AppShell>
     </AdminContext.Provider>
   );
 }

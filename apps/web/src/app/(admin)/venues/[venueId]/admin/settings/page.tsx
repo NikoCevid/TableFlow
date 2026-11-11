@@ -32,7 +32,7 @@ export default function SettingsPage() {
   const [result, setResult] = useState<Result | null>(null);
   return (
     <section className="tf-stack">
-      <h2>{t('admin.settings.title')}</h2>
+      <h2 className="admin-title">{t('admin.settings.title')}</h2>
       {result === null ? null : (
         <Alert tone={result.ok ? 'success' : 'danger'} live={result.ok ? 'status' : 'alert'}>
           {result.text}
@@ -147,7 +147,7 @@ function SettingsForm({
 
   return (
     <form className="tf-stack" onSubmit={(e) => void submit(e)} noValidate>
-      <fieldset className="choice-group tf-stack">
+      <fieldset className="choice-group tf-stack admin-fieldset">
         <legend>{ts('general')}</legend>
         <div className="form-grid">
           <TextField
@@ -191,7 +191,7 @@ function SettingsForm({
           />
         </div>
       </fieldset>
-      <fieldset className="choice-group tf-stack">
+      <fieldset className="choice-group tf-stack admin-fieldset">
         <legend>{ts('ordering')}</legend>
         <fieldset className="choice-group">
           <legend>{ts('acceptanceMode')}</legend>
@@ -241,7 +241,7 @@ function SettingsForm({
           />
         </div>
       </fieldset>
-      <fieldset className="choice-group tf-stack">
+      <fieldset className="choice-group tf-stack admin-fieldset">
         <legend>{ts('legal')}</legend>
         <p className="muted">{legal ? ts('legalHint') : ts('legalReadOnly')}</p>
         <div className="form-grid">

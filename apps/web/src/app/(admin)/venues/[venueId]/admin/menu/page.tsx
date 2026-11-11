@@ -1,7 +1,7 @@
 'use client';
 
 import { ApiError } from '@tableflow/api-client';
-import { Alert, Badge, Button } from '@tableflow/ui';
+import { Alert, Badge, Button, ProductImage } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
@@ -107,7 +107,7 @@ export default function MenuPage() {
   return (
     <section>
       <div className="admin-section__head">
-        <h2>{tm('title')}</h2>
+        <h2 className="admin-title">{tm('title')}</h2>
       </div>
       {notice === null ? null : (
         <Alert
@@ -161,7 +161,7 @@ export default function MenuPage() {
               return (
                 <section
                   key={cat.id}
-                  className="admin-section"
+                  className="admin-section admin-category"
                   aria-labelledby={`category-${cat.id}`}
                   data-testid="menu-category"
                 >
@@ -214,7 +214,10 @@ export default function MenuPage() {
                           <tr key={item.id} data-testid="menu-product" data-name={item.name.hr}>
                             <td>
                               {item.imagePath === null ? (
-                                <span className="muted">{tm('noImage')}</span>
+                                <>
+                                  <ProductImage src={null} name={item.name.hr} size="sm" />
+                                  <span className="tf-visually-hidden">{tm('noImage')}</span>
+                                </>
                               ) : (
                                 <img className="thumb" src={apiUrl(item.imagePath)} alt="" />
                               )}

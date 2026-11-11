@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Button } from '@tableflow/ui';
+import { Alert, Button, Chip } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
@@ -34,7 +34,7 @@ export default function AnalyticsPage() {
   return (
     <section>
       <div className="admin-section__head">
-        <h2>{t('admin.analytics.title')}</h2>
+        <h2 className="admin-title">{t('admin.analytics.title')}</h2>
       </div>
       {venue.state.status === 'loading' ? <p role="status">{t('common.loading')}</p> : null}
       {venue.state.status === 'error' ? (
@@ -94,16 +94,15 @@ function Report({ venue }: { readonly venue: Venue }) {
       <div className="tf-card tf-stack">
         <div className="row-actions" role="group" aria-label={ta('period')}>
           {PERIOD_PRESETS.map((name) => (
-            <Button
+            <Chip
               key={name}
-              variant={preset === name ? 'primary' : 'secondary'}
-              aria-pressed={preset === name}
+              pressed={preset === name}
               onClick={() => {
                 choose(name);
               }}
             >
               {ta(`presets.${name}`)}
-            </Button>
+            </Chip>
           ))}
         </div>
         <form
@@ -304,6 +303,7 @@ function Figures({
   );
 }
 
+/** One figure, in the look of the board's StatCard, kept as a term and its value. */
 function Stat({
   label,
   value,
@@ -314,9 +314,9 @@ function Stat({
   readonly testId?: string;
 }) {
   return (
-    <div className="tf-card" data-testid={testId}>
-      <dt>{label}</dt>
-      <dd className="stat">{value}</dd>
+    <div className="tf-stat admin-stat" data-testid={testId}>
+      <dt className="admin-stat__label">{label}</dt>
+      <dd className="tf-stat__value">{value}</dd>
     </div>
   );
 }
