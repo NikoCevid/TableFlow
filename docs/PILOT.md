@@ -91,6 +91,10 @@ with the real devices. Do the list once on an **iPad (Safari)** and once on an
 **Android tablet (Chrome)**, on the venue's Wi-Fi, signed in as a waiter, with a
 second phone as the guest. Note the device, OS and browser version.
 
+- [ ] **Set up as in service**: the tablet on its charger, automatic lock
+      (auto-lock / screen timeout) **off** in the system settings. iOS and
+      Android silence the alarm's sound once the screen locks, so a locked
+      tablet misses orders without a sound. Every check below runs this way.
 - [ ] **Touch**: a tap on a table opens its panel at once; a tap on the plan
       or the X closes it; buttons react to the first tap (no double tap, no
       zoom of the page); nothing on the plan moves when dragged.
@@ -116,6 +120,13 @@ second phone as the guest. Note the device, OS and browser version.
       thick edge, a pill with the count, a pulsing ring) is told apart from an
       accepted one (green, tick) and a free one (white), on the light board, in
       the venue's real light (A-191 c; `docs/design/screens/redesign/c-after/alarm-far.png`).
+- [ ] **Alarm heard in a noisy venue**: during busy hours (music, guests,
+      the coffee machine), with the volume as staff leave it, the alarm's
+      beep is heard from 2–3 m by a waiter who is not looking at the tablet.
+- [ ] **Plan readable from 2–3 m, in both lights**: table numbers and the
+      three states (new, accepted, free) are read from 2–3 m once in daylight
+      (sun on or near the screen, as where the tablet stands) and once in the
+      venue's evening light (dimmed lamps, as in service).
 
 ## Running the pilot
 
