@@ -158,6 +158,20 @@ test.describe.serial('venue administration (manager)', () => {
     await expect(row.getByText('Pauzirano', { exact: true })).toBeVisible();
   });
 
+  test('printing the QR codes prints the sheet only, without the frame (A-191 e)', async () => {
+    await page.goto(`${adminUrl}/tables/print`);
+    await expect(page.locator('.qr-card').first()).toBeVisible();
+    await expect(page.getByRole('banner')).toBeVisible();
+    await page.emulateMedia({ media: 'print' });
+    try {
+      await expect(page.getByRole('banner')).toBeHidden();
+      await expect(page.getByRole('navigation', { name: 'Administracija lokala' })).toBeHidden();
+      await expect(page.locator('.qr-card').first()).toBeVisible();
+    } finally {
+      await page.emulateMedia({ media: 'screen' });
+    }
+  });
+
   test('staff: invite (only roles the manager may give), accept, change password, disable', async ({
     browser,
   }) => {

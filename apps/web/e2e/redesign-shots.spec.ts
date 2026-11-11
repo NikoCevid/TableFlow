@@ -20,13 +20,17 @@ import {
  * Screenshots for the redesign's before/after review (A-191), not a test of
  * behaviour: skipped unless REDESIGN_SHOTS names the folder to write to
  * (docs/design/screens/redesign/<REDESIGN_SHOTS>/), optionally only the sets in
- * REDESIGN_SETS (comma separated: auth, guest, board, admin, platform). Staff
- * screens on a 1366×1024 tablet, guest screens on a 390×844 phone.
+ * REDESIGN_SETS (comma separated: auth, guest, board, admin, platform, narrow,
+ * print). Staff screens on a 1366×1024 tablet, guest screens on a 390×844
+ * phone; `narrow` takes the staff screens again at 1280×800 and 1024×768 (a
+ * tablet held sideways), `print` the QR sheet as it prints.
  *
  *   REDESIGN_SHOTS=a-before REDESIGN_SETS=auth,guest pnpm exec playwright test --project shots
  */
 const folder = process.env.REDESIGN_SHOTS;
-const sets = new Set((process.env.REDESIGN_SETS ?? 'auth,guest,board,admin,platform').split(','));
+const sets = new Set(
+  (process.env.REDESIGN_SETS ?? 'auth,guest,board,admin,platform,narrow,print').split(','),
+);
 test.skip(folder === undefined, 'REDESIGN_SHOTS is not set');
 test.describe.configure({ mode: 'serial' });
 
@@ -275,11 +279,132 @@ test('platform', async ({ browser }) => {
     ['/platform', 'platform-list'],
     ['/platform/new', 'platform-wizard'],
     [`/platform/venues/${venueId}`, 'platform-workspace'],
+    [`/platform/venues/${venueId}/menu`, 'platform-workspace-menu'],
+    [`/platform/venues/${venueId}/tables`, 'platform-workspace-tables'],
     [`/platform/venues/${venueId}/floor-plans`, 'platform-editor'],
+    [`/platform/venues/${venueId}/staff`, 'platform-workspace-staff'],
+    [`/platform/venues/${venueId}/settings`, 'platform-workspace-settings'],
   ] as const) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await shoot(page, name);
   }
+  await page.context().close();
+});
+
+/** A staff page at a given size (the `narrow` set). */
+async function sized(browser: Browser, width: number, height: number): Promise<Page> {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    hasTouch: true,
+    baseURL: WEB_ORIGIN,
+    locale: 'hr-HR',
+    timezoneId: 'Europe/Zagreb',
+  });
+  return context.newPage();
+}
+
+const NARROW = [
+  [1280, 800],
+  [1024, 768],
+] as const;
+
+/**
+ * The board, the administration and the platform at 1280×800 and 1024×768: the
+ * plan with a table's panel open (two spaces' chips, the waiting pill and the
+ * zoom in one row), the list, and the widest admin and platform pages.
+ */
+test('narrow', async ({ browser }) => {
+  test.skip(!sets.has('narrow'));
+  const venueId = await demoVenueId();
+  await clearBoard(venueId);
+  const owner = await extraUser('owner', `narrow${String(Date.now())}`);
+  const waiter = await staffApi(seed.waiter);
+  const response = await waiter.api.get(`${API}/venues/${venueId}/floor-plans`);
+  const body = (await response.json()) as {
+    plans: { document: { elements: { type: string; tableId?: string }[] } }[];
+    tables: { id: string; number: string }[];
+  };
+  const placed = new Set(
+    body.plans.flatMap((plan) => plan.document.elements.map((element) => element.tableId)),
+  );
+  const fresh = body.tables.find((table) => placed.has(table.id));
+  await waiter.api.dispose();
+  if (fresh === undefined) throw new Error('a placed table is needed');
+  const guest = await Guest.seatAt(await rotateCode(venueId, fresh.id));
+  try {
+    await guest.order(2);
+    await guest.order(1, 'Bez šećera, molim.');
+    for (const [width, height] of NARROW) {
+      const size = `${String(width)}x${String(height)}`;
+      const board = await sized(browser, width, height);
+      await openBoardAsWaiter(board, true, 'plan');
+      const table = board
+        .getByTestId('plan-canvas')
+        .locator(`[data-type="table"][data-number="${fresh.number}"]`);
+      await expect(table.locator('.tf-fp-table--new')).toHaveCount(1);
+      await table.click();
+      await expect(board.getByTestId('board-table-panel')).toBeVisible();
+      await shoot(board, `board-plan-panel-${size}`);
+      await board.getByTestId('board-table-panel').getByRole('button', { name: 'Zatvori' }).click();
+      await board
+        .getByRole('group', { name: 'Prikaz' })
+        .getByRole('button', { name: 'Popis' })
+        .click();
+      await expect(board.locator('[data-column="PENDING"]')).toBeVisible();
+      await shoot(board, `board-list-${size}`);
+      await board.context().close();
+
+      const admin = await sized(browser, width, height);
+      await signIn(admin, owner.email);
+      await expect(admin).toHaveURL(/\/venues$/);
+      for (const [path, name] of [
+        ['', 'admin-overview'],
+        ['/menu', 'admin-menu'],
+        ['/tables', 'admin-tables'],
+        ['/staff', 'admin-staff'],
+        ['/orders', 'admin-orders'],
+      ] as const) {
+        await admin.goto(`/venues/${venueId}/admin${path}`);
+        await expect(admin.getByRole('heading', { level: 1 })).toBeVisible();
+        await shoot(admin, `${name}-${size}`);
+      }
+      await admin.context().close();
+
+      // A platform administrator sets up the second factor at the first sign-in.
+      const platform = await extraUser('platform', `narrow${String(width)}${String(Date.now())}`);
+      const consolePage = await sized(browser, width, height);
+      await signIn(consolePage, platform.email);
+      await enrolMfa(consolePage);
+      for (const [path, name] of [
+        ['/platform', 'platform-list'],
+        [`/platform/venues/${venueId}/menu`, 'platform-workspace-menu'],
+        [`/platform/venues/${venueId}/floor-plans`, 'platform-editor'],
+      ] as const) {
+        await consolePage.goto(path);
+        await expect(consolePage.getByRole('heading', { level: 1 })).toBeVisible();
+        await shoot(consolePage, `${name}-${size}`);
+      }
+      await consolePage.context().close();
+    }
+  } finally {
+    await guest.dispose();
+  }
+});
+
+/** The QR sheet as it prints, from the administration and from the workspace. */
+test('print', async ({ browser }) => {
+  test.skip(!sets.has('print'));
+  const venueId = await demoVenueId();
+  const owner = await extraUser('owner', `print${String(Date.now())}`);
+  const page = await device(browser, 'tablet');
+  await signIn(page, owner.email);
+  await expect(page).toHaveURL(/\/venues$/);
+  await page.goto(`/venues/${venueId}/admin/tables/print`);
+  await expect(page.locator('.qr-card').first()).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('banner')).toBeHidden();
+  await expect(page.getByRole('navigation', { name: 'Administracija lokala' })).toBeHidden();
+  await shoot(page, 'print-qr-admin', true);
   await page.context().close();
 });
