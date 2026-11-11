@@ -199,19 +199,21 @@ describe('the worker role itself', () => {
 
 describe('tf_uuidv7()', () => {
   it('produces version-7, RFC 4122 variant UUIDs carrying the current time, all different', async () => {
-    const before = Date.now();
-    const result = await db.owner.query<{ id: string }>(
-      'SELECT tf_uuidv7()::text AS id FROM generate_series(1, 2000)',
+    // The time is compared with the DATABASE's clock, read in the same row: the
+    // database may run in a container whose clock is not this process's (WSL2
+    // drifts by seconds), so Date.now() here proves nothing about tf_uuidv7().
+    const result = await db.owner.query<{ id: string; db_millis: number }>(
+      `SELECT tf_uuidv7()::text AS id,
+              (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS db_millis
+         FROM generate_series(1, 2000)`,
     );
-    const after = Date.now();
     const ids = result.rows.map((row) => row.id);
     expect(new Set(ids).size).toBe(2000);
-    for (const id of ids) {
+    for (const { id, db_millis: dbMillis } of result.rows) {
       expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       const millis = Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16);
-      // The database clock and this process's clock are the same machine's.
-      expect(millis).toBeGreaterThanOrEqual(before - 1000);
-      expect(millis).toBeLessThanOrEqual(after + 1000);
+      expect(millis).toBeGreaterThanOrEqual(dbMillis - 1000);
+      expect(millis).toBeLessThanOrEqual(dbMillis + 1000);
     }
   });
 });

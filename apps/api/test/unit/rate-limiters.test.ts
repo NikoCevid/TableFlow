@@ -100,7 +100,18 @@ describe('RedisRateLimiter', () => {
     const k = key();
     expect((await limiter.hit(k, 1, 1)).allowed).toBe(true);
     expect((await limiter.hit(k, 1, 1)).allowed).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+    // The window is Redis's expiry, measured by REDIS's clock; a timer of this
+    // process measures something else (Redis may run in a VM whose clock drifts
+    // or is stepped, as WSL2's is). So wait until Redis's own time passes it.
+    const expiresAt = Number(await redis.call('PEXPIRETIME', `tf:test:rl:${k}`));
+    expect(expiresAt).toBeGreaterThan(0);
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      const [seconds, micros] = await redis.time();
+      if (Number(seconds) * 1000 + Number(micros) / 1000 > expiresAt) break;
+      if (Date.now() > deadline) throw new Error('the window did not end within 5 s');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     expect((await limiter.hit(k, 1, 1)).allowed).toBe(true);
   });
 

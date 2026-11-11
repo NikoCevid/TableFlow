@@ -195,7 +195,10 @@ test.describe('failures', () => {
     expect((await scan(fresh)).status).toBe(201);
 
     // Rotated with a grace period: both work until it ends, then only the new one.
-    const newest = await rotateCode(venueId, tableId, 60);
+    // The rotation is dated 10 minutes back, so that the grace period below ends
+    // 10 minutes in the past: the API checks it by its own clock, not the
+    // database's, and the two may differ by seconds (WSL2).
+    const newest = await rotateCode(venueId, tableId, 60, 10);
     expect((await scan(fresh)).status).toBe(201);
     expect((await scan(newest)).status).toBe(201);
     // The grace period runs out (the code stays ROTATED; only its time passes).

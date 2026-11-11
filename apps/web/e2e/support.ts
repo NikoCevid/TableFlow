@@ -295,11 +295,16 @@ export async function extraUser(
  * rotation makes, in one transaction: the old code ROTATED (still valid until
  * the grace period ends, if one is given; without one, older codes still in a
  * grace period end too), a new one ACTIVE. Answers the new token.
+ *
+ * `rotatedMinutesAgo` dates the rotation back (the database's clock), so a test
+ * can end the grace period clearly in the past: the API judges it by its OWN
+ * clock, which may differ from the database's by seconds (WSL2).
  */
 export async function rotateCode(
   venueId: string,
   tableId: string,
   graceMinutes: number | null = null,
+  rotatedMinutesAgo = 0,
 ): Promise<string> {
   const token = randomToken();
   const client = new pg.Client({ connectionString: e2eEnv().DATABASE_MIGRATION_URL });
@@ -315,11 +320,11 @@ export async function rotateCode(
     }
     await client.query(
       `UPDATE qr_codes
-          SET status = 'ROTATED', rotated_at = now(),
+          SET status = 'ROTATED', rotated_at = now() - make_interval(mins => $3::int),
               grace_until = CASE WHEN $2::int IS NULL THEN NULL
                                  ELSE now() + make_interval(mins => $2::int) END
         WHERE table_id = $1 AND status = 'ACTIVE'`,
-      [tableId, graceMinutes],
+      [tableId, graceMinutes, rotatedMinutesAgo],
     );
     await client.query(
       `INSERT INTO qr_codes (id, venue_id, table_id, token_hash, token_prefix)
