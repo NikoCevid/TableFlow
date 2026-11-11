@@ -250,8 +250,12 @@ test('admin', async ({ browser }) => {
   for (const [path, name] of [
     ['', 'admin-overview'],
     ['/menu', 'admin-menu'],
-    ['/orders', 'admin-orders'],
+    ['/tables', 'admin-tables'],
     ['/staff', 'admin-staff'],
+    ['/settings', 'admin-settings'],
+    ['/orders', 'admin-orders'],
+    ['/analytics', 'admin-analytics'],
+    ['/audit', 'admin-audit'],
   ] as const) {
     await page.goto(`/venues/${venueId}/admin${path}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
