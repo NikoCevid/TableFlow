@@ -22,6 +22,7 @@ export interface DialogProps {
    */
   readonly variant?: 'default' | 'sheet';
   readonly media?: ReactNode;
+  readonly className?: string;
 }
 
 /**
@@ -39,6 +40,7 @@ export function Dialog({
   focusTitle = false,
   variant = 'default',
   media,
+  className,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -64,7 +66,9 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={variant === 'sheet' ? 'tf-dialog tf-dialog--sheet' : 'tf-dialog'}
+      className={['tf-dialog', variant === 'sheet' ? 'tf-dialog--sheet' : '', className]
+        .filter(Boolean)
+        .join(' ')}
       aria-labelledby={titleId}
       onClose={() => {
         if (wanted.current) onClose();

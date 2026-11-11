@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
  * The frame of the staff's screens (A-191): a top bar (brand, where you are,
  * status and the user's actions), a side bar of sections and the page. Only
  * layout: the apps bring the links (with their own names and `aria-current`).
- * Below 64rem the side bar goes above the page as a row that scrolls.
+ * Below 64rem the side bar goes above the page as a row that scrolls. A
+ * section can be a link or a button (`tf-shell__item`, pressed or current).
  */
 export function AppShell({
   brand,
@@ -13,6 +14,8 @@ export function AppShell({
   nav,
   navLabel,
   navFoot,
+  rail = false,
+  className,
   children,
 }: {
   /** The product's mark, usually a link home. */
@@ -26,10 +29,21 @@ export function AppShell({
   readonly navLabel?: string;
   /** Under the sections, at the bottom of the side bar. */
   readonly navFoot?: ReactNode;
+  /** Below 85rem the side bar narrows to a rail: each section's icon above its name. */
+  readonly rail?: boolean;
+  readonly className?: string;
   readonly children: ReactNode;
 }) {
+  const classes = [
+    'tf-shell',
+    nav === undefined ? 'tf-shell--bare' : '',
+    rail ? 'tf-shell--rail' : '',
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
-    <div className={nav === undefined ? 'tf-shell tf-shell--bare' : 'tf-shell'}>
+    <div className={classes}>
       <header className="tf-shell__top">
         <div className="tf-shell__brand">{brand}</div>
         {context === undefined ? null : <div className="tf-shell__context">{context}</div>}
