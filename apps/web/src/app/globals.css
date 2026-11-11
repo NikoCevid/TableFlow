@@ -195,6 +195,23 @@
 .board-stats .tf-stat {
   padding: var(--tf-space-3) var(--tf-space-4);
 }
+/* A label stays on one line down to 1280 px ("Stolovi s narudžbom", A-191
+   e); on a 1024 px tablet the card is too narrow for it and the label wraps
+   between words rather than run under the count. */
+@media (min-width: 72.01rem) {
+  .board-stats .tf-stat__label {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 85rem) {
+  .board-stats .tf-stat {
+    gap: var(--tf-space-2);
+    padding: var(--tf-space-3);
+  }
+  .board-stats .tf-stat__icon {
+    display: none;
+  }
+}
 
 .board-bar {
   display: flex;
@@ -481,14 +498,37 @@
   border-radius: var(--tf-radius-xl);
   background: var(--tf-surface);
 }
+/* One row, always (A-191 e): the spaces narrow and, if they still do not fit,
+   scroll sideways; the waiting pill and the zoom keep their place. */
 .board-plan__tools {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--tf-space-2);
+  min-width: 0;
+}
+.board-plan__tools > .board-spaces {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  /* Room for the focus ring inside the scrolling strip. */
+  padding: 0.25rem;
+  margin: -0.25rem;
+}
+.board-plan__tools .board-space {
+  flex: none;
+  padding: 0 var(--tf-space-3);
+}
+.board-plan__tools .board-waiting {
+  flex: none;
+  white-space: nowrap;
 }
 .board-plan__zoom {
   display: flex;
+  flex: none;
   gap: var(--tf-space-1);
 }
 .board-plan__stage {
@@ -1343,12 +1383,8 @@
 
 /* ---- Venue administration (A-191 d; the frame as the board's, Figma 01/05) --- */
 
-.admin-shell .tf-shell__main > * {
-  max-width: 76rem;
-}
-/* The platform's pages still use the old main until phase e. */
-.admin__main {
-  padding: var(--tf-space-6);
+.admin-shell .tf-shell__main > *,
+.platform-shell .tf-shell__main > * {
   max-width: 76rem;
 }
 .admin-section {
@@ -1567,7 +1603,6 @@ fieldset.row-actions {
   .tf-shell__nav,
   .shell-header,
   .ws-banner,
-  .ws-tabs,
   .no-print {
     display: none !important;
   }
@@ -1922,14 +1957,18 @@ fieldset.row-actions {
   stroke: var(--tf-fp-select);
 }
 
+/* Narrower side panels below 1100 px, when unlocked; a locked plan keeps its
+   one column (this rule once overrode it, squeezing the plan into 9.5rem). */
 @media (max-width: 1100px) {
-  .fp-body {
+  .fp-body:not(.fp-body--locked) {
     grid-template-columns: 9.5rem minmax(0, 1fr) 15rem;
   }
 }
 
+/* Only while the editor shows one table's code: otherwise this hid every
+   printed page, the QR sheet of the administration too (A-191 e). */
 @media print {
-  body * {
+  body:has(.qr-print) * {
     visibility: hidden;
   }
   .qr-print,
@@ -1970,53 +2009,20 @@ fieldset.row-actions {
   gap: var(--tf-space-3);
   margin-top: var(--tf-space-3);
 }
-.ws {
-  display: flex;
-  flex-direction: column;
-  min-height: 100dvh;
-}
+/* "Uređujete … kao administrator platforme": above every page of the
+   workspace, amber, so it is never mistaken for the venue's own admin. */
 .ws-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--tf-space-2);
-  padding: var(--tf-space-2) var(--tf-space-4);
+  margin-bottom: var(--tf-space-5);
+  padding: var(--tf-space-2) var(--tf-space-2) var(--tf-space-2) var(--tf-space-4);
   background: var(--tf-warning-soft);
-  border-bottom: 2px solid var(--tf-warning);
-}
-.ws-tabs {
-  border-bottom: 1px solid var(--tf-border);
-  background: var(--tf-surface);
-}
-.ws-tabs ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--tf-space-1);
-  margin: 0;
-  padding: var(--tf-space-2) var(--tf-space-4);
-  list-style: none;
-}
-.ws-tabs a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tf-touch);
-  padding: 0 var(--tf-space-4);
-  border-radius: 999px;
-  color: var(--tf-text);
-  font-weight: 600;
-  text-decoration: none;
-}
-.ws-tabs a[aria-current='page'] {
-  background: var(--tf-accent);
-  color: var(--tf-accent-text);
-}
-.ws-main {
-  flex: 1;
-  min-height: 0;
-  padding: var(--tf-space-5);
-  max-width: 80rem;
-  width: 100%;
+  border: 1px solid var(--tf-warning-line);
+  border-left: 4px solid var(--tf-warning);
+  border-radius: var(--tf-radius-lg);
 }
 .ws-last {
   margin: var(--tf-space-3) 0 var(--tf-space-4);

@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
  * The frame of the staff's screens (A-191): a top bar (brand, where you are,
  * status and the user's actions), a side bar of sections and the page. Only
  * layout: the apps bring the links (with their own names and `aria-current`).
- * Below 64rem the side bar goes above the page as a row that scrolls. A
+ * Below 64rem the side bar goes above the page as a row that scrolls (a rail
+ * shell keeps its rail down to 48rem, for a 1024 px tablet held sideways). A
  * section can be a link or a button (`tf-shell__item`, pressed or current).
  */
 export function AppShell({

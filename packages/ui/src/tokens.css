@@ -920,8 +920,10 @@ textarea.tf-input {
   min-width: 0;
   padding: var(--tf-space-6);
 }
-/* A narrower rail below 85rem (a 1280 px tablet): icon above its name. */
-@media (min-width: 64.01rem) and (max-width: 85rem) {
+/* A narrower rail below 85rem (a 1280 px tablet, and a 1024 px one held
+   sideways, where a row of sections would cost the plan its height): icon
+   above its name. */
+@media (min-width: 48.01rem) and (max-width: 85rem) {
   .tf-shell--rail {
     grid-template-columns: 6.5rem minmax(0, 1fr);
   }
@@ -943,30 +945,59 @@ textarea.tf-input {
   }
 }
 @media (max-width: 64rem) {
-  .tf-shell {
+  .tf-shell:not(.tf-shell--rail) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'top'
       'nav'
       'main';
   }
-  .tf-shell__nav {
+  .tf-shell:not(.tf-shell--rail) .tf-shell__nav {
     flex-direction: row;
     padding: var(--tf-space-2) var(--tf-space-4);
     border-right: 0;
     border-bottom: 1px solid var(--tf-border);
     overflow-x: auto;
   }
-  .tf-shell__nav ul {
+  .tf-shell:not(.tf-shell--rail) .tf-shell__nav ul {
     grid-auto-flow: column;
   }
-  .tf-shell__nav a {
+  .tf-shell:not(.tf-shell--rail) .tf-shell__nav a {
     white-space: nowrap;
   }
-  .tf-shell__nav-foot {
+  .tf-shell:not(.tf-shell--rail) .tf-shell__nav-foot {
     display: none;
   }
-  .tf-shell__main {
+  .tf-shell:not(.tf-shell--rail) .tf-shell__main {
+    padding: var(--tf-space-5) var(--tf-space-4);
+  }
+}
+
+@media (max-width: 48rem) {
+  .tf-shell--rail {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'top'
+      'nav'
+      'main';
+  }
+  .tf-shell--rail .tf-shell__nav {
+    flex-direction: row;
+    padding: var(--tf-space-2) var(--tf-space-4);
+    border-right: 0;
+    border-bottom: 1px solid var(--tf-border);
+    overflow-x: auto;
+  }
+  .tf-shell--rail .tf-shell__nav ul {
+    grid-auto-flow: column;
+  }
+  .tf-shell--rail .tf-shell__nav a {
+    white-space: nowrap;
+  }
+  .tf-shell--rail .tf-shell__nav-foot {
+    display: none;
+  }
+  .tf-shell--rail .tf-shell__main {
     padding: var(--tf-space-5) var(--tf-space-4);
   }
 }
