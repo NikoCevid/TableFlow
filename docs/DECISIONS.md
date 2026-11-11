@@ -1301,6 +1301,22 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   check stands). "Popis" as Figma 03: the two columns, new and accepted, then
   the finished ones. "Ponuda" as Figma 04: a wide dialog with the products as a
   table's rows and their switch. Behaviour unchanged.
+  **Phase d (the venue's administration, Figma 01/05 for the frame, 04/05 for
+  lists; screenshots `redesign/d-after/`, all eight pages):** the same
+  `AppShell` as the board: the word mark, "{venue} · Administracija" (the
+  same `h1`), "Ploča za konobare", "Moj račun" and the person (`StaffAccount`:
+  "Lokali", "Odjava"); the sections on the side with their icons, as before
+  shown by permission. Each page's title in Lora (`.admin-title`); the counts
+  of "Pregled" and "Analitika" as the board's cards, still a `<dl>`; the
+  period's presets as chips; filters above a list in one card
+  (`.admin-filters`); a menu category as a card with its products' rows and a
+  picture or the placeholder (`ProductImage`, "Bez slike" kept for screen
+  readers); orders with the business day under the number and totals to the
+  right; settings' groups as cards; a row's actions on one line from 82rem.
+  The platform's workspace reuses Meni, Stolovi i QR, Zaposlenici and Postavke,
+  so their content looks the same there; its frame is phase e. Not taken
+  from 05: payments, receipts, tax, export, "Print receipt". Behaviour,
+  texts and accessible names unchanged.
   **Open items (would change the API, not now):** a note per product (Figma 08;
   the API takes one note per order, up to 280 characters, which the basket
   keeps) and the reason of a cancellation on the guest's page (the guest's view
