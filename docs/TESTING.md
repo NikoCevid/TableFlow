@@ -106,12 +106,29 @@ and rely on the schema drift test. Do not set these variables in CI.
 
 ## Clock drift on Windows (WSL2)
 
-`packages/database/test/worker.test.ts` "tf_uuidv7()" compares the database's
-clock with the test process's, within one second. On Windows, PostgreSQL in a
-WSL2 container can drift from the Windows clock under load (measured here: about
-30 ms every 300 ms, over a second during a full run), and the test fails locally
-while CI passes. Nothing is wrong with the code: run `wsl --shutdown`, start
-Docker Desktop again and run the tests anew.
+On Windows, PostgreSQL and Redis in WSL2 containers run on a clock that can
+differ from the Windows process of the tests by seconds (measured 2026-11-11:
+both about 1.3 s behind). Tests therefore never compare a container's time
+with `Date.now()` of the test or the API (fixed in `54709af`):
+
+- `tf_uuidv7()` (`packages/database/test/worker.test.ts`): the UUID's time
+  against `clock_timestamp()` read by the database in the same row;
+- "the window really ends" (`apps/api/test/unit/rate-limiters.test.ts`):
+  waits until Redis's own `TIME` passes the key's `PEXPIRETIME`;
+- the replaced QR code with a grace period (`apps/web/e2e/failure.spec.ts`):
+  the rotation is dated 10 minutes back (`rotateCode(..., rotatedMinutesAgo)`),
+  so the grace period ends clearly in the past by the API's clock too.
+
+A new test that needs "now" asks the service that keeps the time.
+
+## Known intermittent tests
+
+- `packages/database/test/test-database.test.ts` "drops the database even
+  while a runtime-role session is still on its way out" (noted 2026-11-11):
+  under the full `pnpm check` it once ran into the 30 s test timeout
+  (`DROP DATABASE` waiting while the other suites create and drop theirs).
+  It passes alone and in the next full runs. Not changed; if it fails, run
+  the suite again, and look into it if it fails twice in a row.
 
 ## Local database without Docker
 
