@@ -4,6 +4,7 @@ import { Alert } from '@tableflow/ui';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useErrorText } from '../../../../components/error-text.tsx';
+import { PlatformFrame } from '../../../../components/platform/platform-frame.tsx';
 import { VenueWizard } from '../../../../components/platform/venue-wizard.tsx';
 import { ROUTES } from '../../../../lib/navigation.ts';
 import { useStaffSession } from '../../../../lib/use-staff-session.ts';
@@ -38,16 +39,15 @@ export default function NewVenuePage() {
     );
   }
   return (
-    <div className="admin">
-      <header className="shell-header">
-        <h1>{t('platform.wizard.title')}</h1>
+    <PlatformFrame
+      title={t('platform.wizard.title')}
+      actions={
         <Link className="tf-button tf-button--ghost" href={ROUTES.platform}>
           {t('platform.workspace.back')}
         </Link>
-      </header>
-      <main id="content" className="admin__main">
-        <VenueWizard />
-      </main>
-    </div>
+      }
+    >
+      <VenueWizard />
+    </PlatformFrame>
   );
 }

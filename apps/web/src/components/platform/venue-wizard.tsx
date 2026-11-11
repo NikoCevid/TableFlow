@@ -98,7 +98,9 @@ export function VenueWizard() {
       ) : null}
       {step === 'menu' ? (
         <section className="tf-card tf-stack" aria-labelledby="wizard-menu">
-          <h2 id="wizard-menu">{tw('step.menu')}</h2>
+          <h2 id="wizard-menu" className="admin-title">
+            {tw('step.menu')}
+          </h2>
           <p className="muted">{tw('menuIntro')}</p>
           <MenuCopyForm
             venueId={venueId}
@@ -121,7 +123,9 @@ export function VenueWizard() {
           aria-labelledby="wizard-done"
           data-testid="wizard-done"
         >
-          <h2 id="wizard-done">{tw('doneTitle', { name: venue.name })}</h2>
+          <h2 id="wizard-done" className="admin-title">
+            {tw('doneTitle', { name: venue.name })}
+          </h2>
           <ul>
             <li>
               {owner === null
@@ -197,7 +201,9 @@ function VenueStep({
 
   return (
     <section className="tf-card tf-stack" aria-labelledby="wizard-venue">
-      <h2 id="wizard-venue">{tw('step.venue')}</h2>
+      <h2 id="wizard-venue" className="admin-title">
+        {tw('step.venue')}
+      </h2>
       <form className="tf-stack" onSubmit={submit} noValidate>
         <div className="form-grid">
           <TextField
@@ -298,7 +304,9 @@ function OwnerStep({
 
   return (
     <section className="tf-card tf-stack" aria-labelledby="wizard-owner">
-      <h2 id="wizard-owner">{tw('step.owner')}</h2>
+      <h2 id="wizard-owner" className="admin-title">
+        {tw('step.owner')}
+      </h2>
       <p className="muted">{tw('ownerIntro', { name: venue.name })}</p>
       {created === null ? null : (
         <Alert tone="success" live="status">

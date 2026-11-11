@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
+import { PlatformFrame } from '../../../components/platform/platform-frame.tsx';
 import { useResource } from '../../../lib/admin/use-resource.ts';
 import { api, call } from '../../../lib/api.ts';
 import { displayDateTime } from '../../../lib/format.ts';
@@ -73,117 +74,120 @@ function PlatformAdmin() {
   const venues = state.status === 'ready' ? state.value.slice(0, PAGE) : [];
   const hasNext = state.status === 'ready' && state.value.length > PAGE;
   return (
-    <div className="admin">
-      <header className="shell-header">
-        <h1>{tp('console')}</h1>
-        <Link className="tf-button tf-button--ghost" href={ROUTES.venues}>
-          {t('nav.venues')}
-        </Link>
-        <Link className="tf-button tf-button--ghost" href={ROUTES.account}>
-          {t('nav.account')}
-        </Link>
-      </header>
-      <main id="content" className="admin__main">
-        <section className="admin-section" aria-labelledby="platform-venues">
-          <div className="admin-section__head">
-            <h2 id="platform-venues">{tp('venues')}</h2>
-            <Link className="tf-button tf-button--primary" href={ROUTES.platformNew}>
-              {tp('wizard.add')}
-            </Link>
-          </div>
-          <form
-            className="platform-search"
-            role="search"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setQuery(formText(new FormData(event.currentTarget), 'q').trim());
-              setPage(0);
-            }}
-          >
-            <TextField label={tp('search')} name="q" type="search" defaultValue={query} />
-            <Button type="submit" variant="secondary">
-              {tp('searchButton')}
-            </Button>
-          </form>
-          {state.status === 'loading' ? <p role="status">{t('common.loading')}</p> : null}
-          {state.status === 'error' ? (
-            <Alert tone="danger" live="alert">
-              {errorText(state.error)}
-            </Alert>
-          ) : null}
-          {state.status === 'ready' && venues.length === 0 ? (
-            <p>{query === '' ? tp('empty') : tp('noneFound')}</p>
-          ) : null}
-          {venues.length > 0 ? (
-            <table className="tf-table">
-              <thead>
-                <tr>
-                  <th scope="col">{tp('name')}</th>
-                  <th scope="col">{tp('cityColumn')}</th>
-                  <th scope="col">{tp('status')}</th>
-                  <th scope="col">{tp('tables')}</th>
-                  <th scope="col">{tp('plan')}</th>
-                  <th scope="col">{tp('addedAt')}</th>
-                  <th scope="col">{t('common.actions')}</th>
+    <PlatformFrame
+      title={tp('console')}
+      actions={
+        <>
+          <Link className="tf-button tf-button--ghost" href={ROUTES.venues}>
+            {t('nav.venues')}
+          </Link>
+          <Link className="tf-button tf-button--ghost" href={ROUTES.account}>
+            {t('nav.account')}
+          </Link>
+        </>
+      }
+    >
+      <section className="admin-section" aria-labelledby="platform-venues">
+        <div className="admin-section__head">
+          <h2 id="platform-venues" className="admin-title">
+            {tp('venues')}
+          </h2>
+          <Link className="tf-button tf-button--primary" href={ROUTES.platformNew}>
+            {tp('wizard.add')}
+          </Link>
+        </div>
+        <form
+          className="platform-search"
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setQuery(formText(new FormData(event.currentTarget), 'q').trim());
+            setPage(0);
+          }}
+        >
+          <TextField label={tp('search')} name="q" type="search" defaultValue={query} />
+          <Button type="submit" variant="secondary">
+            {tp('searchButton')}
+          </Button>
+        </form>
+        {state.status === 'loading' ? <p role="status">{t('common.loading')}</p> : null}
+        {state.status === 'error' ? (
+          <Alert tone="danger" live="alert">
+            {errorText(state.error)}
+          </Alert>
+        ) : null}
+        {state.status === 'ready' && venues.length === 0 ? (
+          <p>{query === '' ? tp('empty') : tp('noneFound')}</p>
+        ) : null}
+        {venues.length > 0 ? (
+          <table className="tf-table">
+            <thead>
+              <tr>
+                <th scope="col">{tp('name')}</th>
+                <th scope="col">{tp('cityColumn')}</th>
+                <th scope="col">{tp('status')}</th>
+                <th scope="col">{tp('tables')}</th>
+                <th scope="col">{tp('plan')}</th>
+                <th scope="col">{tp('addedAt')}</th>
+                <th scope="col">{t('common.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {venues.map((venue) => (
+                <tr key={venue.id} data-testid="platform-venue">
+                  <th scope="row">
+                    {venue.name}
+                    {venue.legalName === null ? null : (
+                      <span className="muted"> · {venue.legalName}</span>
+                    )}
+                  </th>
+                  <td>{venue.city ?? t('common.none')}</td>
+                  <td>
+                    <Badge tone={venue.status === 'ACTIVE' ? 'accent' : 'warning'}>
+                      {t(`platform.statusName.${venue.status}`)}
+                    </Badge>
+                  </td>
+                  <td>{venue.tableCount}</td>
+                  <td>{venue.hasPublishedPlan ? tp('planPublished') : tp('planNone')}</td>
+                  <td>{displayDateTime(venue.createdAt, DEFAULT_TIME_ZONE)}</td>
+                  <td>
+                    <Link
+                      className="tf-button tf-button--primary"
+                      href={ROUTES.platformVenue(venue.id)}
+                      aria-label={tp('openLabel', { name: venue.name })}
+                    >
+                      {tp('open')}
+                    </Link>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {venues.map((venue) => (
-                  <tr key={venue.id} data-testid="platform-venue">
-                    <th scope="row">
-                      {venue.name}
-                      {venue.legalName === null ? null : (
-                        <span className="muted"> · {venue.legalName}</span>
-                      )}
-                    </th>
-                    <td>{venue.city ?? t('common.none')}</td>
-                    <td>
-                      <Badge tone={venue.status === 'ACTIVE' ? 'accent' : 'warning'}>
-                        {t(`platform.statusName.${venue.status}`)}
-                      </Badge>
-                    </td>
-                    <td>{venue.tableCount}</td>
-                    <td>{venue.hasPublishedPlan ? tp('planPublished') : tp('planNone')}</td>
-                    <td>{displayDateTime(venue.createdAt, DEFAULT_TIME_ZONE)}</td>
-                    <td>
-                      <Link
-                        className="tf-button tf-button--primary"
-                        href={ROUTES.platformVenue(venue.id)}
-                        aria-label={tp('openLabel', { name: venue.name })}
-                      >
-                        {tp('open')}
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : null}
-          {page === 0 && !hasNext ? null : (
-            <nav className="platform-pages" aria-label={tp('pages')}>
-              <Button
-                variant="secondary"
-                disabled={page === 0}
-                onClick={() => {
-                  setPage((n) => Math.max(0, n - 1));
-                }}
-              >
-                {tp('previous')}
-              </Button>
-              <span>{tp('page', { page: page + 1 })}</span>
-              <Button
-                variant="secondary"
-                disabled={!hasNext}
-                onClick={() => {
-                  setPage((n) => n + 1);
-                }}
-              >
-                {tp('next')}
-              </Button>
-            </nav>
-          )}
-        </section>
-      </main>
-    </div>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+        {page === 0 && !hasNext ? null : (
+          <nav className="platform-pages" aria-label={tp('pages')}>
+            <Button
+              variant="secondary"
+              disabled={page === 0}
+              onClick={() => {
+                setPage((n) => Math.max(0, n - 1));
+              }}
+            >
+              {tp('previous')}
+            </Button>
+            <span>{tp('page', { page: page + 1 })}</span>
+            <Button
+              variant="secondary"
+              disabled={!hasNext}
+              onClick={() => {
+                setPage((n) => n + 1);
+              }}
+            >
+              {tp('next')}
+            </Button>
+          </nav>
+        )}
+      </section>
+    </PlatformFrame>
   );
 }

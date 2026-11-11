@@ -1,7 +1,7 @@
 'use client';
 
 import { PLATFORM_SETUP_PERMISSIONS } from '@tableflow/shared';
-import { Alert, Button } from '@tableflow/ui';
+import { Alert, Button, Icon, type IconName } from '@tableflow/ui';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -12,12 +12,14 @@ import { ROUTES } from '../../lib/navigation.ts';
 import { useStaffSession } from '../../lib/use-staff-session.ts';
 import { AdminContext, WORKSPACE_ROUTES } from '../admin/admin-context.tsx';
 import { useErrorText } from '../error-text.tsx';
+import { PlatformFrame } from './platform-frame.tsx';
 
 /**
  * The platform's workspace of one venue (A-188): the venue's own administration
  * pages, used by a platform administrator who is never a member. Its tabs are
  * what setting a venue up needs; orders, analytics and the audit log are not
- * among them (and their URLs here are the app's 404).
+ * among them (and their URLs here are the app's 404). Framed as the board and
+ * the administration (A-191 e): the tabs on the side, the banner above the page.
  */
 export function WorkspaceShell({
   venueId,
@@ -84,23 +86,21 @@ function Workspace({
     [venueId],
   );
 
-  const header = (
-    <header className="shell-header">
-      <h1>{t('platform.console')}</h1>
+  const actions = (
+    <>
       <Link className="tf-button tf-button--ghost" href={ROUTES.platform}>
         {tw('back')}
       </Link>
       <Link className="tf-button tf-button--ghost" href={ROUTES.account}>
         {t('nav.account')}
       </Link>
-    </header>
+    </>
   );
 
   if (venue.state.status !== 'ready') {
     return (
-      <div className="ws">
-        {header}
-        <main id="content" className="shell-main tf-stack">
+      <PlatformFrame title={t('platform.console')} actions={actions}>
+        <div className="tf-stack">
           {venue.state.status === 'error' ? (
             <Alert tone="danger" live="alert">
               {errorText(venue.state.error)}
@@ -108,18 +108,18 @@ function Workspace({
           ) : (
             <p role="status">{t('common.loading')}</p>
           )}
-        </main>
-      </div>
+        </div>
+      </PlatformFrame>
     );
   }
   const venueName = venue.state.value.name;
-  const tabs = [
-    { href: WORKSPACE_ROUTES.overview(venueId), label: tw('tabs.overview') },
-    { href: WORKSPACE_ROUTES.menu(venueId), label: tw('tabs.menu') },
-    { href: WORKSPACE_ROUTES.tables(venueId), label: tw('tabs.tables') },
-    { href: WORKSPACE_ROUTES.floorPlans(venueId), label: tw('tabs.floorPlans') },
-    { href: WORKSPACE_ROUTES.staff(venueId), label: tw('tabs.staff') },
-    { href: WORKSPACE_ROUTES.settings(venueId), label: tw('tabs.settings') },
+  const tabs: { href: string; label: string; icon: IconName }[] = [
+    { href: WORKSPACE_ROUTES.overview(venueId), label: tw('tabs.overview'), icon: 'venue' },
+    { href: WORKSPACE_ROUTES.menu(venueId), label: tw('tabs.menu'), icon: 'offer' },
+    { href: WORKSPACE_ROUTES.tables(venueId), label: tw('tabs.tables'), icon: 'qr' },
+    { href: WORKSPACE_ROUTES.floorPlans(venueId), label: tw('tabs.floorPlans'), icon: 'plan' },
+    { href: WORKSPACE_ROUTES.staff(venueId), label: tw('tabs.staff'), icon: 'users' },
+    { href: WORKSPACE_ROUTES.settings(venueId), label: tw('tabs.settings'), icon: 'settings' },
   ];
 
   return (
@@ -131,20 +131,11 @@ function Workspace({
         routes: WORKSPACE_ROUTES,
       }}
     >
-      <div className="ws">
-        {header}
-        <div className="ws-banner" data-testid="workspace-banner">
-          <span>
-            {tw.rich('banner', {
-              venue: venueName,
-              strong: (chunks) => <strong>{chunks}</strong>,
-            })}
-          </span>
-          <Link className="tf-button tf-button--secondary" href={ROUTES.platform}>
-            ← {tw('back')}
-          </Link>
-        </div>
-        <nav className="ws-tabs" aria-label={tw('label')}>
+      <PlatformFrame
+        title={t('platform.console')}
+        actions={actions}
+        navLabel={tw('label')}
+        nav={
           <ul>
             {tabs.map((tab) => (
               <li key={tab.href}>
@@ -158,16 +149,27 @@ function Workspace({
                       : undefined
                   }
                 >
-                  {tab.label}
+                  <Icon name={tab.icon} />
+                  <span>{tab.label}</span>
                 </Link>
               </li>
             ))}
           </ul>
-        </nav>
-        <main id="content" className="ws-main">
-          {children}
-        </main>
-      </div>
+        }
+      >
+        <div className="ws-banner" data-testid="workspace-banner">
+          <span>
+            {tw.rich('banner', {
+              venue: venueName,
+              strong: (chunks) => <strong>{chunks}</strong>,
+            })}
+          </span>
+          <Link className="tf-button tf-button--secondary" href={ROUTES.platform}>
+            ← {tw('back')}
+          </Link>
+        </div>
+        {children}
+      </PlatformFrame>
     </AdminContext.Provider>
   );
 }

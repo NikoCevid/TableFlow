@@ -41,7 +41,9 @@ export function WorkspaceOverview() {
   return (
     <section aria-labelledby="ws-overview-title">
       <div className="admin-section__head">
-        <h2 id="ws-overview-title">{to('title')}</h2>
+        <h2 id="ws-overview-title" className="admin-title">
+          {to('title')}
+        </h2>
       </div>
       <p className="muted">{to('intro')}</p>
 
