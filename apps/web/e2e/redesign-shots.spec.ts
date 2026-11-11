@@ -158,6 +158,11 @@ test('guest', async ({ browser }) => {
   await page.context().close();
 });
 
+/**
+ * The board (Figma 01-04) on the plan the floor plan spec published: one table
+ * with two new orders (one with a note), one accepted; the alarm seen from 2-3 m
+ * (the whole screen at a third of its size) and with less motion.
+ */
 test('board', async ({ browser }) => {
   test.skip(!sets.has('board'));
   const venueId = await demoVenueId();
@@ -176,27 +181,58 @@ test('board', async ({ browser }) => {
   if (fresh === undefined || accepted === undefined) throw new Error('two placed tables needed');
   const guestA = await Guest.seatAt(await rotateCode(venueId, fresh.id));
   const guestB = await Guest.seatAt(await rotateCode(venueId, accepted.id));
+  const table = (on: Page, number: string) =>
+    on.getByTestId('plan-canvas').locator(`[data-type="table"][data-number="${number}"]`);
   try {
     await guestA.order(2);
+    await guestA.order(1, 'Bez šećera, molim.');
     const toAccept = await guestB.order(1);
-    const table = (number: string) =>
-      page.getByTestId('plan-canvas').locator(`[data-type="table"][data-number="${number}"]`);
-    await expect(table(fresh.number).locator('.tf-fp-table--new')).toHaveCount(1);
-    await table(accepted.number).click();
+    await expect(table(page, fresh.number).locator('.tf-fp-table--new')).toHaveCount(1);
+    await table(page, accepted.number).click();
     await card(page, toAccept.number).getByRole('button', { name: 'Prihvati' }).click();
-    await expect(table(accepted.number).locator('.tf-fp-table--accepted')).toHaveCount(1);
-    await page.keyboard.press('Escape');
-    await shoot(page, 'board-plan');
-    await table(fresh.number).click();
+    await expect(table(page, accepted.number).locator('.tf-fp-table--accepted')).toHaveCount(1);
+    // The "done" toast goes by itself; not in the pictures.
+    await expect(page.locator('.tf-toast')).toHaveCount(0, { timeout: 5000 });
+    await page.getByTestId('board-table-panel').getByRole('button', { name: 'Zatvori' }).click();
+    await table(page, fresh.number).click();
     await expect(page.getByTestId('board-table-panel')).toBeVisible();
-    await shoot(page, 'board-panel');
-    await page.keyboard.press('Escape');
+    await shoot(page, '01-staff-floor-dashboard');
+    await page.getByTestId('board-table-panel').getByRole('button', { name: 'Zatvori' }).click();
+    await table(page, accepted.number).click();
+    await shoot(page, '02-staff-table-detail');
+    await page.getByTestId('board-table-panel').getByRole('button', { name: 'Zatvori' }).click();
     await page
       .getByRole('group', { name: 'Prikaz' })
       .getByRole('button', { name: 'Popis' })
       .click();
     await expect(page.locator('[data-column="PENDING"]')).toBeVisible();
-    await shoot(page, 'board-list');
+    await shoot(page, '03-staff-active-orders');
+    await page.getByRole('button', { name: 'Ponuda' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Ponuda' }).getByTestId('offer-product').first(),
+    ).toBeVisible();
+    await shoot(page, '04-staff-menu-availability');
+
+    // From 2-3 m: the whole board at a third of its size; and with less motion.
+    for (const [name, options] of [
+      ['alarm-far', { deviceScaleFactor: 0.34 }],
+      ['alarm-reduced-motion', { reducedMotion: 'reduce' as const }],
+    ] as const) {
+      const context = await browser.newContext({
+        ...TABLET,
+        ...options,
+        baseURL: WEB_ORIGIN,
+        locale: 'hr-HR',
+        timezoneId: 'Europe/Zagreb',
+      });
+      const far = await context.newPage();
+      await openBoardAsWaiter(far, true, 'plan');
+      await expect(table(far, fresh.number).locator('.tf-fp-table--new')).toHaveCount(1);
+      await far.waitForLoadState('networkidle');
+      // Not frozen by the screenshot: the ring is caught as it is.
+      await far.screenshot({ path: out(name) });
+      await context.close();
+    }
   } finally {
     await guestA.dispose();
     await guestB.dispose();

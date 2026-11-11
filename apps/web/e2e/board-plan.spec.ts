@@ -103,7 +103,8 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
     'true',
   );
   await expect(page.getByTestId('board-waiting')).toHaveText('Čeka prihvat: 0');
-  await expect(page.locator('html')).toHaveClass(/tf-theme-dark/);
+  // Light, like the rest of the app (A-191 c): no theme class of its own.
+  await expect(page.locator('html')).not.toHaveClass(/tf-theme/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kafić Demo · Narudžbe');
   await tone(page, a.number, 'free');
 

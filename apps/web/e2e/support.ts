@@ -81,8 +81,11 @@ export class Guest {
     return new Guest(context);
   }
 
-  /** Orders the first orderable product without modifiers; returns the order. */
-  async order(quantity = 1): Promise<{ id: string; number: number; status: string }> {
+  /** Orders the first orderable product without modifiers (with a note, if given); returns the order. */
+  async order(
+    quantity = 1,
+    guestNote?: string,
+  ): Promise<{ id: string; number: number; status: string }> {
     const menu = (await (await this.api.get(`${API}/guest/menu`)).json()) as {
       categories: {
         products: {
@@ -102,6 +105,7 @@ export class Guest {
       data: {
         items: [{ productId: product.id, quantity }],
         expectedTotal: product.priceGross * quantity,
+        ...(guestNote === undefined ? {} : { guestNote }),
       },
     });
     expect(response.status(), await response.text()).toBe(201);
