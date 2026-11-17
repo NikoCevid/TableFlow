@@ -1694,6 +1694,32 @@ docker-compose.yml -f docker-compose.demo.yml ...`; `start.bat` and
   healthy, `/login` and the API's health answered 200; the batch lines turn
   `c:\...` into `C:\...`. A newer Docker Desktop may fix the comparison
   itself; nothing here depends on it.
+- **A-199 A finger's tap that places a table no longer cancels its own
+  dialog** (`floor-plan.spec.ts`, "the editor tells a waiting table from a
+  live one", failed in CI on 2026-11-09 and 2026-11-17). **Cause, in the
+  app:** placing on the plan happens on `pointerup`, which opens "Novi stol"
+  at once; after a touch the browser then sends `mousedown`, `mouseup` and
+  `click` to whatever is under the finger at that moment, and when the
+  dialog's "Odustani" was there, it was pressed and the dialog closed as it
+  opened, the tool already disarmed. Seen with a recorder of events in the
+  page: `pointerup` on the plan, the dialog open, `touchend`, then
+  `mousedown`/`mouseup`/`click` on `BUTTON.tf-button--secondary`, the dialog
+  closed. Whether the button lay under the finger depended on the screen,
+  the plan's fit and where the test tapped, hence a failure now and then
+  in CI. A tablet user could hit it the same way; a mouse cannot (its click
+  goes where it was pressed). **Fix:** `PlanCanvas` remembers that a touch
+  placed something and cancels that touch's `touchend`, which cancels the
+  mouse events and the click; nothing else changes (a mouse, a drag, a pan,
+  a pinch, a tap that selects). **The test** waits for the dialog to be
+  visible (web-first), not for time, and its group of tests no longer leans
+  on the demo venue: the first test opens a venue of its own through the
+  platform's API ("Kafić Tlocrt", reached in the console by its id), with
+  its own waiter and owner, so every run and every repetition starts from a
+  venue with no floor plan (before, the second run failed at once on "Lokal
+  još nema tlocrt."). Screenshots 1, 2, 3, 4 and 8 now show that venue.
+  **Proof:** with the new layout the test failed every time before the fix
+  (the tap lands where "Odustani" opens); after it, `pnpm --filter
+@tableflow/web e2e --project floor-plan --repeat-each=20` passed 100 of 100.
 
 ### Configuration
 

@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type Ref,
+  type TouchEvent,
   type WheelEvent,
   useEffect,
   useImperativeHandle,
@@ -129,6 +130,8 @@ export function PlanCanvas({
   const gesture = useRef<Gesture | null>(null);
   const pointers = useRef(new Map<number, Point>());
   const fitted = useRef<string | null>(null);
+  /** A finger's tap just placed something (see onTouchEnd). */
+  const placedByTouch = useRef(false);
   /** The user zoomed or panned: a change of the box keeps their view, centred. */
   const touched = useRef(false);
   const sizeNow = useRef<{ width: number; height: number } | null>(null);
@@ -338,10 +341,24 @@ export function PlanCanvas({
     if (current.moved || viewport === null) return;
     // A tap on the floor: place what is armed, or let go of the selection.
     if (armed) {
+      placedByTouch.current = event.pointerType === 'touch';
       onPlace?.(toPlan(viewport, current.startScreen));
       return;
     }
     onSelect?.(current.target);
+  };
+
+  /**
+   * After a finger's tap the browser sends mouse events and a click to whatever
+   * is under that point AT THAT MOMENT. A tap that placed a table has just
+   * opened the "Novi stol" dialog there, so that click pressed its "Odustani"
+   * whenever the button happened to be under the finger, and the dialog closed
+   * as it opened (A-199). Cancelling the touch's end cancels that click.
+   */
+  const onTouchEnd = (event: TouchEvent<SVGSVGElement>) => {
+    if (!placedByTouch.current) return;
+    placedByTouch.current = false;
+    if (event.cancelable) event.preventDefault();
   };
 
   const onPointerCancel = (event: PointerEvent<SVGSVGElement>) => {
@@ -379,6 +396,7 @@ export function PlanCanvas({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
+        onTouchEnd={onTouchEnd}
         onWheel={onWheel}
         data-testid="plan-canvas"
       >

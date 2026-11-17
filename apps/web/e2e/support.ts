@@ -234,11 +234,15 @@ export async function tableWithCode(
 }
 
 /**
- * Another waiter of the demo venue, with the seed password: for tests that
- * end a member's access (the seeded waiter is shared by other specs).
+ * Another waiter (of the demo venue unless another is named), with the seed
+ * password: for tests that end a member's access (the seeded waiter is shared
+ * by other specs), or that set up a venue of their own.
  */
-export async function extraWaiter(label: string): Promise<{ userId: string; email: string }> {
-  const venueId = await demoVenueId();
+export async function extraWaiter(
+  label: string,
+  venue?: string,
+): Promise<{ userId: string; email: string }> {
+  const venueId = venue ?? (await demoVenueId());
   const email = `waiter-${label}@kafic-demo.test`;
   const rows = await query<{ id: string }>(
     `INSERT INTO users (id, email, name) VALUES (tf_uuidv7(), $1, $2) RETURNING id`,
@@ -263,11 +267,12 @@ export async function extraWaiter(label: string): Promise<{ userId: string; emai
 /**
  * A user of its own with the seed password, so a spec does not depend on what
  * another spec did to a seeded account (such as setting up its second factor):
- * a platform administrator, or an owner of the demo venue.
+ * a platform administrator, or an owner of the demo venue (or of `venue`).
  */
 export async function extraUser(
   kind: 'platform' | 'owner',
   label: string,
+  venue?: string,
 ): Promise<{ userId: string; email: string }> {
   const email = `${kind}-${label}@kafic-demo.test`;
   const rows = await query<{ id: string }>(
@@ -284,7 +289,7 @@ export async function extraUser(
   if (kind === 'owner') {
     await sql(
       `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES (tf_uuidv7(), $1, $2, 'OWNER')`,
-      [await demoVenueId(), userId],
+      [venue ?? (await demoVenueId()), userId],
     );
   }
   return { userId, email };

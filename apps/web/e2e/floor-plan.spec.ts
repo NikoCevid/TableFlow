@@ -1,15 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { API, WEB_ORIGIN } from './env.ts';
-import {
-  demoVenueId,
-  enrolMfa,
-  expectAccessible,
-  extraUser,
-  query,
-  seed,
-  signIn,
-} from './support.ts';
+import { enrolMfa, expectAccessible, extraUser, extraWaiter, query, signIn } from './support.ts';
 
 /**
  * The floor plan editor (A-183), on a 1280×800 tablet with touch: the platform
@@ -24,6 +16,12 @@ const shot = (name: string) => new URL(name, SCREENS).pathname.replace(/^\/([A-Z
 
 test.describe.configure({ mode: 'serial' });
 
+/**
+ * The venue of this run: opened by the first test through the platform's API,
+ * so that every run (and `--repeat-each`) starts from a venue with no floor
+ * plan, whatever an earlier run left behind (A-199).
+ */
+const VENUE = 'Kafić Tlocrt';
 let venueId = '';
 let tableNumber = '';
 
@@ -196,15 +194,24 @@ const saved = (page: Page) => expect(page.getByTestId('fp-save')).toHaveText('Sp
 test('the platform administrator lays out a space, adds a table and publishes it', async ({
   page,
 }) => {
-  venueId = await demoVenueId();
-  const admin = await extraUser('platform', `fp${String(Date.now())}`);
+  const label = `fp${String(Date.now())}`;
+  const admin = await extraUser('platform', label);
   await signIn(page, admin.email);
   await enrolMfa(page);
+  const opened = await page.request.post(`${API}/platform/venues`, {
+    headers: { Origin: WEB_ORIGIN },
+    data: { name: VENUE, ownerEmail: `owner-${label}@kafic-tlocrt.test` },
+  });
+  expect(opened.status(), await opened.text()).toBe(201);
+  venueId = ((await opened.json()) as { id: string }).id;
   await page.goto('/platform');
   // The console: open the venue's workspace, then its floor plan tab (A-188).
-  await page.getByRole('link', { name: 'Otvori: Kafić Demo' }).click();
+  await page
+    .getByRole('link', { name: `Otvori: ${VENUE}` })
+    .and(page.locator(`[href$="/platform/venues/${venueId}"]`))
+    .click();
   await expect(page.getByTestId('workspace-banner')).toContainText(
-    'Uređujete Kafić Demo kao administrator platforme',
+    `Uređujete ${VENUE} kao administrator platforme`,
   );
   await page
     .getByRole('navigation', { name: 'Radni prostor' })
@@ -334,7 +341,8 @@ test('the platform administrator lays out a space, adds a table and publishes it
 });
 
 test('a waiter sees the published plan, with nothing to move or add', async ({ page }) => {
-  await signIn(page, seed.waiter);
+  const waiter = await extraWaiter(`fp${String(Date.now())}`, venueId);
+  await signIn(page, waiter.email);
   await expect(page.getByRole('heading', { name: 'Odaberite lokal' })).toBeVisible();
   await page.goto(`/venues/${venueId}/floor-plan`);
   await expect(page.getByRole('tab', { name: 'Unutra' })).toBeVisible();
@@ -352,7 +360,7 @@ test('a waiter sees the published plan, with nothing to move or add', async ({ p
 });
 
 test('an owner has no editor: not in the administration, refused on the page', async ({ page }) => {
-  const owner = await extraUser('owner', `fp${String(Date.now())}`);
+  const owner = await extraUser('owner', `fp${String(Date.now())}`, venueId);
   await signIn(page, owner.email);
   await expect(page).toHaveURL(/\/venues$/);
   await page.goto(`/venues/${venueId}/admin`);
@@ -430,7 +438,11 @@ test('the editor tells a waiting table from a live one, with a legend and named 
     stage.x + (vx ?? 0) + 690 * (scale ?? 1),
     stage.y + (vy ?? 0) + 420 * (scale ?? 1),
   );
+  // The tap opens the dialog, and the browser's click that follows a finger's
+  // tap must not press what opened under it ("Odustani"): it stays open (A-199).
   const dialog = page.getByRole('dialog', { name: 'Novi stol' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Broj stola')).toBeVisible();
   const waiting = (await dialog.getByLabel('Broj stola').inputValue()).trim();
   await dialog.getByRole('button', { name: 'Dodaj stol' }).click();
   const fresh = canvas(page).locator(`[data-number="${waiting}"]`);
