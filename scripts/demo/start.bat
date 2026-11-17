@@ -3,6 +3,11 @@ rem TableFlow demo (Windows): double-click to start the local demo stack and ope
 rem http://localhost:3000/login. Local manual testing only; MFA is off.
 setlocal
 cd /d "%~dp0..\.."
+rem Upper-case drive letter: Docker Compose v5 on Windows otherwise refuses to
+rem build when the folder is spelled "c:\..." (bake asks for --allow=fs.read, A-198).
+set "TF_DRIVE=%CD:~0,1%"
+for %%D in (A B C D E F G H I J K L M N O P Q R S T U V W X Y Z) do if /i "%TF_DRIVE%"=="%%D" set "TF_DRIVE=%%D"
+cd /d "%TF_DRIVE%%CD:~1%"
 
 docker info >nul 2>&1
 if errorlevel 1 (

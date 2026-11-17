@@ -38,11 +38,11 @@
     "build": "pnpm --filter @tableflow/api --filter @tableflow/worker --filter @tableflow/web run build",
     "smoke": "tsx scripts/smoke.ts",
     "package": "bash scripts/package-service.sh",
-    "demo:up": "docker compose -p tableflow-demo -f docker-compose.yml -f docker-compose.demo.yml up -d --build --wait && node scripts/demo/print-info.mjs",
-    "demo:down": "docker compose -p tableflow-demo -f docker-compose.yml -f docker-compose.demo.yml down",
-    "demo:reset": "docker compose -p tableflow-demo -f docker-compose.yml -f docker-compose.demo.yml down -v --remove-orphans && pnpm demo:up",
-    "demo:unlock": "docker compose -p tableflow-demo -f docker-compose.yml -f docker-compose.demo.yml exec -T postgres psql -U postgres -d tableflow -v ON_ERROR_STOP=1 -c \"UPDATE user_credentials SET failed_attempts = 0, locked_until = NULL WHERE failed_attempts > 0 OR locked_until IS NOT NULL\" -c \"UPDATE mfa_factors SET failed_attempts = 0, locked_until = NULL WHERE failed_attempts > 0 OR locked_until IS NOT NULL\"",
-    "demo:logs": "docker compose -p tableflow-demo -f docker-compose.yml -f docker-compose.demo.yml logs -f --tail 200"
+    "demo:up": "node scripts/demo/compose.mjs up -d --build --wait && node scripts/demo/print-info.mjs",
+    "demo:down": "node scripts/demo/compose.mjs down",
+    "demo:reset": "node scripts/demo/compose.mjs down -v --remove-orphans && pnpm demo:up",
+    "demo:unlock": "node scripts/demo/compose.mjs exec -T postgres psql -U postgres -d tableflow -v ON_ERROR_STOP=1 -c \"UPDATE user_credentials SET failed_attempts = 0, locked_until = NULL WHERE failed_attempts > 0 OR locked_until IS NOT NULL\" -c \"UPDATE mfa_factors SET failed_attempts = 0, locked_until = NULL WHERE failed_attempts > 0 OR locked_until IS NOT NULL\"",
+    "demo:logs": "node scripts/demo/compose.mjs logs -f --tail 200"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

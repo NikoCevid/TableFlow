@@ -1670,6 +1670,30 @@ high` fails only from `high`, and these are moderate; and npm's advisory
   hygiene `react` and `react-dom` are 19.3.1 (`apps/web`, and `packages/ui`
   for its tests), whose only change is that RSC transport fix: nothing the
   app does changes. The audit's moderate findings: A-197.
+- **A-198 The demo builds again on Windows whatever the folder's spelling.**
+  `pnpm demo:up` and `docker compose build` stopped with "additional
+  privileges requested: pass --allow=fs.read=Dockerfile" (Docker 29.9.2,
+  Docker Compose v5.6.1, buildx v0.38.1, BuildKit v0.34.0). **Cause:**
+  Compose v5 always builds through `buildx bake` (`COMPOSE_BAKE=false` no
+  longer avoids it) and hands bake the build context as the working
+  directory is spelled, `c:\Users\...` in some terminals (VS Code's among
+  them), but the Dockerfile with an upper-case drive letter,
+  `C:\Users\...\Dockerfile` (`docker compose build --print` shows both).
+  Bake compares the two as text, takes the Dockerfile for a file outside
+  the context, and asks for the `fs.read` entitlement. Nothing in the
+  Dockerfile (`# syntax=docker/dockerfile:1.7`, no checks), the context or
+  `.dockerignore` is involved; from a working directory spelled `C:\...` the
+  same build passes. **Fix, no flags and no Docker change:** every way into
+  the demo makes the drive letter upper case first. `pnpm demo:*` run
+  `scripts/demo/compose.mjs`, which changes to the repository root with an
+  upper-case drive letter and runs `docker compose -p tableflow-demo -f
+docker-compose.yml -f docker-compose.demo.yml ...`; `start.bat` and
+  `stop.bat` do the same in batch after their `cd`. Elsewhere (macOS,
+  Linux, a path already in upper case) nothing changes. Checked: from
+  `c:\...`, `pnpm demo:up` built all four images and every container became
+  healthy, `/login` and the API's health answered 200; the batch lines turn
+  `c:\...` into `C:\...`. A newer Docker Desktop may fix the comparison
+  itself; nothing here depends on it.
 
 ### Configuration
 
