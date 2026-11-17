@@ -569,6 +569,8 @@ describe('auth_resolve_session()', () => {
     expect(await requires()).toBe(false);
     await db.owner.query(`UPDATE venue_members SET role = 'MANAGER' WHERE id = $1`, [memberId]);
     expect(await requires()).toBe(false);
+    // A-195: a member cannot become a platform administrator; the membership goes first.
+    await db.owner.query(`UPDATE venue_members SET deleted_at = now() WHERE id = $1`, [memberId]);
     await db.owner.query(`UPDATE users SET is_platform_admin = true WHERE id = $1`, [userId]);
     expect(await requires()).toBe(true);
     await db.owner.query(`UPDATE users SET is_platform_admin = false WHERE id = $1`, [userId]);

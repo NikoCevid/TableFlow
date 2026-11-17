@@ -240,6 +240,12 @@ describe('pseudonymiseUser()', () => {
   it('refuses the last platform administrator', async () => {
     const other = await createVenueFixture(db.owner, 'PrivacyAdmin');
     await db.owner.query('UPDATE users SET is_platform_admin = false WHERE is_platform_admin');
+    // A-195: a member cannot become a platform administrator, so the two
+    // promoted here leave the venue first.
+    await db.owner.query(
+      'UPDATE venue_members SET deleted_at = now() WHERE venue_id = $1 AND user_id IN ($2, $3)',
+      [other.venueId, other.managerUserId, other.waiterUserId],
+    );
     await db.owner.query('UPDATE users SET is_platform_admin = true WHERE id = $1', [
       other.managerUserId,
     ]);

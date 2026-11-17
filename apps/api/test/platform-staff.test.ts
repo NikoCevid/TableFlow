@@ -296,7 +296,21 @@ describe('"Nova prijava": a new login link', () => {
         platformAdmin: true,
       },
     );
-    const platformMember = await addMember(t, v.venueId, platformUser.id, 'MANAGER');
+    // A-195 forbids this membership (the trigger venue_members_no_platform_admin,
+    // TF017), so it cannot arise any more. "Nova prijava" keeps its own fence all
+    // the same, and that fence is what is tested here: the owner role switches
+    // the trigger off for this one insert only and always switches it back on.
+    let platformMember: string;
+    await t.db.owner.query(
+      'ALTER TABLE venue_members DISABLE TRIGGER venue_members_no_platform_admin',
+    );
+    try {
+      platformMember = await addMember(t, v.venueId, platformUser.id, 'MANAGER');
+    } finally {
+      await t.db.owner.query(
+        'ALTER TABLE venue_members ENABLE TRIGGER venue_members_no_platform_admin',
+      );
+    }
     const platform = await admin
       .post(`${API}/platform/venues/${v.venueId}/members/${platformMember}/login-link`)
       .set(browser)

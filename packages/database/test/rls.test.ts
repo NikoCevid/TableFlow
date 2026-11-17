@@ -834,6 +834,21 @@ describe('least privilege of the runtime role', () => {
       { name: 'tf_mark_analytics_day', app: false, worker: false, public: false, definer: true },
       // A trigger function too: runs on writes of the menu (A-184).
       { name: 'tf_mark_menu_changed', app: false, worker: false, public: false, definer: true },
+      // A-195: trigger functions, a platform administrator and a live membership exclude each other.
+      {
+        name: 'tf_users_platform_admin_not_member',
+        app: false,
+        worker: false,
+        public: false,
+        definer: true,
+      },
+      {
+        name: 'tf_venue_members_no_platform_admin',
+        app: false,
+        worker: false,
+        public: false,
+        definer: true,
+      },
       { name: 'worker_analytics_rollup_day', ...W },
       { name: 'worker_cleanup_guest_sessions', ...W },
       { name: 'worker_cleanup_idempotency_keys', ...W },
