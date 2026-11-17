@@ -60,6 +60,9 @@ import { AuthService } from './modules/auth/auth.service.ts';
 import { MfaService } from './modules/auth/mfa.service.ts';
 import { PasswordService } from './modules/auth/password.service.ts';
 import { SessionService } from './modules/auth/session.service.ts';
+import { CatalogImagesService } from './modules/catalog/catalog-images.service.ts';
+import { PlatformCatalogController } from './modules/catalog/catalog.controller.ts';
+import { CatalogService } from './modules/catalog/catalog.service.ts';
 import { GuestSessionService } from './modules/guest/guest-session.service.ts';
 import { GuestController } from './modules/guest/guest.controller.ts';
 import {
@@ -311,6 +314,7 @@ export class AppModule {
         MembersController,
         PlatformMembersController,
         PlatformMenuController,
+        PlatformCatalogController,
         TablesController,
         FloorPlansController,
         PlatformFloorPlansController,
@@ -338,6 +342,8 @@ export class AppModule {
         MediaService,
         MenuService,
         MenuCopyService,
+        CatalogService,
+        CatalogImagesService,
         CategoriesService,
         ProductsService,
         ModifiersService,

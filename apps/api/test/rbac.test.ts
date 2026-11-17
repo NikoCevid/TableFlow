@@ -109,6 +109,8 @@ describe('policy coverage (deny by default)', () => {
     expect(Object.fromEntries(routes.map((route) => [label(route), describePolicy(route)])))
       .toMatchInlineSnapshot(`
         {
+          "DELETE /platform/catalog/categories/:categoryId": "platform_admin limits[catalogWritePerUser/user]",
+          "DELETE /platform/catalog/items/:itemId": "platform_admin limits[catalogWritePerUser/user]",
           "DELETE /platform/venues/:venueId/floor-plans/:planId": "platform_admin limits[floorPlanWritePerUser/user]",
           "DELETE /platform/venues/:venueId/floor-plans/tables/:tableId": "platform_admin limits[floorPlanWritePerUser/user]",
           "DELETE /venues/:venueId/categories/:categoryId": "permission(menu.write) limits[menuWritePerUser/user]",
@@ -127,6 +129,8 @@ describe('policy coverage (deny by default)', () => {
           "GET /guest/orders/:orderId": "guest limits[guestReadPerSession/guest!,guestReadPerIp/ip!]",
           "GET /guest/session": "guest limits[guestReadPerSession/guest!,guestReadPerIp/ip!]",
           "GET /health": "public",
+          "GET /platform/catalog": "platform_admin",
+          "GET /platform/catalog/images/:imageId/content": "platform_admin",
           "GET /platform/venues": "platform_admin",
           "GET /platform/venues/:venueId/floor-plans": "platform_admin",
           "GET /platform/venues/:venueId/floor-plans/:planId": "platform_admin",
@@ -159,6 +163,8 @@ describe('policy coverage (deny by default)', () => {
           "GET /venues/:venueId/tables/:tableId": "permission(table.read)",
           "GET /venues/:venueId/tables/:tableId/qr": "permission(qr.manage)",
           "GET /venues/:venueId/tables/:tableId/qr/image": "permission(qr.manage)",
+          "PATCH /platform/catalog/categories/:categoryId": "platform_admin limits[catalogWritePerUser/user]",
+          "PATCH /platform/catalog/items/:itemId": "platform_admin limits[catalogWritePerUser/user]",
           "PATCH /platform/venues/:venueId/floor-plans/:planId": "platform_admin limits[floorPlanWritePerUser/user]",
           "PATCH /platform/venues/:venueId/floor-plans/tables/:tableId": "platform_admin limits[floorPlanWritePerUser/user]",
           "PATCH /venues/:venueId": "permission(venue.update) limits[staffWritePerUser/user]",
@@ -183,6 +189,10 @@ describe('policy coverage (deny by default)', () => {
           "POST /auth/password/reset": "public limits[resetPasswordPerIp/ip]",
           "POST /guest/orders": "guest limits[guestOrderCreatePerSession/guest!,guestOrderCreatePerIp/ip!]",
           "POST /guest/sessions": "public limits[guestSessionCreatePerCodeAndIp/qrTokenAndIp!,guestSessionCreatePerIp/ip!,guestSessionCreatePerCode/qrToken!]",
+          "POST /platform/catalog/categories": "platform_admin limits[catalogWritePerUser/user]",
+          "POST /platform/catalog/images": "platform_admin limits[catalogWritePerUser/user]",
+          "POST /platform/catalog/images/:imageId/complete": "platform_admin limits[catalogWritePerUser/user]",
+          "POST /platform/catalog/items": "platform_admin limits[catalogWritePerUser/user]",
           "POST /platform/venues": "platform_admin limits[platformWritePerUser/user]",
           "POST /platform/venues/:venueId/floor-plans": "platform_admin limits[floorPlanWritePerUser/user]",
           "POST /platform/venues/:venueId/floor-plans/:planId/discard-draft": "platform_admin limits[floorPlanWritePerUser/user]",
@@ -202,6 +212,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /venues/:venueId/products": "permission(menu.write) limits[menuWritePerUser/user]",
           "POST /venues/:venueId/tables": "permission(table.write) limits[qrGeneratePerUser/user]",
           "POST /venues/:venueId/tables/:tableId/qr/rotate": "permission(qr.manage) limits[qrGeneratePerUser/user]",
+          "PUT /platform/catalog/images/:imageId/content": "platform_admin limits[catalogWritePerUser/user]",
           "PUT /platform/venues/:venueId/floor-plans/:planId/draft": "platform_admin limits[floorPlanWritePerUser/user]",
           "PUT /venues/:venueId/media/:mediaId/content": "permission(menu.write) limits[mediaWritePerUser/user]",
         }

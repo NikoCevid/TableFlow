@@ -721,7 +721,8 @@
         "order": "Narudžbe",
         "auth": "Prijava",
         "floor_plan": "Tlocrt",
-        "menu": "Meni"
+        "menu": "Meni",
+        "catalog": "Katalog"
       },
       "verbs": {
         "created": "dodano",
@@ -738,6 +739,16 @@
         "enabled": "omogućen",
         "accepted": "prihvaćeno",
         "accept_rejected_platform_admin": "prihvat odbijen (administrator platforme)",
+        "image_announced": "slika najavljena",
+        "image_rejected": "slika odbijena",
+        "image_uploaded": "slika učitana",
+        "category_created": "kategorija dodana",
+        "category_updated": "kategorija izmijenjena",
+        "category_deleted": "kategorija uklonjena",
+        "item_created": "proizvod dodan",
+        "item_updated": "proizvod izmijenjen",
+        "item_deleted": "proizvod uklonjen",
+        "catalog_imported": "dodano iz kataloga",
         "uploaded": "učitano",
         "rejected": "odbijeno",
         "upload_expired": "učitavanje isteklo",

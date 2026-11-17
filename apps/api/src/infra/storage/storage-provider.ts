@@ -105,6 +105,16 @@ export function mediaKey(venueId: string, mediaAssetId: string): string {
   return `venues/${venueId}/media/${mediaAssetId}.webp`;
 }
 
+/** Storage key of a catalogue picture's upload, not inspected yet (A-194). Never served. */
+export function catalogUploadKey(imageId: string): string {
+  return `uploads/catalog/${imageId}`;
+}
+
+/** Storage key of a processed (re-encoded) catalogue picture (A-194). */
+export function catalogMediaKey(imageId: string): string {
+  return `catalog/media/${imageId}.webp`;
+}
+
 /** Storage key of a QR code image. */
 export function qrImageKey(venueId: string, qrCodeId: string): string {
   return `venues/${venueId}/qr/${qrCodeId}.png`;
