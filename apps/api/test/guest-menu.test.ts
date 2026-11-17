@@ -486,6 +486,60 @@ describe('GET /guest/menu: caching', () => {
     ).toBe(304);
   });
 
+  it("a guest of another venue never gets a 304 for this venue's tag, even at the same menu version (A-196)", async () => {
+    const a = await scene();
+    const b = await scene();
+    // The same version in both venues: only the venue tells the tags apart.
+    await t.db.owner.query(
+      'UPDATE menu_versions SET version = 7 WHERE venue_id = ANY($1::uuid[])',
+      [[a.venue.venueId, b.venue.venueId]],
+    );
+    const menuOfA = await a.guest.get(`${API}/guest/menu`);
+    const tagOfA = menuOfA.headers.etag!;
+
+    const other = await b.guest.get(`${API}/guest/menu`).set('If-None-Match', tagOfA);
+    expect(other.status).toBe(200);
+    expect(other.headers.etag).not.toBe(tagOfA);
+    expect(other.body).toEqual(await b.menu());
+    expect(other.body).not.toEqual(menuOfA.body);
+
+    // One phone that moves to a table of venue B, keeping what it had of A.
+    const table = await createTable(b.staff, b.venue.venueId);
+    const switched = await a.guest
+      .post(`${API}/guest/sessions`)
+      .set(browser)
+      .send({ token: table.token, switchTable: true });
+    expect(switched.status).toBe(201);
+    const moved = await a.guest.get(`${API}/guest/menu`).set('If-None-Match', tagOfA);
+    expect(moved.status).toBe(200);
+    expect(moved.body).toEqual(other.body);
+  });
+
+  it("the board's and the administration's reads are never cacheable and never answer 304 (A-196)", async () => {
+    const s = await scene();
+    const reads = [
+      'orders',
+      'tables',
+      'floor-plans',
+      'menu',
+      'products',
+      'categories',
+      'members',
+      'audit',
+      'setup',
+    ].map((path) => `${API}/venues/${s.venue.venueId}/${path}`);
+    for (const url of [`${API}/venues/${s.venue.venueId}`, ...reads]) {
+      const first = await s.staff.get(url);
+      expect(first.status, url).toBe(200);
+      expect(first.headers['cache-control'], url).toBe('no-store');
+      for (const header of [first.headers.etag ?? '"0"', '*']) {
+        const again = await s.staff.get(url).set('If-None-Match', header);
+        expect(again.status, `${url} ${header}`).toBe(200);
+        expect(again.headers['cache-control'], url).toBe('no-store');
+      }
+    }
+  });
+
   it('a 304 is never given to someone without a session', async () => {
     const s = await scene();
     const etag = (await s.guest.get(`${API}/guest/menu`)).headers.etag!;
