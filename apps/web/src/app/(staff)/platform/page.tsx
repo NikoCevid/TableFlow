@@ -78,6 +78,9 @@ function PlatformAdmin() {
       title={tp('console')}
       actions={
         <>
+          <Link className="tf-button tf-button--ghost" href={ROUTES.platformCatalog}>
+            {tp('catalogLink')}
+          </Link>
           <Link className="tf-button tf-button--ghost" href={ROUTES.venues}>
             {t('nav.venues')}
           </Link>

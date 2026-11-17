@@ -1,0 +1,357 @@
+'use client';
+
+import { ApiError } from '@tableflow/api-client';
+import { SUPPORTED_LOCALES } from '@tableflow/types';
+import { Alert, Button, Chip, ProductImage, TextField } from '@tableflow/ui';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { ConfirmDialog } from '../../../../components/admin/confirm-dialog.tsx';
+import { useErrorText } from '../../../../components/error-text.tsx';
+import {
+  CatalogCategoryDialog,
+  CatalogItemDialog,
+} from '../../../../components/platform/catalog-dialogs.tsx';
+import { PlatformFrame } from '../../../../components/platform/platform-frame.tsx';
+import { type CatalogCategory, type CatalogItem, api, call, ifMatch } from '../../../../lib/api.ts';
+import { useResource } from '../../../../lib/admin/use-resource.ts';
+import { apiUrl } from '../../../../lib/admin/urls.ts';
+import { DEFAULT_TIME_ZONE } from '../../../../i18n/locales.ts';
+import { displayDateTime } from '../../../../lib/format.ts';
+import { ROUTES } from '../../../../lib/navigation.ts';
+import { matchesCatalogSearch } from '../../../../lib/platform/catalog.ts';
+import { useStaffSession } from '../../../../lib/use-staff-session.ts';
+
+type Removal =
+  | { readonly kind: 'item'; readonly item: CatalogItem }
+  | { readonly kind: 'category'; readonly category: CatalogCategory };
+
+/**
+ * The platform's product catalogue (A-194): products entered once and added to
+ * venues from their workspace ("Dodaj iz kataloga"). Platform administrators
+ * only; the API and the database refuse everyone else.
+ */
+export default function CatalogPage() {
+  const t = useTranslations();
+  const errorText = useErrorText();
+  const session = useStaffSession();
+  if (session.status !== 'ready') {
+    return (
+      <main id="content" className="shell-main">
+        {session.status === 'error' ? (
+          <Alert tone="danger" live="alert">
+            {errorText(session.error)}
+          </Alert>
+        ) : (
+          <p role="status">{t('common.loading')}</p>
+        )}
+      </main>
+    );
+  }
+  if (!session.me.user.isPlatformAdmin) {
+    return (
+      <main id="content" className="shell-main tf-stack">
+        <Alert tone="warning">{t('platform.noAccess')}</Alert>
+        <p>
+          <Link href={ROUTES.venues}>{t('nav.venues')}</Link>
+        </p>
+      </main>
+    );
+  }
+  return <Catalog />;
+}
+
+function Catalog() {
+  const t = useTranslations();
+  const tc = useTranslations('platform.catalog');
+  const errorText = useErrorText();
+  const { state, reload } = useResource(() => call(api().GET('/api/v1/platform/catalog')), []);
+  const [query, setQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const [item, setItem] = useState<CatalogItem | 'new' | null>(null);
+  const [category, setCategory] = useState<CatalogCategory | 'new' | null>(null);
+  const [removal, setRemoval] = useState<Removal | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const notEmpty =
+    removeError instanceof ApiError && removeError.details.reason === 'category_not_empty';
+  const catalog = state.status === 'ready' ? state.value : null;
+  const categories = catalog?.categories ?? [];
+  const categoryName = (id: string) => categories.find((entry) => entry.id === id)?.name.hr ?? '';
+  const shown = (catalog?.items ?? []).filter(
+    (entry) =>
+      (categoryFilter === null || entry.categoryId === categoryFilter) &&
+      matchesCatalogSearch(entry, query),
+  );
+
+  const done = (text: string) => {
+    setItem(null);
+    setCategory(null);
+    setNotice({ ok: true, text });
+    reload();
+  };
+  const conflict = () => {
+    setItem(null);
+    setCategory(null);
+    setNotice({ ok: false, text: t('common.conflict') });
+    reload();
+  };
+
+  const remove = async () => {
+    if (removal === null) return;
+    setRemoving(true);
+    setRemoveError(null);
+    try {
+      if (removal.kind === 'item') {
+        await call(
+          api().DELETE('/api/v1/platform/catalog/items/{itemId}', {
+            params: {
+              path: { itemId: removal.item.id },
+              header: { 'If-Match': ifMatch(removal.item.version) },
+            },
+          }),
+        );
+      } else {
+        await call(
+          api().DELETE('/api/v1/platform/catalog/categories/{categoryId}', {
+            params: {
+              path: { categoryId: removal.category.id },
+              header: { 'If-Match': ifMatch(removal.category.version) },
+            },
+          }),
+        );
+      }
+      setRemoval(null);
+      done(tc('saved'));
+    } catch (error) {
+      setRemoveError(error);
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  return (
+    <PlatformFrame
+      title={tc('title')}
+      actions={
+        <>
+          <Link className="tf-button tf-button--ghost" href={ROUTES.platform}>
+            {t('platform.venues')}
+          </Link>
+          <Link className="tf-button tf-button--ghost" href={ROUTES.account}>
+            {t('nav.account')}
+          </Link>
+        </>
+      }
+    >
+      <section className="admin-section" aria-labelledby="catalog-title">
+        <div className="admin-section__head">
+          <h2 id="catalog-title" className="admin-title">
+            {tc('title')}
+          </h2>
+          <div className="row-actions">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCategory('new');
+              }}
+            >
+              {tc('newCategory')}
+            </Button>
+            <Button
+              disabled={categories.length === 0}
+              onClick={() => {
+                setItem('new');
+              }}
+            >
+              {tc('newItem')}
+            </Button>
+          </div>
+        </div>
+        <p className="muted">{tc('intro')}</p>
+        {notice === null ? null : (
+          <Alert tone={notice.ok ? 'success' : 'danger'} live={notice.ok ? 'status' : 'alert'}>
+            {notice.text}
+          </Alert>
+        )}
+        {state.status === 'loading' ? <p role="status">{t('common.loading')}</p> : null}
+        {state.status === 'error' ? (
+          <Alert tone="danger" live="alert">
+            {errorText(state.error)}
+          </Alert>
+        ) : null}
+        {catalog === null ? null : (
+          <>
+            <div role="search" className="platform-search">
+              <TextField
+                label={tc('search')}
+                name="q"
+                type="search"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.currentTarget.value);
+                }}
+              />
+            </div>
+            <div className="row-actions" role="group" aria-label={tc('categoriesLabel')}>
+              <Chip
+                pressed={categoryFilter === null}
+                onClick={() => {
+                  setCategoryFilter(null);
+                }}
+              >
+                {tc('all')}
+              </Chip>
+              {categories.map((entry) => (
+                <Chip
+                  key={entry.id}
+                  pressed={categoryFilter === entry.id}
+                  onClick={() => {
+                    setCategoryFilter(entry.id);
+                  }}
+                >
+                  {entry.name.hr}
+                </Chip>
+              ))}
+            </div>
+            <p role="status" className="muted">
+              {tc('count', { count: shown.length })}
+            </p>
+            {catalog.items.length === 0 ? <p>{tc('empty')}</p> : null}
+            {catalog.items.length > 0 && shown.length === 0 ? <p>{tc('noneFound')}</p> : null}
+            {shown.length === 0 ? null : (
+              <table className="tf-table" data-testid="catalog-items">
+                <thead>
+                  <tr>
+                    <th scope="col">{tc('image')}</th>
+                    <th scope="col">{tc('name')}</th>
+                    <th scope="col">{tc('languages')}</th>
+                    <th scope="col">{tc('category')}</th>
+                    <th scope="col">{tc('updated')}</th>
+                    <th scope="col">{t('common.actions')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((entry) => (
+                    <tr key={entry.id} data-testid="catalog-item" data-name={entry.name.hr}>
+                      <td>
+                        {entry.imagePath === null ? (
+                          <ProductImage src={null} name={entry.name.hr} size="sm" />
+                        ) : (
+                          <img className="thumb" src={apiUrl(entry.imagePath)} alt="" />
+                        )}
+                      </td>
+                      <th scope="row">{entry.name.hr}</th>
+                      <td>
+                        {SUPPORTED_LOCALES.filter((locale) => entry.name[locale] !== undefined)
+                          .map((locale) => locale.toUpperCase())
+                          .join(' ')}
+                      </td>
+                      <td>{categoryName(entry.categoryId)}</td>
+                      <td>{displayDateTime(entry.updatedAt, DEFAULT_TIME_ZONE)}</td>
+                      <td>
+                        <div className="row-actions">
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              setItem(entry);
+                            }}
+                          >
+                            {t('common.edit')}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            onClick={() => {
+                              setRemoveError(null);
+                              setRemoval({ kind: 'item', item: entry });
+                            }}
+                          >
+                            {tc('remove')}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <section className="admin-section" aria-labelledby="catalog-categories">
+              <h3 id="catalog-categories">{tc('categoriesLabel')}</h3>
+              <ul className="tf-stack">
+                {categories.map((entry) => (
+                  <li key={entry.id} className="row-actions" data-testid="catalog-category">
+                    <span>{entry.name.hr}</span>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setCategory(entry);
+                      }}
+                    >
+                      {t('common.edit')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setRemoveError(null);
+                        setRemoval({ kind: 'category', category: entry });
+                      }}
+                    >
+                      {tc('remove')}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </>
+        )}
+      </section>
+      <CatalogItemDialog
+        item={item}
+        categories={categories}
+        onClose={() => {
+          setItem(null);
+        }}
+        onSaved={() => {
+          done(tc('saved'));
+        }}
+        onConflict={conflict}
+      />
+      <CatalogCategoryDialog
+        category={category}
+        onClose={() => {
+          setCategory(null);
+        }}
+        onSaved={() => {
+          done(tc('saved'));
+        }}
+        onConflict={conflict}
+      />
+      <ConfirmDialog
+        open={removal !== null}
+        title={removal?.kind === 'category' ? tc('removeCategory') : tc('removeItem')}
+        body={
+          removal === null
+            ? ''
+            : removal.kind === 'item'
+              ? tc('removeItemBody', { name: removal.item.name.hr })
+              : tc('removeCategoryBody', { name: removal.category.name.hr })
+        }
+        confirmLabel={tc('remove')}
+        busy={removing}
+        error={notEmpty ? null : removeError}
+        onConfirm={() => void remove()}
+        onClose={() => {
+          setRemoval(null);
+        }}
+      >
+        {notEmpty ? (
+          <Alert tone="warning" live="alert">
+            {tc('categoryNotEmpty')}
+          </Alert>
+        ) : null}
+      </ConfirmDialog>
+    </PlatformFrame>
+  );
+}

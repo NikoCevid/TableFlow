@@ -64,6 +64,21 @@ export type InvitationView = Json<
 export type PlatformVenue = Json<
   paths['/api/v1/platform/venues']['get']['responses']['200']
 >[number];
+/** The platform's product catalogue (A-194). */
+export type CatalogView = Json<paths['/api/v1/platform/catalog']['get']['responses']['200']>;
+export type CatalogCategory = CatalogView['categories'][number];
+export type CatalogItem = CatalogView['items'][number];
+export type AnnouncedCatalogImage = Json<
+  paths['/api/v1/platform/catalog/images']['post']['responses']['201']
+>;
+export type CatalogImage = AnnouncedCatalogImage['image'];
+export type VenueCatalog = Json<
+  paths['/api/v1/platform/venues/{venueId}/menu/catalog']['get']['responses']['200']
+>;
+export type VenueCatalogItem = VenueCatalog['items'][number];
+export type CatalogImported = Json<
+  paths['/api/v1/platform/venues/{venueId}/menu/catalog-import']['post']['responses']['201']
+>;
 
 export const API_ORIGIN = parseApiOrigin(process.env.NEXT_PUBLIC_API_ORIGIN);
 

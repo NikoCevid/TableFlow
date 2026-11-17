@@ -26,6 +26,8 @@ export const ROUTES = {
   platform: '/platform',
   /** "Dodaj kafić": the platform's wizard (A-190). */
   platformNew: '/platform/new',
+  /** The platform's product catalogue (A-194). */
+  platformCatalog: '/platform/catalog',
   /** The platform's workspace of one venue (A-188). */
   platformVenue: (venueId: string) => `/platform/venues/${encodeURIComponent(venueId)}`,
   forgotPassword: '/forgot-password',

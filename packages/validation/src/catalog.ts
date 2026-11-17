@@ -1,5 +1,5 @@
 import { IMAGE_UPLOAD, MENU_TEXT_LIMITS, SORT_ORDER_LIMITS } from '@tableflow/shared';
-import { MEDIA_STATUSES } from '@tableflow/types';
+import { MEDIA_STATUSES, SUPPORTED_LOCALES } from '@tableflow/types';
 import { z } from 'zod';
 import { i18nTextSchema, singleLineText, typeError, uuidSchema } from './primitives.ts';
 
@@ -104,7 +104,17 @@ export type CatalogImportInput = z.infer<typeof catalogImportSchema>;
 // ---- answers --------------------------------------------------------------------
 
 const isoDateTime = z.iso.datetime();
-const i18nText = z.record(z.string(), z.string());
+/** Translated text as stored (`hr` always, other supported locales optional). */
+const i18nText = z
+  .object(
+    Object.fromEntries(
+      SUPPORTED_LOCALES.map((locale) => [
+        locale,
+        locale === 'hr' ? z.string() : z.string().optional(),
+      ]),
+    ) as Record<(typeof SUPPORTED_LOCALES)[number], z.ZodString | z.ZodOptional<z.ZodString>>,
+  )
+  .strict();
 
 export const catalogCategoryViewSchema = z
   .object({

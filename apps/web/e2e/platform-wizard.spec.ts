@@ -179,3 +179,24 @@ test('stopped half way: the venue is on the list, and its workspace finishes the
   await expect(page.getByTestId('menu-product').first()).toContainText('Skriveno');
   await expectAccessible(page);
 });
+
+test("a platform administrator's own address as the first owner: refused at the field, nothing made (A-195)", async ({
+  page,
+}) => {
+  const admin = await extraUser('platform', `wizself${String(Date.now())}`);
+  await signIn(page, admin.email);
+  await enrolMfa(page);
+  const venueName = `Vlastiti ${stamp}`;
+  await page.goto('/platform/new');
+  await page.getByLabel('Naziv lokala').fill(venueName);
+  await page.getByRole('button', { name: 'Dalje' }).click();
+  const owner = page.getByLabel('E-mail vlasnika');
+  await owner.fill(admin.email);
+  await page.getByRole('button', { name: 'Dodaj kafić i prikaži link' }).click();
+  const message = 'To je e-mail administratora platforme. Vlasnik kafića treba vlastiti račun.';
+  await expect(owner).toHaveAccessibleDescription(message);
+  await expect(owner).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await countRows('SELECT count(*) AS n FROM venues WHERE name = $1', [venueName])).toBe(0);
+  await expectAccessible(page);
+});

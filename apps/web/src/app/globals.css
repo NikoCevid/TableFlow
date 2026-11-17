@@ -2009,6 +2009,24 @@ fieldset.row-actions {
   gap: var(--tf-space-3);
   margin-top: var(--tf-space-3);
 }
+
+/* "Dodaj iz kataloga" (A-194): one catalogue product per row, its target beside. */
+.catalog-import__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.catalog-import__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2) var(--tf-space-4);
+}
+.catalog-import__item .checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+}
 /* "Uređujete … kao administrator platforme": above every page of the
    workspace, amber, so it is never mistaken for the venue's own admin. */
 .ws-banner {

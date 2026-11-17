@@ -3578,7 +3578,10 @@ export interface operations {
             categories: {
               id: string;
               name: {
-                [key: string]: string;
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
               };
               sortOrder: number;
               version: number;
@@ -3591,10 +3594,16 @@ export interface operations {
               id: string;
               categoryId: string;
               name: {
-                [key: string]: string;
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
               };
               description: {
-                [key: string]: string;
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
               } | null;
               imageId: string | null;
               imagePath: string | null;
@@ -3610,7 +3619,10 @@ export interface operations {
                     kind: 'existing';
                     categoryId: string;
                     name: {
-                      [key: string]: string;
+                      hr: string;
+                      en?: string;
+                      de?: string;
+                      it?: string;
                     };
                     hidden: boolean;
                   }
@@ -3618,7 +3630,10 @@ export interface operations {
                     /** @enum {string} */
                     kind: 'new';
                     name: {
-                      [key: string]: string;
+                      hr: string;
+                      en?: string;
+                      de?: string;
+                      it?: string;
                     };
                   };
             }[];
@@ -3829,7 +3844,10 @@ export interface operations {
             categories: {
               id: string;
               name: {
-                [key: string]: string;
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
               };
               sortOrder: number;
               version: number;
@@ -3842,10 +3860,16 @@ export interface operations {
               id: string;
               categoryId: string;
               name: {
-                [key: string]: string;
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
               };
               description: {
-                [key: string]: string;
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
               } | null;
               imageId: string | null;
               imagePath: string | null;
@@ -3911,7 +3935,10 @@ export interface operations {
           'application/json': {
             id: string;
             name: {
-              [key: string]: string;
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
             };
             sortOrder: number;
             version: number;
@@ -4162,7 +4189,10 @@ export interface operations {
           'application/json': {
             id: string;
             name: {
-              [key: string]: string;
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
             };
             sortOrder: number;
             version: number;
@@ -4314,10 +4344,16 @@ export interface operations {
             id: string;
             categoryId: string;
             name: {
-              [key: string]: string;
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
             };
             description: {
-              [key: string]: string;
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
             } | null;
             imageId: string | null;
             imagePath: string | null;
@@ -4577,10 +4613,16 @@ export interface operations {
             id: string;
             categoryId: string;
             name: {
-              [key: string]: string;
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
             };
             description: {
-              [key: string]: string;
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
             } | null;
             imageId: string | null;
             imagePath: string | null;

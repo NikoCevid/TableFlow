@@ -13,6 +13,7 @@ import {
   ProductDialog,
 } from '../../../../../../components/admin/menu-dialogs.tsx';
 import { useErrorText } from '../../../../../../components/error-text.tsx';
+import { CatalogImportDialog } from '../../../../../../components/platform/catalog-import-dialog.tsx';
 import { MenuCopyForm } from '../../../../../../components/platform/menu-copy-form.tsx';
 import {
   type CategoryView,
@@ -59,6 +60,8 @@ export default function MenuPage() {
     modifier: ModifierView | null;
   } | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  // "Dodaj iz kataloga": the platform's only (A-194).
+  const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   // A row waits for its change AND the reload: a second click must use the new version.
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -147,13 +150,25 @@ export default function MenuPage() {
           <section className="admin-section" aria-labelledby="menu-categories">
             <div className="admin-section__head">
               <h3 id="menu-categories">{tm('categories')}</h3>
-              <Button
-                onClick={() => {
-                  setCategory('new');
-                }}
-              >
-                {tm('addCategory')}
-              </Button>
+              <div className="row-actions">
+                {access.role === null ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setImporting(true);
+                    }}
+                  >
+                    {tm('fromCatalog')}
+                  </Button>
+                ) : null}
+                <Button
+                  onClick={() => {
+                    setCategory('new');
+                  }}
+                >
+                  {tm('addCategory')}
+                </Button>
+              </div>
             </div>
             {menu.categories.length === 0 ? <p>{tm('empty')}</p> : null}
             {menu.categories.map((cat) => {
@@ -227,7 +242,10 @@ export default function MenuPage() {
                               {item.active ? null : <Badge tone="warning">{tm('hidden')}</Badge>}{' '}
                               {item.available ? null : (
                                 <Badge tone="warning">{tm('soldOut')}</Badge>
-                              )}
+                              )}{' '}
+                              {item.priceGross === 0 ? (
+                                <Badge tone="warning">{tm('noPrice')}</Badge>
+                              ) : null}
                             </th>
                             <td>
                               <PriceCell
@@ -408,6 +426,27 @@ export default function MenuPage() {
             ))}
           </section>
 
+          {access.role === null ? (
+            <CatalogImportDialog
+              open={importing}
+              venueId={venueId}
+              onClose={() => {
+                setImporting(false);
+              }}
+              onImported={(result) => {
+                setImporting(false);
+                setNotice({
+                  ok: true,
+                  text: tm('importDone', {
+                    added: result.products.length,
+                    skipped: result.skipped.length,
+                    categories: result.categoriesCreated,
+                  }),
+                });
+                reload();
+              }}
+            />
+          ) : null}
           <CategoryDialog
             category={category}
             onClose={() => {

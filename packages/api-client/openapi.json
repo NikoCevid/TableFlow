@@ -5111,9 +5111,24 @@
                           },
                           "name": {
                             "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            }
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ],
+                            "additionalProperties": false
                           },
                           "sortOrder": {
                             "type": "integer",
@@ -5162,16 +5177,46 @@
                           },
                           "name": {
                             "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            }
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ],
+                            "additionalProperties": false
                           },
                           "description": {
                             "nullable": true,
                             "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            }
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ],
+                            "additionalProperties": false
                           },
                           "imageId": {
                             "nullable": true,
@@ -5219,9 +5264,24 @@
                                   },
                                   "name": {
                                     "type": "object",
-                                    "additionalProperties": {
-                                      "type": "string"
-                                    }
+                                    "properties": {
+                                      "hr": {
+                                        "type": "string"
+                                      },
+                                      "en": {
+                                        "type": "string"
+                                      },
+                                      "de": {
+                                        "type": "string"
+                                      },
+                                      "it": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "hr"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   "hidden": {
                                     "type": "boolean"
@@ -5246,9 +5306,24 @@
                                   },
                                   "name": {
                                     "type": "object",
-                                    "additionalProperties": {
-                                      "type": "string"
-                                    }
+                                    "properties": {
+                                      "hr": {
+                                        "type": "string"
+                                      },
+                                      "en": {
+                                        "type": "string"
+                                      },
+                                      "de": {
+                                        "type": "string"
+                                      },
+                                      "it": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "hr"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -5742,9 +5817,24 @@
                           },
                           "name": {
                             "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            }
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ],
+                            "additionalProperties": false
                           },
                           "sortOrder": {
                             "type": "integer",
@@ -5793,16 +5883,46 @@
                           },
                           "name": {
                             "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            }
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ],
+                            "additionalProperties": false
                           },
                           "description": {
                             "nullable": true,
                             "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            }
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ],
+                            "additionalProperties": false
                           },
                           "imageId": {
                             "nullable": true,
@@ -5980,9 +6100,24 @@
                     },
                     "name": {
                       "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ],
+                      "additionalProperties": false
                     },
                     "sortOrder": {
                       "type": "integer",
@@ -6279,9 +6414,24 @@
                     },
                     "name": {
                       "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ],
+                      "additionalProperties": false
                     },
                     "sortOrder": {
                       "type": "integer",
@@ -6890,16 +7040,46 @@
                     },
                     "name": {
                       "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ],
+                      "additionalProperties": false
                     },
                     "description": {
                       "nullable": true,
                       "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ],
+                      "additionalProperties": false
                     },
                     "imageId": {
                       "nullable": true,
@@ -7241,16 +7421,46 @@
                     },
                     "name": {
                       "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ],
+                      "additionalProperties": false
                     },
                     "description": {
                       "nullable": true,
                       "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ],
+                      "additionalProperties": false
                     },
                     "imageId": {
                       "nullable": true,
