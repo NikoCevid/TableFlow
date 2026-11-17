@@ -927,6 +927,11 @@ textarea.tf-input {
   .tf-shell--rail {
     grid-template-columns: 6.5rem minmax(0, 1fr);
   }
+  /* A rail shell without sections (the platform's console, wizard and
+     catalogue) has no rail: one column, as above 85rem. */
+  .tf-shell--rail.tf-shell--bare {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .tf-shell--rail .tf-shell__nav {
     padding: var(--tf-space-4) var(--tf-space-2);
   }
