@@ -55,6 +55,22 @@ Every route carries exactly one of:
   held by a test generated from the route table. In a venue's audit log the
   platform's changes show as "Platforma (name)": `audit_platform_actors()` gives
   the names of PLATFORM actors of the current venue only.
+- **A platform administrator is never a member of a venue** (A-195), in two
+  layers. The application: accepting an invitation as a signed-in platform
+  administrator is refused as `INVITATION_INVALID`, the invitation stays
+  unused, and the attempt is audited as
+  `invitation.accept_rejected_platform_admin` with no venue (so the venue's
+  staff cannot read it) and no personal data; an owner's or manager's
+  invitation to such an address is created as any other, so inviting reveals
+  nobody's role; "Dodaj kafić" refuses a platform administrator's address as
+  the first owner at once (`platform_admin_email` at `ownerEmail`); accepting
+  as a new account with that address is 409 `USER_EXISTS`. The database
+  (migration `20261117120000_platform_admin_not_member`, SQLSTATE TF017): a
+  `venue_members` row that is not soft-deleted, whatever its status, is
+  refused for a platform administrator, for every role; turning the flag on is
+  refused while the user has such a row; the two triggers lock the user's row
+  so neither can slip past the other. The migration refuses to run while such
+  memberships exist (it says how many, changes nothing).
 - The platform never sees nor sets a password (A-189). It adds staff with
   invitations (24 hours, the link shown once, only its hash stored; nobody joins
   without accepting) and gives a member a new login link through

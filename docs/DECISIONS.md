@@ -1364,6 +1364,244 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   (for the platform admin only, since owners and managers need none).
   `MFA_REQUIRED_ROLES` is empty. Accepted risk, in SECURITY.md: an owner's or
   manager's account rests on the password unless they turn the factor on.
+- **A-194 A global product catalogue of the platform** (APPROVED by the
+  product owner, 2026-11-17, with the decisions below; BLOCKED: building
+  (steps a–f) waits for A-195 to be done and green and for the product
+  owner's go-ahead). **Decisions:** (1) the import and the dialog's read are
+  platform routes in the manner of A-190,
+  `/platform/venues/:venueId/menu/catalog` and
+  `/platform/venues/:venueId/menu/catalog-import`; there is **no** new venue
+  permission and "the platform gets exactly what the owner gets" is not
+  changed (only the reviewed list of platform routes that name a venue gains
+  these two). (2) The menu copy (A-190) carries `catalog_item_id` over. (3)
+  "Pregled" shows the number of "proizvodi bez cijene" (live products with
+  price 0) linking to the menu filtered to them, for the platform and for
+  the owner and manager alike; read only, under `menu.read`, no new
+  permission. (4) Before anything is built, a test must show that a platform
+  administrator cannot become a member of a venue by any path (an
+  invitation, the staff link, "Nova prijava", accepting as an existing
+  account). **It does not pass** (`apps/api/test/platform-admin-membership.test.ts`,
+  2026-11-17): an invitation of the owner (MANAGER), the platform's staff link
+  (WAITER) and the first owner's invitation of "Dodaj kafić" (OWNER) to the
+  administrator's own e-mail are each accepted with
+  `/auth/invitations/accept-existing` (200) and leave an ACTIVE membership;
+  accepting as a new account is 409; "Nova prijava" makes no member. Decided
+  and fixed as A-195; the same test now holds every path. **Also decided:**
+  `tf_is_platform_admin()` stays SECURITY DEFINER with `SET search_path =
+public, pg_temp`, reads only the context's `app.user_id`, and an empty
+  context is false (fail closed); tested without context, as an owner, a
+  manager and a disabled administrator: no catalogue row is visible. The
+  second factor is required on every `/platform/catalog` route (the existing
+  guard), held by a test. `rights_note` is required when an image is created
+  and whenever an item's image changes; the audit entry records the change.
+  The draft as first written follows; where it differs, the decisions above
+  win. A platform administrator enters a
+  product once (name in Croatian and other languages, description, image, a
+  suggested category: "Hidra 0,5 l" in "Sokovi") and adds chosen ones to a
+  venue's menu from its workspace. Owners and managers do not see the
+  catalogue (for now). It follows A-188..A-190: the catalogue is a source to
+  copy from, never a shared menu.
+  **The rules of adding.** Each chosen item becomes a NEW, independent row of
+  the venue's `products`: its name and description are copied, its image is
+  copied as a new file (below); a later change of the catalogue changes no
+  venue. The product keeps `catalog_item_id`, an optional reference to where it
+  came from, so that a later explicit "Osvježi sliku/naziv iz kataloga" can
+  be offered (not built now: per product, showing the difference, never the
+  price, category, visibility or sold out; its own audit entry). **No price:**
+  `price_gross = 0` and `active = false` (hidden) until the venue's price is
+  set, as a copy without prices (A-190), so a guest never sees a free product;
+  `available = true`; no modifier groups. **The category:** the catalogue
+  item's category is matched against the venue's live categories
+  (`deleted_at IS NULL`, hidden ones included) by the Croatian name only, by
+  the key `tf_name_key(name_i18n->>'hr')` = `lower(normalize(btrim(regexp_replace(t,
+'\s+', ' ', 'g')), NFC))`: case and surrounding or repeated spaces ignored,
+  **diacritics not** ("Pića" is not "Pica"), other languages not compared.
+  Several matches (the venue's names are not unique): the first by
+  `sort_order`, then `id`. A match that is hidden takes the product all the
+  same (the dialog says so). No match: the category is created from the
+  catalogue's (all its languages), visible, appended after the venue's last
+  one, once per request however many items go into it. Products are appended
+  at the end of their category in the order chosen. **Already added** = a live
+  product of the venue with the same `catalog_item_id`: such an item is
+  skipped and reported, unless the request says `allowDuplicate` for it (the
+  dialog asks first). **Images** are copied as in A-190: a new `media_assets`
+  row of the venue, PENDING then READY with a new file under
+  `venues/{venueId}/media/{id}.webp`; files written for a request that did not
+  commit are deleted; a missing catalogue file means the product goes without
+  one. The catalogue's file is already re-encoded, so it is not processed
+  again. **One transaction** on the venue, under its menu lock (`lockMenu`,
+  taken BEFORE the idempotency claim), with the `Idempotency-Key` (UUID)
+  required, scope `catalog_import:{venueId}:{userId}` (the key table's unique
+  index is global, so the scope names the venue). All or nothing; at most 50
+  items per request; the venue's existing limits on categories and products
+  apply (exceeded: 409 as for one product, nothing added). The menu's version
+  rises through the existing trigger. One audit entry `menu.catalog_imported`
+  in the venue, `actor_type = PLATFORM`, with counts (products, categories
+  created, images, skipped, duplicates allowed) and the catalogue ids, which
+  are not data of any venue. A menu copy (A-190) carries `catalog_item_id`
+  over: it is still the product's origin and names no venue.
+  **Database (additive migration `2026111xxxxxxx_product_catalog`).**
+  `catalog_categories` (id, `name_i18n` checked by `tf_is_valid_i18n` with
+  `hr` required, `sort_order`, `version`, created/updated/`deleted_at`,
+  `created_by_user_id`), `catalog_images` (id, `storage_key` unique,
+  `content_type`, `size_bytes`, width, height, status PENDING/READY,
+  `rights_note` text required before READY, timestamps, `deleted_at`),
+  `catalog_items` (id, `category_id` → `catalog_categories`, `name_i18n`,
+  `description_i18n` null, `image_id` → `catalog_images` null, `version`,
+  timestamps, `deleted_at`, `created_by_user_id`). A partial unique index on
+  `tf_name_key(name_i18n->>'hr') WHERE deleted_at IS NULL` in each of the
+  two named tables (no doubled "Sokovi" or "Hidra 0,5 l"). `products` gets
+  `catalog_item_id uuid NULL REFERENCES catalog_items ON DELETE RESTRICT`
+  and an index `(venue_id, catalog_item_id) WHERE deleted_at IS NULL`; a
+  trigger makes it unchangeable after insert. Nothing is ever deleted: soft
+  delete only; a removed item can no longer be added, the venues' products it
+  became stay as they are. **RLS:** the three tables have no `venue_id` and
+  are not tenant tables. They get RLS with one policy each, `platform_only
+FOR ALL USING ((SELECT tf_is_platform_admin())) WITH CHECK ((SELECT
+tf_is_platform_admin()))`, and `tableflow_app` gets SELECT, INSERT, UPDATE
+  (no DELETE); `tableflow_worker` gets nothing. So an owner's or a manager's
+  transaction sees no row and writes none, whatever the API does, and the
+  platform's own access to venues is unchanged: the catalogue holds nothing of
+  a venue, and the import writes only through the venue's `tenant_isolation`
+  in the venue's own context. Considered and not chosen: access only through
+  SECURITY DEFINER functions (the same fence, but the CRUD, versions and i18n
+  checks written twice in SQL). The foreign key from `products` is checked by
+  Postgres as the owner, so it needs no read of the catalogue by the venue.
+  **Not offered:** "in how many venues is this item" on the catalogue (it
+  would read across tenants; if ever wanted, a count-only SECURITY DEFINER
+  function, reviewed separately). The staff's product views do not show
+  `catalog_item_id`.
+  **API.** Platform routes (`@PlatformAdminOnly`, `platformWritePerUser` on
+  writes, the second factor as for every platform route, audited with
+  `venue_id` NULL and `actor_type = PLATFORM` as `catalog.*`):
+  `GET /platform/catalog` (all live categories and items, at most 2000, with
+  `imagePath`); `POST /platform/catalog/categories`, `PATCH
+/platform/catalog/categories/:id` (If-Match), `DELETE
+/platform/catalog/categories/:id` (soft, refused with 409
+  `category_not_empty` while live items are in it); `POST
+/platform/catalog/items`, `PATCH /platform/catalog/items/:id` (If-Match),
+  `DELETE /platform/catalog/items/:id` (soft); `POST
+/platform/catalog/images`, `PUT` the bytes, `POST
+/platform/catalog/images/:id/complete` (`rights_note` required) and `GET
+/platform/catalog/images/:id/content`: the venue's upload path with the same
+  limits and the same `image-processing.ts` (jpeg, png, webp in, re-encoded to
+  webp, never SVG), under `uploads/catalog/{id}` and `catalog/media/{id}.webp`.
+  A create names its own id (as `POST /platform/venues`, A-190): the same id
+  and body again is the same row, a different body 409 `id_taken`; the key
+  table is per venue, so the catalogue's routes need no `Idempotency-Key`.
+  Venue routes, with the new permission **`menu.catalog_import`**, added to
+  `PLATFORM_SETUP_PERMISSIONS` and held by **no role**: `GET
+/venues/:venueId/menu/catalog` (the catalogue as the dialog needs it: each
+  item with `alreadyInMenu` and its target, the matching category's id and
+  name, whether hidden, or "new") and `POST
+/venues/:venueId/menu/catalog-import` with `{ items: [{ catalogItemId,
+allowDuplicate? }] }` (1..50, no repeats), answering 201 `{ products:
+[ids], categoriesCreated, images, skipped: [{ catalogItemId, reason:
+'already_in_menu' }] }`; an unknown or removed item is 422 with its path.
+  Both go through the PolicyGuard as every venue route and carry the
+  `PlatformVenueActor`; the platform's right and the venue's ACTIVE status are
+  checked again in the transaction. An owner or a manager is refused (403, as
+  a permission their role lacks); an outsider and a removed member, 404 as
+  everywhere.
+  **UI.** The platform's frame gets "Katalog" beside "Kafići"; `/platform/catalog`:
+  "Katalog proizvoda" in Lora, the search (the guest's `lib/guest/search.ts`
+  matching, in the browser, diacritics ignored), category chips, "Novi
+  proizvod", "Kategorije"; a `.tf-table` of picture or placeholder, name,
+  languages present, category, last change, "Uredi" / "Ukloni" (confirmed).
+  The item's dialog: name hr (required), en, de, it, the descriptions, the
+  category (or a new one), the image with "Pravo korištenja" (required). In
+  the workspace's "Meni i cijene", beside the menu copy, "Dodaj iz kataloga"
+  opens a wide `Dialog` (a sheet on a phone):
+
+      Dodaj iz kataloga                                       [x]
+      [Pretraži katalog…          ]  (Sve) (Sokovi) (Pivo) (Kava)
+      [x] [img] Hidra 0,5 l        → Sokovi (postoji)
+      [ ] [img] Cedevita 0,5 l     → Sokovi (postoji)
+      [-] [img] Coca-Cola 0,25 l   → Sokovi   · Već u meniju [Dodaj ipak]
+      [x] [img] Ožujsko 0,5 l      → Pivo (nova kategorija)
+      Cijena 0,00 €, skriveno dok ne postavite cijenu.
+                                   Odabrano: 2   [Odustani] [Dodaj]
+
+  "Dodaj" stays disabled while sending (and one key is kept for the whole
+  attempt, so a retry is a replay); afterwards a summary ("Dodano 2 ·
+  preskočeno 1 · nova kategorija: Pivo") and the new rows marked "Bez cijene"
+  in the list, where the price is set as now. Texts in Croatian, axe clean.
+  **Tests.** Database (`rls.test.ts`, `menu-integrity.test.ts`): as
+  `tableflow_app` with an owner's context, with no user and with a disabled
+  administrator, the catalogue reads no row and every write is refused; an
+  administrator reads and writes; no DELETE is granted; `catalog_item_id`
+  cannot change after insert; `tf_name_key` (" sokovi ", "SOKOVI", "Sokovi"
+  one key; "Pića" and "Pica" two). API (`catalog.test.ts`,
+  `catalog-import.test.ts`): CRUD, If-Match, soft delete, the id-named create
+  repeated; the import's price 0 and hidden, the category rule (existing,
+  hidden existing, two matching, new created once for several items), the
+  image as a new file of the venue (and none when the catalogue's is missing),
+  skip and `allowDuplicate`, the 50 limit, a failure half way leaves no row
+  and no file, one audit entry with PLATFORM; the catalogue's later change
+  leaves the venue's product as it was. **Double click:** two requests with
+  the same key at once give one import and the same answer twice; with two
+  different keys (two tabs) the second skips everything as already in the
+  menu. **Tenant isolation:** the import into venue A writes nothing in B and
+  the answer names nothing of B; a product of B with the same
+  `catalog_item_id` does not count as "already added" in A. **Boundary
+  (`rbac.test.ts`, generated from the route table):** every `/platform/catalog`
+  route is 403 for every venue role; the two venue routes are refused to every
+  role (the matrix test, since no role holds the permission), 404 for
+  outsiders; the pinned `PLATFORM_SETUP_PERMISSIONS` gains
+  `menu.catalog_import`, and "the platform gets exactly what the owner gets"
+  becomes "except the platform-only `menu.catalog_import`, which the owner is
+  refused" (a reviewed exception). e2e: the catalogue page and the dialog
+  (add two, see them hidden without price, price one), and the owner's
+  administration shows no "Katalog" and no "Dodaj iz kataloga".
+  **Risks.** (1) **EXTERNAL VALIDATION REQUIRED:** brands' images and logos
+  (Coca-Cola, Hidra, …) in a catalogue the platform publishes to venues; the
+  proposal is our own photographs or images we hold a written right to (from
+  the producer or a distributor), no logos as pictures, the right recorded
+  in `rights_note`; names with brands need the same check. (2) A catalogue
+  readable by a venue later would need a new decision: the policy is
+  platform-only on purpose. (3) Matching by the Croatian name only may put a
+  product into a hidden or wrong category of the same name; the dialog shows
+  the target before "Dodaj". (4) A permission no role holds is new for the
+  guard; the matrix and boundary tests must cover it, and a platform
+  administrator who is also a member of the venue is probably treated as a
+  member, so could not import there (to be checked in the guard). (5) Images copied under the menu lock make a large import
+  slow; hence the 50 limit. (6) The new hidden products are easy to forget:
+  "Pregled" may list "proizvodi bez cijene" (to decide).
+
+- **A-195 A platform administrator is never a member of a venue** (APPROVED
+  by the product owner, 2026-11-17; found by decision 4 of A-194). No
+  `venue_members` row of a platform administrator that is not soft-deleted,
+  whatever its status. **The application:** accepting an invitation as the
+  signed-in user (`POST /auth/invitations/accept-existing`, also the way a
+  staff link of A-189 is accepted by an existing account) is refused for a
+  platform administrator with `INVITATION_INVALID`, the answer of an unusable
+  invitation; the invitation is not used up; the attempt is audited as
+  `invitation.accept_rejected_platform_admin` (`actor_type = PLATFORM`, the
+  invitation's id, nothing else) with **no venue**, because an entry in the
+  venue's log would tell its owner who is a platform administrator. An
+  owner's or manager's invitation to such an address is NOT refused, for the
+  same reason: it is created and mailed as any other and simply cannot be
+  accepted. "Dodaj kafić" (A-190) refuses a platform administrator's address
+  as the first owner at once, at the field (422, `platform_admin_email` at
+  `ownerEmail`: "To je e-mail administratora platforme. Vlasnik kafića treba
+  vlastiti račun."), nothing made: the platform administrator typed it.
+  Accepting as a new account with that address stays 409 `USER_EXISTS`.
+  **The database** (migration `20261117120000_platform_admin_not_member`,
+  SQLSTATE TF017): a BEFORE INSERT OR UPDATE trigger on `venue_members`
+  refuses a live row of a platform administrator (any role, the owner role
+  too); a BEFORE UPDATE OF `is_platform_admin` trigger on `users` refuses
+  turning the flag on while the user has a live membership. Both functions
+  are SECURITY DEFINER with a pinned search path (they must see past RLS);
+  the first takes FOR SHARE on the user's row, the second runs holding that
+  row's update lock, so a membership and the flag at the same moment cannot
+  both commit. The migration first counts memberships that already break the
+  rule and, if any, fails saying how many (no e-mails), changing nothing.
+  Seed and demo data make no such membership. A soft-deleted membership may
+  stay (history) but cannot be revived. The fixture of `platform-staff.test.ts`
+  that tests the fence of "Nova prijava" for a platform administrator who is a
+  member switches the trigger off for its one insert (as the owner role, back
+  on in `finally`): the fence stays, though the state can no longer arise.
+  Held by `apps/api/test/platform-admin-membership.test.ts`.
 
 ### Configuration
 
