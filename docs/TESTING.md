@@ -17,6 +17,7 @@ pnpm lint
 pnpm typecheck
 pnpm format:check
 pnpm audit --audit-level high
+pnpm deps:floors     # no installed copy below its security floor (A-196)
 ```
 
 `pnpm db:generate` must have run once (the generated Prisma client is not
@@ -421,6 +422,11 @@ no mark on status change) are all caught.
   the owner's password (no second factor, A-192), the floor plan published with its
   table, a waiter added by link, the board, a guest on a phone), checking at every
   step that the platform sees none of the venue's orders.
+- `apps/api/test/guest-menu.test.ts`, caching (A-196): a guest of another venue,
+  at the same menu version, never gets a 304 for this venue's tag, also on one
+  phone that moves to the other venue's table; the reads of the board and the
+  administration are `no-store` and never answer 304, whatever `If-None-Match`
+  says. The first was checked against a mutant (the venue left out of the tag).
 - `apps/api/test/platform-admin-membership.test.ts` (A-195): a platform
   administrator becomes a member by no path (the owner's invitation, the staff
   link, the first owner of "Dodaj kafić", accepting as a new or as the signed-in

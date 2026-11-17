@@ -521,6 +521,13 @@ not mounted in production.
 - The running application has only the runtime database role. The owner role
   is used by migrations, seed and tests.
 - CI scans the history with gitleaks and runs `pnpm audit --audit-level high`.
+- **Security floors** (A-196): `pnpm deps:floors` fails when any installed
+  copy (direct or transitive) of `next` or `sharp` is below the version that
+  fixes every known advisory. Offline and deterministic; run by `pnpm check`,
+  by CI right after the install and by the container build right after
+  `pnpm install`, so a vulnerable version fails every build, every time. The
+  audit alone did not: its level (`high`) is above the moderate Next.js
+  advisories of November 2026, and its advisory database lagged GitHub's.
 
 ## Phase 10 hardening
 
@@ -537,7 +544,8 @@ not mounted in production.
   built browser bundle for any server secret value of the build environment
   (`pnpm --filter @tableflow/web check:bundle`); the web image build, which
   has no secrets, scans it for secret patterns instead (`--image`, A-177).
-- **Supply chain**: `pnpm audit` clean at every level; third-party GitHub
+- **Supply chain**: `pnpm audit` clean at the `high` level (three moderate
+  transitive findings open on 2026-11-17: `qs`, `vite`, `minimatch`); third-party GitHub
   Actions pinned to commits; Dependabot for npm and actions; k6 and gitleaks
   downloads verified against their published checksums.
 - **Chaos** (A-153): Redis killed mid-service (`apps/api/test/chaos.test.ts`).

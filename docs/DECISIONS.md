@@ -1602,6 +1602,73 @@ allowDuplicate? }] }` (1..50, no repeats), answering 201 `{ products:
   member switches the trigger off for its one insert (as the owner role, back
   on in `finally`): the fence stays, though the state can no longer arise.
   Held by `apps/api/test/platform-admin-membership.test.ts`.
+- **A-196 Next.js 16.4.2 → 16.4.6 (security), and security floors that fail
+  every build** (APPROVED by the product owner, 2026-11-17, as its own job
+  before A-194). **What was installed:** `next` 16.4.2, `react` and
+  `react-dom` 19.3.0, `sharp` 0.35.5 (direct in `apps/api`, and Next's own
+  optional dependency). **The advisories** (github.com/vercel/next.js/security,
+  all of 2026-11-03, all medium, all fixed in 16.4.5 and 15.5.29):
+  GHSA-mfr8-8qww-v76h (`use cache` through `unstable_cache` across root
+  params), GHSA-vc7v-qv4w-wrv8 (nested `use cache`, follow-up),
+  GHSA-vvgp-ww4w-46vf (shared fallback shells of Cache Components),
+  GHSA-rhh4-g77r-r9qj (`use cache` with binary arguments),
+  GHSA-pc58-hwjq-p385 (self-hosted apps forwarding fetched responses),
+  GHSA-7qx7-33qx-rqx2 (SVG rejection bypass in image optimisation),
+  GHSA-f3mh-rxg3-f5g2 (HttpOnly cookie through an internal header on Edge
+  routes). Upgraded to **16.4.6**, the newest of the 16.4 line (16.4.6 adds
+  backported fixes only); exact version, the lockfile changes `next` and
+  `@next/*` only. `react`/`react-dom` stay 19.3.0 (no advisory names those
+  packages); `sharp` stays 0.35.5 (GHSA-wq5f-xc86-pv6w is fixed there).
+  `next upgrade --agent=security` was not run. **No configuration change, no
+  change of behaviour:** the app uses no `use cache`, `unstable_cache`, Cache
+  Components, Server Actions, `next/image`, `next/og`, route handlers or
+  Edge routes, and no server code reads cookies or headers (every page's
+  data comes from the API in the browser); the proxy only sets the CSP
+  nonce. Of the release notes of 16.4.3 to 16.4.6, the two that could touch
+  behaviour do not apply: "Don't load the app-page runtime in proxy.ts"
+  (internal loading) and "Automatically compress route handler responses"
+  (there are none). **Why CI did not catch it:** `pnpm audit --audit-level
+high` fails only from `high`, and these are moderate; and npm's advisory
+  database knew only one of the seven when it was checked (GHSA-mfr8), as
+  the bulk endpoint lagged GitHub's repository advisories. **Why the first
+  local build failed and the second passed:** Next.js's own check
+  (`experimental.agentUpgrade`, on by default as `'security'`) runs only when
+  it detects an AI agent in an interactive terminal; it asks the npm
+  registry (no answer: a warning and the build goes on), stops the build
+  once with `SecurityFatalError` and writes a receipt to
+  `.next/cache/next-agentic-upgrade-retries/`; the same build within five
+  minutes finds the receipt and goes on. In CI (`isCI`) and a container
+  build (no TTY) it never fails. So it depends on the network, a cache file
+  and who runs it. **Decided instead:** `scripts/check-dependency-floors.ts`
+  (`pnpm deps:floors`) reads the version of every installed copy of each
+  listed package in pnpm's virtual store and fails below its floor (`next`
+  16.4.5, `sharp` 0.35.5): no network, no advisory database, no cache. It
+  runs first in `pnpm check`, in CI right after the install, and in the
+  Dockerfile right after `pnpm install` (every image). It failed on 16.4.2
+  and passes on 16.4.6. Next.js's own check stays as it is (on a version
+  above the floors it never fires). The audit stays at `high`. **Cache
+  across venues and sessions:** the API answers `no-store` everywhere
+  except the guest menu (`private, no-cache`, `Vary: Cookie`, a tag made of
+  the answer's shape, the venue and the menu's version) and images
+  (`private`, `Vary: Cookie`); `If-None-Match` is dropped before every route
+  but the guest menu. New tests in `guest-menu.test.ts`: a guest of another
+  venue at the same menu version never gets a 304 for the first venue's tag,
+  also on one phone that switches to the other venue's table (checked
+  against a mutant that leaves the venue out of the tag), and the reads of
+  the board and the administration are `no-store` and never 304. **Open
+  (EXTERNAL VALIDATION REQUIRED):** React's GHSA-xqc2-xf4c-x3h3 (critical,
+  2026-11-10: remote code execution through React Server Components, in
+  `react-server-dom-*` 19.3.0, fixed in 19.3.1). Next.js ships its own copy
+  of React's server code; in 16.4.2, 16.4.5 and 16.4.6 it is
+  `19.3.0-canary-278794d7-20261002`, and the functions React's 19.3.x fix
+  adds (`consumeBackingEntries`, `getStreamChunks`, `createBackingFormData`)
+  are in none of them. Next.js's GHSA-673q-mjm6-r5xr (typed arrays through
+  `use cache`, fixed in 16.4.1) may be the same flaw fixed in Next.js's own
+  code, but nothing published says so. This app uses no Server Actions and
+  no `use cache`, which narrows the exposure but cannot be shown to close
+  it; to be confirmed with Next.js, and the floor raised to the first
+  release that ships the fix. Also open, below the audit level: `qs`, `vite`
+  (development only), `minimatch` (moderate, transitive).
 
 ### Configuration
 
