@@ -70,6 +70,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # A-196: no installed copy below its security floor. Offline and
+      # deterministic, unlike the advisory-based audit at the end.
+      - name: Dependency security floors
+        run: pnpm deps:floors
+
       # Roles are infrastructure, never created by migrations.
       - name: Create database roles
         env:

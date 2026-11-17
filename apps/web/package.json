@@ -18,7 +18,7 @@
     "@tableflow/types": "workspace:*",
     "@tableflow/ui": "workspace:*",
     "@tableflow/validation": "workspace:*",
-    "next": "16.4.2",
+    "next": "16.4.6",
     "next-intl": "4.14.8",
     "qrcode": "1.5.4",
     "react": "19.3.0",

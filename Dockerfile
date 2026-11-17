@@ -52,6 +52,9 @@ COPY load/package.json load/
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store && pnpm install --frozen-lockfile
 COPY . .
+# A-196: every image fails to build while an installed copy of a package is
+# below its security floor (offline, deterministic: no advisory lookup).
+RUN pnpm deps:floors
 RUN pnpm db:generate
 
 FROM build AS package-api
