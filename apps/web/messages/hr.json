@@ -438,7 +438,9 @@
       "resumeBody": "Gosti ponovno mogu naručivati preko QR koda (osim za stolove koji su pauzirani pojedinačno).",
       "resumeConfirm": "Da, uključi",
       "pausedTitle": "Naručivanje preko QR koda je zaustavljeno za cijeli lokal.",
-      "pausedBody": "Gosti naručuju kod konobara dok ga ponovno ne uključite."
+      "pausedBody": "Gosti naručuju kod konobara dok ga ponovno ne uključite.",
+      "unpriced": "Proizvoda bez cijene",
+      "unpricedLink": "Postavi cijene"
     },
     "menu": {
       "title": "Meni",
@@ -520,7 +522,9 @@
       "importDone": "Dodano: {added} · preskočeno: {skipped} · nove kategorije: {categories}",
       "importEmpty": "Katalog je prazan.",
       "importNoneFound": "Nijedan proizvod ne odgovara pretrazi.",
-      "noPrice": "Bez cijene"
+      "noPrice": "Bez cijene",
+      "filterUnpriced": "Prikazani su samo proizvodi bez cijene.",
+      "filterAll": "Prikaži sve"
     },
     "tables": {
       "title": "Stolovi i QR kodovi",
@@ -910,7 +914,9 @@
         "unknownActor": "nepoznat administrator",
         "nextTitle": "Što je još ostalo",
         "nextOwner": "Pozvati prvog vlasnika",
-        "nextMenu": "Napraviti ili kopirati meni"
+        "nextMenu": "Napraviti ili kopirati meni",
+        "unpriced": "{count, plural, one {# proizvod bez cijene} few {# proizvoda bez cijene} other {# proizvoda bez cijene}}",
+        "unpricedLink": "Postavi cijene"
       }
     },
     "cityColumn": "Grad",

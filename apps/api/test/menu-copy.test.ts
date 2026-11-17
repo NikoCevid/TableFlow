@@ -187,6 +187,37 @@ describe('copying a menu', () => {
     expect(after.products.every((row) => row.active === false)).toBe(true);
   });
 
+  it("a product's catalogue origin comes along: the catalogue belongs to no venue (A-194)", async () => {
+    const from = await createVenue(t, `Podrijetlo${String(counter)}`);
+    const categoryId = uuidv7();
+    const itemId = uuidv7();
+    await t.db.owner.query(
+      `INSERT INTO catalog_categories (id, name_i18n, name_norm) VALUES ($1, '{"hr":"Kopija"}', '')`,
+      [categoryId],
+    );
+    await t.db.owner.query(
+      `INSERT INTO catalog_items (id, category_id, name_i18n, name_norm) VALUES ($1, $2, '{"hr":"Hidra kopija"}', '')`,
+      [itemId, categoryId],
+    );
+    await t.db.owner.query(
+      `INSERT INTO products (id, venue_id, category_id, name_i18n, price_gross, active, catalog_item_id)
+       VALUES ($1, $2, $3, '{"hr":"Hidra kopija"}', 0, false, $4)`,
+      [uuidv7(), from.venueId, from.categoryId, itemId],
+    );
+    const target = await emptyVenue();
+    const copied = await copy(target, {
+      fromVenueId: from.venueId,
+      withPrices: false,
+      withImages: false,
+    });
+    expect(copied.status, JSON.stringify(copied.body)).toBe(201);
+    const origins = (await menuOf(target)).products.map(
+      (product) => (product as { catalog_item_id: string | null }).catalog_item_id,
+    );
+    expect(origins.filter((origin) => origin === itemId)).toHaveLength(1);
+    expect(origins.filter((origin) => origin !== null && origin !== itemId)).toEqual([]);
+  });
+
   it('a menu that is not empty is refused, and keeps what it has', async () => {
     const target = await emptyVenue();
     expect(

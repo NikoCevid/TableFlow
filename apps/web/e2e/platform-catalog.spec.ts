@@ -47,6 +47,7 @@ async function guestSeesHidra(guest: Guest): Promise<number | null> {
 
 test('the catalogue: Hidra entered once, added to two venues, priced differently; a guest sees it only once priced', async ({
   page,
+  browser,
 }) => {
   const admin = await extraUser('platform', `cat${String(Date.now())}`);
   await signIn(page, admin.email);
@@ -119,6 +120,32 @@ test('the catalogue: Hidra entered once, added to two venues, priced differently
     await expect(product).toContainText('Bez cijene');
     await expect(product).toContainText('Skriveno');
     expect(await guestSeesHidra(guest)).toBeNull();
+
+    if (index === 0) {
+      // "Pregled" of the workspace counts it and leads to it (A-194 e).
+      await page.goto(`/platform/venues/${venueId}`);
+      await expect(page.getByText('1 proizvod bez cijene')).toBeVisible();
+      await page.getByRole('link', { name: 'Postavi cijene' }).click();
+      await expect(page).toHaveURL(/\/menu\?filter=unpriced$/);
+      await expect(page.getByText('Prikazani su samo proizvodi bez cijene.')).toBeVisible();
+      await expect(page.getByTestId('menu-product')).toHaveCount(1);
+
+      // So does the owner's, who sees no catalogue.
+      const owner = await extraUser('owner', `cat${String(Date.now())}`, venueId);
+      const ownerContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+      const ownerPage = await ownerContext.newPage();
+      await signIn(ownerPage, owner.email);
+      await expect(ownerPage).not.toHaveURL(/\/login/);
+      await ownerPage.goto(`/venues/${venueId}/admin`);
+      await expect(ownerPage.getByText('Proizvoda bez cijene')).toBeVisible();
+      await ownerPage.getByRole('link', { name: 'Postavi cijene' }).click();
+      await expect(ownerPage).toHaveURL(/\/admin\/menu\?filter=unpriced$/);
+      await expect(ownerPage.getByTestId('menu-product')).toHaveCount(1);
+      await expect(ownerPage.getByRole('button', { name: 'Dodaj iz kataloga' })).toHaveCount(0);
+      await expectAccessible(ownerPage);
+      await ownerContext.close();
+      await page.goto(`/platform/venues/${venueId}/menu`);
+    }
 
     // A price alone does not show it; shown, the guest sees it at this venue's price.
     const price = product.getByLabel(`Cijena: ${HIDRA}`);

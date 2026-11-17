@@ -61,6 +61,7 @@ interface SourceMenu {
     active: boolean;
     available: boolean;
     sortOrder: number;
+    catalogItemId: string | null;
   }[];
   readonly links: readonly { productId: string; modifierGroupId: string; sortOrder: number }[];
   readonly images: readonly {
@@ -177,6 +178,7 @@ export class MenuCopyService {
           active: true,
           available: true,
           sortOrder: true,
+          catalogItemId: true,
         },
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       });
@@ -319,6 +321,8 @@ export class MenuCopyService {
           // Sold out is the source's state of the day, not part of its menu.
           available: true,
           sortOrder: product.sortOrder,
+          // Still where it came from (A-194): the catalogue belongs to no venue.
+          catalogItemId: product.catalogItemId,
           createdAt: now,
         })),
       });

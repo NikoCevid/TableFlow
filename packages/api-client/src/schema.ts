@@ -2598,6 +2598,7 @@ export interface operations {
               categories: number;
               products: number;
               soldOut: number;
+              unpriced: number;
               modifierGroups: number;
             };
             tables: {

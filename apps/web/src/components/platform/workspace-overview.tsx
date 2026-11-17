@@ -95,6 +95,12 @@ export function WorkspaceOverview() {
             <li>{to('categories', { count: setup.menu.categories })}</li>
             <li>{to('products', { count: setup.menu.products })}</li>
             <li>{to('soldOut', { count: setup.menu.soldOut })}</li>
+            {setup.menu.unpriced === 0 ? null : (
+              <li>
+                {to('unpriced', { count: setup.menu.unpriced })} ·{' '}
+                <Link href={`${routes.menu(venueId)}?filter=unpriced`}>{to('unpricedLink')}</Link>
+              </li>
+            )}
             <li>{to('modifierGroups', { count: setup.menu.modifierGroups })}</li>
           </ul>
         </section>

@@ -2,6 +2,8 @@
 
 import { ApiError } from '@tableflow/api-client';
 import { Alert, Badge, Button, ProductImage } from '@tableflow/ui';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
@@ -44,7 +46,9 @@ export default function MenuPage() {
   const t = useTranslations();
   const tm = useTranslations('admin.menu');
   const errorText = useErrorText();
-  const { venueId, access } = useAdmin();
+  const { venueId, access, routes } = useAdmin();
+  // "Postavi cijene" from the overview (A-194): only the products without a price.
+  const unpricedOnly = useSearchParams().get('filter') === 'unpriced';
   const { state, reload, reloaded } = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}/menu', { params: { path: { venueId } } })),
     [venueId],
@@ -147,6 +151,11 @@ export default function MenuPage() {
       ) : null}
       {menu === null ? null : (
         <>
+          {unpricedOnly ? (
+            <Alert tone="warning" className="board-notice">
+              {tm('filterUnpriced')} <Link href={routes.menu(venueId)}>{tm('filterAll')}</Link>
+            </Alert>
+          ) : null}
           <section className="admin-section" aria-labelledby="menu-categories">
             <div className="admin-section__head">
               <h3 id="menu-categories">{tm('categories')}</h3>
@@ -172,7 +181,10 @@ export default function MenuPage() {
             </div>
             {menu.categories.length === 0 ? <p>{tm('empty')}</p> : null}
             {menu.categories.map((cat) => {
-              const products = menu.products.filter((p) => p.categoryId === cat.id);
+              const products = menu.products.filter(
+                (p) => p.categoryId === cat.id && (!unpricedOnly || p.priceGross === 0),
+              );
+              if (unpricedOnly && products.length === 0) return null;
               return (
                 <section
                   key={cat.id}

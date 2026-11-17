@@ -38,6 +38,8 @@ export default function AdminOverviewPage() {
       tablesPaused: tables.filter((table) => table.active && !table.orderingEnabled).length,
       products: menu.products.filter((product) => product.active).length,
       soldOut: menu.products.filter((product) => product.active && !product.available).length,
+      // A-194: from the catalogue or a copy without prices, hidden until priced.
+      unpriced: menu.products.filter((product) => product.priceGross === 0).length,
     };
   }, [venueId]);
 
@@ -84,6 +86,18 @@ export default function AdminOverviewPage() {
                 : `${String(state.value.soldOut)} ${to('soldOut')}`
             }
           />
+          {state.value.unpriced === 0 ? null : (
+            <Stat
+              label={to('unpriced')}
+              icon="offer"
+              value={String(state.value.unpriced)}
+              attention
+              link={{
+                href: `${ADMIN_ROUTES.menu(venueId)}?filter=unpriced`,
+                label: to('unpricedLink'),
+              }}
+            />
+          )}
         </dl>
       ) : null}
       <p className="muted">
@@ -100,12 +114,14 @@ function Stat({
   icon,
   note,
   attention = false,
+  link,
 }: {
   readonly label: string;
   readonly value: string;
   readonly icon: IconName;
   readonly note?: string | undefined;
   readonly attention?: boolean;
+  readonly link?: { readonly href: string; readonly label: string };
 }) {
   return (
     <div className={`tf-stat admin-stat${attention ? ' tf-stat--attention' : ''}`}>
@@ -117,6 +133,11 @@ function Stat({
       </dt>
       <dd className="tf-stat__value">{value}</dd>
       {note === undefined ? null : <dd className="admin-stat__note">{note}</dd>}
+      {link === undefined ? null : (
+        <dd className="admin-stat__note">
+          <Link href={link.href}>{link.label}</Link>
+        </dd>
+      )}
     </div>
   );
 }

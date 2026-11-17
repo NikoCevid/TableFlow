@@ -518,6 +518,8 @@ export const venueSetupSchema = z
         categories: z.number().int(),
         products: z.number().int(),
         soldOut: z.number().int(),
+        /** Live products whose price is 0 (A-194): hidden until priced. */
+        unpriced: z.number().int(),
         modifierGroups: z.number().int(),
       })
       .strict(),

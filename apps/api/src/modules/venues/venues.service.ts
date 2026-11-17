@@ -304,14 +304,17 @@ export class VenuesService {
     const venueId = actor.venueId;
     return this.db.snapshot({ venueId, userId: actor.userId }, async (tx) => {
       const live = { venueId, deletedAt: null };
-      const [categories, products, soldOut, modifierGroups, tables, withCode] = await Promise.all([
-        tx.category.count({ where: live }),
-        tx.product.count({ where: live }),
-        tx.product.count({ where: { ...live, available: false } }),
-        tx.modifierGroup.count({ where: live }),
-        tx.table.count({ where: live }),
-        tx.table.count({ where: { ...live, qrCodes: { some: { status: 'ACTIVE' } } } }),
-      ]);
+      const [categories, products, soldOut, unpriced, modifierGroups, tables, withCode] =
+        await Promise.all([
+          tx.category.count({ where: live }),
+          tx.product.count({ where: live }),
+          tx.product.count({ where: { ...live, available: false } }),
+          // A-194: products without a price (from the catalogue or a copy without prices).
+          tx.product.count({ where: { ...live, priceGross: 0 } }),
+          tx.modifierGroup.count({ where: live }),
+          tx.table.count({ where: live }),
+          tx.table.count({ where: { ...live, qrCodes: { some: { status: 'ACTIVE' } } } }),
+        ]);
       const plans = await tx.floorPlan.findMany({
         where: live,
         select: { publishedNumber: true, state: true },
@@ -334,7 +337,7 @@ export class VenuesService {
       const byRole = (role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN') =>
         members.find((row) => row.role === role)?._count._all ?? 0;
       return {
-        menu: { categories, products, soldOut, modifierGroups },
+        menu: { categories, products, soldOut, unpriced, modifierGroups },
         tables: { total: tables, withCode },
         floorPlans: {
           total: plans.length,

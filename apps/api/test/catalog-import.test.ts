@@ -1,5 +1,9 @@
 import { uuidv7 } from '@tableflow/shared';
-import { catalogImportedSchema, venueCatalogViewSchema } from '@tableflow/validation';
+import {
+  catalogImportedSchema,
+  venueCatalogViewSchema,
+  venueSetupSchema,
+} from '@tableflow/validation';
 import type supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -239,6 +243,10 @@ describe('adding from the catalogue', () => {
       [v.venueId],
     );
     expect(audit.rows).toHaveLength(1);
+    // "Pregled" counts them as products without a price (A-194).
+    const setup = await admin.get(`${API}/venues/${v.venueId}/setup`);
+    venueSetupSchema.parse(setup.body);
+    expect(setup.body.menu.unpriced).toBe(3);
     expect(audit.rows[0]).toMatchObject({
       actor_type: 'PLATFORM',
       actor_user_id: adminId,
