@@ -544,8 +544,9 @@ not mounted in production.
   built browser bundle for any server secret value of the build environment
   (`pnpm --filter @tableflow/web check:bundle`); the web image build, which
   has no secrets, scans it for secret patterns instead (`--image`, A-177).
-- **Supply chain**: `pnpm audit` clean at the `high` level (three moderate
-  transitive findings open on 2026-11-17: `qs`, `vite`, `minimatch`); third-party GitHub
+- **Supply chain**: `pnpm audit`'s moderate findings fixed (A-197); one high
+  finding with no fix is open, `picomatch` GHSA-fc5q-39xc-vjpf (no pattern it
+  parses comes from a user; awaiting the product owner's decision); third-party GitHub
   Actions pinned to commits; Dependabot for npm and actions; k6 and gitleaks
   downloads verified against their published checksums.
 - **Chaos** (A-153): Redis killed mid-service (`apps/api/test/chaos.test.ts`).

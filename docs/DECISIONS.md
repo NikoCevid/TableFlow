@@ -1718,8 +1718,33 @@ docker-compose.yml -f docker-compose.demo.yml ...`; `start.bat` and
   venue with no floor plan (before, the second run failed at once on "Lokal
   još nema tlocrt."). Screenshots 1, 2, 3, 4 and 8 now show that venue.
   **Proof:** with the new layout the test failed every time before the fix
-  (the tap lands where "Odustani" opens); after it, `pnpm --filter
-@tableflow/web e2e --project floor-plan --repeat-each=20` passed 100 of 100.
+  (the tap lands where "Odustani" opens); after it, the web package's
+  `e2e --project floor-plan --repeat-each=20` passed 100 of 100.
+- **A-197 The audit's moderate findings fixed; `picomatch` open, awaiting the
+  product owner** (2026-11-17; CI's own level stays `high`). Fixed where a
+  fix exists: `qs`
+  GHSA-6pq8-jhm2-2vcw (through express 5.2.1): an override
+  `qs@>=6.7.0 <6.16.1` → `^6.16.2` (resolves 6.17.1, inside express's
+  `^6.14.0`); `vite` GHSA-8g5g-mxqh-grgj (development only): the override
+  raised to `^6.4.5` (resolves 6.4.6); `minimatch` GHSA-g3hv-75wg-m249
+  (development only, fixed in 11.0.1): `eslint` `^10.15.0`, whose own
+  `minimatch` is 11, and an override `@typescript-eslint/typescript-estree>
+minimatch` → `^11.0.5`, the change typescript-eslint itself made in
+  8.73.0 (released the day before; the override keeps the installed
+  8.71.1). `eslint` 10.15.0 is four days old, the first release on
+  `minimatch` 11. Lint and every test pass with both. `minimatch` 5.1.9 stays
+  elsewhere: outside the advisory's range. **No fix exists:** `picomatch`
+  GHSA-fc5q-39xc-vjpf (ReDoS through repeated extglobs; every version up to
+  the latest, 4.0.7; raised to high on 2026-11-17). It now fails `pnpm
+audit` at every level, CI's `high` included, and so every CI run until it
+  is resolved. The patterns it parses never come from a user: it arrives
+  through typescript-eslint, vite and vitest (development and CI tooling),
+  and in production only through `next-intl`'s `@parcel/watcher`, which
+  watches files with patterns from its own configuration. **Open, for the
+  product owner:** accept it as a reviewed exception by its id
+  (`pnpm.auditConfig.ignoreGhsas`, removed once a fixed `picomatch` exists,
+  then a floor in `pnpm deps:floors`), or keep CI red until upstream fixes
+  it. Ignoring a high advisory is not decided here.
 
 ### Configuration
 
