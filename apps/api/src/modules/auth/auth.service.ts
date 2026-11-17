@@ -603,10 +603,36 @@ export class AuthService {
     const invitation = await this.usableInvitation(token);
     // Same answer as for an unknown token: do not confirm that it exists for someone else.
     if (invitation.email !== session.email) throw new AppError('INVITATION_INVALID');
+    // A-195: a platform administrator is never a member of a venue. Refused
+    // with the answer of an unusable invitation, which stays as it was. The
+    // audit entry belongs to no venue, so the venue's staff never learn from
+    // it who is a platform administrator; it names only the invitation.
+    if (session.isPlatformAdmin) {
+      await this.db.run({ userId: session.userId }, (tx) =>
+        this.audit.record(tx, {
+          actorType: 'PLATFORM',
+          actorUserId: session.userId,
+          action: 'invitation.accept_rejected_platform_admin',
+          entityType: 'venue_invitation',
+          entityId: invitation.invitation_id,
+          meta,
+        }),
+      );
+      throw new AppError('INVITATION_INVALID');
+    }
 
-    await this.db.run({ venueId: invitation.venue_id, userId: session.userId }, (tx) =>
-      this.claimInvitation(tx, invitation, session.userId, meta),
-    );
+    try {
+      await this.db.run({ venueId: invitation.venue_id, userId: session.userId }, (tx) =>
+        this.claimInvitation(tx, invitation, session.userId, meta),
+      );
+    } catch (error) {
+      // The database's backstop (A-195): the account became a platform
+      // administrator after its session was resolved.
+      if (sqlStateOf(error) === DB_ERROR_CODES.PLATFORM_ADMIN_MEMBERSHIP) {
+        throw new AppError('INVITATION_INVALID', { cause: error });
+      }
+      throw error;
+    }
     // Resolved again: the new role may demand a second factor this session
     // does not have yet, and the answer must say so (and list nothing).
     return this.meForToken(sessionToken);

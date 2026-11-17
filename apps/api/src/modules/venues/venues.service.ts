@@ -175,6 +175,14 @@ export class VenuesService {
   async createAsPlatformAdmin(session: SessionContext, input: CreateVenueInput, meta: RequestMeta) {
     const venueId = input.id ?? uuidv7();
     const { ownerEmail, sendEmail, id: _id, ...venue } = input;
+    // A-195: a platform administrator never becomes a member, so never a first
+    // owner. Said at once, at the field: the platform administrator typed it.
+    const owner = await this.db.findUserByEmail(ownerEmail);
+    if (owner?.is_platform_admin === true) {
+      throw new AppError('VALIDATION_FAILED', {
+        details: { issues: [{ path: 'ownerEmail', message: 'platform_admin_email' }] },
+      });
+    }
     try {
       return await this.openVenue(session, venueId, ownerEmail, venue, sendEmail === true, meta);
     } catch (error) {

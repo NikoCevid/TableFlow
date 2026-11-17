@@ -381,6 +381,7 @@
     "duplicate_ids": "Isti odabir je naveden dvaput.",
     "too_few_distinct_characters": "Lozinka mora imati barem 5 različitih znakova.",
     "equals_email": "Lozinka ne smije biti jednaka e-mailu.",
+    "platform_admin_email": "To je e-mail administratora platforme. Vlasnik kafića treba vlastiti račun.",
     "invalid": "Neispravna vrijednost.",
     "price": "Upišite iznos, npr. 3,50.",
     "mismatch": "Lozinke se ne podudaraju."
@@ -736,6 +737,7 @@
         "disabled": "onemogućen",
         "enabled": "omogućen",
         "accepted": "prihvaćeno",
+        "accept_rejected_platform_admin": "prihvat odbijen (administrator platforme)",
         "uploaded": "učitano",
         "rejected": "odbijeno",
         "upload_expired": "učitavanje isteklo",

@@ -25,6 +25,7 @@ export const VALIDATION_CODES = [
   'duplicate_ids',
   'too_few_distinct_characters',
   'equals_email',
+  'platform_admin_email',
   'invalid',
 ] as const;
 export type ValidationCode = (typeof VALIDATION_CODES)[number];
