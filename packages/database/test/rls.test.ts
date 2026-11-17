@@ -71,7 +71,18 @@ const AUTH_TABLES = [
   'password_reset_tokens',
 ] as const;
 
-const ALL_TABLES = ['users', 'venues', ...TENANT_TABLES, ...AUTH_TABLES] as const;
+/** The platform's catalogue (A-194): no venue; a platform administrator's only. */
+const CATALOG_TABLES = ['catalog_categories', 'catalog_images', 'catalog_items'] as const;
+
+const ALL_TABLES = [
+  'users',
+  'venues',
+  ...TENANT_TABLES,
+  ...AUTH_TABLES,
+  ...CATALOG_TABLES,
+] as const;
+
+let catalogItemId: string;
 
 /** Puts at least one row into EVERY tenant table of the venue. */
 async function populate(f: VenueFixture): Promise<string> {
@@ -203,6 +214,21 @@ beforeAll(async () => {
   await db.owner.query(
     `INSERT INTO users (id, email, name, is_platform_admin) VALUES ($1, 'platform@example.test', 'Platform', true)`,
     [platformAdminId],
+  );
+  // The platform's catalogue: a category, an item, an image still uploading.
+  const catalogCategoryId = uuidv7();
+  catalogItemId = uuidv7();
+  await db.owner.query(
+    `INSERT INTO catalog_categories (id, name_i18n, name_norm) VALUES ($1, '{"hr":"Sokovi"}', '')`,
+    [catalogCategoryId],
+  );
+  await db.owner.query(
+    `INSERT INTO catalog_items (id, category_id, name_i18n, name_norm) VALUES ($1, $2, '{"hr":"Hidra 0,5 l"}', '')`,
+    [catalogItemId, catalogCategoryId],
+  );
+  await db.owner.query(
+    `INSERT INTO catalog_images (id, storage_path, content_type, size_bytes) VALUES ($1, $2, 'image/jpeg', 10)`,
+    [uuidv7(), `uploads/catalog/${uuidv7()}`],
   );
   // A venue-less audit row (authentication event).
   await db.owner.query(
@@ -738,6 +764,9 @@ describe('least privilege of the runtime role', () => {
           "analytics_hourly": "SELECT",
           "analytics_products": "SELECT",
           "audit_logs": "INSERT SELECT",
+          "catalog_categories": "INSERT SELECT UPDATE",
+          "catalog_images": "INSERT SELECT UPDATE",
+          "catalog_items": "INSERT SELECT UPDATE",
           "categories": "INSERT SELECT UPDATE",
           "floor_plan_revision_tables": "DELETE INSERT SELECT",
           "floor_plan_revisions": "DELETE INSERT SELECT UPDATE",
@@ -829,7 +858,9 @@ describe('least privilege of the runtime role', () => {
       { name: 'resolve_guest_session', ...A },
       { name: 'resolve_invitation', ...A },
       { name: 'resolve_qr_token', ...A },
-      { name: 'tf_is_platform_admin', app: false, worker: false, public: false, definer: true },
+      // A-194: the catalogue's policies call it as the querying role. It says
+      // only whether the transaction's own user is a platform administrator.
+      { name: 'tf_is_platform_admin', app: true, worker: false, public: false, definer: true },
       // A trigger function: runs on writes of orders, never called by anyone.
       { name: 'tf_mark_analytics_day', app: false, worker: false, public: false, definer: true },
       // A trigger function too: runs on writes of the menu (A-184).
@@ -1003,7 +1034,6 @@ describe('least privilege of the runtime role', () => {
     `CREATE OR REPLACE FUNCTION app_venue_id() RETURNS uuid LANGUAGE sql AS 'SELECT NULL::uuid'`,
     `ALTER FUNCTION resolve_qr_token(text) SECURITY INVOKER`,
     `SET session_replication_role = replica`,
-    `SELECT tf_is_platform_admin()`,
     `CREATE ROLE rogue`,
     `ALTER ROLE tableflow_app BYPASSRLS`,
     `ALTER ROLE tableflow_app SUPERUSER`,
@@ -1501,5 +1531,93 @@ describe('the normal order flow works as the runtime role', () => {
       ),
     );
     expect(code).toBe(E.TOTALS_MISMATCH);
+  });
+});
+
+describe("the platform's catalogue (A-194): a platform administrator's only", () => {
+  /** What one context sees of the catalogue, and whether it may write it. */
+  async function catalogueAs(context: { venueId?: string; userId?: string }) {
+    return inRolledBackContext(db.app, context, async (client) => {
+      const counts: Record<string, number> = {};
+      for (const table of CATALOG_TABLES) counts[table] = await count(client, table);
+      return counts;
+    });
+  }
+  const none = { catalog_categories: 0, catalog_images: 0, catalog_items: 0 };
+  const insertCategory = (context: { venueId?: string; userId?: string }) =>
+    sqlStateOfRejection(
+      inRolledBackContext(db.app, context, (client) =>
+        client.query(
+          `INSERT INTO catalog_categories (id, name_i18n, name_norm) VALUES ($1, '{"hr":"Pivo"}', '')`,
+          [uuidv7()],
+        ),
+      ),
+    );
+
+  it('tf_is_platform_admin: false without a context, for an owner, a manager and a disabled administrator; true for an active one', async () => {
+    const disabledId = uuidv7();
+    await db.owner.query(
+      `INSERT INTO users (id, email, name, is_platform_admin, status)
+       VALUES ($1, 'disabled-platform@example.test', 'Disabled', true, 'DISABLED')`,
+      [disabledId],
+    );
+    const ask = (context: { venueId?: string; userId?: string }) =>
+      inRolledBackContext(db.app, context, async (client) => {
+        const result = await client.query<{ admin: boolean }>(
+          'SELECT tf_is_platform_admin() AS admin',
+        );
+        return result.rows[0]?.admin;
+      });
+    expect(await ask({})).toBe(false);
+    expect(await ask({ venueId: '', userId: '' })).toBe(false);
+    expect(await ask({ venueId: a.venueId, userId: a.ownerUserId })).toBe(false);
+    expect(await ask({ venueId: a.venueId, userId: a.managerUserId })).toBe(false);
+    expect(await ask({ userId: disabledId })).toBe(false);
+    expect(await ask({ userId: platformAdminId })).toBe(true);
+
+    // Without a context, as an owner, a manager or a disabled administrator:
+    // not one row of the catalogue, and nothing can be written to it.
+    for (const context of [
+      {},
+      { venueId: a.venueId, userId: a.ownerUserId },
+      { venueId: a.venueId, userId: a.managerUserId },
+      { userId: a.ownerUserId },
+      { userId: disabledId },
+    ]) {
+      expect(await catalogueAs(context), JSON.stringify(context)).toEqual(none);
+      expect(await insertCategory(context), JSON.stringify(context)).toBe(PERMISSION_DENIED);
+    }
+  });
+
+  it('an active platform administrator reads and writes it, also inside a venue it sets up, and never deletes', async () => {
+    const all = { catalog_categories: 1, catalog_images: 1, catalog_items: 1 };
+    expect(await catalogueAs({ userId: platformAdminId })).toEqual(all);
+    expect(await catalogueAs({ venueId: a.venueId, userId: platformAdminId })).toEqual(all);
+    await inRolledBackContext(db.app, { userId: platformAdminId }, async (client) => {
+      await client.query(
+        `INSERT INTO catalog_categories (id, name_i18n, name_norm) VALUES ($1, '{"hr":"Pivo"}', '')`,
+        [uuidv7()],
+      );
+      const renamed = await client.query(
+        `UPDATE catalog_items SET name_i18n = '{"hr":"Hidra 0,33 l"}' WHERE id = $1`,
+        [catalogItemId],
+      );
+      expect(renamed.rowCount).toBe(1);
+    });
+    expect(
+      await sqlStateOfRejection(
+        inRolledBackContext(db.app, { userId: platformAdminId }, (client) =>
+          client.query('DELETE FROM catalog_items WHERE id = $1', [catalogItemId]),
+        ),
+      ),
+    ).toBe(PERMISSION_DENIED);
+  });
+
+  it("the catalogue opens nothing of a venue: an administrator's context still sees no venue row without the venue", async () => {
+    await inRolledBackContext(db.app, { userId: platformAdminId }, async (client) => {
+      for (const table of ['products', 'categories', 'orders', 'venue_members'] as const) {
+        expect(await count(client, table), table).toBe(0);
+      }
+    });
   });
 });

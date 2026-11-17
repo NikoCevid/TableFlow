@@ -169,6 +169,9 @@ model User {
   mfaRecoveryCodes    MfaRecoveryCode[]
   passwordResetTokens PasswordResetToken[] @relation("ResetTokenUser")
   floorPlanRevisions  FloorPlanRevision[]
+  catalogCategories   CatalogCategory[]
+  catalogImages       CatalogImage[]
+  catalogItems        CatalogItem[]
 
   @@unique([email], where: raw("deleted_at IS NULL"))
   @@map("users")
@@ -505,9 +508,12 @@ model Product {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+  /// The catalogue item it was made from (A-194): set once, never changed.
+  catalogItemId   String?   @map("catalog_item_id") @db.Uuid
 
   category       Category               @relation(fields: [venueId, categoryId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   image          MediaAsset?            @relation(fields: [venueId, imageId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
+  catalogItem    CatalogItem?           @relation(fields: [catalogItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   modifierGroups ProductModifierGroup[]
   orderItems     OrderItem[]
   analytics      AnalyticsProduct[]
@@ -516,7 +522,80 @@ model Product {
   @@index([venueId, active])
   @@index([venueId, categoryId])
   @@index([venueId, imageId])
+  @@index([venueId, catalogItemId], where: raw("deleted_at IS NULL"))
+  @@index([catalogItemId])
   @@map("products")
+}
+
+/// The platform's product catalogue (A-194): belongs to no venue; only a
+/// platform administrator sees or writes it (RLS). The name's key is kept by a
+/// trigger: tf_name_key() of the Croatian name, as `nameNorm`.
+model CatalogCategory {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  /// { "hr": "...", "en"?: "...", "de"?: "...", "it"?: "..." }
+  nameI18n        Json      @map("name_i18n")
+  nameNorm        String    @map("name_norm")
+  sortOrder       Int       @default(0) @map("sort_order")
+  version         Int       @default(0)
+  createdByUserId String?   @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  createdBy User?         @relation(fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  items     CatalogItem[]
+
+  @@unique([nameNorm], where: raw("deleted_at IS NULL"))
+  @@index([createdByUserId])
+  @@map("catalog_categories")
+}
+
+/// A catalogue picture: jpeg/png/webp in, re-encoded to WebP, never SVG; READY
+/// only with `rightsNote`, the right to use it (A-194).
+model CatalogImage {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  storagePath     String      @unique @map("storage_path")
+  contentType     String      @map("content_type")
+  sizeBytes       Int         @map("size_bytes")
+  width           Int?
+  height          Int?
+  status          MediaStatus @default(PENDING)
+  rightsNote      String?     @map("rights_note")
+  createdByUserId String?     @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime?   @map("deleted_at") @db.Timestamptz(3)
+
+  createdBy User?         @relation(fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  items     CatalogItem[]
+
+  @@index([createdByUserId])
+  @@map("catalog_images")
+}
+
+model CatalogItem {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  categoryId      String    @map("category_id") @db.Uuid
+  nameI18n        Json      @map("name_i18n")
+  nameNorm        String    @map("name_norm")
+  descriptionI18n Json?     @map("description_i18n")
+  imageId         String?   @map("image_id") @db.Uuid
+  version         Int       @default(0)
+  createdByUserId String?   @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  category  CatalogCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  image     CatalogImage?   @relation(fields: [imageId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy User?           @relation(fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  products  Product[]
+
+  @@unique([nameNorm], where: raw("deleted_at IS NULL"))
+  @@index([categoryId])
+  @@index([imageId])
+  @@index([createdByUserId])
+  @@map("catalog_items")
 }
 
 model ModifierGroup {

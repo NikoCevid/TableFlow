@@ -389,3 +389,106 @@ describe('other single-winner operations', () => {
     expect(inserted.reduce((total, value) => total + value, 0)).toBe(1);
   });
 });
+
+describe('a membership and the platform flag at the same moment (A-195)', () => {
+  /** A user with no membership, and a venue to join. */
+  async function loner(): Promise<{ userId: string; venueId: string }> {
+    const venue = await freshVenue();
+    const userId = uuidv7();
+    await db.owner.query(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'Loner')`, [
+      userId,
+      `loner-${userId}@example.test`,
+    ]);
+    return { userId, venueId: venue.venueId };
+  }
+
+  const joins = (userId: string, venueId: string) =>
+    `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES ('${uuidv7()}', '${venueId}', '${userId}', 'WAITER')`;
+  const promotes = (userId: string) =>
+    `UPDATE users SET is_platform_admin = true WHERE id = '${userId}'`;
+
+  /**
+   * `first` runs and holds its transaction open while `second` starts (and
+   * waits on the user's row), then commits: answers what each one ended with.
+   */
+  async function race(first: string, second: string): Promise<[string, string]> {
+    const one = await db.owner.connect();
+    const two = await db.owner.connect();
+    const outcome = async (client: typeof one, run: Promise<unknown>) => {
+      try {
+        await run;
+        await client.query('COMMIT');
+        return 'committed';
+      } catch (error) {
+        await client.query('ROLLBACK');
+        return (error as { code?: string }).code ?? 'error';
+      }
+    };
+    try {
+      await one.query('BEGIN');
+      await two.query('BEGIN');
+      const firstDone = one.query(first);
+      await firstDone.catch(() => undefined);
+      const secondRun = two.query(second);
+      // The second is blocked on the user's row until the first ends.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const a = await outcome(one, firstDone);
+      const b = await outcome(two, secondRun);
+      return [a, b];
+    } finally {
+      one.release();
+      two.release();
+    }
+  }
+
+  const live = async (userId: string) => {
+    const result = await db.owner.query<{ admin: boolean; members: number }>(
+      `SELECT u.is_platform_admin AS admin,
+              (SELECT count(*)::int FROM venue_members m WHERE m.user_id = u.id AND m.deleted_at IS NULL) AS members
+         FROM users u WHERE u.id = $1`,
+      [userId],
+    );
+    return result.rows[0];
+  };
+
+  it('the membership first: the flag that waited for it is refused', async () => {
+    const { userId, venueId } = await loner();
+    expect(await race(joins(userId, venueId), promotes(userId))).toEqual(['committed', 'TF017']);
+    expect(await live(userId)).toEqual({ admin: false, members: 1 });
+  });
+
+  it('the flag first: the membership that waited for it is refused', async () => {
+    const { userId, venueId } = await loner();
+    expect(await race(promotes(userId), joins(userId, venueId))).toEqual(['committed', 'TF017']);
+    expect(await live(userId)).toEqual({ admin: true, members: 0 });
+  });
+
+  it('started together, ten times: never both', async () => {
+    for (let round = 0; round < 10; round += 1) {
+      const { userId, venueId } = await loner();
+      const attempt = async (sql: string) => {
+        const client = await db.owner.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query(sql);
+          await client.query('SELECT pg_sleep(0.02)');
+          await client.query('COMMIT');
+          return 'committed';
+        } catch (error) {
+          await client.query('ROLLBACK');
+          return (error as { code?: string }).code ?? 'error';
+        } finally {
+          client.release();
+        }
+      };
+      const outcomes = await Promise.all([
+        attempt(joins(userId, venueId)),
+        attempt(promotes(userId)),
+      ]);
+      expect(outcomes.filter((outcome) => outcome === 'committed')).toHaveLength(1);
+      expect(outcomes.filter((outcome) => outcome === E.PLATFORM_ADMIN_MEMBERSHIP)).toHaveLength(1);
+      const state = await live(userId);
+      expect(state?.admin === true && state.members > 0).toBe(false);
+    }
+  });
+});

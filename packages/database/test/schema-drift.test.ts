@@ -68,13 +68,16 @@ function defaultMatches(expectedDefault: ExpectedDefault, actual: string | null)
 }
 
 describe('parser sanity', () => {
-  it('found every model and enum of the Lite schema (36 tables)', () => {
+  it('found every model and enum of the Lite schema (39 tables)', () => {
     expect(expected.tables.map((table) => table.name).sort()).toEqual([
       'analytics_daily',
       'analytics_dirty_days',
       'analytics_hourly',
       'analytics_products',
       'audit_logs',
+      'catalog_categories',
+      'catalog_images',
+      'catalog_items',
       'categories',
       'floor_plan_revision_tables',
       'floor_plan_revisions',
@@ -212,7 +215,15 @@ describe('schema.prisma conventions', () => {
   });
 
   it('children reference tenant-scoped parents with a composite key that starts with venue_id', () => {
-    const global = new Set(['users', 'venues']);
+    // The platform's catalogue (A-194) belongs to no venue: a product points
+    // at its catalogue origin by id, as at a user.
+    const global = new Set([
+      'users',
+      'venues',
+      'catalog_categories',
+      'catalog_images',
+      'catalog_items',
+    ]);
     const offenders = expected.tables.flatMap((table) =>
       table.foreignKeys
         .filter((key) => !global.has(key.referencedTable))
@@ -238,6 +249,9 @@ describe('schema.prisma conventions', () => {
       .map((table) => table.name)
       .sort();
     expect(softDeleted).toEqual([
+      'catalog_categories', // A-194: soft delete only, never DELETE
+      'catalog_images',
+      'catalog_items',
       'categories',
       'floor_plans',
       'media_assets',
@@ -425,7 +439,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.indexes.map((index) => `${table.name}: ${describeIndex(index)}`))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(84);
+    expect(actual.length).toBe(94);
   });
 
   it('has exactly the modelled foreign keys: name, columns, target, actions', async () => {
@@ -491,7 +505,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.foreignKeys.map((key) => format(table.name, key)))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(52);
+    expect(actual.length).toBe(58);
   });
 
   it('there are no sequences: numbering uses counter tables, ids come from the application', async () => {

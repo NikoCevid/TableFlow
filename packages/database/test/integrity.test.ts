@@ -343,6 +343,7 @@ describe('partial unique constraints', () => {
     const nonPartial = result.rows.filter((row) => !row.partial).map((row) => row.index_name);
     // (venue_id, id) keys back the composite foreign keys; storage keys are never reused.
     expect(nonPartial).toEqual([
+      'catalog_images_storage_path_key',
       'categories_venue_id_id_key',
       'floor_plans_venue_id_id_key',
       'media_assets_storage_key_key',
@@ -354,6 +355,8 @@ describe('partial unique constraints', () => {
       'venue_members_venue_id_id_key',
     ]);
     expect(result.rows.filter((row) => row.partial).map((row) => row.index_name)).toEqual([
+      'catalog_categories_name_norm_key', // A-194: one live name per key
+      'catalog_items_name_norm_key',
       'floor_plans_venue_id_name_key',
       'tables_venue_id_number_key',
       'users_email_key',
