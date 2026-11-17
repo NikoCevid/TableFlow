@@ -1655,20 +1655,21 @@ high` fails only from `high`, and these are moderate; and npm's advisory
   venue at the same menu version never gets a 304 for the first venue's tag,
   also on one phone that switches to the other venue's table (checked
   against a mutant that leaves the venue out of the tag), and the reads of
-  the board and the administration are `no-store` and never 304. **Open
-  (EXTERNAL VALIDATION REQUIRED):** React's GHSA-xqc2-xf4c-x3h3 (critical,
-  2026-11-10: remote code execution through React Server Components, in
-  `react-server-dom-*` 19.3.0, fixed in 19.3.1). Next.js ships its own copy
-  of React's server code; in 16.4.2, 16.4.5 and 16.4.6 it is
-  `19.3.0-canary-278794d7-20261002`, and the functions React's 19.3.x fix
-  adds (`consumeBackingEntries`, `getStreamChunks`, `createBackingFormData`)
-  are in none of them. Next.js's GHSA-673q-mjm6-r5xr (typed arrays through
-  `use cache`, fixed in 16.4.1) may be the same flaw fixed in Next.js's own
-  code, but nothing published says so. This app uses no Server Actions and
-  no `use cache`, which narrows the exposure but cannot be shown to close
-  it; to be confirmed with Next.js, and the floor raised to the first
-  release that ships the fix. Also open, below the audit level: `qs`, `vite`
-  (development only), `minimatch` (moderate, transitive).
+  the board and the administration are `no-store` and never 304. **React's
+  GHSA-xqc2-xf4c-x3h3: closed as fixed** (critical, published 2026-11-10:
+  remote code execution through React Server Components, in
+  `react-server-dom-*` 19.3.0, fixed in 19.3.1). Next.js's announcement
+  of 2026-10-14
+  (https://nextjs.org/blog/nextjs-security-update-october-14-2026) names it
+  the "Related upstream advisory" of Next.js's GHSA-673q-mjm6-r5xr
+  (`use cache` returning typed arrays), fixed in 16.4.1; the App Router
+  runs Next.js's own copy of React, so 16.4.6 carries the fix whatever its
+  copy's version string (`19.3.0-canary-278794d7-20261002`) says; the
+  function names first searched for in that copy were a guess at how the
+  fix would look, not evidence. The app uses no `use cache` either. For
+  hygiene `react` and `react-dom` are 19.3.1 (`apps/web`, and `packages/ui`
+  for its tests), whose only change is that RSC transport fix: nothing the
+  app does changes. The audit's moderate findings: A-197.
 
 ### Configuration
 
