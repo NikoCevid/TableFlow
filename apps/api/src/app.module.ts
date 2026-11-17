@@ -61,6 +61,7 @@ import { MfaService } from './modules/auth/mfa.service.ts';
 import { PasswordService } from './modules/auth/password.service.ts';
 import { SessionService } from './modules/auth/session.service.ts';
 import { CatalogImagesService } from './modules/catalog/catalog-images.service.ts';
+import { CatalogImportService } from './modules/catalog/catalog-import.service.ts';
 import { PlatformCatalogController } from './modules/catalog/catalog.controller.ts';
 import { CatalogService } from './modules/catalog/catalog.service.ts';
 import { GuestSessionService } from './modules/guest/guest-session.service.ts';
@@ -344,6 +345,7 @@ export class AppModule {
         MenuCopyService,
         CatalogService,
         CatalogImagesService,
+        CatalogImportService,
         CategoriesService,
         ProductsService,
         ModifiersService,

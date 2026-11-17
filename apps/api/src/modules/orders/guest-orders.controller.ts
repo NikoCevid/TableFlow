@@ -2,7 +2,6 @@ import { Body, Controller, Get, Headers, Inject, Param, Post, Res } from '@nestj
 import {
   type CreateOrderInput,
   createOrderSchema,
-  idempotencyKeySchema,
   guestOrderListSchema,
   guestOrderViewSchema,
 } from '@tableflow/validation';
@@ -19,25 +18,12 @@ import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import { GuestOrdersService } from './guest-orders.service.ts';
 import type { GuestOrderView } from './order-views.ts';
 
-/** Response header of an answer that repeats an earlier identical request. */
-export const IDEMPOTENT_REPLAY_HEADER = 'Idempotent-Replayed';
+import {
+  IDEMPOTENT_REPLAY_HEADER,
+  requireIdempotencyKey,
+} from '../../common/http/idempotency-key.ts';
 
-function requireIdempotencyKey(header: unknown): string {
-  const parsed = idempotencyKeySchema.safeParse(header);
-  if (!parsed.success) {
-    throw new AppError('VALIDATION_FAILED', {
-      details: {
-        issues: [
-          {
-            path: 'headers.idempotency-key',
-            message: typeof header === 'string' && header !== '' ? 'invalid' : 'required',
-          },
-        ],
-      },
-    });
-  }
-  return parsed.data;
-}
+export { IDEMPOTENT_REPLAY_HEADER };
 
 const READ_LIMITS = [
   { rule: 'guestReadPerSession', by: 'guest', onLimiterFailure: 'closed' },

@@ -136,6 +136,7 @@ describe('policy coverage (deny by default)', () => {
           "GET /platform/venues/:venueId/floor-plans/:planId": "platform_admin",
           "GET /platform/venues/:venueId/floor-plans/tables": "platform_admin",
           "GET /platform/venues/:venueId/floor-plans/tables/:tableId/qr/image": "platform_admin",
+          "GET /platform/venues/:venueId/menu/catalog": "platform_admin",
           "GET /ready": "public",
           "GET /venues": "authenticated",
           "GET /venues/:venueId": "permission(venue.read)",
@@ -200,6 +201,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /platform/venues/:venueId/floor-plans/:planId/unlock": "platform_admin limits[floorPlanWritePerUser/user]",
           "POST /platform/venues/:venueId/floor-plans/tables": "platform_admin limits[qrGeneratePerUser/user]",
           "POST /platform/venues/:venueId/members/:memberId/login-link": "platform_admin limits[loginLinkPerUser/user]",
+          "POST /platform/venues/:venueId/menu/catalog-import": "platform_admin limits[catalogWritePerUser/user]",
           "POST /platform/venues/:venueId/menu/copy": "platform_admin limits[platformWritePerUser/user]",
           "POST /venues/:venueId/categories": "permission(menu.write) limits[menuWritePerUser/user]",
           "POST /venues/:venueId/invitations": "permission(member.invite) limits[invitePerUser/user]",
@@ -236,7 +238,7 @@ describe('policy coverage (deny by default)', () => {
     );
   });
 
-  it('a platform route names a venue only for its floor plans, login links and the menu copy (A-183, A-189, A-190)', () => {
+  it('a platform route names a venue only for its floor plans, login links, the menu copy and the catalogue import (A-183, A-189, A-190, A-194)', () => {
     const exception = routes.filter(
       (route) => route.path.startsWith('/platform/') && route.path.includes(':venueId'),
     );
@@ -249,7 +251,10 @@ describe('policy coverage (deny by default)', () => {
             // A-189: a new login link for a member, platform only.
             route.path !== '/platform/venues/:venueId/members/:memberId/login-link' &&
             // A-190: copying another venue's menu, the one route that touches two venues.
-            route.path !== '/platform/venues/:venueId/menu/copy',
+            route.path !== '/platform/venues/:venueId/menu/copy' &&
+            // A-194: the catalogue as one venue sees it, and adding from it.
+            route.path !== '/platform/venues/:venueId/menu/catalog' &&
+            route.path !== '/platform/venues/:venueId/menu/catalog-import',
         )
         .map(label),
     ).toEqual([]);
