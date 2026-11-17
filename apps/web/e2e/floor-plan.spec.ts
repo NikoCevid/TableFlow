@@ -1,7 +1,15 @@
 import { mkdirSync } from 'node:fs';
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { API, WEB_ORIGIN } from './env.ts';
-import { enrolMfa, expectAccessible, extraUser, extraWaiter, query, signIn } from './support.ts';
+import {
+  demoVenueId,
+  enrolMfa,
+  expectAccessible,
+  extraUser,
+  extraWaiter,
+  query,
+  signIn,
+} from './support.ts';
 
 /**
  * The floor plan editor (A-183), on a 1280×800 tablet with touch: the platform
@@ -65,10 +73,12 @@ const canvas = (page: Page) => page.getByTestId('plan-canvas');
 
 /**
  * Lays out a café like the design (docs/design/floor-plan-board.png): walls, a
- * bar with stools, WC, kitchen, a lounge and six tables, five of them new.
+ * bar with stools, WC, kitchen, a lounge and six tables, five of them new. The
+ * table already on the draft is kept; without one, table `keepNumber` is made.
+ * Answers the draft's new version.
  */
-async function furnish(page: Page, keepNumber: string): Promise<void> {
-  const base = `${API}/platform/venues/${venueId}/floor-plans`;
+async function furnish(page: Page, venue: string, keepNumber: string): Promise<number> {
+  const base = `${API}/platform/venues/${venue}/floor-plans`;
   const headers = { Origin: WEB_ORIGIN };
   const list = (await (await page.request.get(base)).json()) as { id: string }[];
   const planId = list[0]?.id ?? '';
@@ -93,7 +103,14 @@ async function furnish(page: Page, keepNumber: string): Promise<void> {
     expect(response.status(), await response.text()).toBe(201);
     return ((await response.json()) as { table: { id: string } }).table.id;
   };
-  tables.push({ id: kept?.tableId ?? '', shape: 'square', x: 440, y: 300, w: 90, h: 90 });
+  tables.push({
+    id: kept?.tableId ?? (await add(keepNumber, 4)),
+    shape: 'square',
+    x: 440,
+    y: 300,
+    w: 90,
+    h: 90,
+  });
   tables.push({
     id: await add(`${keepNumber}1`, 4),
     shape: 'square',
@@ -177,6 +194,38 @@ async function furnish(page: Page, keepNumber: string): Promise<void> {
     data: { schemaVersion: 1, width: 1200, height: 800, elements },
   });
   expect(saved.status(), await saved.text()).toBe(200);
+  return ((await saved.json()) as { version: number }).version;
+}
+
+/**
+ * The board's specs (board-plan, plan-journey: this project runs before them)
+ * work on the DEMO venue with that café published on it. This spec lays out a
+ * venue of its own (A-199), so the same café is published on the demo venue
+ * through the same API, once: a repetition finds it there already.
+ */
+async function publishOnDemoVenue(page: Page): Promise<void> {
+  const demo = await demoVenueId();
+  const [published] = await query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM floor_plans
+      WHERE venue_id = $1 AND published_number IS NOT NULL AND deleted_at IS NULL`,
+    [demo],
+  );
+  if ((published?.n ?? 0) > 0) return;
+  const base = `${API}/platform/venues/${demo}/floor-plans`;
+  const headers = { Origin: WEB_ORIGIN };
+  const created = await page.request.post(base, { headers, data: { name: 'Unutra' } });
+  expect(created.status(), await created.text()).toBe(201);
+  const planId = ((await created.json()) as { id: string }).id;
+  const numbers = await query<{ number: string }>(
+    `SELECT number FROM tables WHERE venue_id = $1 AND deleted_at IS NULL`,
+    [demo],
+  );
+  const next = Math.max(0, ...numbers.map((row) => Number(row.number)).filter(Number.isFinite)) + 1;
+  const version = await furnish(page, demo, String(next));
+  const done = await page.request.post(`${base}/${planId}/publish`, {
+    headers: { ...headers, 'If-Match': `"${String(version)}"` },
+  });
+  expect(done.status(), await done.text()).toBe(200);
 }
 /** Where an element is on the plan (centimetres), from its drawing. */
 const positionOf = async (locator: Locator) => {
@@ -299,7 +348,7 @@ test('the platform administrator lays out a space, adds a table and publishes it
   expect(Number(staffBefore[0]?.n)).toBe(0);
 
   // A café's room for the screenshots, through the same API the editor uses.
-  await furnish(page, tableNumber);
+  await furnish(page, venueId, tableNumber);
   await page.reload();
   await expect(page.getByTestId('fp-state')).toHaveText('Otključano');
   await expect(tableOnPlan(page)).toHaveCount(6);
@@ -338,6 +387,8 @@ test('the platform administrator lays out a space, adds a table and publishes it
     [venueId, tableNumber],
   );
   expect(live).toEqual({ active: true, awaiting_floor_plan: false });
+
+  await publishOnDemoVenue(page);
 });
 
 test('a waiter sees the published plan, with nothing to move or add', async ({ page }) => {

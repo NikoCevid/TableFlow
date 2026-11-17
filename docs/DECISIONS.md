@@ -1717,6 +1717,11 @@ docker-compose.yml -f docker-compose.demo.yml ...`; `start.bat` and
   its own waiter and owner, so every run and every repetition starts from a
   venue with no floor plan (before, the second run failed at once on "Lokal
   još nema tlocrt."). Screenshots 1, 2, 3, 4 and 8 now show that venue.
+  The board's specs (`board-plan`, `plan-journey`, and through them
+  `console`) had silently relied on this spec publishing on the demo venue;
+  so it now also publishes the same café on the demo venue through the same
+  API, once (a repetition finds it published and does nothing). The whole
+  suite passes again (73 of 73).
   **Proof:** with the new layout the test failed every time before the fix
   (the tap lands where "Odustani" opens); after it, the web package's
   `e2e --project floor-plan --repeat-each=20` passed 100 of 100.
