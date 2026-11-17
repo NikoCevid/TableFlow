@@ -71,6 +71,20 @@ Every route carries exactly one of:
   refused while the user has such a row; the two triggers lock the user's row
   so neither can slip past the other. The migration refuses to run while such
   memberships exist (it says how many, changes nothing).
+- **The platform's product catalogue** (A-194) belongs to no venue and is the
+  platform's alone, in two layers: its routes (`/platform/catalog`, and the
+  import under `/platform/venues/:venueId/menu`) are for platform
+  administrators behind their second factor; its three tables have RLS with
+  one policy, `platform_only`, on `tf_is_platform_admin()` (false without a
+  user in the context), so an owner's or manager's transaction reads no row
+  and writes none, and no role may DELETE. Nothing in it refers to a venue;
+  a product refers to its catalogue origin (`catalog_item_id`, set once,
+  never changed), never the other way, and no route counts a catalogue item
+  across venues. An import writes only through the venue's own RLS in the
+  venue's context, copies pictures as new files of the venue, and is audited
+  in the venue as PLATFORM; catalogue changes are audited with no venue. A
+  picture is READY only with the right to use it recorded (`rights_note`);
+  brands' pictures and logos: EXTERNAL VALIDATION REQUIRED.
 - The platform never sees nor sets a password (A-189). It adds staff with
   invitations (24 hours, the link shown once, only its hash stored; nobody joins
   without accepting) and gives a member a new login link through

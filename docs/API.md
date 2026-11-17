@@ -157,7 +157,11 @@ one transaction (A-189, A-190): the invitation lasts 24 hours and its link comes
 back once in `setupLink`; it is mailed only with `sendEmail: true` and real mail
 set up. With `id` the request may be repeated: the same id is the same venue,
 its owner's pending invitation replaced and a new link answered; an id another
-venue has is 409 `venue_id_taken`.
+venue has is 409 `venue_id_taken`. A platform administrator's own address as
+`ownerEmail` is refused at once: 422 `VALIDATION_FAILED` with
+`{ path: 'ownerEmail', message: 'platform_admin_email' }` (A-195). Accepting any
+invitation as a signed-in platform administrator answers 404
+`INVITATION_INVALID` and leaves it unused.
 
 `POST /platform/venues/:venueId/menu/copy { fromVenueId, withPrices, withImages }`
 (platform administrator, `platformWritePerUser`): 201 `{ categories, products,
@@ -179,7 +183,7 @@ audit log) answers them 404, as for anyone outside the venue.
   whether a floor plan is published.
 - `GET /venues/:venueId/setup` (`venue.update`: owner, manager, platform): what
   the venue has for being set up, `{ menu: { categories, products, soldOut,
-modifierGroups }, tables: { total, withCode }, floorPlans: { total, published,
+unpriced, modifierGroups }, tables: { total, withCode }, floorPlans: { total, published,
 drafts }, staff: { OWNER, MANAGER, WAITER, KITCHEN, pendingInvitations },
 lastPlatformChange: { at, action, entityType, actorName } | null }`. Counts
   only; the last change is the newest PLATFORM entry of the venue's audit log.
@@ -191,6 +195,41 @@ lastPlatformChange: { at, action, entityType, actorName } | null }`. Counts
 `{ venueName, role, expiresAt }` of a usable invitation, nothing else about the
 venue; 404 `INVITATION_INVALID` for an unknown, used, revoked or expired one. The
 token travels in the body, never in a URL.
+
+## The platform's product catalogue (A-194)
+
+Platform administrators only (with their second factor); RLS lets nobody else
+read or write it. Changes are rate limited by `catalogWritePerUser` and audited
+with no venue as `actor_type = PLATFORM` (`catalog.*`).
+
+| Route                                                | Body / query                                                                | Answer                                                          |
+| ---------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `GET /platform/catalog`                              |                                                                             | 200 `{ categories, items }` (live; at most 2000 items)          |
+| `POST /platform/catalog/categories`                  | `{ id, name, sortOrder? }`                                                  | 201 the category, `ETag`                                        |
+| `PATCH /platform/catalog/categories/:categoryId`     | `If-Match`; `{ name?, sortOrder? }`                                         | 200 the category                                                |
+| `DELETE /platform/catalog/categories/:categoryId`    | `If-Match`                                                                  | 204; 409 `category_not_empty`                                   |
+| `POST /platform/catalog/items`                       | `{ id, categoryId, name, description?, imageId? }`                          | 201 the item, `ETag`                                            |
+| `PATCH /platform/catalog/items/:itemId`              | `If-Match`; any of those                                                    | 200 the item                                                    |
+| `DELETE /platform/catalog/items/:itemId`             | `If-Match`                                                                  | 204 (soft: no longer offered; venues keep their products)       |
+| `POST /platform/catalog/images`                      | `{ contentType, sizeBytes, rightsNote }`                                    | 201 `{ image, upload }` (as `/media`)                           |
+| `PUT /platform/catalog/images/:imageId/content`      | the bytes (only `via: 'api'`)                                               | 204                                                             |
+| `POST /platform/catalog/images/:imageId/complete`    |                                                                             | 200 the READY picture (WebP); 422 `image_rejected`              |
+| `GET /platform/catalog/images/:imageId/content`      |                                                                             | the picture, `image/webp`                                       |
+| `GET /platform/venues/:venueId/menu/catalog`         |                                                                             | 200 `{ categories, items: [{ …item, alreadyInMenu, target }] }` |
+| `POST /platform/venues/:venueId/menu/catalog-import` | `Idempotency-Key`; `{ items: [{ catalogItemId, allowDuplicate? }] }` (1–50) | 201 `{ products, categoriesCreated, images, skipped }`          |
+
+- Creates name their own `id`: the same id and body again answers the same row;
+  another body is 409 `id_taken`. One live name per key (the Croatian name, case
+  and spaces ignored, diacritics not): 409 `name_taken`.
+- `target` is `{ kind: 'existing', categoryId, name, hidden }` or
+  `{ kind: 'new', name }`: the venue's live category whose Croatian name has the
+  same key (the first by sort order, then id), or one to be created.
+- An import makes NEW products of the venue: price 0, hidden, on offer, with
+  `catalog_item_id`; the picture copied as a new file of the venue. Items the
+  venue already has a live product from are skipped (`already_in_menu`) unless
+  `allowDuplicate`. All or nothing; the same key again replays the answer
+  (`Idempotent-Replayed: true`), another body with it is 422
+  `IDEMPOTENCY_CONFLICT`; an unknown or removed item is 422 at its path.
 
 ## Onboarding a venue: the calls in order (A-188 to A-190)
 

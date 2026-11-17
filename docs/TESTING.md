@@ -422,6 +422,25 @@ no mark on status change) are all caught.
   the owner's password (no second factor, A-192), the floor plan published with its
   table, a waiter added by link, the board, a guest on a phone), checking at every
   step that the platform sees none of the venue's orders.
+- The catalogue (A-194): `packages/database/test/catalog.test.ts` (the name
+  key, one live name per key, pictures PENDING → READY only with their right
+  and as WebP then immutable, an item shows only a READY picture, a product's
+  origin set once and kept); `rls.test.ts` (no catalogue row seen or written
+  without a context, as an owner, a manager or a disabled administrator; an
+  active one reads and writes, never deletes); `concurrency.test.ts` (A-195: a
+  membership and the platform flag at the same moment never both commit);
+  `apps/api/test/catalog.test.ts` (CRUD, idempotent creates, If-Match, soft
+  delete, pictures, audit with no venue, answers against their schemas, 403
+  for a venue's staff and MFA_REQUIRED without a factor on all 11 routes);
+  `apps/api/test/catalog-import.test.ts` (products price 0 and hidden, the
+  category rule, the picture as a new file, skip and allowDuplicate, all or
+  nothing, the key's replay and conflict, a double click and two tabs at once,
+  tenants, setup's `unpriced`); `apps/web/e2e/platform-catalog.spec.ts`
+  (project `console`: Hidra entered, added to two venues, priced differently;
+  a guest sees it only once priced and shown; both overviews lead to the
+  products without a price; the owner sees no catalogue). The wizard's
+  refusal of a platform administrator's own address at `ownerEmail`:
+  `platform-wizard.spec.ts`.
 - `apps/api/test/guest-menu.test.ts`, caching (A-196): a guest of another venue,
   at the same menu version, never gets a 304 for this venue's tag, also on one
   phone that moves to the other venue's table; the reads of the board and the

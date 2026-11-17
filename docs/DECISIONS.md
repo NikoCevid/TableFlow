@@ -1365,9 +1365,8 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   `MFA_REQUIRED_ROLES` is empty. Accepted risk, in SECURITY.md: an owner's or
   manager's account rests on the password unless they turn the factor on.
 - **A-194 A global product catalogue of the platform** (APPROVED by the
-  product owner, 2026-11-17, with the decisions below; BLOCKED: building
-  (steps a–f) waits for A-195 to be done and green and for the product
-  owner's go-ahead). **Decisions:** (1) the import and the dialog's read are
+  product owner, 2026-11-17, with the decisions below; BUILT 2026-11-17,
+  steps a–f, see "Built" at the end). **Decisions:** (1) the import and the dialog's read are
   platform routes in the manner of A-190,
   `/platform/venues/:venueId/menu/catalog` and
   `/platform/venues/:venueId/menu/catalog-import`; there is **no** new venue
@@ -1567,6 +1566,43 @@ allowDuplicate? }] }` (1..50, no repeats), answering 201 `{ products:
   member, so could not import there (to be checked in the guard). (5) Images copied under the menu lock make a large import
   slow; hence the 50 limit. (6) The new hidden products are easy to forget:
   "Pregled" may list "proizvodi bez cijene" (to decide).
+  **Built (2026-11-17), where it differs from the draft above or adds to it.**
+  (a) Migration `20261117130000_product_catalog`. The name key is kept in a
+  column `name_norm` by a trigger (the drift test allows no index on an
+  expression; `name_key` would have clashed with the `_key` convention), with
+  a partial unique index on it; the pictures' column is `storage_path`
+  (`storage_key` is media_assets'); `tf_name_key()` is
+  `lower(normalize(btrim(regexp_replace(t, '\s+', ' ', 'g')), NFC))`.
+  `tf_is_platform_admin()` now says `app_user_id() IS NOT NULL AND …`
+  outright and is executable by the runtime role, because the
+  `platform_only` policies call it as the querying role; it answers only
+  whether the transaction's own user is an active platform administrator. A
+  catalogue picture starts PENDING and becomes READY only as WebP with its
+  `rights_note`, then never changes; an item shows only a READY picture.
+  Tests also hold A-195 under concurrency (a membership and the platform flag
+  at the same moment never both commit). (b) `/platform/catalog`, 11 routes,
+  own rate limit `catalogWritePerUser` (300 in 10 minutes: entering a
+  catalogue takes many calls; `platformWritePerUser` is 30 an hour). The right
+  to use a picture is given when the picture is announced (`rightsNote`,
+  required), so every picture, and so every change of an item's picture,
+  carries one; the item's audit entry names it (`image_rights_note`).
+  Category and item creates name their own id (A-190's way); a category is
+  removed only when empty. (c) As decided, under
+  `/platform/venues/:venueId/menu`; requiring the `Idempotency-Key` is one
+  helper shared with guest orders. The double click (one key) is held by
+  the key's unique index as well; two tabs (two keys) only by the menu lock,
+  which a mutant without it shows. (d) "Katalog proizvoda" from the
+  console's top links; "Dodaj iz kataloga" in "Meni i cijene" for the
+  platform only (`access.role === null`); products with price 0 are marked
+  "Bez cijene". Building the page showed that every platform page without
+  sections (console, wizard, catalogue) had collapsed into a 6.5rem column
+  between 48rem and 85rem since A-191 e; fixed in `tokens.css` (a bare rail
+  shell keeps one column), screenshots 10 to 15 and 17 to 20 renewed (21 and 22 new) with it. (e)
+  "Pregled": the owner's and manager's from their menu, the workspace's from
+  `GET /venues/:venueId/setup` (`menu.unpriced`), each with "Postavi
+  cijene" to `?filter=unpriced`. Open, as before: the right to use brands'
+  pictures (EXTERNAL VALIDATION REQUIRED), and "Osvježi sliku/naziv iz
+  kataloga", proposed, not built.
 
 - **A-195 A platform administrator is never a member of a venue** (APPROVED
   by the product owner, 2026-11-17; found by decision 4 of A-194). No
