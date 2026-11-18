@@ -25,8 +25,9 @@
     "db:diff": "pnpm --filter @tableflow/database run migrate:diff",
     "db:seed": "pnpm --filter @tableflow/database run seed",
     "roles:create": "bash infrastructure/postgres/init/01-roles.sh",
-    "check": "pnpm deps:floors && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
+    "check": "pnpm deps:floors && pnpm deps:exceptions && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
     "deps:floors": "tsx scripts/check-dependency-floors.ts",
+    "deps:exceptions": "tsx scripts/check-audit-exceptions.ts",
     "test:api": "vitest run --project api",
     "dev:api": "pnpm --filter @tableflow/api run dev",
     "dev:worker": "pnpm --filter @tableflow/worker run dev",
@@ -74,6 +75,11 @@
       "@typescript-eslint/typescript-estree>minimatch": "^11.0.5",
       "nodemailer@<10.1.4": "^10.1.7",
       "zod@<4.6.6": "^4.6.7"
+    },
+    "auditConfig": {
+      "ignoreGhsas": [
+        "GHSA-fc5q-39xc-vjpf"
+      ]
     },
     "neverBuiltDependencies": [
       "@scarf/scarf"

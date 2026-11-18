@@ -123,6 +123,11 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # A-200: every ignored advisory is registered with an expiry; past it, this
+      # fails until someone checks again whether a fixed version exists.
+      - name: Audit exceptions not expired
+        run: pnpm deps:exceptions
+
       - name: Dependency audit
         run: pnpm audit --audit-level high
 

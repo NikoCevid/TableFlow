@@ -1785,7 +1785,56 @@ audit` at every level, CI's `high` included, and so every CI run until it
   product owner:** accept it as a reviewed exception by its id
   (`pnpm.auditConfig.ignoreGhsas`, removed once a fixed `picomatch` exists,
   then a floor in `pnpm deps:floors`), or keep CI red until upstream fixes
-  it. Ignoring a high advisory is not decided here.
+  it. Ignoring a high advisory is not decided here. **Decided in A-200.**
+- **A-200 `picomatch` GHSA-fc5q-39xc-vjpf: a reviewed exception by its id,
+  until 2026-12-02** (2026-11-18; approved explicitly by the product owner).
+  **The advisory** (https://github.com/advisories/GHSA-fc5q-39xc-vjpf,
+  CWE-1333, high): `picomatch` up to 4.0.7, the latest, compiles
+  single-branch repeated extglobs such as `+(*)` or `+(*a)` into a regular
+  expression that backtracks exponentially on a short crafted string, blocking
+  the Node.js event loop. The condition of the attack: the attacker supplies
+  the glob pattern. No fixed version exists.
+  **Where it is** (`pnpm why picomatch --prod` in every workspace package):
+  only `apps/web` → `next-intl` 4.14.8 → `@parcel/watcher` 2.6.0 →
+  `picomatch` 4.0.7; api, worker and the other packages have none in
+  production. Every other path is development and CI tooling
+  (typescript-eslint, vite, vitest). **Per image** (built from HEAD, Trivy
+  0.70.0 with unfixed findings shown, plus a search of the file system):
+  `api` and `worker`: no `picomatch`. `web`: no `picomatch` package and no
+  `@parcel/watcher` (the standalone trace leaves them out); Next.js carries a
+  copy of its own, `next/dist/compiled/picomatch` (no version recorded, not
+  seen by Trivy), used only by its image optimiser to match
+  `images.remotePatterns`/`localPatterns` from `next.config.ts` (none set
+  here: the default `**`); a request supplies only the URL being matched,
+  never a pattern. `ops`: `picomatch` 4.0.7 is on disk (Trivy:
+  CVE-2026-112366, the same advisory), because ops carries the database
+  package's development dependencies for the Prisma CLI (A-180), through
+  tinyglobby/fdir of typescript-eslint; neither `dist/ops.mjs` nor the Prisma
+  CLI (a bundle) loads it. CI's own image gate (HIGH/CRITICAL with a fix)
+  stays at 0 findings in all four.
+  **`next-intl` → `@parcel/watcher` at runtime:** never. `next-intl` imports
+  the watcher only in its message extractor (`SourceFileWatcher`, started by
+  `CatalogManager` only when `isDevelopment`), which its Next.js plugin
+  creates only when the plugin is given an `extract`/`messages` configuration
+  and only in `next dev` or `next build`, never `next start`. TableFlow's
+  `next.config.ts` passes the plugin a request-config path only, so the
+  extractor never starts, not even in development; the standalone server does
+  not load the plugin at all. Even when started, its patterns are the
+  library's own constants (`**/<dir>/**` for its ignored directories), never
+  a value from a user or the database. TableFlow's own code does not use
+  `picomatch` or `@parcel/watcher`.
+  **The exception:** only this id, in `pnpm.auditConfig.ignoreGhsas`
+  (root `package.json`), nothing broader; the audit still runs at `high` in
+  CI. JSON holds no comments, so its comment (the advisory, the reason, the
+  expiry, this decision) is the registry in `scripts/check-audit-exceptions.ts`;
+  `pnpm deps:exceptions` (in `pnpm check` and a CI step before the audit)
+  fails when package.json ignores anything not registered there, uses any
+  other `auditConfig` key, or when an exception is past its expiry (UTC, the
+  expiry day included), with the message to check again whether a fixed
+  version exists. A unit test holds each of these. **Expiry 2026-12-02**;
+  extending it needs a new entry here. **When a fixed `picomatch` is out:**
+  remove the exception (registry and package.json), add an override to the
+  fixed version, and a floor in `pnpm deps:floors`.
 
 ### Configuration
 

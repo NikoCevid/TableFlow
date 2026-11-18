@@ -542,6 +542,13 @@ not mounted in production.
   `pnpm install`, so a vulnerable version fails every build, every time. The
   audit alone did not: its level (`high`) is above the moderate Next.js
   advisories of November 2026, and its advisory database lagged GitHub's.
+- **Audit exceptions expire** (A-200): an advisory the audit ignores is named
+  by its single GHSA id in `pnpm.auditConfig.ignoreGhsas` and registered, with
+  its reason and expiry, in `scripts/check-audit-exceptions.ts`;
+  `pnpm deps:exceptions` (in `pnpm check` and CI) fails on anything
+  unregistered or broader, and on any exception past its expiry. The only one:
+  `picomatch` GHSA-fc5q-39xc-vjpf until 2026-12-02 (no fixed version; never
+  given a pattern from a user or the database).
 
 ## Phase 10 hardening
 
