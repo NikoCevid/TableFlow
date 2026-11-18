@@ -430,6 +430,9 @@ describe('a membership and the platform flag at the same moment (A-195)', () => 
       const firstDone = one.query(first);
       await firstDone.catch(() => undefined);
       const secondRun = two.query(second);
+      // Handled at once: its refusal can arrive in the same turn of the event
+      // loop as the first's COMMIT, before `outcome` below awaits it.
+      void secondRun.catch(() => undefined);
       // The second is blocked on the user's row until the first ends.
       await new Promise((resolve) => setTimeout(resolve, 200));
       const a = await outcome(one, firstDone);
