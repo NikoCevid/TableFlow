@@ -217,6 +217,7 @@ test.describe.serial('venue administration (manager)', () => {
       await expect(invited.getByText('Kafić Demo')).toBeVisible();
 
       await invited.getByRole('link', { name: 'Moj račun' }).click();
+      await expect(invited.getByLabel('Trenutna lozinka')).toBeVisible();
       await expectAccessible(invited);
       await invited.getByLabel('Trenutna lozinka').fill('konobar-lozinka-1');
       await invited.getByLabel('Nova lozinka').fill('konobar-lozinka-3');

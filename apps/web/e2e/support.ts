@@ -15,8 +15,14 @@ import { seedState } from './state.ts';
 
 export const seed = seedState();
 
-/** WCAG 2.2 A/AA checks of what is on the page now. */
+/**
+ * WCAG 2.2 A/AA checks of what is on the page now. Waits first for the page to
+ * have its title: right after a client navigation in `next dev` the streamed
+ * metadata can still be on its way, and axe would report `document-title`. A
+ * page that never gets one still fails, at this wait.
+ */
 export async function expectAccessible(page: Page): Promise<void> {
+  await expect(page).toHaveTitle(/\S/);
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
