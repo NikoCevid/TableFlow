@@ -28,6 +28,11 @@ const FLOORS: readonly { name: string; floor: string; why: string }[] = [
     why: 'GHSA-mfr8-8qww-v76h, -vc7v-qv4w-wrv8, -vvgp-ww4w-46vf, -rhh4-g77r-r9qj, -pc58-hwjq-p385, -7qx7-33qx-rqx2, -f3mh-rxg3-f5g2',
   },
   { name: 'sharp', floor: '0.35.5', why: 'GHSA-wq5f-xc86-pv6w (librsvg)' },
+  {
+    name: 'effect',
+    floor: '3.22.1',
+    why: 'GHSA-7589-6fvf-x4pw (via prisma > @prisma/config, A-202)',
+  },
 ];
 
 const root = fileURLToPath(new URL('../', import.meta.url));

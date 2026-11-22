@@ -2097,6 +2097,25 @@ NULL)`.
   **EXTERNAL VALIDATION REQUIRED:** the retention period of notes and its
   lawful basis, and backups (4d, Q-19). Parts 1 and 3 need none.
 
+- **A-202 `effect` 3.20.0 → 3.22.4 (security), by an override and a floor**
+  (2026-11-22). CI's audit (`high`) and the image gate (Trivy, HIGH with a
+  fix) failed on GHSA-7589-6fvf-x4pw (CVE-2026-121707). The advisory is a ReDoS
+  in `Schema.TemplateLiteral` of `effect` ≤ 3.22.0, fixed in 3.22.1, and was
+  published after the last green run (2026-11-18). `effect` comes in only
+  through `prisma` 7.10.0 → `@prisma/config` 7.10.0, which loads the Prisma
+  configuration in the CLI, the generator and the migration step (ops image,
+  A-180). TableFlow code does not use `effect`, and no value from a user
+  reaches a Schema of it. A fixed version exists, so this is an override and
+  not an exception. `pnpm.overrides` gains `"effect@<3.22.1": "3.22.4"`.
+  3.22.4 is the newest 3.x release older than two weeks (2026-10-22); 3.22.5
+  is three days old. It is the same major version, as `@prisma/config`
+  expects. `pnpm deps:floors` gains `effect >= 3.22.1`, so a lockfile that
+  brings an older copy back fails `pnpm check` and CI. After the change,
+  `pnpm audit --audit-level high` finds nothing (only the A-200 exception
+  stays), and `prisma generate` and the offline migration run as before.
+  Remove the override once `@prisma/config` itself depends on a fixed
+  `effect`. The floor stays.
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP
