@@ -8,6 +8,7 @@ import {
   isTerminal,
   requiresManagerApproval,
   requiresReason,
+  requiresReasonText,
 } from './order-state.ts';
 
 const ALL_PAIRS: [OrderStatus, OrderStatus][] = ORDER_STATUSES.flatMap((from) =>
@@ -92,6 +93,14 @@ describe('order state machine', () => {
       ['IN_PREPARATION', 'CANCELLED'],
       ['READY', 'CANCELLED'],
     ]);
+  });
+
+  it('the staff text is required for an accepted order, and with OTHER even when rejecting (A-201)', () => {
+    for (const [from, to] of ALL_PAIRS) {
+      expect(requiresReasonText(from, to, null), `${from} -> ${to}`).toBe(requiresReason(from, to));
+      expect(requiresReasonText(from, to, 'SOLD_OUT')).toBe(requiresReason(from, to));
+      expect(requiresReasonText(from, to, 'OTHER')).toBe(to === 'CANCELLED');
+    }
   });
 
   it('everything needing manager approval also needs a reason and is a valid transition', () => {

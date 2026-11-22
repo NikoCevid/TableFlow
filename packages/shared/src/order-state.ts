@@ -1,4 +1,9 @@
-import { ORDER_STATUSES, type OrderStatus } from '@tableflow/types';
+import {
+  CANCEL_REASON_CODES_NEEDING_TEXT,
+  ORDER_STATUSES,
+  type CancelReasonCode,
+  type OrderStatus,
+} from '@tableflow/types';
 
 /**
  * Order state machine. Single source of truth for which status changes exist.
@@ -59,4 +64,20 @@ export function requiresManagerApproval(from: OrderStatus, to: OrderStatus): boo
  */
 export function requiresReason(from: OrderStatus, to: OrderStatus): boolean {
   return to === 'CANCELLED' && ACCEPTED.includes(from);
+}
+
+/**
+ * True when the staff's own text is mandatory for this rejection or
+ * cancellation: an accepted order (A-04) or a code that tells the guest
+ * nothing (OTHER, A-201), whether rejecting or cancelling.
+ */
+export function requiresReasonText(
+  from: OrderStatus,
+  to: OrderStatus,
+  code: CancelReasonCode | null,
+): boolean {
+  if (to !== 'CANCELLED') return false;
+  return (
+    requiresReason(from, to) || (code !== null && CANCEL_REASON_CODES_NEEDING_TEXT.includes(code))
+  );
 }

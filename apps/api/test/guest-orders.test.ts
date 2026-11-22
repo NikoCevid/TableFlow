@@ -79,6 +79,7 @@ describe('placing an order', () => {
     expect(response.headers['idempotent-replayed']).toBeUndefined();
     const order = response.body as Record<string, unknown> & { id: string; items: unknown[] };
     expect(Object.keys(order).sort()).toEqual([
+      'cancelReasonCode',
       'createdAt',
       'currency',
       'guestNote',
@@ -122,7 +123,8 @@ describe('placing an order', () => {
       s.guest.table.id,
       'tableId',
       'guestSessionId',
-      'cancelReason',
+      // The staff's own text; the guest gets only cancelReasonCode (A-201).
+      '"cancelReason"',
     ]) {
       expect(text).not.toContain(absent);
     }

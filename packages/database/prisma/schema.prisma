@@ -686,8 +686,10 @@ model Order {
   acknowledgedAt       DateTime?   @map("acknowledged_at") @db.Timestamptz(3)
   acknowledgedByUserId String?     @map("acknowledged_by_user_id") @db.Uuid
   cancelReason         String?     @map("cancel_reason")
-  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// What the guest is told (A-201): one of CANCEL_REASON_CODES; null on older cancellations.
+  cancelReasonCode     String?     @map("cancel_reason_code")
 
   venue          Venue                @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   table          Table                @relation(fields: [venueId, tableId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -786,6 +788,7 @@ model OrderStatusHistory {
   actorGuestSessionId String?      @map("actor_guest_session_id") @db.Uuid
   reason              String?
   createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  reasonCode          String?      @map("reason_code")
 
   order             Order         @relation(fields: [venueId, orderId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   actorUser         User?         @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)

@@ -1,3 +1,4 @@
+import { CANCEL_REASON_CODES } from '@tableflow/types';
 import { describe, expect, it } from 'vitest';
 import {
   createOrderSchema,
@@ -73,11 +74,22 @@ describe('transitionOrderSchema', () => {
     });
   });
 
+  it('accepts every reason code the guest may be told (A-201)', () => {
+    for (const reasonCode of CANCEL_REASON_CODES) {
+      expect(transitionOrderSchema.parse({ to: 'CANCELLED', reasonCode })).toEqual({
+        to: 'CANCELLED',
+        reasonCode,
+      });
+    }
+  });
+
   it.each([
     ['PENDING (an order is born pending)', { to: 'PENDING' }],
     ['an unknown status', { to: 'PAID' }],
     ['lower case', { to: 'confirmed' }],
     ['a reason that is too short', { to: 'CANCELLED', reason: 'x' }],
+    ['an unknown reason code', { to: 'CANCELLED', reasonCode: 'KITCHEN_CLOSED' }],
+    ['a reason code in lower case', { to: 'CANCELLED', reasonCode: 'sold_out' }],
     ['a version in the body', { to: 'CONFIRMED', version: 1 }],
   ])('refuses %s', (_name, body) => {
     expect(transitionOrderSchema.safeParse(body).success).toBe(false);

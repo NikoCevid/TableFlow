@@ -136,6 +136,54 @@ describe('order -> outbox -> worker -> Redis -> API -> socket', () => {
     expect(guestSocket.events[1]).toEqual({ type: 'order.confirmed', id, version: 1 });
   });
 
+  it("a cancellation reaches the guest's socket without the staff's own text (A-201)", async (context) => {
+    if (t === undefined) return context.skip();
+    const app = t;
+    const venue = await createVenue(app, 'E2EReason');
+    const waiter = await staffLogin(app, venue.waiter.email);
+    const owner = await staffLogin(app, venue.owner.email);
+    const table = await createTable(owner.agent, venue.venueId);
+    const staff = recorder(
+      await connected(app, REALTIME.staffNamespace, {
+        cookie: waiter.cookie,
+        venueId: venue.venueId,
+      }),
+    );
+    const guest = await guestLogin(app, table.token);
+    const guestSocket = recorder(
+      await connected(app, REALTIME.guestNamespace, { cookie: guest.cookie }),
+    );
+    const placed = await placeOrder(guest.agent, {
+      items: [{ productId: venue.secondProductId, quantity: 1 }],
+      expectedTotal: 320,
+    });
+    const id = placed.body.id as string;
+    await eventually(() => guestSocket.events.length === 1, 5000, 'guest hears the order');
+
+    const marker = `INTERNO-${randomUUID()}`;
+    const cancelled = await waiter.agent
+      .post(`${API}/venues/${venue.venueId}/orders/${id}/transitions`)
+      .set(browser)
+      .set('If-Match', '"0"')
+      .send({ to: 'CANCELLED', reasonCode: 'OTHER', reason: marker });
+    expect(cancelled.status).toBe(200);
+    await eventually(
+      () => guestSocket.events.length === 2 && staff.events.length === 2,
+      5000,
+      'cancellation heard',
+    );
+    expect(guestSocket.events[1]).toEqual({ type: 'order.cancelled', id, version: 1 });
+    // Neither socket carries the text (nor the code: the payload has no business data).
+    for (const events of [guestSocket.events, staff.events]) {
+      expect(JSON.stringify(events)).not.toContain(marker);
+      expect(JSON.stringify(events)).not.toContain('OTHER');
+    }
+    // The guest reads the code over REST, never the text.
+    const read = await guest.agent.get(`${API}/guest/orders/${id}`).set(browser);
+    expect(read.body).toMatchObject({ status: 'CANCELLED', cancelReasonCode: 'OTHER' });
+    expect(JSON.stringify(read.body)).not.toContain(marker);
+  });
+
   it('an order nobody acknowledges is escalated by the scheduled job and the staff hear it', async (context) => {
     if (t === undefined) return context.skip();
     const app = t;

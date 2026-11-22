@@ -15,6 +15,7 @@ export const VALIDATION_CODES = [
   'must_not_be_negative',
   'must_be_boolean',
   'control_characters',
+  'invisible_characters',
   'invalid_email',
   'invalid_oib',
   'invalid_uuid',

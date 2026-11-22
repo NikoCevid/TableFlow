@@ -1,16 +1,23 @@
 'use client';
 
-import { requiresReason } from '@tableflow/shared';
+import { requiresReasonText } from '@tableflow/shared';
+import { CANCEL_REASON_CODES, type CancelReasonCode } from '@tableflow/types';
 import { Button, Dialog, TextAreaField } from '@tableflow/ui';
 import { cancelReasonSchema } from '@tableflow/validation';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { StaffOrder } from '../../lib/api.ts';
+import type { CancelChoice } from '../../lib/cancel-choice.ts';
+
+export type { CancelChoice } from '../../lib/cancel-choice.ts';
+export { cancelTransitionBody } from '../../lib/cancel-choice.ts';
 
 /**
- * Confirmation before cancelling (or rejecting) an order. A reason is
- * required when the order was already started; the server enforces the same
- * rule and decides who may cancel.
+ * Confirmation before cancelling (or rejecting) an order. The waiter picks
+ * what the guest will read (always required) and may add a note only staff
+ * see; that note is required when the order was already accepted (A-04) and
+ * with "Drugo" (A-201). The server enforces the same rules and decides who
+ * may cancel.
  */
 export function CancelDialog({
   order,
@@ -20,17 +27,23 @@ export function CancelDialog({
 }: {
   readonly order: StaffOrder | null;
   readonly busy: boolean;
-  readonly onConfirm: (order: StaffOrder, reason: string | undefined) => void;
+  readonly onConfirm: (order: StaffOrder, choice: CancelChoice) => void;
   readonly onClose: () => void;
 }) {
   const t = useTranslations('board');
+  const tc = useTranslations('cancelReason');
+  const name = useId();
+  const [code, setCode] = useState<CancelReasonCode | null>(null);
   const [reason, setReason] = useState('');
+  const [codeError, setCodeError] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
   const rejecting = order?.status === 'PENDING';
-  const required = order !== null && requiresReason(order.status, 'CANCELLED');
+  const required = order !== null && requiresReasonText(order.status, 'CANCELLED', code);
 
   const close = () => {
+    setCode(null);
     setReason('');
+    setCodeError(undefined);
     setError(undefined);
     onClose();
   };
@@ -38,15 +51,20 @@ export function CancelDialog({
   const confirm = () => {
     if (order === null) return;
     const text = reason.trim();
+    let ok = true;
+    if (code === null) {
+      setCodeError(t('cancelCodeRequired'));
+      ok = false;
+    }
     if (text === '' && required) {
-      setError(t('cancelReasonRequired'));
-      return;
+      setError(code === 'OTHER' ? t('cancelReasonOtherRequired') : t('cancelReasonRequired'));
+      ok = false;
+    } else if (text !== '' && !cancelReasonSchema.safeParse(text).success) {
+      setError(t('cancelReasonInvalid'));
+      ok = false;
     }
-    if (text !== '' && !cancelReasonSchema.safeParse(text).success) {
-      setError(t('cancelReasonTooShort'));
-      return;
-    }
-    onConfirm(order, text === '' ? undefined : text);
+    if (!ok || code === null) return;
+    onConfirm(order, { reasonCode: code, reason: text === '' ? undefined : text });
   };
 
   return (
@@ -73,9 +91,43 @@ export function CancelDialog({
     >
       <div className="tf-stack">
         <p>{t('cancelBody')}</p>
+        <fieldset
+          className="choice-group"
+          aria-describedby={codeError === undefined ? undefined : `${name}-error`}
+        >
+          <legend>{t('cancelCodeLegend')}</legend>
+          {CANCEL_REASON_CODES.map((option) => (
+            <label key={option} className="choice">
+              <input
+                type="radio"
+                name={name}
+                value={option}
+                checked={code === option}
+                required
+                onChange={() => {
+                  setCode(option);
+                  setCodeError(undefined);
+                  setError(undefined);
+                }}
+              />
+              {option === 'OTHER' ? t('cancelCodeOther', { guest: tc('OTHER') }) : tc(option)}
+            </label>
+          ))}
+          {codeError === undefined ? null : (
+            <p id={`${name}-error`} className="tf-field__error" role="alert">
+              {codeError}
+            </p>
+          )}
+        </fieldset>
         <TextAreaField
           label={t('cancelReasonLabel')}
-          hint={required ? t('cancelReasonRequired') : undefined}
+          hint={
+            required
+              ? code === 'OTHER'
+                ? t('cancelReasonOtherRequired')
+                : t('cancelReasonRequired')
+              : undefined
+          }
           value={reason}
           maxLength={500}
           required={required}

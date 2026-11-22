@@ -3,6 +3,7 @@ import { ORDER_STATUSES } from '@tableflow/types';
 import { z } from 'zod';
 import {
   calendarDateSchema,
+  cancelReasonCodeSchema,
   cancelReasonSchema,
   cursorPaginationSchema,
   guestNoteSchema,
@@ -56,7 +57,15 @@ const TARGET_STATUSES = ORDER_STATUSES.filter((status) => status !== 'PENDING') 
 export const transitionOrderSchema = z
   .object({
     to: z.enum(TARGET_STATUSES, { error: 'invalid_status' }),
-    /** Required when cancelling an order the venue has already accepted. */
+    /**
+     * What the guest is told, only when rejecting or cancelling (A-201).
+     * Optional during the expand release; required once contracted.
+     */
+    reasonCode: cancelReasonCodeSchema.optional(),
+    /**
+     * The staff's own text, never shown to the guest. Required when cancelling
+     * an order the venue has already accepted (A-04) and with the code OTHER.
+     */
     reason: cancelReasonSchema.optional(),
   })
   .strict();

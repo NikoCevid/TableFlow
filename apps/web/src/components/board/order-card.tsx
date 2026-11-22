@@ -36,6 +36,7 @@ export function OrderCard({
   readonly compact?: boolean;
 }) {
   const t = useTranslations('board');
+  const tc = useTranslations('cancelReason');
   const [openLine, setOpenLine] = useState<string | null>(null);
   const alarming = isAlarming(order, now, alertSeconds);
   // Accepted by the venue itself (AUTO) and not seen by anyone yet.
@@ -114,6 +115,11 @@ export function OrderCard({
             <span className="tf-visually-hidden">{t('note')}: </span>
             {order.guestNote}
           </span>
+        </p>
+      )}
+      {order.cancelReasonCode === null ? null : (
+        <p data-testid="order-cancel-code">
+          <strong>{t('cancelCode')}:</strong> {tc(order.cancelReasonCode)}
         </p>
       )}
       {order.cancelReason === null ? null : (

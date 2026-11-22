@@ -13,6 +13,7 @@ import {
   ifMatch,
 } from './api.ts';
 import { BoardStore } from './board-store.ts';
+import { type CancelChoice, cancelTransitionBody } from './cancel-choice.ts';
 import { OrdersSync, type SyncSource } from './sync.ts';
 import type { RealtimeEndCode } from './use-realtime-socket.ts';
 import { type ConnectionState, useStaffSocket } from './use-realtime-socket.ts';
@@ -81,7 +82,7 @@ export interface OrdersBoard {
   readonly transition: (
     order: StaffOrder,
     to: TransitionTarget,
-    reason?: string,
+    cancel?: CancelChoice,
   ) => Promise<TransitionResult>;
   readonly acknowledge: (order: StaffOrder) => Promise<TransitionResult>;
 }
@@ -229,7 +230,7 @@ export function useOrdersBoard(
   );
 
   const transition = useCallback<OrdersBoard['transition']>(
-    (order, to, reason) =>
+    (order, to, cancel) =>
       afterChange(
         call(
           api().POST('/api/v1/venues/{venueId}/orders/{orderId}/transitions', {
@@ -237,7 +238,7 @@ export function useOrdersBoard(
               path: { venueId, orderId: order.id },
               header: { 'If-Match': ifMatch(order.version) },
             },
-            body: reason === undefined ? { to } : { to, reason },
+            body: cancel === undefined ? { to } : { ...cancelTransitionBody(cancel), to },
           }),
         ),
         order,

@@ -349,8 +349,13 @@ a busy table would lock itself.
   consent: a different server total is a 409 with the new amounts.
 - A guest acts only on its own session's orders; every id comes from the
   session. Any other order id is 404, the same as one that does not exist.
-- The guest view carries no table, session or staff ids and no cancellation
-  reason.
+- The guest view carries no table, session or staff ids and never the staff's
+  cancellation text: only `cancelReasonCode`, a closed code the client
+  translates (A-201). The realtime payload carries neither.
+- Text written by guests and venues (notes, names, descriptions, tables,
+  catalogue, floor plans, the venue profile) refuses control characters and
+  bidi or zero-width formatting characters (`invisible_characters`, A-201);
+  everything is rendered as text, never as HTML.
 - Staff transitions re-check the role inside the transaction (a demotion a
   moment ago counts), go through the state machine and the role rules of
   `packages/shared`, and are a compare-and-swap on `version` (the database

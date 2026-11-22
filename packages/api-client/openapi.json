@@ -27407,6 +27407,17 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "cancelReasonCode": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "SOLD_OUT",
+                              "NOT_SERVING_NOW",
+                              "DUPLICATE",
+                              "ASK_STAFF",
+                              "OTHER"
+                            ]
+                          },
                           "acknowledgedAt": {
                             "nullable": true,
                             "type": "string",
@@ -27601,6 +27612,17 @@
                                   "nullable": true,
                                   "type": "string"
                                 },
+                                "reasonCode": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "enum": [
+                                    "SOLD_OUT",
+                                    "NOT_SERVING_NOW",
+                                    "DUPLICATE",
+                                    "ASK_STAFF",
+                                    "OTHER"
+                                  ]
+                                },
                                 "createdAt": {
                                   "type": "string",
                                   "format": "date-time",
@@ -27613,6 +27635,7 @@
                                 "actorType",
                                 "actor",
                                 "reason",
+                                "reasonCode",
                                 "createdAt"
                               ],
                               "additionalProperties": false
@@ -27630,6 +27653,7 @@
                           "totalGross",
                           "guestNote",
                           "cancelReason",
+                          "cancelReasonCode",
                           "acknowledgedAt",
                           "acknowledgedBy",
                           "escalatedAt",
@@ -27890,6 +27914,17 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "cancelReasonCode": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "SOLD_OUT",
+                        "NOT_SERVING_NOW",
+                        "DUPLICATE",
+                        "ASK_STAFF",
+                        "OTHER"
+                      ]
+                    },
                     "acknowledgedAt": {
                       "nullable": true,
                       "type": "string",
@@ -28084,6 +28119,17 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "reasonCode": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "SOLD_OUT",
+                              "NOT_SERVING_NOW",
+                              "DUPLICATE",
+                              "ASK_STAFF",
+                              "OTHER"
+                            ]
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -28096,6 +28142,7 @@
                           "actorType",
                           "actor",
                           "reason",
+                          "reasonCode",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -28113,6 +28160,7 @@
                     "totalGross",
                     "guestNote",
                     "cancelReason",
+                    "cancelReasonCode",
                     "acknowledgedAt",
                     "acknowledgedBy",
                     "escalatedAt",
@@ -28270,6 +28318,16 @@
                       "CANCELLED"
                     ]
                   },
+                  "reasonCode": {
+                    "type": "string",
+                    "enum": [
+                      "SOLD_OUT",
+                      "NOT_SERVING_NOW",
+                      "DUPLICATE",
+                      "ASK_STAFF",
+                      "OTHER"
+                    ]
+                  },
                   "reason": {
                     "type": "string",
                     "minLength": 3,
@@ -28364,6 +28422,17 @@
                         "cancelReason": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "cancelReasonCode": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "SOLD_OUT",
+                            "NOT_SERVING_NOW",
+                            "DUPLICATE",
+                            "ASK_STAFF",
+                            "OTHER"
+                          ]
                         },
                         "acknowledgedAt": {
                           "nullable": true,
@@ -28559,6 +28628,17 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "reasonCode": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "SOLD_OUT",
+                                  "NOT_SERVING_NOW",
+                                  "DUPLICATE",
+                                  "ASK_STAFF",
+                                  "OTHER"
+                                ]
+                              },
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time",
@@ -28571,6 +28651,7 @@
                               "actorType",
                               "actor",
                               "reason",
+                              "reasonCode",
                               "createdAt"
                             ],
                             "additionalProperties": false
@@ -28588,6 +28669,7 @@
                         "totalGross",
                         "guestNote",
                         "cancelReason",
+                        "cancelReasonCode",
                         "acknowledgedAt",
                         "acknowledgedBy",
                         "escalatedAt",
@@ -28939,6 +29021,17 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "cancelReasonCode": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "SOLD_OUT",
+                            "NOT_SERVING_NOW",
+                            "DUPLICATE",
+                            "ASK_STAFF",
+                            "OTHER"
+                          ]
+                        },
                         "acknowledgedAt": {
                           "nullable": true,
                           "type": "string",
@@ -29133,6 +29226,17 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "reasonCode": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "SOLD_OUT",
+                                  "NOT_SERVING_NOW",
+                                  "DUPLICATE",
+                                  "ASK_STAFF",
+                                  "OTHER"
+                                ]
+                              },
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time",
@@ -29145,6 +29249,7 @@
                               "actorType",
                               "actor",
                               "reason",
+                              "reasonCode",
                               "createdAt"
                             ],
                             "additionalProperties": false
@@ -29162,6 +29267,7 @@
                         "totalGross",
                         "guestNote",
                         "cancelReason",
+                        "cancelReasonCode",
                         "acknowledgedAt",
                         "acknowledgedBy",
                         "escalatedAt",
@@ -31280,6 +31386,17 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "cancelReasonCode": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "SOLD_OUT",
+                        "NOT_SERVING_NOW",
+                        "DUPLICATE",
+                        "ASK_STAFF",
+                        "OTHER"
+                      ]
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -31360,6 +31477,7 @@
                     "currency",
                     "totalGross",
                     "guestNote",
+                    "cancelReasonCode",
                     "createdAt",
                     "items"
                   ],
@@ -31594,6 +31712,17 @@
                         "nullable": true,
                         "type": "string"
                       },
+                      "cancelReasonCode": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                          "SOLD_OUT",
+                          "NOT_SERVING_NOW",
+                          "DUPLICATE",
+                          "ASK_STAFF",
+                          "OTHER"
+                        ]
+                      },
                       "createdAt": {
                         "type": "string",
                         "format": "date-time",
@@ -31674,6 +31803,7 @@
                       "currency",
                       "totalGross",
                       "guestNote",
+                      "cancelReasonCode",
                       "createdAt",
                       "items"
                     ],
@@ -31837,6 +31967,17 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "cancelReasonCode": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "SOLD_OUT",
+                        "NOT_SERVING_NOW",
+                        "DUPLICATE",
+                        "ASK_STAFF",
+                        "OTHER"
+                      ]
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -31917,6 +32058,7 @@
                     "currency",
                     "totalGross",
                     "guestNote",
+                    "cancelReasonCode",
                     "createdAt",
                     "items"
                   ],

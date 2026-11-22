@@ -675,12 +675,12 @@ product (`imageId`).
 
 ## Orders (`/venues/:venueId/orders`)
 
-| Method and path                        | Permission         | Body / headers                             | Success                                             |
-| -------------------------------------- | ------------------ | ------------------------------------------ | --------------------------------------------------- |
-| `GET .../orders`                       | `order.read`       | query below                                | 200 `{ items, nextCursor }`, newest first           |
-| `GET .../orders/:orderId`              | `order.read`       |                                            | 200 the order with `history`; `ETag: "<version>"`   |
-| `POST .../orders/:orderId/transitions` | `order.transition` | `If-Match: "<version>"`; `{ to, reason? }` | 200 `{ changed, order }`; `ETag` of the new version |
-| `POST .../orders/:orderId/acknowledge` | `order.transition` | `If-Match: "<version>"`                    | 200 `{ changed, order }`                            |
+| Method and path                        | Permission         | Body / headers                                          | Success                                             |
+| -------------------------------------- | ------------------ | ------------------------------------------------------- | --------------------------------------------------- |
+| `GET .../orders`                       | `order.read`       | query below                                             | 200 `{ items, nextCursor }`, newest first           |
+| `GET .../orders/:orderId`              | `order.read`       |                                                         | 200 the order with `history`; `ETag: "<version>"`   |
+| `POST .../orders/:orderId/transitions` | `order.transition` | `If-Match: "<version>"`; `{ to, reasonCode?, reason? }` | 200 `{ changed, order }`; `ETag` of the new version |
+| `POST .../orders/:orderId/acknowledge` | `order.transition` | `If-Match: "<version>"`                                 | 200 `{ changed, order }`                            |
 
 Query: `limit`, `cursor`, `status=PENDING,CONFIRMED`, `active=true|false`
 (not DELIVERED/CANCELLED), `businessDate=YYYY-MM-DD`, `tableId`. Or
@@ -694,7 +694,15 @@ accepted in the last 15 minutes (A-182).
   can only be cancelled, with a `reason`. An older order in IN_PREPARATION or
   READY can only be cancelled too: OWNER/MANAGER only. KITCHEN only looks. The
   database state machine still knows every status; the API does not make the
-  other steps. `reason` is accepted only with `to: "CANCELLED"`.
+  other steps. `reason` and `reasonCode` are accepted only with
+  `to: "CANCELLED"`.
+- Cancelling or rejecting (A-201): `reasonCode` is what the GUEST is told,
+  one of `SOLD_OUT`, `NOT_SERVING_NOW`, `DUPLICATE`, `ASK_STAFF`, `OTHER`;
+  the client translates it. `reason` is the staff's own text (3–500), never
+  shown to the guest: required when cancelling an accepted order, and with
+  `OTHER` (422 `reason: required`). For now a cancellation without
+  `reasonCode` is still accepted (expand); a later release requires it. The
+  order carries `cancelReasonCode` and each history entry `reasonCode`.
 - Errors: 428/422 without `If-Match`; 409 `VERSION_CONFLICT` for a stale
   version (refetch and decide again); 409 `INVALID_TRANSITION` `{ from, to, allowed }`
   (also for a step outside the flow);

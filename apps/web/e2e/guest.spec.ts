@@ -107,6 +107,46 @@ test.describe('guest', () => {
     );
   });
 
+  test("a rejection: the guest reads the reason the waiter chose, never the waiter's own note", async ({
+    page,
+    browser,
+  }) => {
+    await scan(page, 3);
+    await addToCart(page, 'Cappuccino', 'Zobeno mlijeko');
+    await page.getByRole('link', { name: /^Košarica · 1 ·/ }).click();
+    await orderButton(page).click();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\?placed=1$/);
+    const number = Number(
+      ((await page.getByTestId('guest-order-number').textContent()) ?? '').replace(/\D/g, ''),
+    );
+    const note = 'Interno: zobeno mlijeko je isteklo';
+
+    const staffContext = await browser.newContext();
+    const staff = await staffContext.newPage();
+    try {
+      await openBoardAsWaiter(staff);
+      await card(staff, number).getByRole('button', { name: 'Odbij' }).click();
+      const dialog = staff.getByRole('dialog', { name: `Odbiti narudžbu #${String(number)}?` });
+      await expect(dialog.getByRole('group', { name: 'Što će gost pročitati' })).toBeVisible();
+      await expectAccessible(staff);
+      await dialog.getByLabel('Artikl je upravo rasprodan.').check();
+      await dialog.getByLabel('Interna napomena (gost je ne vidi)').fill(note);
+      await dialog.getByRole('button', { name: 'Da, odbij' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(card(staff, number).getByTestId('order-cancel-code')).toContainText(
+        'Artikl je upravo rasprodan.',
+      );
+      await expect(card(staff, number)).toContainText(note);
+    } finally {
+      await staffContext.close();
+    }
+    // Live, without a reload.
+    await expect(page.getByTestId('guest-order-status')).toHaveText(/otkazana/i);
+    await expect(page.getByTestId('guest-cancel-reason')).toHaveText('Artikl je upravo rasprodan.');
+    await expect(page.locator('body')).not.toContainText(note);
+    await expectAccessible(page);
+  });
+
   test('the waiter marks a product sold out and back: the guest sees it live and can order only then', async ({
     page,
     browser,

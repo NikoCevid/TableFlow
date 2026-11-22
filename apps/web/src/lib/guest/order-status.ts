@@ -20,3 +20,27 @@ export function stepIndex(status: OrderStatus): number {
 export function isOpen(status: OrderStatus): boolean {
   return status !== 'DELIVERED' && status !== 'CANCELLED';
 }
+
+/** Which sentence of `cancelReason.*` the guest reads about a cancellation (A-201). */
+export type GuestCancelMessage =
+  'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'legacy';
+
+/**
+ * The sentence for a cancellation's code. OTHER says what ASK_STAFF says (the
+ * staff's own text is never sent to a guest). No code (an order older than
+ * the codes, or an earlier answer replayed) and a code this page does not
+ * know yet (a newer server) read as the general sentence; never an error.
+ */
+export function guestCancelMessage(code: unknown): GuestCancelMessage {
+  switch (code) {
+    case 'SOLD_OUT':
+    case 'NOT_SERVING_NOW':
+    case 'DUPLICATE':
+    case 'ASK_STAFF':
+      return code;
+    case 'OTHER':
+      return 'ASK_STAFF';
+    default:
+      return 'legacy';
+  }
+}

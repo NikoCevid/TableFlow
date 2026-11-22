@@ -2,6 +2,7 @@ import { PERMISSIONS } from '@tableflow/shared';
 import {
   ACCEPTANCE_MODES,
   ACTOR_TYPES,
+  CANCEL_REASON_CODES,
   DOMAIN_EVENT_TYPES,
   MEDIA_STATUSES,
   MEMBER_STATUSES,
@@ -116,6 +117,7 @@ export const staffOrderViewSchema = z
     totalGross: money,
     guestNote: z.string().nullable(),
     cancelReason: z.string().nullable(),
+    cancelReasonCode: z.enum(CANCEL_REASON_CODES).nullable(),
     acknowledgedAt: isoDateTime.nullable(),
     acknowledgedBy: person.nullable(),
     escalatedAt: isoDateTime.nullable(),
@@ -155,6 +157,7 @@ export const staffOrderViewSchema = z
             actorType: z.enum(ACTOR_TYPES),
             actor: person.nullable(),
             reason: z.string().nullable(),
+            reasonCode: z.enum(CANCEL_REASON_CODES).nullable(),
             createdAt: isoDateTime,
           })
           .strict(),
@@ -258,6 +261,8 @@ export const guestOrderViewSchema = z
     currency: z.string(),
     totalGross: money,
     guestNote: z.string().nullable(),
+    /** A code the client translates (A-201); never the staff's own text. */
+    cancelReasonCode: z.enum(CANCEL_REASON_CODES).nullable(),
     createdAt: isoDateTime,
     items: z.array(
       z

@@ -7,7 +7,7 @@ import {
   canTransition,
   flowTransitionsForRole,
   isFlowTransition,
-  requiresReason,
+  requiresReasonText,
   uuidv7,
 } from '@tableflow/shared';
 import { ORDER_STATUSES, ORDER_STATUS_EVENT, type OrderStatus } from '@tableflow/types';
@@ -189,7 +189,9 @@ export class OrdersService {
    *  - not a transition the state machine has, or not one of the order flow
    *    (accept or cancel): 409 INVALID_TRANSITION;
    *  - not one this member's CURRENT role may make: 403 FORBIDDEN;
-   *  - cancelling an accepted order without a reason: 422.
+   *  - cancelling an accepted order, or using the code OTHER, without the
+   *    staff's own text: 422 (A-04, A-201);
+   *  - a reason or a reason code when not cancelling: 422.
    */
   async transition(
     principal: StaffPrincipal,
@@ -236,12 +238,21 @@ export class OrdersService {
           });
         }
         const reason = input.reason ?? null;
-        if (to !== 'CANCELLED' && reason !== null) {
+        // EXPAND (A-201): a missing code is still accepted; the contract release requires it.
+        const reasonCode = input.reasonCode ?? null;
+        if (to !== 'CANCELLED' && (reason !== null || reasonCode !== null)) {
           throw new AppError('VALIDATION_FAILED', {
-            details: { issues: [{ path: 'reason', message: 'only_when_cancelling' }] },
+            details: {
+              issues: [
+                {
+                  path: reason !== null ? 'reason' : 'reasonCode',
+                  message: 'only_when_cancelling',
+                },
+              ],
+            },
           });
         }
-        if (requiresReason(from, to) && reason === null) {
+        if (requiresReasonText(from, to, reasonCode) && reason === null) {
           throw new AppError('VALIDATION_FAILED', {
             details: { issues: [{ path: 'reason', message: 'required' }] },
           });
@@ -253,6 +264,7 @@ export class OrdersService {
            SET status = ${to}::order_status,
                version = version + 1,
                cancel_reason = ${to === 'CANCELLED' ? reason : null},
+               cancel_reason_code = ${to === 'CANCELLED' ? reasonCode : null},
                acknowledged_at = CASE WHEN acknowledged_at IS NULL THEN ${now}::timestamptz ELSE acknowledged_at END,
                acknowledged_by_user_id = CASE WHEN acknowledged_at IS NULL THEN ${principal.userId}::uuid ELSE acknowledged_by_user_id END
          WHERE id = ${orderId}::uuid AND venue_id = ${principal.venueId}::uuid
@@ -284,6 +296,7 @@ export class OrdersService {
               actorType: 'STAFF',
               actorUserId: principal.userId,
               reason,
+              reasonCode,
               createdAt: now,
             },
           ],
@@ -297,7 +310,7 @@ export class OrdersService {
             entityType: 'order',
             entityId: orderId,
             before: { status: from },
-            after: { status: to, reason },
+            after: { status: to, reason, reason_code: reasonCode },
             meta,
           });
         }

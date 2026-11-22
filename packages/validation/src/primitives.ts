@@ -1,5 +1,10 @@
 import { PRICE_MAX_MINOR_UNITS, isSupportedCurrency, isValidOib } from '@tableflow/shared';
-import { SUPPORTED_LOCALES, type Currency, type Locale } from '@tableflow/types';
+import {
+  CANCEL_REASON_CODES,
+  SUPPORTED_LOCALES,
+  type Currency,
+  type Locale,
+} from '@tableflow/types';
 import { z } from 'zod';
 
 /**
@@ -69,6 +74,29 @@ const ANY_CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
 const CONTROL_CHARACTER_EXCEPT_TAB_AND_NEWLINES = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 /* eslint-enable no-control-regex */
 
+/**
+ * Invisible formatting characters (A-201): bidi controls that reorder what a
+ * reader sees, and zero-width characters that hide text. Rejected in every
+ * text written by guests and venues (`invisible_characters`):
+ *
+ *   U+061C        ARABIC LETTER MARK
+ *   U+200B        ZERO WIDTH SPACE
+ *   U+200E-200F   LEFT-TO-RIGHT MARK, RIGHT-TO-LEFT MARK
+ *   U+202A-202E   LRE, RLE, PDF, LRO, RLO (embeddings and overrides)
+ *   U+2060-2064   WORD JOINER and the invisible mathematical operators
+ *   U+2066-2069   LRI, RLI, FSI, PDI (isolates)
+ *   U+206A-206F   deprecated format characters
+ *   U+FEFF        ZERO WIDTH NO-BREAK SPACE (byte order mark)
+ *   U+FFF9-FFFB   interlinear annotation characters
+ *
+ * Deliberately ALLOWED: U+200C/U+200D (zero-width non-joiner and joiner: emoji
+ * sequences and some scripts need them), variation selectors (emoji), tag
+ * characters (subdivision flags) and the soft hyphen U+00AD (shown as a hyphen
+ * when a word breaks; pasted from word processors).
+ */
+export const INVISIBLE_FORMATTING_CHARACTER =
+  /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/;
+
 /** Single-line text: trimmed, no control characters, bounded length. */
 export function singleLineText(min: number, max: number) {
   return z
@@ -76,7 +104,8 @@ export function singleLineText(min: number, max: number) {
     .trim()
     .min(min, 'too_short')
     .max(max, 'too_long')
-    .refine((value) => !ANY_CONTROL_CHARACTER.test(value), 'control_characters');
+    .refine((value) => !ANY_CONTROL_CHARACTER.test(value), 'control_characters')
+    .refine((value) => !INVISIBLE_FORMATTING_CHARACTER.test(value), 'invisible_characters');
 }
 
 /** Multi-line text: newlines and tabs allowed, other control characters rejected. */
@@ -86,10 +115,8 @@ export function multiLineText(min: number, max: number) {
     .trim()
     .min(min, 'too_short')
     .max(max, 'too_long')
-    .refine(
-      (value) => !CONTROL_CHARACTER_EXCEPT_TAB_AND_NEWLINES.test(value),
-      'control_characters',
-    );
+    .refine((value) => !CONTROL_CHARACTER_EXCEPT_TAB_AND_NEWLINES.test(value), 'control_characters')
+    .refine((value) => !INVISIBLE_FORMATTING_CHARACTER.test(value), 'invisible_characters');
 }
 
 const OPTIONAL_LOCALES = SUPPORTED_LOCALES.filter(
@@ -111,8 +138,11 @@ export function i18nTextSchema(max: number, multiline = false) {
 /** Free-text note a guest may attach to an order. */
 export const guestNoteSchema = multiLineText(1, 280);
 
-/** Reason given when cancelling an order. */
+/** The staff's own reason for a cancellation. Staff only: never shown to the guest. */
 export const cancelReasonSchema = singleLineText(3, 500);
+
+/** What the guest is told about a rejection or cancellation (A-201). */
+export const cancelReasonCodeSchema = z.enum(CANCEL_REASON_CODES, { error: 'invalid' });
 
 /** IANA time zone accepted by the runtime (e.g. Europe/Zagreb). */
 export const timeZoneSchema = z.string().refine((value) => {

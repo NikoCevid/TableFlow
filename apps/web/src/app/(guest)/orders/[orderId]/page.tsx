@@ -10,7 +10,7 @@ import { GUEST_ROUTES, GuestShell } from '../../../../components/guest/guest-she
 import type { GuestOrder } from '../../../../lib/api.ts';
 import { displayMoney, displayTime } from '../../../../lib/format.ts';
 import { DEFAULT_TIME_ZONE } from '../../../../i18n/locales.ts';
-import { guestStatus, isOpen } from '../../../../lib/guest/order-status.ts';
+import { guestCancelMessage, guestStatus, isOpen } from '../../../../lib/guest/order-status.ts';
 import { useGuestOrder } from '../../../../lib/guest/use-guest-orders.ts';
 
 /**
@@ -75,6 +75,22 @@ function StatusPill({ order }: { readonly order: GuestOrder }) {
 }
 
 /** Figma 10: received, waiting for the waiter; what comes next. */
+/**
+ * Why it was cancelled, as the code's sentence (A-201). The staff's own text
+ * is never part of the guest's order, so it cannot appear here.
+ */
+function CancelReason({ order }: { readonly order: GuestOrder }) {
+  const tc = useTranslations('cancelReason');
+  if (guestStatus(order.status) !== 'CANCELLED') return null;
+  return (
+    <Alert tone="warning">
+      <span data-testid="guest-cancel-reason">
+        {tc(guestCancelMessage(order.cancelReasonCode))}
+      </span>
+    </Alert>
+  );
+}
+
 function OrderPlaced({ order, live }: { readonly order: GuestOrder; readonly live: boolean }) {
   const t = useTranslations('guest.orders');
   return (
@@ -95,6 +111,7 @@ function OrderPlaced({ order, live }: { readonly order: GuestOrder; readonly liv
       <p role="status" className="tf-visually-hidden" data-testid="guest-order-status">
         {t(`status.${guestStatus(order.status)}`)}
       </p>
+      <CancelReason order={order} />
       <OrderCard order={order} />
       <LiveLine order={order} live={live} />
       <section className="tf-card tf-card--sand guest-next" aria-labelledby="next-title">
@@ -188,7 +205,7 @@ function OrderJourney({
           </li>
         )}
       </ol>
-      {status === 'CANCELLED' ? <Alert tone="warning">{t('cancelled')}</Alert> : null}
+      <CancelReason order={order} />
       <OrderCard order={order} />
       <LiveLine order={order} live={live} />
       <Link className="tf-button tf-button--secondary tf-button--block" href={GUEST_ROUTES.menu}>

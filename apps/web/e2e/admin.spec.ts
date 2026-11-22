@@ -290,6 +290,7 @@ test.describe.serial('venue administration (manager)', () => {
       await expectAccessible(page);
       await dialog(page).getByRole('button', { name: 'Odbij' }).click();
       await expect(dialog(page)).toContainText(`Odbiti narudžbu #${String(order.number)}?`);
+      await dialog(page).getByLabel('Narudžba je poslana dvaput, jednu smo otkazali.').check();
       await dialog(page).getByRole('button', { name: 'Da, odbij' }).click();
       await expect(detail).toContainText('Otkazana');
       expect(await guest.status(order.id)).toBe('CANCELLED');

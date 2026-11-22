@@ -64,6 +64,11 @@ test.describe('waiter board', () => {
       await expect(column(page, 'PENDING').locator(order)).toBeVisible();
 
       await order.getByRole('button', { name: 'Odbij' }).click();
+      // The guest's reason is required: nothing is sent without it.
+      await page.getByRole('button', { name: 'Da, odbij' }).click();
+      await expect(page.getByText('Odaberite što će gost pročitati.')).toBeVisible();
+      await expect.poll(() => guest.status(first.id)).toBe('PENDING');
+      await page.getByLabel('Ovo trenutno ne poslužujemo.').check();
       await page.getByRole('button', { name: 'Da, odbij' }).click();
       await expect(column(page, 'finished').locator(order)).toHaveAttribute(
         'data-status',
@@ -77,11 +82,12 @@ test.describe('waiter board', () => {
       await accepted.getByRole('button', { name: 'Prihvati' }).click();
       await expect(column(page, 'CONFIRMED').locator(accepted)).toBeVisible();
       await accepted.getByRole('button', { name: 'Otkaži' }).click();
+      await page.getByLabel(/^Drugo/).check();
       await page.getByRole('button', { name: 'Da, otkaži' }).click();
-      // Nothing was sent: the dialog stays, asking for the reason.
+      // Nothing was sent: the dialog stays, asking for the staff's own text.
       await expect(page.getByRole('dialog')).toBeVisible();
       await expect.poll(() => guest.status(second.id)).toBe('CONFIRMED');
-      await page.getByLabel('Razlog (vidi ga samo osoblje)').fill('Gost je otišao');
+      await page.getByLabel('Interna napomena (gost je ne vidi)').fill('Gost je otišao');
       await page.getByRole('button', { name: 'Da, otkaži' }).click();
       await expect(column(page, 'finished').locator(accepted)).toHaveAttribute(
         'data-status',
@@ -188,6 +194,7 @@ test.describe('waiter board', () => {
       const stale = card(other, placed.number);
       await expect(column(other, 'PENDING').locator(stale)).toBeVisible();
       await stale.getByRole('button', { name: 'Odbij' }).click();
+      await other.getByLabel('Molimo, obratite se konobaru.', { exact: true }).check();
       await other.getByRole('button', { name: 'Da, odbij' }).click();
       await expect(alert(other).filter({ hasText: 'u međuvremenu promijenio' })).toBeVisible();
       // Refused, and the card now shows what the server has.

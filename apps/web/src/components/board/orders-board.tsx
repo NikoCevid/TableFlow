@@ -37,7 +37,7 @@ import { useWakeLock } from '../../lib/use-wake-lock.ts';
 import { useErrorText } from '../error-text.tsx';
 import { StaffAccount } from '../staff-shell.tsx';
 import { BoardPlan } from './board-plan.tsx';
-import { CancelDialog } from './cancel-dialog.tsx';
+import { type CancelChoice, CancelDialog } from './cancel-dialog.tsx';
 import { OfferPanel } from './offer-panel.tsx';
 import { OrderCard } from './order-card.tsx';
 
@@ -244,8 +244,8 @@ export function OrdersBoardView({
   const acknowledge = (order: StaffOrder) => {
     void act(order, () => board.acknowledge(order));
   };
-  const confirmCancel = (order: StaffOrder, reason: string | undefined) => {
-    void act(order, () => board.transition(order, 'CANCELLED', reason)).then((ok) => {
+  const confirmCancel = (order: StaffOrder, choice: CancelChoice) => {
+    void act(order, () => board.transition(order, 'CANCELLED', choice)).then((ok) => {
       if (ok) setCancelling(null);
     });
   };

@@ -47,6 +47,26 @@ export const ORDER_STATUSES = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+/**
+ * Why an order was rejected or cancelled, as the GUEST is told it (A-201).
+ * Closed: each client translates the code, the server never sends a sentence.
+ * The staff's free text (`cancel_reason`) is a separate field guests never see.
+ * Mirrored by CHECKs on orders.cancel_reason_code and
+ * order_status_history.reason_code. A code may be added, never renamed or
+ * removed (old orders keep it).
+ */
+export const CANCEL_REASON_CODES = [
+  'SOLD_OUT',
+  'NOT_SERVING_NOW',
+  'DUPLICATE',
+  'ASK_STAFF',
+  'OTHER',
+] as const;
+export type CancelReasonCode = (typeof CANCEL_REASON_CODES)[number];
+
+/** Codes that tell the guest nothing, so staff must write why (A-201). */
+export const CANCEL_REASON_CODES_NEEDING_TEXT: readonly CancelReasonCode[] = ['OTHER'];
+
 /** Who performed an action (status history, audit log). */
 export const ACTOR_TYPES = ['STAFF', 'GUEST', 'SYSTEM', 'PLATFORM'] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];

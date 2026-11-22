@@ -1,6 +1,6 @@
 import { ApiError, NetworkError } from '@tableflow/api-client';
 import { ORDER_LIMITS } from '@tableflow/shared';
-import { ORDER_STATUSES } from '@tableflow/types';
+import { CANCEL_REASON_CODES, ORDER_STATUSES } from '@tableflow/types';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import hr from '../../../messages/hr.json' with { type: 'json' };
@@ -10,7 +10,7 @@ import { findProduct, toCatalog } from './catalog.ts';
 import { fingerprint, newPending, samePurchase } from './checkout.ts';
 import { changedTotal, conflictReason, lineProblems, otherTable } from './order-problems.ts';
 import { failureOutcome } from './send-outcome.ts';
-import { GUEST_STEPS, guestStatus, isOpen, stepIndex } from './order-status.ts';
+import { GUEST_STEPS, guestCancelMessage, guestStatus, isOpen, stepIndex } from './order-status.ts';
 import { orderRequest, priceCart } from './pricing.ts';
 import { localized } from './text.ts';
 
@@ -299,6 +299,26 @@ describe('texts', () => {
     expect(stepIndex('CANCELLED')).toBe(-1);
     expect(isOpen('READY')).toBe(true);
     expect(isOpen('CANCELLED')).toBe(false);
+  });
+
+  it('every cancellation code has the agreed guest sentence, OTHER reads as ASK_STAFF (A-201)', () => {
+    const texts = hr.cancelReason as Record<string, string>;
+    expect(texts).toEqual({
+      SOLD_OUT: 'Artikl je upravo rasprodan.',
+      NOT_SERVING_NOW: 'Ovo trenutno ne poslužujemo.',
+      DUPLICATE: 'Narudžba je poslana dvaput, jednu smo otkazali.',
+      ASK_STAFF: 'Molimo, obratite se konobaru.',
+      OTHER: 'Molimo, obratite se konobaru.',
+      legacy: 'Otkazano. Molimo, obratite se konobaru.',
+    });
+    for (const code of CANCEL_REASON_CODES) {
+      expect(texts[guestCancelMessage(code)], code).toEqual(expect.any(String));
+    }
+    expect(guestCancelMessage('OTHER')).toBe('ASK_STAFF');
+    // No code (older orders, a replayed answer) and an unknown code (a newer server).
+    for (const missing of [null, undefined, 'KITCHEN_CLOSED', 42]) {
+      expect(guestCancelMessage(missing)).toBe('legacy');
+    }
   });
 
   it('the guest is told to pay the waiter and that an order is not a receipt', () => {

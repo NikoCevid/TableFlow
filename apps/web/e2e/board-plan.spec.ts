@@ -209,6 +209,7 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
 
     // Reject one, accept the other.
     await card(page, second.number).getByRole('button', { name: 'Odbij' }).click();
+    await page.getByLabel('Artikl je upravo rasprodan.').check();
     await page.getByRole('button', { name: 'Da, odbij' }).click();
     await expect.poll(() => guestA.status(second.id)).toBe('CANCELLED');
     await card(page, first.number).getByRole('button', { name: 'Prihvati' }).click();

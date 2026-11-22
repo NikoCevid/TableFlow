@@ -6,7 +6,11 @@ import { Alert, Badge, Button, Dialog } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
-import { CancelDialog } from '../../../../../../components/board/cancel-dialog.tsx';
+import {
+  type CancelChoice,
+  CancelDialog,
+  cancelTransitionBody,
+} from '../../../../../../components/board/cancel-dialog.tsx';
 import { useErrorText } from '../../../../../../components/error-text.tsx';
 import { type StaffOrder, api, call, ifMatch } from '../../../../../../lib/api.ts';
 import {
@@ -270,7 +274,7 @@ function OrderDetail({
     onClose();
   };
 
-  const cancel = async (target: StaffOrder, reason: string | undefined) => {
+  const cancel = async (target: StaffOrder, choice: CancelChoice) => {
     setBusy(true);
     setFailure(null);
     try {
@@ -280,7 +284,7 @@ function OrderDetail({
             path: { venueId, orderId: target.id },
             header: { 'If-Match': ifMatch(target.version) },
           },
-          body: reason === undefined ? { to: 'CANCELLED' } : { to: 'CANCELLED', reason },
+          body: cancelTransitionBody(choice),
         }),
       );
       setCancelling(null);
@@ -370,6 +374,11 @@ function OrderDetail({
                 {tb('note')}: {order.guestNote}
               </p>
             )}
+            {order.cancelReasonCode === null ? null : (
+              <p>
+                {tb('cancelCode')}: {t(`cancelReason.${order.cancelReasonCode}`)}
+              </p>
+            )}
             {order.cancelReason === null ? null : (
               <p>
                 {tb('cancelReason')}: {order.cancelReason}
@@ -392,7 +401,7 @@ function OrderDetail({
       <CancelDialog
         order={cancelling}
         busy={busy}
-        onConfirm={(target, reason) => void cancel(target, reason)}
+        onConfirm={(target, choice) => void cancel(target, choice)}
         onClose={() => {
           setCancelling(null);
         }}

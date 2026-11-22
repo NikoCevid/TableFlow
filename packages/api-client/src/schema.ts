@@ -12097,6 +12097,9 @@ export interface operations {
               totalGross: number;
               guestNote: string | null;
               cancelReason: string | null;
+              /** @enum {string|null} */
+              cancelReasonCode:
+                'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
               /** Format: date-time */
               acknowledgedAt: string | null;
               acknowledgedBy: {
@@ -12147,6 +12150,9 @@ export interface operations {
                   name: string;
                 } | null;
                 reason: string | null;
+                /** @enum {string|null} */
+                reasonCode:
+                  'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
                 /** Format: date-time */
                 createdAt: string;
               }[];
@@ -12252,6 +12258,9 @@ export interface operations {
             totalGross: number;
             guestNote: string | null;
             cancelReason: string | null;
+            /** @enum {string|null} */
+            cancelReasonCode:
+              'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
             /** Format: date-time */
             acknowledgedAt: string | null;
             acknowledgedBy: {
@@ -12302,6 +12311,9 @@ export interface operations {
                 name: string;
               } | null;
               reason: string | null;
+              /** @enum {string|null} */
+              reasonCode:
+                'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
               /** Format: date-time */
               createdAt: string;
             }[];
@@ -12368,6 +12380,8 @@ export interface operations {
         'application/json': {
           /** @enum {string} */
           to: 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+          /** @enum {string} */
+          reasonCode?: 'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER';
           reason?: string;
         };
       };
@@ -12398,6 +12412,9 @@ export interface operations {
               totalGross: number;
               guestNote: string | null;
               cancelReason: string | null;
+              /** @enum {string|null} */
+              cancelReasonCode:
+                'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
               /** Format: date-time */
               acknowledgedAt: string | null;
               acknowledgedBy: {
@@ -12448,6 +12465,9 @@ export interface operations {
                   name: string;
                 } | null;
                 reason: string | null;
+                /** @enum {string|null} */
+                reasonCode:
+                  'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
                 /** Format: date-time */
                 createdAt: string;
               }[];
@@ -12597,6 +12617,9 @@ export interface operations {
               totalGross: number;
               guestNote: string | null;
               cancelReason: string | null;
+              /** @enum {string|null} */
+              cancelReasonCode:
+                'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
               /** Format: date-time */
               acknowledgedAt: string | null;
               acknowledgedBy: {
@@ -12647,6 +12670,9 @@ export interface operations {
                   name: string;
                 } | null;
                 reason: string | null;
+                /** @enum {string|null} */
+                reasonCode:
+                  'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
                 /** Format: date-time */
                 createdAt: string;
               }[];
@@ -13471,6 +13497,9 @@ export interface operations {
             currency: string;
             totalGross: number;
             guestNote: string | null;
+            /** @enum {string|null} */
+            cancelReasonCode:
+              'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
             /** Format: date-time */
             createdAt: string;
             items: {
@@ -13571,6 +13600,9 @@ export interface operations {
             currency: string;
             totalGross: number;
             guestNote: string | null;
+            /** @enum {string|null} */
+            cancelReasonCode:
+              'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
             /** Format: date-time */
             createdAt: string;
             items: {
@@ -13697,6 +13729,9 @@ export interface operations {
             currency: string;
             totalGross: number;
             guestNote: string | null;
+            /** @enum {string|null} */
+            cancelReasonCode:
+              'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
             /** Format: date-time */
             createdAt: string;
             items: {

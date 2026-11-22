@@ -1,6 +1,12 @@
 import type { Prisma } from '@tableflow/database';
 import { flowTransitionsForRole } from '@tableflow/shared';
-import type { ActorType, OrderStatus, Role } from '@tableflow/types';
+import {
+  CANCEL_REASON_CODES,
+  type ActorType,
+  type CancelReasonCode,
+  type OrderStatus,
+  type Role,
+} from '@tableflow/types';
 
 /**
  * What guests and staff see of an order.
@@ -36,6 +42,12 @@ export interface GuestOrderView {
   readonly currency: string;
   readonly totalGross: number;
   readonly guestNote: string | null;
+  /**
+   * Why it was rejected or cancelled, as a code the client translates (A-201);
+   * null when it was not, or on a cancellation older than the codes. The
+   * staff's own text is never part of this view.
+   */
+  readonly cancelReasonCode: CancelReasonCode | null;
   readonly createdAt: Date;
   readonly items: readonly OrderLineView[];
 }
@@ -57,6 +69,7 @@ export interface OrderHistoryEntryView {
   /** The staff member, for STAFF entries. */
   readonly actor: { readonly id: string; readonly name: string } | null;
   readonly reason: string | null;
+  readonly reasonCode: CancelReasonCode | null;
   readonly createdAt: Date;
 }
 
@@ -72,7 +85,10 @@ export interface StaffOrderView {
   readonly currency: string;
   readonly totalGross: number;
   readonly guestNote: string | null;
+  /** The staff's own text: staff only. */
   readonly cancelReason: string | null;
+  /** What the guest is told (A-201). */
+  readonly cancelReasonCode: CancelReasonCode | null;
   /** When a staff member first saw it; null while it is still "new". */
   readonly acknowledgedAt: Date | null;
   readonly acknowledgedBy: { readonly id: string; readonly name: string } | null;
@@ -122,6 +138,7 @@ export const ORDER_SELECT = {
   totalGross: true,
   guestNote: true,
   cancelReason: true,
+  cancelReasonCode: true,
   acknowledgedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -131,7 +148,10 @@ export const ORDER_SELECT = {
   items: ITEMS,
 } satisfies Prisma.OrderSelect;
 
-/** What a guest's view is built from: no staff, no table, nothing internal is even read. */
+/**
+ * What a guest's view is built from: no staff, no table, nothing internal is
+ * even read. In particular not `cancelReason` (the staff's text, A-201).
+ */
 export const GUEST_ORDER_SELECT = {
   id: true,
   number: true,
@@ -140,6 +160,7 @@ export const GUEST_ORDER_SELECT = {
   currency: true,
   totalGross: true,
   guestNote: true,
+  cancelReasonCode: true,
   createdAt: true,
   items: ITEMS,
 } satisfies Prisma.OrderSelect;
@@ -151,6 +172,7 @@ export const HISTORY_SELECT = {
     toStatus: true,
     actorType: true,
     reason: true,
+    reasonCode: true,
     createdAt: true,
     actorUser: { select: { id: true, name: true } },
   },
@@ -161,6 +183,13 @@ export type GuestOrderRow = Prisma.OrderGetPayload<{ select: typeof GUEST_ORDER_
 export type HistoryRow = Prisma.OrderStatusHistoryGetPayload<{
   select: (typeof HISTORY_SELECT)['select'];
 }>;
+
+/** A stored code as the closed type (the database CHECK allows only these). */
+function reasonCodeOf(value: string | null): CancelReasonCode | null {
+  return value !== null && (CANCEL_REASON_CODES as readonly string[]).includes(value)
+    ? (value as CancelReasonCode)
+    : null;
+}
 
 function lines(row: Pick<OrderRow, 'items'>): StaffOrderLineView[] {
   return row.items.map((item) => ({
@@ -189,6 +218,7 @@ export function toGuestOrderView(row: GuestOrderRow): GuestOrderView {
     currency: row.currency,
     totalGross: row.totalGross,
     guestNote: row.guestNote,
+    cancelReasonCode: reasonCodeOf(row.cancelReasonCode),
     createdAt: row.createdAt,
     items: lines(row).map((line) => ({
       productName: line.productName,
@@ -221,6 +251,7 @@ export function toStaffOrderView(
     totalGross: row.totalGross,
     guestNote: row.guestNote,
     cancelReason: row.cancelReason,
+    cancelReasonCode: reasonCodeOf(row.cancelReasonCode),
     acknowledgedAt: row.acknowledgedAt,
     acknowledgedBy: row.acknowledgedBy,
     escalatedAt: row.escalation?.escalatedAt ?? null,
@@ -237,6 +268,7 @@ export function toStaffOrderView(
             actorType: entry.actorType,
             actor: entry.actorUser,
             reason: entry.reason,
+            reasonCode: reasonCodeOf(entry.reasonCode),
             createdAt: entry.createdAt,
           })),
         }),

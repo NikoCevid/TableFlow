@@ -17,6 +17,7 @@ export function order(overrides: Partial<StaffOrder> = {}): StaffOrder {
     totalGross: 320,
     guestNote: null,
     cancelReason: null,
+    cancelReasonCode: null,
     acknowledgedAt: null,
     acknowledgedBy: null,
     escalatedAt: null,

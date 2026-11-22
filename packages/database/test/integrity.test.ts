@@ -1,5 +1,5 @@
 import { canTransition, isTerminal, requiresReason, uuidv7 } from '@tableflow/shared';
-import { ORDER_STATUSES, type OrderStatus } from '@tableflow/types';
+import { CANCEL_REASON_CODES, ORDER_STATUSES, type OrderStatus } from '@tableflow/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DB_ERROR_CODES as E } from '../src/errors.ts';
 import {
@@ -1042,6 +1042,113 @@ describe('order state machine in the database mirrors @tableflow/shared', () => 
       ).toBe(1);
     },
   );
+});
+
+describe('the reason code a guest is told (A-201)', () => {
+  /** null when the statement succeeds, else its SQLSTATE. */
+  const outcome = async (promise: Promise<unknown>): Promise<string | null> => {
+    try {
+      await promise;
+      return null;
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      if (typeof code === 'string') return code;
+      throw error;
+    }
+  };
+
+  const cancel = async (
+    from: OrderStatus,
+    code: string | null,
+    reason: string | null,
+  ): Promise<string | null> => {
+    const { orderId, version } = await orderIn(from);
+    return outcome(
+      db.owner.query(
+        `UPDATE orders SET status = 'CANCELLED', version = $2, cancel_reason = $3, cancel_reason_code = $4
+          WHERE id = $1`,
+        [orderId, version + 1, reason, code],
+      ),
+    );
+  };
+
+  it('the CHECKs list exactly CANCEL_REASON_CODES', async () => {
+    const result = await db.owner.query<{ name: string; def: string }>(
+      `SELECT conname AS name, pg_get_constraintdef(oid) AS def FROM pg_constraint
+        WHERE conname IN ('orders_cancel_reason_code_valid', 'order_status_history_reason_code_valid')`,
+    );
+    expect(result.rows).toHaveLength(2);
+    for (const row of result.rows) {
+      const listed = [...row.def.matchAll(/'([A-Z_]+)'::text/g)].map((match) => match[1]);
+      expect(listed.filter((code) => code !== 'CANCELLED').sort(), row.name).toEqual(
+        [...CANCEL_REASON_CODES].sort(),
+      );
+    }
+  });
+
+  it.each(CANCEL_REASON_CODES)('stores %s when rejecting and when cancelling', async (code) => {
+    expect(await cancel('PENDING', code, 'Interna napomena')).toBeNull();
+    expect(await cancel('CONFIRMED', code, 'Interna napomena')).toBeNull();
+  });
+
+  it('a code other than OTHER needs no text when rejecting', async () => {
+    expect(await cancel('PENDING', 'SOLD_OUT', null)).toBeNull();
+    // An accepted order still needs the text (A-04), whatever the code.
+    expect(await cancel('CONFIRMED', 'SOLD_OUT', null)).toBe(E.CANCEL_REASON_REQUIRED);
+  });
+
+  it('OTHER always needs the staff text, rejecting or cancelling', async () => {
+    expect(await cancel('PENDING', 'OTHER', null)).toBe(E.CHECK_VIOLATION);
+    expect(await cancel('CONFIRMED', 'OTHER', null)).toBe(E.CANCEL_REASON_REQUIRED);
+    expect(await cancel('READY', 'OTHER', null)).toBe(E.CANCEL_REASON_REQUIRED);
+  });
+
+  it('refuses an unknown code, and a code on an order that is not cancelled', async () => {
+    expect(await cancel('PENDING', 'KITCHEN_CLOSED', 'x y z')).toBe(E.CHECK_VIOLATION);
+    expect(await cancel('PENDING', 'sold_out', null)).toBe(E.CHECK_VIOLATION);
+    const { orderId } = await insertOrder(db.owner, a);
+    expect(
+      await rejected(
+        `UPDATE orders SET status = 'CONFIRMED', version = version + 1, cancel_reason_code = 'SOLD_OUT' WHERE id = $1`,
+        [orderId],
+      ),
+    ).toBe(E.CHECK_VIOLATION);
+  });
+
+  it('a cancellation without a code is still accepted (expand release)', async () => {
+    expect(await cancel('PENDING', null, null)).toBeNull();
+  });
+
+  it('the history row follows the same rules', async () => {
+    const { orderId } = await insertOrder(db.owner, a);
+    const history = (to: string, code: string | null, reason: string | null) =>
+      outcome(
+        db.owner.query(
+          `INSERT INTO order_status_history (id, venue_id, order_id, from_status, to_status, actor_type, actor_user_id, reason, reason_code)
+           VALUES ($1, $2, $3, 'PENDING', $4::order_status, 'STAFF', $5, $6, $7)`,
+          [uuidv7(), a.venueId, orderId, to, a.waiterUserId, reason, code],
+        ),
+      );
+    expect(await history('CANCELLED', 'DUPLICATE', null)).toBeNull();
+    expect(await history('CANCELLED', 'OTHER', 'Gost je otišao')).toBeNull();
+    expect(await history('CANCELLED', 'OTHER', null)).toBe(E.CHECK_VIOLATION);
+    expect(await history('CANCELLED', 'KITCHEN_CLOSED', null)).toBe(E.CHECK_VIOLATION);
+    expect(await history('CONFIRMED', 'SOLD_OUT', null)).toBe(E.CHECK_VIOLATION);
+  });
+
+  it('a cancelled order keeps its code: it can no longer change', async () => {
+    const { orderId, version } = await orderIn('PENDING');
+    await db.owner.query(
+      `UPDATE orders SET status = 'CANCELLED', version = $2, cancel_reason_code = 'SOLD_OUT' WHERE id = $1`,
+      [orderId, version + 1],
+    );
+    expect(
+      await rejected(
+        `UPDATE orders SET version = version + 1, cancel_reason_code = 'DUPLICATE' WHERE id = $1`,
+        [orderId],
+      ),
+    ).toBe(E.ORDER_TERMINAL);
+  });
 });
 
 describe('compare-and-swap on orders.version', () => {

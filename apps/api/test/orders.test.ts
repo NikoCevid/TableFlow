@@ -1,5 +1,6 @@
 import { transitionOrder } from '@tableflow/database/testing';
-import { ACCEPTED_VISIBLE_MINUTES } from '@tableflow/shared';
+import { ACCEPTED_VISIBLE_MINUTES, uuidv7 } from '@tableflow/shared';
+import { CANCEL_REASON_CODES } from '@tableflow/types';
 import type supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -162,6 +163,7 @@ describe('reading orders', () => {
         actorType: 'GUEST',
         actor: null,
         reason: null,
+        reasonCode: null,
         createdAt: expect.any(String) as unknown,
       },
     ]);
@@ -456,7 +458,7 @@ describe('moving an order along', () => {
         action: 'order.cancelled',
         actor_user_id: s.venue.waiter.id,
         before: { status: 'CONFIRMED' },
-        after: { status: 'CANCELLED', reason: 'Nestalo mlijeka' },
+        after: { status: 'CANCELLED', reason: 'Nestalo mlijeka', reason_code: null },
       },
     ]);
   });
@@ -583,6 +585,141 @@ describe('moving an order along', () => {
       expect(response.body.error.details).toEqual({ reason: 'membership_changed' });
     } finally {
       blocker.release();
+    }
+  });
+});
+
+describe('the reason a guest is told (A-201)', () => {
+  it.each(CANCEL_REASON_CODES)(
+    '%s is stored with the cancellation, its history and its audit entry',
+    async (reasonCode) => {
+      const s = await scene();
+      const id = await s.order();
+      await s.move(s.waiter, id, { to: 'CONFIRMED' });
+      const cancelled = await s.move(s.waiter, id, {
+        to: 'CANCELLED',
+        reasonCode,
+        reason: 'Interna napomena',
+      });
+      expect(cancelled.status).toBe(200);
+      expect(cancelled.body.order).toMatchObject({
+        status: 'CANCELLED',
+        cancelReason: 'Interna napomena',
+        cancelReasonCode: reasonCode,
+      });
+      const detail = await s.waiter.get(s.path(id));
+      expect(detail.body.history.at(-1)).toMatchObject({
+        toStatus: 'CANCELLED',
+        reason: 'Interna napomena',
+        reasonCode,
+      });
+      const history = await sql<{ reason_code: string | null }>(
+        `SELECT reason_code FROM order_status_history WHERE order_id = $1 AND to_status = 'CANCELLED'`,
+        [id],
+      );
+      expect(history).toEqual([{ reason_code: reasonCode }]);
+      const audit = await sql<{ after: unknown }>(
+        `SELECT after FROM audit_logs WHERE entity_id = $1 AND action = 'order.cancelled'`,
+        [id],
+      );
+      expect(audit).toEqual([
+        { after: { status: 'CANCELLED', reason: 'Interna napomena', reason_code: reasonCode } },
+      ]);
+    },
+  );
+
+  it('rejecting with a code needs no text, except with OTHER', async () => {
+    const s = await scene();
+    const soldOut = await s.order();
+    const rejected = await s.move(s.waiter, soldOut, { to: 'CANCELLED', reasonCode: 'SOLD_OUT' });
+    expect(rejected.status).toBe(200);
+    expect(rejected.body.order).toMatchObject({ cancelReasonCode: 'SOLD_OUT', cancelReason: null });
+
+    const other = await s.order();
+    const bare = await s.move(s.waiter, other, { to: 'CANCELLED', reasonCode: 'OTHER' });
+    expect(bare.status).toBe(422);
+    expect(bare.body.error.code).toBe('VALIDATION_FAILED');
+    expect(bare.body.error.details).toEqual({ issues: [{ path: 'reason', message: 'required' }] });
+    const withText = await s.move(s.waiter, other, {
+      to: 'CANCELLED',
+      reasonCode: 'OTHER',
+      reason: 'Gost je otišao',
+    });
+    expect(withText.status).toBe(200);
+  });
+
+  it('cancelling an accepted order still needs the text, whatever the code (A-04)', async () => {
+    const s = await scene();
+    const id = await s.order();
+    await s.move(s.waiter, id, { to: 'CONFIRMED' });
+    for (const reasonCode of ['SOLD_OUT', 'OTHER']) {
+      const response = await s.move(s.waiter, id, { to: 'CANCELLED', reasonCode });
+      expect(response.status).toBe(422);
+      expect(response.body.error.details).toEqual({
+        issues: [{ path: 'reason', message: 'required' }],
+      });
+    }
+  });
+
+  it('a code only goes with a cancellation, and only a known one', async () => {
+    const s = await scene();
+    const id = await s.order();
+    const confirm = await s.move(s.waiter, id, { to: 'CONFIRMED', reasonCode: 'SOLD_OUT' });
+    expect(confirm.status).toBe(422);
+    expect(confirm.body.error.details).toEqual({
+      issues: [{ path: 'reasonCode', message: 'only_when_cancelling' }],
+    });
+    const unknown = await s.move(s.waiter, id, { to: 'CANCELLED', reasonCode: 'KITCHEN_CLOSED' });
+    expect(unknown.status).toBe(422);
+    expect(unknown.body.error.code).toBe('VALIDATION_FAILED');
+    // EXPAND: a cancellation without a code is still accepted; the guest reads the general text.
+    const none = await s.move(s.waiter, id, { to: 'CANCELLED' });
+    expect(none.status).toBe(200);
+    expect(none.body.order.cancelReasonCode).toBeNull();
+  });
+
+  it("the staff's own text never reaches the guest: no response, no replay, no event payload", async () => {
+    const s = await scene();
+    const marker = `INTERNO-${uuidv7()}`;
+    const key = uuidv7();
+    const body = {
+      items: [{ productId: s.venue.secondProductId, quantity: 1 }],
+      expectedTotal: 320,
+    };
+    const placed = await placeOrder(s.guest.agent, body, key);
+    expect(placed.status).toBe(201);
+    const id = placed.body.id as string;
+    await s.move(s.waiter, id, { to: 'CONFIRMED' });
+    const cancelled = await s.move(s.waiter, id, {
+      to: 'CANCELLED',
+      reasonCode: 'OTHER',
+      reason: marker,
+    });
+    expect(cancelled.status).toBe(200);
+    expect(JSON.stringify(cancelled.body)).toContain(marker); // staff do see it
+
+    const guestResponses = [
+      await s.guest.agent.get(`${API}/guest/orders`).set(browser),
+      await s.guest.agent.get(`${API}/guest/orders/${id}`).set(browser),
+      await placeOrder(s.guest.agent, body, key), // the stored answer, replayed
+    ];
+    for (const response of guestResponses) {
+      expect(response.status).toBeLessThan(300);
+      expect(JSON.stringify(response.body)).not.toContain(marker);
+      expect(JSON.stringify(response.headers)).not.toContain(marker);
+    }
+    const detail = guestResponses[1]?.body as Record<string, unknown>;
+    expect(detail).toMatchObject({ status: 'CANCELLED', cancelReasonCode: 'OTHER' });
+    expect(detail).not.toHaveProperty('cancelReason');
+    const listed = guestResponses[0]?.body as { id: string }[];
+    expect(listed.find((order) => order.id === id)).toMatchObject({ cancelReasonCode: 'OTHER' });
+
+    // What the realtime relay publishes is the outbox payload: minimal, without the text.
+    const events = await eventsOf(id);
+    expect(events.map((event) => event.type)).toContain('order.cancelled');
+    expect(JSON.stringify(events)).not.toContain(marker);
+    for (const event of events) {
+      expect(Object.keys(event.payload).sort()).toEqual(['guestSessionId', 'status', 'version']);
     }
   });
 });
