@@ -32,6 +32,13 @@ export interface OrderPage {
   readonly nextCursor: string | null;
 }
 
+/** The answer to a removal of notes: the order as it is now, and how many notes went. */
+export interface OrderNotesRedaction {
+  /** 0 when there were none, or they were removed before. */
+  readonly redacted: number;
+  readonly order: StaffOrderView;
+}
+
 /** The answer to a change: the order as it is now, and whether this request changed it. */
 export interface OrderChange {
   readonly order: StaffOrderView;
@@ -402,6 +409,46 @@ export class OrdersService {
           createdAt: now,
         });
         return { order, changed: true };
+      },
+      ORDER_TRANSACTION,
+    );
+  }
+
+  /**
+   * Removes every note of an order on request (A-201 part 4): the order's own
+   * and each line's, in any status. Not a workflow step: no If-Match, no
+   * version step, no outbox event (the board sees it on its next read). The
+   * database does the removal (redact_order_notes(), reason GUEST_REQUEST)
+   * and also takes the notes out of the stored answer of the guest's
+   * idempotency key. The audit entry holds the code and the count, never the
+   * text. Repeating it changes nothing (`redacted: 0`).
+   */
+  async redactNotes(
+    principal: StaffPrincipal,
+    orderId: string,
+    meta: RequestMeta,
+  ): Promise<OrderNotesRedaction> {
+    return this.db.run(
+      this.context(principal),
+      async (tx) => {
+        const role = await assertStillPermitted(tx, principal, 'order.notes.redact');
+        const rows = await tx.$queryRaw<{ n: number | null }[]>`
+          SELECT redact_order_notes(${orderId}::uuid) AS n`;
+        const redacted = rows[0]?.n ?? null;
+        if (redacted === null) throw new AppError('NOT_FOUND');
+        if (redacted > 0) {
+          await this.audit.record(tx, {
+            venueId: principal.venueId,
+            actorType: 'STAFF',
+            actorUserId: principal.userId,
+            action: 'order.notes_redacted',
+            entityType: 'order',
+            entityId: orderId,
+            after: { reason: 'GUEST_REQUEST', notes: redacted },
+            meta,
+          });
+        }
+        return { redacted, order: await this.view(tx, { ...principal, role }, orderId, true) };
       },
       ORDER_TRANSACTION,
     );

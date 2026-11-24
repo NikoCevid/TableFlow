@@ -29,7 +29,11 @@ import { GUEST_ORDER_SELECT, type GuestOrderView, toGuestOrderView } from './ord
  */
 const ORDER_TRANSACTION = { timeoutMs: 15_000, lockTimeoutMs: 5_000 } as const;
 
-/** The request as it is hashed for idempotency: modifier choices are a set, not a sequence. */
+/**
+ * The request as it is hashed for idempotency: modifier choices are a set, not
+ * a sequence. A line's note is part of it (A-201 part 2): the same key with
+ * another note is a different request.
+ */
 function normalisedRequest(input: CreateOrderInput): CreateOrderInput {
   return {
     ...input,
@@ -204,6 +208,8 @@ export class GuestOrdersService {
           totalGross: priced.totalGross,
           guestNote: input.guestNote ?? null,
           lines: priced.lines,
+          // priceOrder() keeps the lines in the order they were asked for.
+          lineNotes: input.items.map((item) => item.note ?? null),
           now,
         });
         await this.audit.record(tx, {
@@ -219,6 +225,10 @@ export class GuestOrdersService {
             table_id: guest.tableId,
             total_gross: priced.totalGross,
             lines: priced.lines.length,
+            // How many notes, never their text (A-201 part 4).
+            notes:
+              (input.guestNote === undefined ? 0 : 1) +
+              input.items.filter((item) => item.note !== undefined).length,
           },
           meta,
         });
@@ -433,6 +443,8 @@ export class GuestOrdersService {
       readonly totalGross: number;
       readonly guestNote: string | null;
       readonly lines: readonly PricedLine[];
+      /** The guest's note per line, by position; null for none. */
+      readonly lineNotes: readonly (string | null)[];
       readonly now: Date;
     },
   ): Promise<void> {
@@ -482,6 +494,14 @@ export class GuestOrdersService {
       })),
     );
     if (modifiers.length > 0) await tx.orderItemModifier.createMany({ data: modifiers });
+    // Not in order_items (append-only): a note can be removed later (A-201 part 4).
+    const notes = items.flatMap(({ id, position }) => {
+      const note = order.lineNotes[position] ?? null;
+      return note === null
+        ? []
+        : [{ id: uuidv7(), venueId, orderItemId: id, note, createdAt: order.now }];
+    });
+    if (notes.length > 0) await tx.orderItemNote.createMany({ data: notes });
     await tx.orderStatusHistory.createMany({
       data: [
         {

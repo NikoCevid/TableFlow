@@ -105,6 +105,7 @@ describe('placing an order', () => {
         unitPriceGross: 250,
         modifiersTotalGross: 30,
         lineTotalGross: 560,
+        note: null,
         modifiers: [{ name: 'Zobeno mlijeko', groupName: 'Mlijeko', priceDeltaGross: 30 }],
       },
       {
@@ -113,6 +114,7 @@ describe('placing an order', () => {
         unitPriceGross: 320,
         modifiersTotalGross: 0,
         lineTotalGross: 320,
+        note: null,
         modifiers: [],
       },
     ]);

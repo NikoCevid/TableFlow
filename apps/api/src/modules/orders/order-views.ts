@@ -2,8 +2,10 @@ import type { Prisma } from '@tableflow/database';
 import { flowTransitionsForRole } from '@tableflow/shared';
 import {
   CANCEL_REASON_CODES,
+  NOTE_REDACTION_REASONS,
   type ActorType,
   type CancelReasonCode,
+  type NoteRedactionReason,
   type OrderStatus,
   type Role,
 } from '@tableflow/types';
@@ -29,6 +31,8 @@ export interface OrderLineView {
   /** Sum of the modifier deltas, per unit. */
   readonly modifiersTotalGross: number;
   readonly lineTotalGross: number;
+  /** The guest's note on this line (A-201 part 2); null when none, or removed (part 4). */
+  readonly note: string | null;
   readonly modifiers: readonly OrderLineModifierView[];
 }
 
@@ -85,6 +89,9 @@ export interface StaffOrderView {
   readonly currency: string;
   readonly totalGross: number;
   readonly guestNote: string | null;
+  /** When every note of the order was removed (A-201 part 4); null while they are kept. */
+  readonly notesRedactedAt: Date | null;
+  readonly notesRedactionReason: NoteRedactionReason | null;
   /** The staff's own text: staff only. */
   readonly cancelReason: string | null;
   /** What the guest is told (A-201). */
@@ -116,6 +123,7 @@ const ITEMS = {
     quantity: true,
     modifiersTotalGross: true,
     lineTotalGross: true,
+    note: { select: { note: true } },
     modifiers: {
       orderBy: { id: 'asc' },
       select: {
@@ -137,6 +145,8 @@ export const ORDER_SELECT = {
   currency: true,
   totalGross: true,
   guestNote: true,
+  notesRedactedAt: true,
+  notesRedactionReason: true,
   cancelReason: true,
   cancelReasonCode: true,
   acknowledgedAt: true,
@@ -191,6 +201,12 @@ function reasonCodeOf(value: string | null): CancelReasonCode | null {
     : null;
 }
 
+function redactionReasonOf(value: string | null): NoteRedactionReason | null {
+  return value !== null && (NOTE_REDACTION_REASONS as readonly string[]).includes(value)
+    ? (value as NoteRedactionReason)
+    : null;
+}
+
 function lines(row: Pick<OrderRow, 'items'>): StaffOrderLineView[] {
   return row.items.map((item) => ({
     id: item.id,
@@ -200,6 +216,7 @@ function lines(row: Pick<OrderRow, 'items'>): StaffOrderLineView[] {
     unitPriceGross: item.unitPriceGross,
     modifiersTotalGross: item.modifiersTotalGross,
     lineTotalGross: item.lineTotalGross,
+    note: item.note?.note ?? null,
     modifiers: item.modifiers.map((modifier) => ({
       modifierId: modifier.modifierId,
       name: modifier.nameSnapshot,
@@ -226,6 +243,7 @@ export function toGuestOrderView(row: GuestOrderRow): GuestOrderView {
       unitPriceGross: line.unitPriceGross,
       modifiersTotalGross: line.modifiersTotalGross,
       lineTotalGross: line.lineTotalGross,
+      note: line.note,
       modifiers: line.modifiers.map((modifier) => ({
         name: modifier.name,
         groupName: modifier.groupName,
@@ -250,6 +268,8 @@ export function toStaffOrderView(
     currency: row.currency,
     totalGross: row.totalGross,
     guestNote: row.guestNote,
+    notesRedactedAt: row.notesRedactedAt,
+    notesRedactionReason: redactionReasonOf(row.notesRedactionReason),
     cancelReason: row.cancelReason,
     cancelReasonCode: reasonCodeOf(row.cancelReasonCode),
     acknowledgedAt: row.acknowledgedAt,

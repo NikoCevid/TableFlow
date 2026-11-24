@@ -187,6 +187,7 @@
                                 "order.read",
                                 "order.transition",
                                 "order.cancel_started",
+                                "order.notes.redact",
                                 "audit.read",
                                 "analytics.read"
                               ]
@@ -448,6 +449,7 @@
                                 "order.read",
                                 "order.transition",
                                 "order.cancel_started",
+                                "order.notes.redact",
                                 "audit.read",
                                 "analytics.read"
                               ]
@@ -1588,6 +1590,7 @@
                                 "order.read",
                                 "order.transition",
                                 "order.cancel_started",
+                                "order.notes.redact",
                                 "audit.read",
                                 "analytics.read"
                               ]
@@ -1889,6 +1892,7 @@
                                 "order.read",
                                 "order.transition",
                                 "order.cancel_started",
+                                "order.notes.redact",
                                 "audit.read",
                                 "analytics.read"
                               ]
@@ -2075,6 +2079,7 @@
                             "order.read",
                             "order.transition",
                             "order.cancel_started",
+                            "order.notes.redact",
                             "audit.read",
                             "analytics.read"
                           ]
@@ -27403,6 +27408,20 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "notesRedactedAt": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "notesRedactionReason": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "RETENTION",
+                              "GUEST_REQUEST"
+                            ]
+                          },
                           "cancelReason": {
                             "nullable": true,
                             "type": "string"
@@ -27494,6 +27513,10 @@
                                   "minimum": -9007199254740991,
                                   "maximum": 9007199254740991
                                 },
+                                "note": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
                                 "modifiers": {
                                   "type": "array",
                                   "items": {
@@ -27534,6 +27557,7 @@
                                 "unitPriceGross",
                                 "modifiersTotalGross",
                                 "lineTotalGross",
+                                "note",
                                 "modifiers"
                               ],
                               "additionalProperties": false
@@ -27652,6 +27676,8 @@
                           "currency",
                           "totalGross",
                           "guestNote",
+                          "notesRedactedAt",
+                          "notesRedactionReason",
                           "cancelReason",
                           "cancelReasonCode",
                           "acknowledgedAt",
@@ -27910,6 +27936,20 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "notesRedactedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "notesRedactionReason": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "RETENTION",
+                        "GUEST_REQUEST"
+                      ]
+                    },
                     "cancelReason": {
                       "nullable": true,
                       "type": "string"
@@ -28001,6 +28041,10 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "note": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "modifiers": {
                             "type": "array",
                             "items": {
@@ -28041,6 +28085,7 @@
                           "unitPriceGross",
                           "modifiersTotalGross",
                           "lineTotalGross",
+                          "note",
                           "modifiers"
                         ],
                         "additionalProperties": false
@@ -28159,6 +28204,8 @@
                     "currency",
                     "totalGross",
                     "guestNote",
+                    "notesRedactedAt",
+                    "notesRedactionReason",
                     "cancelReason",
                     "cancelReasonCode",
                     "acknowledgedAt",
@@ -28419,6 +28466,20 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "notesRedactedAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "notesRedactionReason": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "RETENTION",
+                            "GUEST_REQUEST"
+                          ]
+                        },
                         "cancelReason": {
                           "nullable": true,
                           "type": "string"
@@ -28510,6 +28571,10 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
+                              "note": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "modifiers": {
                                 "type": "array",
                                 "items": {
@@ -28550,6 +28615,7 @@
                               "unitPriceGross",
                               "modifiersTotalGross",
                               "lineTotalGross",
+                              "note",
                               "modifiers"
                             ],
                             "additionalProperties": false
@@ -28668,6 +28734,8 @@
                         "currency",
                         "totalGross",
                         "guestNote",
+                        "notesRedactedAt",
+                        "notesRedactionReason",
                         "cancelReason",
                         "cancelReasonCode",
                         "acknowledgedAt",
@@ -28908,9 +28976,9 @@
         ]
       }
     },
-    "/api/v1/venues/{venueId}/orders/{orderId}/acknowledge": {
+    "/api/v1/venues/{venueId}/orders/{orderId}/notes/redact": {
       "post": {
-        "operationId": "OrdersController_acknowledge",
+        "operationId": "OrdersController_redactNotes",
         "parameters": [
           {
             "name": "venueId",
@@ -28929,15 +28997,6 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "description": "The ETag (version) of the resource as last read, e.g. \"3\".",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -28948,8 +29007,10 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "changed": {
-                      "type": "boolean"
+                    "redacted": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     },
                     "order": {
                       "type": "object",
@@ -29016,6 +29077,20 @@
                         "guestNote": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "notesRedactedAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "notesRedactionReason": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "RETENTION",
+                            "GUEST_REQUEST"
+                          ]
                         },
                         "cancelReason": {
                           "nullable": true,
@@ -29108,6 +29183,10 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
+                              "note": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "modifiers": {
                                 "type": "array",
                                 "items": {
@@ -29148,6 +29227,7 @@
                               "unitPriceGross",
                               "modifiersTotalGross",
                               "lineTotalGross",
+                              "note",
                               "modifiers"
                             ],
                             "additionalProperties": false
@@ -29266,6 +29346,545 @@
                         "currency",
                         "totalGross",
                         "guestNote",
+                        "notesRedactedAt",
+                        "notesRedactionReason",
+                        "cancelReason",
+                        "cancelReasonCode",
+                        "acknowledgedAt",
+                        "acknowledgedBy",
+                        "escalatedAt",
+                        "createdAt",
+                        "updatedAt",
+                        "items",
+                        "allowedTransitions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "redacted",
+                    "order"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Remove every note of the order (the guest's and each line's) on the guest's request, in any status. Not a status change: no If-Match, the version stays. Repeated: redacted=0.",
+        "tags": [
+          "Orders",
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/venues/{venueId}/orders/{orderId}/acknowledge": {
+      "post": {
+        "operationId": "OrdersController_acknowledge",
+        "parameters": [
+          {
+            "name": "venueId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The ETag (version) of the resource as last read, e.g. \"3\".",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changed": {
+                      "type": "boolean"
+                    },
+                    "order": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "number": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "businessDate": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "PENDING",
+                            "CONFIRMED",
+                            "IN_PREPARATION",
+                            "READY",
+                            "DELIVERED",
+                            "CANCELLED"
+                          ]
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "table": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "number",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "currency": {
+                          "type": "string"
+                        },
+                        "totalGross": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "guestNote": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "notesRedactedAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "notesRedactionReason": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "RETENTION",
+                            "GUEST_REQUEST"
+                          ]
+                        },
+                        "cancelReason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cancelReasonCode": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "SOLD_OUT",
+                            "NOT_SERVING_NOW",
+                            "DUPLICATE",
+                            "ASK_STAFF",
+                            "OTHER"
+                          ]
+                        },
+                        "acknowledgedAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acknowledgedBy": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "escalatedAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              },
+                              "productId": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              },
+                              "productName": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "unitPriceGross": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "modifiersTotalGross": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "lineTotalGross": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "note": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "modifiers": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "modifierId": {
+                                      "type": "string",
+                                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "groupName": {
+                                      "nullable": true,
+                                      "type": "string"
+                                    },
+                                    "priceDeltaGross": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "modifierId",
+                                    "name",
+                                    "groupName",
+                                    "priceDeltaGross"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "productId",
+                              "productName",
+                              "quantity",
+                              "unitPriceGross",
+                              "modifiersTotalGross",
+                              "lineTotalGross",
+                              "note",
+                              "modifiers"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "allowedTransitions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "PENDING",
+                              "CONFIRMED",
+                              "IN_PREPARATION",
+                              "READY",
+                              "DELIVERED",
+                              "CANCELLED"
+                            ]
+                          }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "fromStatus": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "PENDING",
+                                  "CONFIRMED",
+                                  "IN_PREPARATION",
+                                  "READY",
+                                  "DELIVERED",
+                                  "CANCELLED"
+                                ]
+                              },
+                              "toStatus": {
+                                "type": "string",
+                                "enum": [
+                                  "PENDING",
+                                  "CONFIRMED",
+                                  "IN_PREPARATION",
+                                  "READY",
+                                  "DELIVERED",
+                                  "CANCELLED"
+                                ]
+                              },
+                              "actorType": {
+                                "type": "string",
+                                "enum": [
+                                  "STAFF",
+                                  "GUEST",
+                                  "SYSTEM",
+                                  "PLATFORM"
+                                ]
+                              },
+                              "actor": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "reasonCode": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "SOLD_OUT",
+                                  "NOT_SERVING_NOW",
+                                  "DUPLICATE",
+                                  "ASK_STAFF",
+                                  "OTHER"
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "fromStatus",
+                              "toStatus",
+                              "actorType",
+                              "actor",
+                              "reason",
+                              "reasonCode",
+                              "createdAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "number",
+                        "businessDate",
+                        "status",
+                        "version",
+                        "table",
+                        "currency",
+                        "totalGross",
+                        "guestNote",
+                        "notesRedactedAt",
+                        "notesRedactionReason",
                         "cancelReason",
                         "cancelReasonCode",
                         "acknowledgedAt",
@@ -31312,6 +31931,11 @@
                             "type": "string",
                             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                           }
+                        },
+                        "note": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 280
                         }
                       },
                       "required": [
@@ -31430,6 +32054,10 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "note": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "modifiers": {
                             "type": "array",
                             "items": {
@@ -31463,6 +32091,7 @@
                           "unitPriceGross",
                           "modifiersTotalGross",
                           "lineTotalGross",
+                          "note",
                           "modifiers"
                         ],
                         "additionalProperties": false
@@ -31756,6 +32385,10 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
+                            "note": {
+                              "nullable": true,
+                              "type": "string"
+                            },
                             "modifiers": {
                               "type": "array",
                               "items": {
@@ -31789,6 +32422,7 @@
                             "unitPriceGross",
                             "modifiersTotalGross",
                             "lineTotalGross",
+                            "note",
                             "modifiers"
                           ],
                           "additionalProperties": false
@@ -32011,6 +32645,10 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "note": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "modifiers": {
                             "type": "array",
                             "items": {
@@ -32044,6 +32682,7 @@
                           "unitPriceGross",
                           "modifiersTotalGross",
                           "lineTotalGross",
+                          "note",
                           "modifiers"
                         ],
                         "additionalProperties": false

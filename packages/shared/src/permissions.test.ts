@@ -37,6 +37,7 @@ describe('RBAC matrix', () => {
         "menu.read": "OWNER MANAGER WAITER KITCHEN",
         "menu.write": "OWNER MANAGER - -",
         "order.cancel_started": "OWNER MANAGER - -",
+        "order.notes.redact": "OWNER MANAGER - -",
         "order.read": "OWNER MANAGER WAITER KITCHEN",
         "order.transition": "OWNER MANAGER WAITER KITCHEN",
         "qr.manage": "OWNER MANAGER - -",

@@ -210,6 +210,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /venues/:venueId/modifier-groups": "permission(menu.write) limits[menuWritePerUser/user]",
           "POST /venues/:venueId/modifier-groups/:groupId/modifiers": "permission(menu.write) limits[menuWritePerUser/user]",
           "POST /venues/:venueId/orders/:orderId/acknowledge": "permission(order.transition) limits[orderWritePerUser/user]",
+          "POST /venues/:venueId/orders/:orderId/notes/redact": "permission(order.notes.redact) limits[orderWritePerUser/user]",
           "POST /venues/:venueId/orders/:orderId/transitions": "permission(order.transition) limits[orderWritePerUser/user]",
           "POST /venues/:venueId/products": "permission(menu.write) limits[menuWritePerUser/user]",
           "POST /venues/:venueId/tables": "permission(table.write) limits[qrGeneratePerUser/user]",

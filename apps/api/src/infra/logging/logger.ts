@@ -24,6 +24,13 @@ export const REDACTED_PATHS = [
   'cookie',
   'authorization',
   'otpauthUri',
+  // A guest's notes can name an allergy (A-201 part 4).
+  'guestNote',
+  'note',
+  '*.guestNote',
+  '*.note',
+  'items[*].note',
+  '*.items[*].note',
   '*.password',
   '*.newPassword',
   '*.currentPassword',

@@ -14,6 +14,7 @@ import {
   type ListOrdersQuery,
   listOrdersQuerySchema,
   orderChangeSchema,
+  orderNotesRedactionSchema,
   orderPageSchema,
   staffOrderViewSchema,
   type TransitionOrderInput,
@@ -30,7 +31,12 @@ import { METRICS } from '../../common/tokens.ts';
 import type { ApiMetrics } from '../../infra/metrics/metrics.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import type { StaffOrderView } from './order-views.ts';
-import { type OrderChange, type OrderPage, OrdersService } from './orders.service.ts';
+import {
+  type OrderChange,
+  type OrderNotesRedaction,
+  type OrderPage,
+  OrdersService,
+} from './orders.service.ts';
 
 const WRITE_LIMIT = { rule: 'orderWritePerUser', by: 'user', onLimiterFailure: 'open' } as const;
 
@@ -119,6 +125,25 @@ export class OrdersController {
     res.setHeader('ETag', versionEtag(change.order.version));
     if (change.changed) this.metrics.orderTransitions.inc({ to: body.to });
     return change;
+  }
+
+  @Post(':orderId/notes/redact')
+  @HttpCode(200)
+  @RequirePermission('order.notes.redact')
+  @RateLimit(WRITE_LIMIT)
+  @ApiDoc({
+    tag: 'orders',
+    summary:
+      "Remove every note of the order (the guest's and each line's) on the guest's request, in any status. Not a status change: no If-Match, the version stays. Repeated: redacted=0.",
+    response: orderNotesRedactionSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'RATE_LIMITED'],
+  })
+  redactNotes(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('orderId', new UuidParamPipe()) orderId: string,
+    @Meta() meta: RequestMeta,
+  ): Promise<OrderNotesRedaction> {
+    return this.orders.redactNotes(principal, orderId, meta);
   }
 
   @Post(':orderId/acknowledge')

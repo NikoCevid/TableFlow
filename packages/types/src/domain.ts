@@ -67,6 +67,13 @@ export type CancelReasonCode = (typeof CANCEL_REASON_CODES)[number];
 /** Codes that tell the guest nothing, so staff must write why (A-201). */
 export const CANCEL_REASON_CODES_NEEDING_TEXT: readonly CancelReasonCode[] = ['OTHER'];
 
+/**
+ * Why the notes of an order were removed (A-201 part 4): the retention period
+ * ran out, or the guest asked (through staff). A code, never free text.
+ */
+export const NOTE_REDACTION_REASONS = ['RETENTION', 'GUEST_REQUEST'] as const;
+export type NoteRedactionReason = (typeof NOTE_REDACTION_REASONS)[number];
+
 /** Who performed an action (status history, audit log). */
 export const ACTOR_TYPES = ['STAFF', 'GUEST', 'SYSTEM', 'PLATFORM'] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];

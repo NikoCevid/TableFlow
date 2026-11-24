@@ -7,6 +7,7 @@ import {
   MEDIA_STATUSES,
   MEMBER_STATUSES,
   MFA_STATES,
+  NOTE_REDACTION_REASONS,
   ORDER_STATUSES,
   QR_STATUSES,
   ROLES,
@@ -116,6 +117,9 @@ export const staffOrderViewSchema = z
     currency: z.string(),
     totalGross: money,
     guestNote: z.string().nullable(),
+    /** When the notes were removed (A-201 part 4); then guestNote and every line note are null. */
+    notesRedactedAt: isoDateTime.nullable(),
+    notesRedactionReason: z.enum(NOTE_REDACTION_REASONS).nullable(),
     cancelReason: z.string().nullable(),
     cancelReasonCode: z.enum(CANCEL_REASON_CODES).nullable(),
     acknowledgedAt: isoDateTime.nullable(),
@@ -133,6 +137,8 @@ export const staffOrderViewSchema = z
           unitPriceGross: money,
           modifiersTotalGross: money,
           lineTotalGross: money,
+          /** The guest's note on this line; null when none, or removed. */
+          note: z.string().nullable(),
           modifiers: z.array(
             z
               .object({
@@ -163,6 +169,15 @@ export const staffOrderViewSchema = z
           .strict(),
       )
       .optional(),
+  })
+  .strict();
+
+/** POST …/orders/:orderId/notes/redact */
+export const orderNotesRedactionSchema = z
+  .object({
+    /** How many notes this request removed (the order's own counts as one); 0 when none were left. */
+    redacted: z.number().int().min(0),
+    order: staffOrderViewSchema,
   })
   .strict();
 
@@ -272,6 +287,8 @@ export const guestOrderViewSchema = z
           unitPriceGross: money,
           modifiersTotalGross: money,
           lineTotalGross: money,
+          /** The guest's own note on this line; null when none, or removed. */
+          note: z.string().nullable(),
           modifiers: z.array(
             z
               .object({
@@ -602,6 +619,7 @@ export type VenueViewDto = z.infer<typeof venueViewSchema>;
 export type StaffOrderViewDto = z.infer<typeof staffOrderViewSchema>;
 export type OrderPageDto = z.infer<typeof orderPageSchema>;
 export type OrderChangeDto = z.infer<typeof orderChangeSchema>;
+export type OrderNotesRedactionDto = z.infer<typeof orderNotesRedactionSchema>;
 export type EventPageDto = z.infer<typeof eventPageSchema>;
 export type GuestSessionViewDto = z.infer<typeof guestSessionViewSchema>;
 export type GuestMenuDto = z.infer<typeof guestMenuSchema>;

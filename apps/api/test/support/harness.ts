@@ -430,6 +430,8 @@ export interface OrderLineInput {
   readonly productId: string;
   readonly quantity: number;
   readonly modifierIds?: readonly string[];
+  /** The guest's note on this line (A-201 part 2). */
+  readonly note?: string;
 }
 
 /** POST /guest/orders as the web app sends it (a fresh Idempotency-Key unless one is given). */

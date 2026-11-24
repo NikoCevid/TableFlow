@@ -1173,6 +1173,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/orders/{orderId}/notes/redact': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Remove every note of the order (the guest's and each line's) on the guest's request, in any status. Not a status change: no If-Match, the version stays. Repeated: redacted=0. */
+    post: operations['OrdersController_redactNotes'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/orders/{orderId}/acknowledge': {
     parameters: {
       query?: never;
@@ -1452,6 +1469,7 @@ export interface operations {
                 | 'order.read'
                 | 'order.transition'
                 | 'order.cancel_started'
+                | 'order.notes.redact'
                 | 'audit.read'
                 | 'analytics.read'
               )[];
@@ -1572,6 +1590,7 @@ export interface operations {
                 | 'order.read'
                 | 'order.transition'
                 | 'order.cancel_started'
+                | 'order.notes.redact'
                 | 'audit.read'
                 | 'analytics.read'
               )[];
@@ -2112,6 +2131,7 @@ export interface operations {
                 | 'order.read'
                 | 'order.transition'
                 | 'order.cancel_started'
+                | 'order.notes.redact'
                 | 'audit.read'
                 | 'analytics.read'
               )[];
@@ -2240,6 +2260,7 @@ export interface operations {
                 | 'order.read'
                 | 'order.transition'
                 | 'order.cancel_started'
+                | 'order.notes.redact'
                 | 'audit.read'
                 | 'analytics.read'
               )[];
@@ -2329,6 +2350,7 @@ export interface operations {
               | 'order.read'
               | 'order.transition'
               | 'order.cancel_started'
+              | 'order.notes.redact'
               | 'audit.read'
               | 'analytics.read'
             )[];
@@ -12096,6 +12118,10 @@ export interface operations {
               currency: string;
               totalGross: number;
               guestNote: string | null;
+              /** Format: date-time */
+              notesRedactedAt: string | null;
+              /** @enum {string|null} */
+              notesRedactionReason: 'RETENTION' | 'GUEST_REQUEST' | null;
               cancelReason: string | null;
               /** @enum {string|null} */
               cancelReasonCode:
@@ -12120,6 +12146,7 @@ export interface operations {
                 unitPriceGross: number;
                 modifiersTotalGross: number;
                 lineTotalGross: number;
+                note: string | null;
                 modifiers: {
                   modifierId: string;
                   name: string;
@@ -12257,6 +12284,10 @@ export interface operations {
             currency: string;
             totalGross: number;
             guestNote: string | null;
+            /** Format: date-time */
+            notesRedactedAt: string | null;
+            /** @enum {string|null} */
+            notesRedactionReason: 'RETENTION' | 'GUEST_REQUEST' | null;
             cancelReason: string | null;
             /** @enum {string|null} */
             cancelReasonCode:
@@ -12281,6 +12312,7 @@ export interface operations {
               unitPriceGross: number;
               modifiersTotalGross: number;
               lineTotalGross: number;
+              note: string | null;
               modifiers: {
                 modifierId: string;
                 name: string;
@@ -12411,6 +12443,10 @@ export interface operations {
               currency: string;
               totalGross: number;
               guestNote: string | null;
+              /** Format: date-time */
+              notesRedactedAt: string | null;
+              /** @enum {string|null} */
+              notesRedactionReason: 'RETENTION' | 'GUEST_REQUEST' | null;
               cancelReason: string | null;
               /** @enum {string|null} */
               cancelReasonCode:
@@ -12435,6 +12471,7 @@ export interface operations {
                 unitPriceGross: number;
                 modifiersTotalGross: number;
                 lineTotalGross: number;
+                note: string | null;
                 modifiers: {
                   modifierId: string;
                   name: string;
@@ -12577,6 +12614,173 @@ export interface operations {
       };
     };
   };
+  OrdersController_redactNotes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+        orderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            redacted: number;
+            order: {
+              id: string;
+              number: number;
+              businessDate: string;
+              /** @enum {string} */
+              status:
+                'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+              version: number;
+              table: {
+                id: string;
+                number: string;
+                name: string | null;
+              };
+              currency: string;
+              totalGross: number;
+              guestNote: string | null;
+              /** Format: date-time */
+              notesRedactedAt: string | null;
+              /** @enum {string|null} */
+              notesRedactionReason: 'RETENTION' | 'GUEST_REQUEST' | null;
+              cancelReason: string | null;
+              /** @enum {string|null} */
+              cancelReasonCode:
+                'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
+              /** Format: date-time */
+              acknowledgedAt: string | null;
+              acknowledgedBy: {
+                id: string;
+                name: string;
+              } | null;
+              /** Format: date-time */
+              escalatedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              items: {
+                id: string;
+                productId: string;
+                productName: string;
+                quantity: number;
+                unitPriceGross: number;
+                modifiersTotalGross: number;
+                lineTotalGross: number;
+                note: string | null;
+                modifiers: {
+                  modifierId: string;
+                  name: string;
+                  groupName: string | null;
+                  priceDeltaGross: number;
+                }[];
+              }[];
+              allowedTransitions: (
+                'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED'
+              )[];
+              history?: {
+                /** @enum {string|null} */
+                fromStatus:
+                  | 'PENDING'
+                  | 'CONFIRMED'
+                  | 'IN_PREPARATION'
+                  | 'READY'
+                  | 'DELIVERED'
+                  | 'CANCELLED'
+                  | null;
+                /** @enum {string} */
+                toStatus:
+                  'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+                /** @enum {string} */
+                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+                actor: {
+                  id: string;
+                  name: string;
+                } | null;
+                reason: string | null;
+                /** @enum {string|null} */
+                reasonCode:
+                  'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
+                /** Format: date-time */
+                createdAt: string;
+              }[];
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
   OrdersController_acknowledge: {
     parameters: {
       query?: never;
@@ -12616,6 +12820,10 @@ export interface operations {
               currency: string;
               totalGross: number;
               guestNote: string | null;
+              /** Format: date-time */
+              notesRedactedAt: string | null;
+              /** @enum {string|null} */
+              notesRedactionReason: 'RETENTION' | 'GUEST_REQUEST' | null;
               cancelReason: string | null;
               /** @enum {string|null} */
               cancelReasonCode:
@@ -12640,6 +12848,7 @@ export interface operations {
                 unitPriceGross: number;
                 modifiersTotalGross: number;
                 lineTotalGross: number;
+                note: string | null;
                 modifiers: {
                   modifierId: string;
                   name: string;
@@ -13508,6 +13717,7 @@ export interface operations {
               unitPriceGross: number;
               modifiersTotalGross: number;
               lineTotalGross: number;
+              note: string | null;
               modifiers: {
                 name: string;
                 groupName: string | null;
@@ -13577,6 +13787,7 @@ export interface operations {
             quantity: number;
             /** @default [] */
             modifierIds?: string[];
+            note?: string;
           }[];
           guestNote?: string;
           expectedTotal: number;
@@ -13611,6 +13822,7 @@ export interface operations {
               unitPriceGross: number;
               modifiersTotalGross: number;
               lineTotalGross: number;
+              note: string | null;
               modifiers: {
                 name: string;
                 groupName: string | null;
@@ -13740,6 +13952,7 @@ export interface operations {
               unitPriceGross: number;
               modifiersTotalGross: number;
               lineTotalGross: number;
+              note: string | null;
               modifiers: {
                 name: string;
                 groupName: string | null;

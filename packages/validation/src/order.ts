@@ -7,6 +7,7 @@ import {
   cancelReasonSchema,
   cursorPaginationSchema,
   guestNoteSchema,
+  lineNoteSchema,
   quantitySchema,
   uuidSchema,
 } from './primitives.ts';
@@ -25,6 +26,11 @@ const orderLineSchema = z
     productId: uuidSchema,
     quantity: quantitySchema,
     modifierIds: z.array(uuidSchema).max(ORDER_LIMITS.modifiersPerLine, 'too_many').default([]),
+    /**
+     * The guest's note on this line (A-201 part 2). It is part of the
+     * request: the same Idempotency-Key with another note is 422.
+     */
+    note: lineNoteSchema.optional(),
   })
   .strict();
 

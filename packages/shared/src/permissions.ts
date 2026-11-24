@@ -29,6 +29,8 @@ export const PERMISSIONS = [
   'order.read',
   'order.transition',
   'order.cancel_started',
+  /** Remove the notes of an order on request (A-201 part 4). Never the platform's. */
+  'order.notes.redact',
   'audit.read',
   'analytics.read',
 ] as const;
@@ -53,6 +55,7 @@ const MANAGEMENT: readonly Permission[] = [
   'qr.manage',
   'menu.write',
   'order.cancel_started',
+  'order.notes.redact',
   'audit.read',
   'analytics.read',
 ];

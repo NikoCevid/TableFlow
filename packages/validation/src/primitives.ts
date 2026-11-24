@@ -138,6 +138,9 @@ export function i18nTextSchema(max: number, multiline = false) {
 /** Free-text note a guest may attach to an order. */
 export const guestNoteSchema = multiLineText(1, 280);
 
+/** The guest's note on one line of an order (A-201 part 2): the same rules as the order's. */
+export const lineNoteSchema = multiLineText(1, 280);
+
 /** The staff's own reason for a cancellation. Staff only: never shown to the guest. */
 export const cancelReasonSchema = singleLineText(3, 500);
 
