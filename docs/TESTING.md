@@ -130,13 +130,22 @@ A new test that needs "now" asks the service that keeps the time.
   (`DROP DATABASE` waiting while the other suites create and drop theirs).
   It passes alone and in the next full runs. Not changed; if it fails, run
   the suite again, and look into it if it fails twice in a row.
-- `apps/api/test/realtime.test.ts` "the periodic re-check ends what changed
-  without the API (expiry, database changes)" (noted 2026-11-24, A-203): it
-  failed once in a full run of the `api` project while the A-201 notes were
-  built. It passed in three runs of the file right after, and in the full
-  `pnpm check` runs since. Nothing in that work touches the re-check, so it is
-  most likely timing under load. Not changed. **If it fails once more, it is
-  fixed** (product owner, 2026-11-24).
+- RESOLVED 2026-11-24: `apps/api/test/realtime.test.ts` "the periodic
+  re-check ends what changed without the API (expiry, database changes)"
+  (noted 2026-11-24, A-203). **The cause was in the application**:
+  `RealtimeService.revalidateAll()` returned at once, doing nothing, while a
+  pass was already running (the 30 s timer's). That pass could have checked
+  the sockets before the test's database change, so the test's call was
+  silently lost and the test then only waited 3 s. The same could happen in
+  production: a change committed during a running pass waited for the next
+  timer tick. **Fix**: a call during a running pass now waits for it and
+  then for one more pass, shared by every caller who asked meanwhile
+  (`pass` / `nextPass`); `revalidateAll()` resolves only after a full pass
+  that started after the call. The test awaits it and then waits for the
+  state (the three disconnects, `eventually(..., 15 s)`), not for a time. A
+  new test, "a re-check asked for while one is running is never lost",
+  holds the first pass open and checks the order of the passes. Evidence: 50
+  runs in a row green locally (`-t "periodic re-check"`, 50/50).
 
 ## Local database without Docker
 

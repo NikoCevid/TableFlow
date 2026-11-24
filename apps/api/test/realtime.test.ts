@@ -1,6 +1,6 @@
 import { realtimeRooms, routeOutboxEvent } from '@tableflow/shared';
 import { REALTIME } from '@tableflow/types';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { RateLimiter } from '../src/infra/rate-limit/rate-limiter.ts';
 import {
   API,
@@ -435,13 +435,17 @@ describe('connections end when the right to them ends', () => {
     await settle();
     expect(waiter.disconnects).toEqual([]);
 
+    // Resolves after a full pass that started after this call, even when the
+    // timer's pass is running right now (the cause of the old intermittent
+    // failure). The server has then ended the three; what is left is the
+    // network delivering it, so wait for that state, not for a fixed time.
     await realtimeOf(t).revalidateAll();
     await eventually(
       () =>
         waiter.disconnects.length === 1 &&
         kitchenSocket.disconnects.length === 1 &&
         guestSocket.disconnects.length === 1,
-      3000,
+      15_000,
       're-check disconnects',
     );
     expect(waiter.ended).toEqual([{ code: 'NOT_FOUND' }]);
@@ -449,6 +453,44 @@ describe('connections end when the right to them ends', () => {
     expect(guestSocket.ended).toEqual([{ code: 'SESSION_EXPIRED' }]);
     await settle();
     expect(owner.disconnects).toEqual([]);
+  });
+
+  it('a re-check asked for while one is running is never lost: it waits, then one more pass runs for all who asked', async () => {
+    const service = realtimeOf(t);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const passes: string[] = [];
+    const original = (service as unknown as { revalidatePass: () => Promise<void> }).revalidatePass;
+    const spy = vi
+      .spyOn(service as unknown as { revalidatePass: () => Promise<void> }, 'revalidatePass')
+      .mockImplementation(async function (this: unknown) {
+        passes.push(`start ${String(passes.length)}`);
+        if (passes.length === 1) await gate; // the first pass is "running"
+        await original.call(this);
+        passes.push('end');
+      });
+    try {
+      const timers = service.revalidateAll(); // as the interval would
+      const asked = service.revalidateAll(); // a change was just committed
+      const alsoAsked = service.revalidateAll();
+      let done = false;
+      void asked.then(() => {
+        done = true;
+      });
+      await settle(50);
+      // While the first pass runs, the callers are not told "done".
+      expect(done).toBe(false);
+      expect(passes).toEqual(['start 0']);
+      release();
+      await Promise.all([timers, asked, alsoAsked]);
+      // Exactly one more pass, after the first, shared by both callers.
+      expect(passes).toEqual(['start 0', 'end', 'start 2', 'end']);
+      expect(done).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('the re-check is not activity: it never extends an idle staff session', async () => {

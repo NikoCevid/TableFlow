@@ -77,7 +77,10 @@ export class RealtimeService implements BeforeApplicationShutdown {
   private io: AppServer | undefined;
   private adapterClients: Redis[] = [];
   private revalidation: NodeJS.Timeout | undefined;
-  private revalidating = false;
+  /** The re-check pass running now, if any. */
+  private pass: Promise<void> | undefined;
+  /** The one pass queued behind it for calls that arrived meanwhile. */
+  private nextPass: Promise<void> | undefined;
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -267,18 +270,39 @@ export class RealtimeService implements BeforeApplicationShutdown {
 
   // ---- re-checks -----------------------------------------------------------
 
-  /** Re-checks every socket of THIS process. Public for tests. */
-  async revalidateAll(): Promise<void> {
-    if (this.io === undefined || this.revalidating) return;
-    this.revalidating = true;
-    try {
-      for (const namespace of [REALTIME.staffNamespace, REALTIME.guestNamespace]) {
-        for (const socket of this.io.of(namespace).sockets.values()) {
-          await this.revalidate(socket);
-        }
+  /**
+   * Re-checks every socket of THIS process. Public for tests.
+   *
+   * Resolves only after a pass that STARTED after this call has finished. A
+   * call while a pass is running (the timer's, or another caller's) used to
+   * return at once, doing nothing: the running pass may already have checked
+   * the sockets that a change had just made invalid, so they stayed open
+   * until the next interval. Now such a call waits for the running pass and
+   * then for one more; calls arriving meanwhile share that one more pass.
+   * Passes never overlap.
+   */
+  revalidateAll(): Promise<void> {
+    if (this.io === undefined) return Promise.resolve();
+    if (this.pass === undefined) {
+      this.pass = this.revalidatePass().finally(() => {
+        this.pass = undefined;
+      });
+      return this.pass;
+    }
+    this.nextPass ??= this.pass.then(() => {
+      this.nextPass = undefined;
+      return this.revalidateAll();
+    });
+    return this.nextPass;
+  }
+
+  private async revalidatePass(): Promise<void> {
+    const io = this.io;
+    if (io === undefined) return;
+    for (const namespace of [REALTIME.staffNamespace, REALTIME.guestNamespace]) {
+      for (const socket of io.of(namespace).sockets.values()) {
+        await this.revalidate(socket);
       }
-    } finally {
-      this.revalidating = false;
     }
   }
 
