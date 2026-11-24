@@ -299,12 +299,15 @@ export async function transitionOrder(
   to: string,
   expectedVersion: number,
   cancelReason: string | null = null,
+  /** What the guest is told; every cancellation needs one (A-201 contract, TF018). */
+  cancelReasonCode: string | null = to === 'CANCELLED' ? 'ASK_STAFF' : null,
 ): Promise<number> {
   const result = await db.query(
     `UPDATE orders
-        SET status = $3::order_status, version = version + 1, cancel_reason = $5
+        SET status = $3::order_status, version = version + 1, cancel_reason = $5,
+            cancel_reason_code = $6
       WHERE id = $1 AND status = $2::order_status AND version = $4`,
-    [orderId, from, to, expectedVersion, cancelReason],
+    [orderId, from, to, expectedVersion, cancelReason, cancelReasonCode],
   );
   return result.rowCount ?? 0;
 }

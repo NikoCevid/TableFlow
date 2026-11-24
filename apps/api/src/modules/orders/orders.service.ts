@@ -196,6 +196,7 @@ export class OrdersService {
    *  - not a transition the state machine has, or not one of the order flow
    *    (accept or cancel): 409 INVALID_TRANSITION;
    *  - not one this member's CURRENT role may make: 403 FORBIDDEN;
+   *  - cancelling without a reason code: 422 (A-201 contract);
    *  - cancelling an accepted order, or using the code OTHER, without the
    *    staff's own text: 422 (A-04, A-201);
    *  - a reason or a reason code when not cancelling: 422.
@@ -245,7 +246,8 @@ export class OrdersService {
           });
         }
         const reason = input.reason ?? null;
-        // EXPAND (A-201): a missing code is still accepted; the contract release requires it.
+        // A-201 CONTRACT: every cancellation says what the guest is told
+        // (the database refuses one without a code too, TF018).
         const reasonCode = input.reasonCode ?? null;
         if (to !== 'CANCELLED' && (reason !== null || reasonCode !== null)) {
           throw new AppError('VALIDATION_FAILED', {
@@ -257,6 +259,11 @@ export class OrdersService {
                 },
               ],
             },
+          });
+        }
+        if (to === 'CANCELLED' && reasonCode === null) {
+          throw new AppError('VALIDATION_FAILED', {
+            details: { issues: [{ path: 'reasonCode', message: 'required' }] },
           });
         }
         if (requiresReasonText(from, to, reasonCode) && reason === null) {

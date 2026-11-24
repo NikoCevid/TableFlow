@@ -798,7 +798,7 @@ describe('open-order caps (spam protection)', () => {
       .post(path(first.body.id))
       .set(browser)
       .set('If-Match', '"0"')
-      .send({ to: 'CANCELLED' });
+      .send({ to: 'CANCELLED', reasonCode: 'ASK_STAFF' });
     expect(reject.status).toBe(200);
     expect((await placeOrder(s.guest.agent, basket(s))).status).toBe(201);
   });
@@ -947,7 +947,7 @@ describe("reading one's own orders", () => {
           .post(staffPath)
           .set(browser)
           .set('If-Match', '"1"')
-          .send({ to: 'CANCELLED', reason: 'Nestalo mlijeka' })
+          .send({ to: 'CANCELLED', reasonCode: 'ASK_STAFF', reason: 'Nestalo mlijeka' })
       ).status,
     ).toBe(200);
     const read = await s.guest.agent.get(`${API}/guest/orders/${id}`);

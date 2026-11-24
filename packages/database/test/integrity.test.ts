@@ -994,10 +994,18 @@ describe('order state machine in the database mirrors @tableflow/shared', () => 
 
   it.each(pairs)('UPDATE %s -> %s behaves as the shared state machine says', async (from, to) => {
     const { orderId, version } = await orderIn(from);
-    // Always supply a reason so that only the transition itself is under test.
+    // Always supply a reason and a code so that only the transition itself is under test.
     const attempt = db.owner.query(
-      `UPDATE orders SET status = $2::order_status, version = $3, cancel_reason = $4 WHERE id = $1`,
-      [orderId, to, version + 1, to === 'CANCELLED' ? 'test reason' : null],
+      `UPDATE orders SET status = $2::order_status, version = $3, cancel_reason = $4,
+                         cancel_reason_code = $5
+        WHERE id = $1`,
+      [
+        orderId,
+        to,
+        version + 1,
+        to === 'CANCELLED' ? 'test reason' : null,
+        to === 'CANCELLED' ? 'ASK_STAFF' : null,
+      ],
     );
 
     if (canTransition(from, to)) {
@@ -1024,7 +1032,9 @@ describe('order state machine in the database mirrors @tableflow/shared', () => 
       for (const reason of [null, '', '   ']) {
         const { orderId, version } = await orderIn(from);
         const attempt = db.owner.query(
-          `UPDATE orders SET status = 'CANCELLED', version = $2, cancel_reason = $3 WHERE id = $1`,
+          `UPDATE orders SET status = 'CANCELLED', version = $2, cancel_reason = $3,
+                             cancel_reason_code = 'ASK_STAFF'
+            WHERE id = $1`,
           [orderId, version + 1, reason],
         );
         if (requiresReason(from, 'CANCELLED')) {
@@ -1115,8 +1125,29 @@ describe('the reason code a guest is told (A-201)', () => {
     ).toBe(E.CHECK_VIOLATION);
   });
 
-  it('a cancellation without a code is still accepted (expand release)', async () => {
-    expect(await cancel('PENDING', null, null)).toBeNull();
+  it('CONTRACT: a cancellation without a code is TF018, from every status that can be cancelled', async () => {
+    expect(await cancel('PENDING', null, null)).toBe(E.CANCEL_REASON_CODE_REQUIRED);
+    expect(await cancel('PENDING', null, 'Gost je otišao')).toBe(E.CANCEL_REASON_CODE_REQUIRED);
+    for (const from of ['CONFIRMED', 'IN_PREPARATION', 'READY'] as const) {
+      expect(await cancel(from, null, 'Nema mlijeka')).toBe(E.CANCEL_REASON_CODE_REQUIRED);
+      expect(await cancel(from, 'SOLD_OUT', 'Nema mlijeka')).toBeNull();
+    }
+    // Any other step needs no code.
+    const { orderId, version } = await orderIn('PENDING');
+    expect(await transitionOrder(db.owner, orderId, 'PENDING', 'CONFIRMED', version)).toBe(1);
+  });
+
+  it('CONTRACT: a rule of the transition, not of the row: no CHECK forbids an old cancellation without a code', async () => {
+    const checks = await db.owner.query<{ name: string; definition: string }>(
+      `SELECT conname AS name, pg_get_constraintdef(oid) AS definition
+         FROM pg_constraint WHERE conrelid = 'orders'::regclass AND contype = 'c'`,
+    );
+    const onCode = checks.rows.filter((row) => row.definition.includes('cancel_reason_code'));
+    expect(onCode.map((row) => row.name).sort()).toEqual([
+      'orders_cancel_reason_code_valid',
+      'orders_cancel_reason_other_needs_text',
+    ]);
+    for (const row of onCode) expect(row.definition).not.toMatch(/cancel_reason_code IS NOT NULL/);
   });
 
   it('the history row follows the same rules', async () => {

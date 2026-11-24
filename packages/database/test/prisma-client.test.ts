@@ -331,6 +331,14 @@ describe('compare-and-swap through Prisma', () => {
         version: { increment: 1 },
         cancelReason: 'Gost je otišao',
       }),
+    ).toBe(E.CANCEL_REASON_CODE_REQUIRED);
+    expect(
+      await update({
+        status: 'CANCELLED',
+        version: { increment: 1 },
+        cancelReason: 'Gost je otišao',
+        cancelReasonCode: 'ASK_STAFF',
+      }),
     ).toBe('no error');
     expect(await update({ status: 'CONFIRMED', version: { increment: 1 } })).toBe(E.ORDER_TERMINAL);
   });

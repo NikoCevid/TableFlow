@@ -65,7 +65,9 @@ export const transitionOrderSchema = z
     to: z.enum(TARGET_STATUSES, { error: 'invalid_status' }),
     /**
      * What the guest is told, only when rejecting or cancelling (A-201).
-     * Optional during the expand release; required once contracted.
+     * Required with `to: "CANCELLED"` (the service answers 422
+     * `reasonCode: required`); the schema keeps it optional so that the
+     * other targets stay one shape.
      */
     reasonCode: cancelReasonCodeSchema.optional(),
     /**

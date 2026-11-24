@@ -72,7 +72,11 @@ async function scene(): Promise<Scene> {
         .post(`${API}/venues/${venue.venueId}/orders/${orderId}/transitions`)
         .set(browser)
         .set('If-Match', `"${String(current.body.version)}"`)
-        .send(reason === undefined ? { to } : { to, reason });
+        .send({
+          to,
+          ...(to === 'CANCELLED' ? { reasonCode: 'ASK_STAFF' } : {}),
+          ...(reason === undefined ? {} : { reason }),
+        });
       expect(response.status, JSON.stringify(response.body)).toBe(200);
     },
   };

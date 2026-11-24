@@ -80,7 +80,7 @@ async function clearBoard(venueId: string): Promise<void> {
     for (const order of open) {
       await waiter.api.post(`${API}/venues/${venueId}/orders/${order.id}/transitions`, {
         headers: { 'If-Match': `"${String(order.version)}"` },
-        data: { to: 'CANCELLED', reason: 'Snimke redizajna' },
+        data: { to: 'CANCELLED', reasonCode: 'ASK_STAFF', reason: 'Snimke redizajna' },
       });
     }
   } finally {

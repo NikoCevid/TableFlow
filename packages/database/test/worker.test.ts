@@ -365,9 +365,10 @@ describe('escalation of unacknowledged orders', () => {
     );
     const cancelled = await insertOrder(db.owner, a, { ageSeconds: 61 });
     const recent = await insertOrder(db.owner, a, { ageSeconds: 30 });
-    await db.owner.query(`UPDATE orders SET status = 'CANCELLED', version = 1 WHERE id = $1`, [
-      cancelled.orderId,
-    ]);
+    await db.owner.query(
+      `UPDATE orders SET status = 'CANCELLED', version = 1, cancel_reason_code = 'ASK_STAFF' WHERE id = $1`,
+      [cancelled.orderId],
+    );
     const seqBefore = Number(
       (
         await db.owner.query<{ last_seq: string }>(

@@ -176,7 +176,9 @@ describe('reading orders', () => {
     const b = await s.order();
     const c = await s.order(1, other);
     expect((await s.move(s.waiter, a, { to: 'CONFIRMED' })).status).toBe(200);
-    expect((await s.move(s.waiter, b, { to: 'CANCELLED' })).status).toBe(200);
+    expect((await s.move(s.waiter, b, { to: 'CANCELLED', reasonCode: 'ASK_STAFF' })).status).toBe(
+      200,
+    );
     const list = async (query: string) =>
       (
         (await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders?${query}`)).body as {
@@ -231,7 +233,7 @@ describe('reading orders', () => {
     const cancelled = await s.order();
     const waiting = await s.order();
     await s.move(s.waiter, accepted, { to: 'CONFIRMED' });
-    await s.move(s.waiter, cancelled, { to: 'CANCELLED' });
+    await s.move(s.waiter, cancelled, { to: 'CANCELLED', reasonCode: 'ASK_STAFF' });
     expect(await ids()).toEqual([waiting, accepted]);
 
     // Pages by cursor like every other list, without repeats.
@@ -365,12 +367,24 @@ describe('moving an order along', () => {
     expect((await s.manager.get(s.path(id))).body.allowedTransitions).toEqual(['CANCELLED']);
     expect((await s.waiter.get(s.path(id))).body.allowedTransitions).toEqual([]);
     expect((await s.move(s.kitchen, id, { to: 'READY' }, '"2"')).status).toBe(409);
-    expect((await s.move(s.waiter, id, { to: 'CANCELLED', reason: 'Gost otišao' })).status).toBe(
-      403,
-    );
-    expect((await s.move(s.manager, id, { to: 'CANCELLED', reason: 'Gost otišao' })).status).toBe(
-      200,
-    );
+    expect(
+      (
+        await s.move(s.waiter, id, {
+          to: 'CANCELLED',
+          reasonCode: 'ASK_STAFF',
+          reason: 'Gost otišao',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await s.move(s.manager, id, {
+          to: 'CANCELLED',
+          reasonCode: 'ASK_STAFF',
+          reason: 'Gost otišao',
+        })
+      ).status,
+    ).toBe(200);
   });
 
   it('needs If-Match; a stale version is refused; the target state already reached is a no-op', async () => {
@@ -391,7 +405,12 @@ describe('moving an order along', () => {
       order: { status: 'CONFIRMED', version: 1 },
     });
     // Another change with the old version: refused.
-    const stale = await s.move(s.waiter, id, { to: 'CANCELLED', reason: 'Gost otišao' }, '"0"');
+    const stale = await s.move(
+      s.waiter,
+      id,
+      { to: 'CANCELLED', reasonCode: 'ASK_STAFF', reason: 'Gost otišao' },
+      '"0"',
+    );
     expect(stale.status).toBe(409);
     expect(stale.body.error).toMatchObject({
       code: 'VERSION_CONFLICT',
@@ -409,7 +428,7 @@ describe('moving an order along', () => {
       code: 'INVALID_TRANSITION',
       details: { from: 'PENDING', to: 'READY', allowed: ['CONFIRMED', 'CANCELLED'] },
     });
-    await s.move(s.owner, id, { to: 'CANCELLED' });
+    await s.move(s.owner, id, { to: 'CANCELLED', reasonCode: 'ASK_STAFF' });
     const afterEnd = await s.move(s.owner, id, { to: 'CONFIRMED' });
     expect(afterEnd.status).toBe(409);
     expect(afterEnd.body.error.code).toBe('INVALID_TRANSITION');
@@ -427,16 +446,19 @@ describe('moving an order along', () => {
     expect(kitchenConfirm.body.error.details).toEqual({
       reason: 'transition_not_allowed_for_role',
     });
-    expect((await s.move(s.kitchen, id, { to: 'CANCELLED' })).status).toBe(403);
+    expect((await s.move(s.kitchen, id, { to: 'CANCELLED', reasonCode: 'ASK_STAFF' })).status).toBe(
+      403,
+    );
     await s.move(s.waiter, id, { to: 'CONFIRMED' });
     // Cancelling an accepted order takes a reason.
-    const noReason = await s.move(s.waiter, id, { to: 'CANCELLED' });
+    const noReason = await s.move(s.waiter, id, { to: 'CANCELLED', reasonCode: 'ASK_STAFF' });
     expect(noReason.status).toBe(422);
     expect(noReason.body.error.details).toEqual({
       issues: [{ path: 'reason', message: 'required' }],
     });
     const cancelled = await s.move(s.waiter, id, {
       to: 'CANCELLED',
+      reasonCode: 'SOLD_OUT',
       reason: '  Nestalo mlijeka ',
     });
     expect(cancelled.status).toBe(200);
@@ -458,7 +480,7 @@ describe('moving an order along', () => {
         action: 'order.cancelled',
         actor_user_id: s.venue.waiter.id,
         before: { status: 'CONFIRMED' },
-        after: { status: 'CANCELLED', reason: 'Nestalo mlijeka', reason_code: null },
+        after: { status: 'CANCELLED', reason: 'Nestalo mlijeka', reason_code: 'SOLD_OUT' },
       },
     ]);
   });
@@ -471,7 +493,7 @@ describe('moving an order along', () => {
     expect(withReason.body.error.details).toEqual({
       issues: [{ path: 'reason', message: 'only_when_cancelling' }],
     });
-    const rejected = await s.move(s.waiter, id, { to: 'CANCELLED' });
+    const rejected = await s.move(s.waiter, id, { to: 'CANCELLED', reasonCode: 'ASK_STAFF' });
     expect(rejected.status).toBe(200);
     expect(rejected.body.order).toMatchObject({ status: 'CANCELLED', cancelReason: null });
   });
@@ -498,7 +520,7 @@ describe('moving an order along', () => {
       const id = await s.order();
       const [confirm, cancel] = await Promise.all([
         s.move(s.waiter, id, { to: 'CONFIRMED' }, '"0"'),
-        s.move(s.manager, id, { to: 'CANCELLED' }, '"0"'),
+        s.move(s.manager, id, { to: 'CANCELLED', reasonCode: 'ASK_STAFF' }, '"0"'),
       ]);
       const outcomes = [confirm.status, cancel.status].sort();
       expect(outcomes).toEqual([200, 409]);
@@ -521,7 +543,12 @@ describe('moving an order along', () => {
         [id],
       );
       const pending = s
-        .move(s.waiter, id, { to: 'CANCELLED', reason: 'Gost otišao' }, '"1"')
+        .move(
+          s.waiter,
+          id,
+          { to: 'CANCELLED', reasonCode: 'ASK_STAFF', reason: 'Gost otišao' },
+          '"1"',
+        )
         .then((r) => r);
       await waitForBlockedStatement(t);
       await blocker.query('COMMIT');
@@ -550,7 +577,12 @@ describe('moving an order along', () => {
       await blocker.query('BEGIN');
       await blocker.query('SELECT 1 FROM venues WHERE id = $1 FOR UPDATE', [s.venue.venueId]);
       const pending = s
-        .move(s.manager, id, { to: 'CANCELLED', reason: 'Gost otišao' }, '"2"')
+        .move(
+          s.manager,
+          id,
+          { to: 'CANCELLED', reasonCode: 'ASK_STAFF', reason: 'Gost otišao' },
+          '"2"',
+        )
         .then((r) => r);
       await waitForBlockedStatement(t);
       await blocker.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [
@@ -672,10 +704,15 @@ describe('the reason a guest is told (A-201)', () => {
     const unknown = await s.move(s.waiter, id, { to: 'CANCELLED', reasonCode: 'KITCHEN_CLOSED' });
     expect(unknown.status).toBe(422);
     expect(unknown.body.error.code).toBe('VALIDATION_FAILED');
-    // EXPAND: a cancellation without a code is still accepted; the guest reads the general text.
-    const none = await s.move(s.waiter, id, { to: 'CANCELLED' });
-    expect(none.status).toBe(200);
-    expect(none.body.order.cancelReasonCode).toBeNull();
+    // CONTRACT: a cancellation without a code is refused, with or without the staff's text.
+    for (const body of [{ to: 'CANCELLED' }, { to: 'CANCELLED', reason: 'Gost je otišao' }]) {
+      const none = await s.move(s.waiter, id, body);
+      expect(none.status).toBe(422);
+      expect(none.body.error.details).toEqual({
+        issues: [{ path: 'reasonCode', message: 'required' }],
+      });
+    }
+    expect((await s.waiter.get(s.path(id))).body.status).toBe('PENDING');
   });
 
   it("the staff's own text never reaches the guest: no response, no replay, no event payload", async () => {
@@ -758,7 +795,14 @@ describe('acknowledging', () => {
     expect((await historyOf(id)).map((h) => h.to_status)).toEqual(['PENDING', 'CONFIRMED']);
     // A later transition keeps the first acknowledgement.
     expect(
-      (await s.move(s.owner, id, { to: 'CANCELLED', reason: 'Gost otišao' }, '"2"')).status,
+      (
+        await s.move(
+          s.owner,
+          id,
+          { to: 'CANCELLED', reasonCode: 'ASK_STAFF', reason: 'Gost otišao' },
+          '"2"',
+        )
+      ).status,
     ).toBe(200);
     expect((await s.owner.get(s.path(id))).body.acknowledgedBy.id).toBe(s.venue.waiter.id);
   });
@@ -814,7 +858,7 @@ describe('acknowledging', () => {
     const done = await s.order();
     // Cancelled by the system path in the database, without anyone seeing it.
     await sql(
-      `UPDATE orders SET status = 'CANCELLED', version = 2, cancel_reason = 'Sustav' WHERE id = $1`,
+      `UPDATE orders SET status = 'CANCELLED', version = 2, cancel_reason = 'Sustav', cancel_reason_code = 'ASK_STAFF' WHERE id = $1`,
       [done],
     );
     const finished = await s.waiter
@@ -870,7 +914,7 @@ describe('rate limit of order changes', () => {
             .post(`${path}/transitions`)
             .set(browser)
             .set('If-Match', '"1"')
-            .send({ to: 'CANCELLED', reason: 'Gost otišao' })
+            .send({ to: 'CANCELLED', reasonCode: 'ASK_STAFF', reason: 'Gost otišao' })
         ).status,
       ).toBe(200);
       const third = await waiter.post(`${path}/acknowledge`).set(browser).set('If-Match', '"2"');

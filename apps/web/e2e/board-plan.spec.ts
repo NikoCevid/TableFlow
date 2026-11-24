@@ -61,7 +61,7 @@ async function clearBoard(): Promise<void> {
         `${API}/venues/${venueId}/orders/${order.id}/transitions`,
         {
           headers: { 'If-Match': `"${String(order.version)}"` },
-          data: { to: 'CANCELLED', reason: 'Ostalo od drugog testa' },
+          data: { to: 'CANCELLED', reasonCode: 'ASK_STAFF', reason: 'Ostalo od drugog testa' },
         },
       );
       expect(response.status(), await response.text()).toBe(200);

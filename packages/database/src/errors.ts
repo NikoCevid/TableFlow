@@ -38,6 +38,8 @@ export const DB_ERROR_CODES = {
   MFA_NOT_ENROLLED: 'TF016',
   /** A platform administrator and a live venue membership exclude each other (A-195). */
   PLATFORM_ADMIN_MEMBERSHIP: 'TF017',
+  /** Every cancellation says what the guest is told: cancel_reason_code (A-201 contract). */
+  CANCEL_REASON_CODE_REQUIRED: 'TF018',
   /** Order version compare-and-swap lost (standard serialization_failure). */
   VERSION_CONFLICT: '40001',
   /** Caller is not a platform administrator (standard insufficient_privilege). */

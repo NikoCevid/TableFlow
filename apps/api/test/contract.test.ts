@@ -126,7 +126,7 @@ describe('responses match their documented schemas', () => {
       .post(`${path}/transitions`)
       .set(browser)
       .set('If-Match', '"0"')
-      .send({ to: 'CANCELLED' });
+      .send({ to: 'CANCELLED', reasonCode: 'ASK_STAFF' });
     expect(change.status).toBe(200);
     conforms(orderChangeSchema, change.body);
 
