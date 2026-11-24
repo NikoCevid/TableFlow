@@ -408,9 +408,9 @@ describe('THE KEY TEST: after removal the text is nowhere', () => {
       await s.owner.get(`${API}/venues/${s.venue.venueId}/events?after=0`),
     ];
     for (const answer of answers) {
-      expect(answer.status, answer.req.path).toBeLessThan(300);
-      expect(JSON.stringify(answer.body), answer.req.path).not.toContain(marker);
-      expect(JSON.stringify(answer.headers), answer.req.path).not.toContain(marker);
+      expect(answer.status, answer.request.url).toBeLessThan(300);
+      expect(JSON.stringify(answer.body), answer.request.url).not.toContain(marker);
+      expect(JSON.stringify(answer.headers), answer.request.url).not.toContain(marker);
     }
 
     // 3. The log of this whole test file (debug level), including the request

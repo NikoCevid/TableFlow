@@ -131,6 +131,7 @@ beforeAll(async () => {
       analyticsIntervalSeconds: 60,
       outboxAlertSeconds: 30,
       guestSessionRetentionDays: 30,
+      orderNoteRetentionDays: 30,
       outboxRetentionHours: 72,
       sentryDsn: undefined,
     },
