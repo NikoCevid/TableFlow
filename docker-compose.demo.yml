@@ -26,6 +26,7 @@ x-demo-env: &demo-env
   WEB_ORIGIN: http://localhost:3000
   LOG_LEVEL: info
   IP_HASH_SECRET: dev-only-ip-hash-secret-change-me-0000000000
+  IDEMPOTENCY_HASH_SECRET: dev-only-idempotency-hash-secret-change-me-00
   MFA_ENCRYPTION_KEY: dGFibGVmbG93LWRldi1vbmx5LW1mYS1rZXktMDAwMDA=
   MFA_ENFORCEMENT: 'false'
   TRUST_PROXY_HOPS: '0'

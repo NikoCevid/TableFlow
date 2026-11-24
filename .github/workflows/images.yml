@@ -123,6 +123,7 @@ jobs:
             -e REDIS_URL=redis://localhost:6379)
           docker run -d --name api "${common[@]}" -e API_PORT=3001 -e WEB_ORIGIN=http://localhost:3000 \
             -e IP_HASH_SECRET=ci-only-ip-hash-secret-0000000000000000 \
+            -e IDEMPOTENCY_HASH_SECRET=ci-only-idempotency-hash-secret-000000000 \
             -e MFA_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)" \
             -e EMAIL_PROVIDER=console -e STORAGE_PROVIDER=local -e STORAGE_LOCAL_DIR=/tmp/storage \
             tableflow-api:ci

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Prisma, TransactionClient } from '@tableflow/database';
 import { uuidv7 } from '@tableflow/shared';
 import { AppError } from '../../common/errors/app-error.ts';
@@ -18,8 +18,30 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export function requestHash(request: unknown): string {
+/**
+ * The stored fingerprint of a request: HMAC-SHA256 of its canonical JSON with
+ * IDEMPOTENCY_HASH_SECRET (A-203). A plain hash could be reversed by trying
+ * likely requests: a guest's note survives its redaction in the hash. With
+ * the key, the hash says nothing without it.
+ */
+export function requestHash(request: unknown, secret: string): string {
+  return createHmac('sha256', secret).update(canonicalJson(request)).digest('hex');
+}
+
+/**
+ * The format before A-203 (plain SHA-256). Still accepted when comparing, so
+ * that a key stored before the deploy replays instead of placing a second
+ * order. Such rows expire within IDEMPOTENCY_TTL_HOURS of the deploy; this
+ * fallback can go one release later. Never used to store a hash.
+ */
+export function legacyRequestHash(request: unknown): string {
   return createHash('sha256').update(canonicalJson(request)).digest('hex');
+}
+
+function sameHash(stored: string, computed: string): boolean {
+  const a = Buffer.from(stored, 'utf8');
+  const b = Buffer.from(computed, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export interface IdempotencyClaim {
@@ -28,6 +50,8 @@ export interface IdempotencyClaim {
   readonly venueId: string;
   /** The validated request, hashed canonically. */
   readonly request: unknown;
+  /** IDEMPOTENCY_HASH_SECRET (A-203). */
+  readonly hashSecret: string;
   readonly now: Date;
 }
 
@@ -58,7 +82,7 @@ export async function claimIdempotencyKey(
   tx: TransactionClient,
   claim: IdempotencyClaim,
 ): Promise<IdempotencyOutcome> {
-  const hash = requestHash(claim.request);
+  const hash = requestHash(claim.request, claim.hashSecret);
   const expiresAt = new Date(claim.now.getTime() + IDEMPOTENCY_TTL_HOURS * 3_600_000);
   // An expired key is forgotten, so that the unique index lets it be used again.
   await tx.idempotencyKey.deleteMany({
@@ -81,7 +105,12 @@ export async function claimIdempotencyKey(
     // Inserted and gone again (expired and deleted by someone else): say "try again".
     throw new AppError('CONFLICT', { details: { reason: 'idempotency_key_in_flux' } });
   }
-  if (existing.requestHash !== hash) throw new AppError('IDEMPOTENCY_CONFLICT');
+  if (
+    !sameHash(existing.requestHash, hash) &&
+    !sameHash(existing.requestHash, legacyRequestHash(claim.request))
+  ) {
+    throw new AppError('IDEMPOTENCY_CONFLICT');
+  }
   if (existing.responseStatus === null || existing.responseBody === null) {
     // Only possible if a response was never recorded: never replay a guess.
     throw new AppError('CONFLICT', { details: { reason: 'idempotency_key_in_flux' } });

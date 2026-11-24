@@ -130,6 +130,13 @@ A new test that needs "now" asks the service that keeps the time.
   (`DROP DATABASE` waiting while the other suites create and drop theirs).
   It passes alone and in the next full runs. Not changed; if it fails, run
   the suite again, and look into it if it fails twice in a row.
+- `apps/api/test/realtime.test.ts` "the periodic re-check ends what changed
+  without the API (expiry, database changes)" (noted 2026-11-24, A-203): it
+  failed once in a full run of the `api` project while the A-201 notes were
+  built. It passed in three runs of the file right after, and in the full
+  `pnpm check` runs since. Nothing in that work touches the re-check, so it is
+  most likely timing under load. Not changed. **If it fails once more, it is
+  fixed** (product owner, 2026-11-24).
 
 ## Local database without Docker
 

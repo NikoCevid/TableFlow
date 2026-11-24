@@ -24,6 +24,7 @@ const PROD: Source = {
   REDIS_URL: 'rediss://cache.internal:6379',
   WEB_ORIGIN: 'https://app.tableflow.example',
   IP_HASH_SECRET: 'x'.repeat(48),
+  IDEMPOTENCY_HASH_SECRET: `${SENSITIVE_MARKER}-idempotency-key`,
   MFA_ENCRYPTION_KEY: REAL_MFA_KEY,
   EMAIL_PROVIDER: 'smtp',
   SMTP_HOST: 'smtp.mail.example',
@@ -122,6 +123,7 @@ describe('loadEnv() in development', () => {
       'DATABASE_MIGRATION_URL',
       'DATABASE_URL',
       'EMAIL_PROVIDER',
+      'IDEMPOTENCY_HASH_SECRET',
       'IP_HASH_SECRET',
       'MFA_ENCRYPTION_KEY',
       'REDIS_URL',
@@ -338,6 +340,45 @@ describe('loadEnv() validation', () => {
     const everything = `${error.message}\n${error.stack ?? ''}\n${JSON.stringify(error.issues)}`;
     expect(everything).not.toContain(SENSITIVE_MARKER);
     expect(everything).not.toContain(SENSITIVE_MARKER.slice(0, 10));
+  });
+});
+
+describe('IDEMPOTENCY_HASH_SECRET (A-203)', () => {
+  it('development and test fall back to the public development key', () => {
+    expect(loadEnv(DEV).idempotencyHashSecret).toBe(DEV_ONLY.idempotencyHashSecret);
+    expect(loadEnv({ ...DEV, IDEMPOTENCY_HASH_SECRET: 'k'.repeat(32) }).idempotencyHashSecret).toBe(
+      'k'.repeat(32),
+    );
+  });
+
+  it('is required in staging and production, and never the development default', () => {
+    for (const source of [PROD, STAGING]) {
+      const { IDEMPOTENCY_HASH_SECRET: _omitted, ...without } = source;
+      expect(issuesOf(without).IDEMPOTENCY_HASH_SECRET).toBe(
+        `is required when APP_ENV=${String(source.APP_ENV)}`,
+      );
+      expect(
+        issuesOf({ ...source, IDEMPOTENCY_HASH_SECRET: DEV_ONLY.idempotencyHashSecret })
+          .IDEMPOTENCY_HASH_SECRET,
+      ).toBe(`must not be the development default when APP_ENV=${String(source.APP_ENV)}`);
+    }
+    expect(loadEnv(STAGING).idempotencyHashSecret).toBe(STAGING.IDEMPOTENCY_HASH_SECRET);
+  });
+
+  it('is at least 32 bytes, and never the IP key; the value is never printed', () => {
+    const short = SENSITIVE_MARKER.slice(0, 20);
+    const issues = issuesOf({ ...PROD, IDEMPOTENCY_HASH_SECRET: short });
+    expect(issues.IDEMPOTENCY_HASH_SECRET).toBe('must be at least 32 bytes long');
+    // Bytes, not characters: 16 two-byte letters are 32 bytes.
+    expect(loadEnv({ ...DEV, IDEMPOTENCY_HASH_SECRET: 'č'.repeat(16) }).appEnv).toBe('development');
+    for (const source of [DEV, PROD]) {
+      const same = issuesOf({
+        ...source,
+        IDEMPOTENCY_HASH_SECRET: String(source.IP_HASH_SECRET),
+      });
+      expect(same.IDEMPOTENCY_HASH_SECRET).toBe('must not be the same as IP_HASH_SECRET');
+    }
+    expect(JSON.stringify(issues)).not.toContain(short);
   });
 });
 

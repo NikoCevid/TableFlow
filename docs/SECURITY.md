@@ -375,6 +375,15 @@ a busy table would lock itself.
   the outbox, the audit log (counts only), analytics or the logs (pino
   redacts `guestNote` and every `note`); a test proves that a unique text is
   nowhere after a redaction.
+- **The idempotency hash says nothing without a key** (A-203).
+  `idempotency_keys.request_hash` is HMAC-SHA256 of the canonical request with
+  `IDEMPOTENCY_HASH_SECRET` (at least 32 bytes, required in staging and
+  production, never the same as `IP_HASH_SECRET`, never logged). The request
+  holds the notes, so a plain SHA-256 would let anyone who reads the
+  database guess a redacted note by hashing likely ones. A redaction keeps
+  the hash (a retry still replays) and rewrites only the stored answer. Rows
+  stored before A-203 (plain SHA-256) are still matched until they expire,
+  24 hours after the deploy, so no active key can place an order twice.
 - **Backups keep notes.** A redacted note stays in the database backups and
   the WAL archive (PITR) until they expire under their own retention. It is
   not restored into the live database by anything but a full restore, after

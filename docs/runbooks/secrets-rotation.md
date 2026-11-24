@@ -9,15 +9,16 @@ repository or a ticket.
 Best time: outside opening hours, after the business day ends (05:00) and
 before venues open.
 
-| Secret                                       | Effect of rotating                                                                 | How                                           |
-| -------------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------- |
-| `MFA_ENCRYPTION_KEY`                         | none for users if done as below                                                    | [below](#mfa_encryption_key)                  |
-| database role passwords (owner, app, worker) | new connections need the new password: roll the services right after               | [below](#database-role-passwords)             |
-| Redis password                               | as above, for `REDIS_URL`                                                          | provider console, then roll api + worker      |
-| `IP_HASH_SECRET`                             | rate-limit counters restart; IP correlation in audit/sessions breaks at the switch | new value, roll the API                       |
-| `SMTP_PASSWORD`                              | mail fails between the provider change and the roll (retried, then logged)         | provider, secret store, roll the API          |
-| S3 access key                                | uploads/images fail until rolled                                                   | create a second key, roll, delete the old one |
-| `SENTRY_DSN`, OTLP credentials               | reports/traces drop while mismatched (they are fire-and-forget)                    | vendor console, roll                          |
+| Secret                                       | Effect of rotating                                                                                                                                                                          | How                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `MFA_ENCRYPTION_KEY`                         | none for users if done as below                                                                                                                                                             | [below](#mfa_encryption_key)                    |
+| database role passwords (owner, app, worker) | new connections need the new password: roll the services right after                                                                                                                        | [below](#database-role-passwords)               |
+| Redis password                               | as above, for `REDIS_URL`                                                                                                                                                                   | provider console, then roll api + worker        |
+| `IP_HASH_SECRET`                             | rate-limit counters restart; IP correlation in audit/sessions breaks at the switch                                                                                                          | new value, roll the API                         |
+| `IDEMPOTENCY_HASH_SECRET`                    | for 24 h, a retry of an order placed before the switch is refused with 422 `IDEMPOTENCY_CONFLICT` instead of replayed: never a second order, but the guest is asked to look at their orders | new value, roll the API in a quiet hour (A-203) |
+| `SMTP_PASSWORD`                              | mail fails between the provider change and the roll (retried, then logged)                                                                                                                  | provider, secret store, roll the API            |
+| S3 access key                                | uploads/images fail until rolled                                                                                                                                                            | create a second key, roll, delete the old one   |
+| `SENTRY_DSN`, OTLP credentials               | reports/traces drop while mismatched (they are fire-and-forget)                                                                                                                             | vendor console, roll                            |
 
 A session cookie is not a secret of the server: the database stores only its
 SHA-256. A stolen session is revoked, not rotated (below).

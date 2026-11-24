@@ -46,6 +46,8 @@ export function isProductionLike(appEnv: AppEnv): boolean {
  */
 export const DEV_ONLY = {
   ipHashSecret: 'dev-only-ip-hash-secret-change-me-0000000000',
+  /** A-203: the key of the idempotency request hash outside staging and production. */
+  idempotencyHashSecret: 'dev-only-idempotency-hash-secret-change-me-00',
   /** base64 of the 32 ASCII bytes "tableflow-dev-only-mfa-key-00000". */
   mfaEncryptionKey: 'dGFibGVmbG93LWRldi1vbmx5LW1mYS1rZXktMDAwMDA=',
   databaseCredentials: [
@@ -270,6 +272,14 @@ const schema = z
     MFA_ENCRYPTION_KEY: z
       .string(REQUIRED_PARAMS)
       .refine(isBase64Of32Bytes, 'must be the base64 encoding of exactly 32 bytes'),
+    /**
+     * A-203: the HMAC key of idempotency_keys.request_hash. Required in staging
+     * and production; development and test fall back to DEV_ONLY.
+     */
+    IDEMPOTENCY_HASH_SECRET: z
+      .string()
+      .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'must be at least 32 bytes long')
+      .optional(),
     MFA_ENFORCEMENT: boolean(true),
     SESSION_IDLE_MINUTES: integer(5, 1440, 720),
     SESSION_ABSOLUTE_HOURS: integer(1, 720, 168),
@@ -416,9 +426,24 @@ const schema = z
       }
     }
 
+    if (
+      env.IDEMPOTENCY_HASH_SECRET !== undefined &&
+      env.IDEMPOTENCY_HASH_SECRET === env.IP_HASH_SECRET
+    ) {
+      issue('IDEMPOTENCY_HASH_SECRET', 'must not be the same as IP_HASH_SECRET');
+    }
+
     if (!isProductionLike(env.APP_ENV)) return;
 
     // ---- staging and production only -------------------------------------
+    if (env.IDEMPOTENCY_HASH_SECRET === undefined) {
+      issue('IDEMPOTENCY_HASH_SECRET', `is required when APP_ENV=${env.APP_ENV}`);
+    } else if (env.IDEMPOTENCY_HASH_SECRET === DEV_ONLY.idempotencyHashSecret) {
+      issue(
+        'IDEMPOTENCY_HASH_SECRET',
+        `must not be the development default when APP_ENV=${env.APP_ENV}`,
+      );
+    }
     if (!env.WEB_ORIGIN.startsWith('https://')) {
       issue('WEB_ORIGIN', `must use https when APP_ENV=${env.APP_ENV}`);
     }
@@ -500,6 +525,8 @@ export interface Env {
   readonly webOrigin: string;
   readonly logLevel: LogLevel;
   readonly ipHashSecret: string;
+  /** HMAC key of the idempotency request hash (A-203). Never logged. */
+  readonly idempotencyHashSecret: string;
   /** base64 of a 32-byte AES-256-GCM key. */
   readonly mfaEncryptionKey: string;
   readonly mfaEnforcement: boolean;
@@ -606,6 +633,7 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>> = p
     webOrigin: env.WEB_ORIGIN,
     logLevel: env.LOG_LEVEL,
     ipHashSecret: env.IP_HASH_SECRET,
+    idempotencyHashSecret: env.IDEMPOTENCY_HASH_SECRET ?? DEV_ONLY.idempotencyHashSecret,
     mfaEncryptionKey: env.MFA_ENCRYPTION_KEY,
     mfaEnforcement: env.MFA_ENFORCEMENT,
     sessionIdleMinutes: env.SESSION_IDLE_MINUTES,

@@ -127,6 +127,7 @@ export class GuestOrdersService {
           venueId: guest.venueId,
           // The same basket is the same request, in whatever order the modifiers were picked.
           request: normalisedRequest(input),
+          hashSecret: this.env.idempotencyHashSecret,
           now,
         });
         if (claim.kind === 'replay') {

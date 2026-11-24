@@ -34,12 +34,12 @@ Related: [ENVIRONMENT.md](ENVIRONMENT.md) (every variable),
    object storage: S3-compatible EU bucket, private (Q-11)
 ```
 
-| Service | Image target                  | Listens on                                                  | Liveness             | Readiness                                | Secrets it receives                                                                                                           |
-| ------- | ----------------------------- | ----------------------------------------------------------- | -------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| web     | `web` (built per environment) | `PORT` (3000)                                               | `GET /login`         | same                                     | none                                                                                                                          |
-| api     | `api`                         | `API_PORT` (3001); `METRICS_PORT` internal                  | `GET /api/v1/health` | `GET /api/v1/ready` (PostgreSQL + Redis) | runtime DB URL, Redis URL, `IP_HASH_SECRET`, `MFA_ENCRYPTION_KEY`, S3 keys, SMTP password, optional `SENTRY_DSN`/OTLP headers |
-| worker  | `worker`                      | `WORKER_HEALTH_PORT` (3002), internal only (`/metrics` too) | `GET /health`        | `GET /ready`                             | worker DB URL, Redis URL, optional `SENTRY_DSN`                                                                               |
-| ops     | `ops`                         | nothing                                                     | -                    | -                                        | owner DB URL (only while a job runs)                                                                                          |
+| Service | Image target                  | Listens on                                                  | Liveness             | Readiness                                | Secrets it receives                                                                                                                                      |
+| ------- | ----------------------------- | ----------------------------------------------------------- | -------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| web     | `web` (built per environment) | `PORT` (3000)                                               | `GET /login`         | same                                     | none                                                                                                                                                     |
+| api     | `api`                         | `API_PORT` (3001); `METRICS_PORT` internal                  | `GET /api/v1/health` | `GET /api/v1/ready` (PostgreSQL + Redis) | runtime DB URL, Redis URL, `IP_HASH_SECRET`, `IDEMPOTENCY_HASH_SECRET`, `MFA_ENCRYPTION_KEY`, S3 keys, SMTP password, optional `SENTRY_DSN`/OTLP headers |
+| worker  | `worker`                      | `WORKER_HEALTH_PORT` (3002), internal only (`/metrics` too) | `GET /health`        | `GET /ready`                             | worker DB URL, Redis URL, optional `SENTRY_DSN`                                                                                                          |
+| ops     | `ops`                         | nothing                                                     | -                    | -                                        | owner DB URL (only while a job runs)                                                                                                                     |
 
 The owner role's URL is given to the `ops` job only, never to a long-running
 service. The API holds the runtime role (`tableflow_app`, under RLS), the worker
@@ -111,13 +111,14 @@ One `Dockerfile`, four targets (`api`, `worker`, `web`, `ops`), all on
    `REDIS_URL=rediss://:<password>@<host>:<port>`.
 4. **Secrets** (secret store, never in the image or the repository):
 
-   | Secret               | Generate                  | Note                                                                                |
-   | -------------------- | ------------------------- | ----------------------------------------------------------------------------------- |
-   | three role passwords | `openssl rand -hex 32`    | hex is safe inside a URL (base64's `/` and `+` would need percent-encoding)         |
-   | `IP_HASH_SECRET`     | `openssl rand -hex 32`    | rotating it only resets rate-limit counters and IP correlation in the audit log     |
-   | `MFA_ENCRYPTION_KEY` | `openssl rand -base64 32` | rotate only as in runbooks/secrets-rotation.md; back up every key with the database |
-   | SMTP credentials     | provider                  | a submission user for the sender domain only (A-170)                                |
-   | S3 access key        | provider                  | a user limited to the one bucket                                                    |
+   | Secret                    | Generate                  | Note                                                                                       |
+   | ------------------------- | ------------------------- | ------------------------------------------------------------------------------------------ |
+   | three role passwords      | `openssl rand -hex 32`    | hex is safe inside a URL (base64's `/` and `+` would need percent-encoding)                |
+   | `IP_HASH_SECRET`          | `openssl rand -hex 32`    | rotating it only resets rate-limit counters and IP correlation in the audit log            |
+   | `IDEMPOTENCY_HASH_SECRET` | `openssl rand -hex 32`    | not the same as `IP_HASH_SECRET`; see runbooks/secrets-rotation.md before rotating (A-203) |
+   | `MFA_ENCRYPTION_KEY`      | `openssl rand -base64 32` | rotate only as in runbooks/secrets-rotation.md; back up every key with the database        |
+   | SMTP credentials          | provider                  | a submission user for the sender domain only (A-170)                                       |
+   | S3 access key             | provider                  | a user limited to the one bucket                                                           |
 
 5. **Migrate** (one-off job, `ops` image, owner URL):
    `ops migrate` runs `prisma migrate deploy` and then `ops verify`; it fails

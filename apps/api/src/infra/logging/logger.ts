@@ -53,6 +53,7 @@ export const REDACTED_PATHS = [
   'headers["set-cookie"]',
   'res.headers["set-cookie"]',
   'env.ipHashSecret',
+  'env.idempotencyHashSecret',
   'env.mfaEncryptionKey',
   'env.databaseUrl',
   'env.databaseMigrationUrl',

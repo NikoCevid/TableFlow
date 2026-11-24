@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { Env } from '@tableflow/config';
 import type { Prisma, TransactionClient } from '@tableflow/database';
 import { MENU_LIMITS, uuidv7 } from '@tableflow/shared';
 import type { I18nText } from '@tableflow/types';
@@ -9,7 +10,7 @@ import {
   type PlatformVenueActor,
   assertActorStillPermitted,
 } from '../../common/security/staff-access.ts';
-import { CLOCK, LOGGER, STORAGE_PROVIDER } from '../../common/tokens.ts';
+import { CLOCK, ENV, LOGGER, STORAGE_PROVIDER } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import { claimIdempotencyKey, rememberResponse } from '../../infra/idempotency/idempotency.ts';
@@ -93,6 +94,7 @@ export class CatalogImportService {
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(LOGGER) private readonly logger: AppLogger,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   private context(actor: PlatformVenueActor) {
@@ -205,6 +207,7 @@ export class CatalogImportService {
             key: idempotencyKey,
             venueId: actor.venueId,
             request: input,
+            hashSecret: this.env.idempotencyHashSecret,
             now,
           });
           if (claim.kind === 'replay') {

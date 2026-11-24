@@ -2134,6 +2134,43 @@ id)`, RESTRICT.
   Remove the override once `@prisma/config` itself depends on a fixed
   `effect`. The floor stays.
 
+- **A-203 The idempotency request hash is an HMAC** (APPROVED by the product
+  owner 2026-11-24, BUILT 2026-11-24).
+  _Before:_ `request_hash` was the plain SHA-256 of the canonical JSON of the
+  validated request (`requestHash()`), for guest orders and the catalogue
+  import. A guest order's request holds its notes, so after a redaction a
+  note could be guessed from the hash with a dictionary.
+  _Now:_ HMAC-SHA256 with `IDEMPOTENCY_HASH_SECRET`, validated in
+  `packages/config`:
+  - at least 32 bytes;
+  - required in staging and production, and not the public development key
+    there;
+  - never equal to `IP_HASH_SECRET`;
+  - redacted from logs and checked against the web bundle.
+
+  Development and test fall back to the public key in `DEV_ONLY`, as
+  requested. This is the one secret that is not required everywhere (A-28).
+  The column stays `CHAR(64)`; the hash is hex as before.
+  _Rows stored before:_ the comparison accepts the new HMAC or, failing that,
+  the old plain SHA-256 (`legacyRequestHash()`, compared in constant time).
+  A key stored before the deploy therefore replays its order and can never
+  place a second one. Such a row expires within 24 hours (TTL), after which
+  the fallback is inert; it can be removed one release later. The other
+  option, deleting the stored keys in a migration, was rejected: it would
+  delete ACTIVE keys too and let a retry place a second order.
+  _Redaction:_ unchanged. `request_hash` stays (now an HMAC), so a retry
+  still replays, and only the stored answer is rewritten without notes.
+  _Rotation:_ for 24 hours after a change of the key, a retry of an earlier
+  order gets 422 `IDEMPOTENCY_CONFLICT` instead of its replay, never a second
+  order (runbooks/secrets-rotation.md).
+  _Tests:_
+  - `apps/api/test/unit/idempotency-hash.test.ts`: the same request gives the
+    same hash, another note another hash, and the hash is not the plain
+    SHA-256 (nor a guessed one).
+  - `order-notes.test.ts`: the stored hash is the HMAC and survives a
+    redaction; a row in the old format replays without a second order.
+  - `env.test.ts`: the validation rules above.
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP

@@ -3,6 +3,7 @@ import { transitionOrder } from '@tableflow/database/testing';
 import { uuidv7 } from '@tableflow/shared';
 import type supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { legacyRequestHash, requestHash } from '../src/infra/idempotency/idempotency.ts';
 import { createLogger } from '../src/infra/logging/logger.ts';
 import {
   API,
@@ -367,6 +368,69 @@ describe('removing the notes on request (A-201 part 4)', () => {
     expect(replayed.body.id).toBe(placed.body.id);
     expect(JSON.stringify(replayed.body)).not.toContain(marker);
     expect(replayed.body.guestNote).toBeNull();
+  });
+
+  it('A-203: the stored hash is an HMAC, kept through a redaction, so a retry still finds its order', async () => {
+    const s = await scene();
+    const key = uuidv7();
+    const marker = `m-${uuidv7()}`;
+    const placed = await placeOrder(s.guest.agent, basket(s, marker), key);
+    const [before] = await sql<{ request_hash: string }>(
+      `SELECT request_hash FROM idempotency_keys WHERE key = $1`,
+      [key],
+    );
+    // The request as the server hashes it (validated: every line has modifierIds).
+    const normalised = {
+      ...basket(s, marker),
+      items: basket(s, marker).items.map((item) => ({ modifierIds: [], ...item })),
+    };
+    expect(before?.request_hash).toBe(requestHash(normalised, t.env.idempotencyHashSecret));
+    // Not the plain SHA-256 of it: a note cannot be guessed from the hash.
+    expect(before?.request_hash).not.toBe(legacyRequestHash(normalised));
+    await redact(s.owner, s, placed.body.id as string);
+    const [after] = await sql<{ request_hash: string }>(
+      `SELECT request_hash FROM idempotency_keys WHERE key = $1`,
+      [key],
+    );
+    expect(after?.request_hash).toBe(before?.request_hash);
+    const retried = await placeOrder(s.guest.agent, basket(s, marker), key);
+    expect(retried.status).toBe(201);
+    expect(retried.body.id).toBe(placed.body.id);
+  });
+
+  it('A-203: a key stored before the deploy (plain SHA-256) still replays, never a second order', async () => {
+    const s = await scene();
+    const key = uuidv7();
+    const body = {
+      items: [{ productId: s.venue.secondProductId, quantity: 1, note: 'Topla' }],
+      expectedTotal: 320,
+    };
+    const placed = await placeOrder(s.guest.agent, body, key);
+    expect(placed.status).toBe(201);
+    // As the release before A-203 stored it.
+    const normalised = { ...body, items: [{ ...body.items[0], modifierIds: [] }] };
+    await sql(`UPDATE idempotency_keys SET request_hash = $2 WHERE key = $1`, [
+      key,
+      legacyRequestHash(normalised),
+    ]);
+    const orders = async () =>
+      Number(
+        (
+          await sql<{ n: string }>(`SELECT count(*) AS n FROM orders WHERE venue_id = $1`, [
+            s.venue.venueId,
+          ])
+        )[0]?.n,
+      );
+    const count = await orders();
+    const retried = await placeOrder(s.guest.agent, body, key);
+    expect(retried.status).toBe(201);
+    expect(retried.headers['idempotent-replayed']).toBe('true');
+    expect(retried.body.id).toBe(placed.body.id);
+    expect(await orders()).toBe(count);
+    // Another request with that key is still a conflict.
+    const other = await placeOrder(s.guest.agent, { ...body, expectedTotal: 640 }, key);
+    expect(other.status).toBe(422);
+    expect(other.body.error.code).toBe('IDEMPOTENCY_CONFLICT');
   });
 });
 
