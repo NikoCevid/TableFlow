@@ -1837,8 +1837,8 @@ audit` at every level, CI's `high` included, and so every CI run until it
   fixed version, and a floor in `pnpm deps:floors`.
 - **A-201 A cancellation reason the guest may see, invisible characters, and
   a note per product** (APPROVED by the product owner, 2026-11-22, with the
-  changes below; part 1 EXPAND and part 3 BUILT 2026-11-22; part 2 BLOCKED by
-  part 4; part 4 a DRAFT awaiting approval). These are the two open items of
+  changes below; part 1 EXPAND and part 3 BUILT 2026-11-22; part 4 APPROVED
+  2026-11-24 and BUILT with part 2 and part 1's CONTRACT on 2026-11-24). These are the two open items of
   A-191 and change the API. The draft as first written was replaced by this
   entry. Where the two differ, this entry wins.
   **1. The guest sees a code, never the staff's text (BUILT, expand).**
@@ -1872,7 +1872,7 @@ audit` at every level, CI's `high` included, and so every CI run until it
   _Staff API:_ `POST …/transitions` takes `{ to, reasonCode?, reason? }`. A
   code is allowed only with CANCELLED (422 `only_when_cancelling` on
   `reasonCode`), and an unknown code is VALIDATION_FAILED. In this expand
-  release a missing code is still accepted. `StaffOrderView.cancelReasonCode`
+  release a missing code was still accepted (the CONTRACT below now requires it). `StaffOrderView.cancelReasonCode`
   and `history[].reasonCode` are new. The audit entry `order.cancelled`
   records `reason_code`.
   _Guest API:_ `GuestOrderView.cancelReasonCode`. `GUEST_ORDER_SELECT` never
@@ -1902,11 +1902,7 @@ guestSessionId }`, with neither text nor code, and the guest re-reads its
     an axe check of the dialog and of the guest page. The board, plan and
     administration specs choose a code.
 
-  _CONTRACT (a later release, needs its own go):_ the rule "a move into
-  CANCELLED needs a code" is added to `tf_orders_before_update` as TF009. It
-  is a trigger, so historical rows stay valid. The API then answers 422
-  `reasonCode: required`. It is released only after one full release with
-  the web sending the code.
+  _CONTRACT:_ built, see the end of this entry (TF018).
   **3. Invisible formatting characters (BUILT).** `singleLineText` and
   `multiLineText` refuse `invisible_characters` (VALIDATION_FAILED). The
   exact list:
@@ -1944,161 +1940,183 @@ guestSessionId }`, with neither text nor code, and the guest re-reads its
   one product's English name, inside a transaction that was rolled back)
   found both. Staging and production do not exist yet (Q-18). Run the query
   there before the first pilot. Nothing is ever changed automatically.
-  **4. GDPR: notes are erasable, never editable (DRAFT, awaiting
-  approval; blocks part 2).** A note can name an allergy (health data, GDPR
-  Art. 9), and `order_items` is append-only. So the line note is not stored
-  in `order_items`, and the order's `guest_note` becomes erasable too. The
-  only change ever allowed to a note is its removal (redaction), after the
-  retention period or on request. A note is never changed to another text.
-  _(a) `order_item_notes` (new tenant table):_
-  - Columns: `id uuid PK`, `venue_id uuid NOT NULL`, `order_item_id uuid
-NOT NULL`, `note text NULL`, `created_at timestamptz NOT NULL DEFAULT
-now()`, `redacted_at timestamptz NULL`, `redaction_reason text NULL`.
-  - `UNIQUE (venue_id, order_item_id)`: one note per line.
-  - A composite FK `(venue_id, order_item_id) → order_items (venue_id, id)`
-    ON DELETE/UPDATE RESTRICT, as every tenant reference.
-  - CHECKs: `note IS NULL OR char_length(btrim(note)) BETWEEN 1 AND 280`;
-    `(note IS NULL) = (redacted_at IS NOT NULL)`, so a row is either a note
-    or a redaction; `redaction_reason IS NULL OR redaction_reason IN
-('RETENTION', 'REQUEST')`; `(redacted_at IS NULL) = (redaction_reason IS
-NULL)`.
-  - RLS: ENABLE and FORCE, with the same `tenant_isolation` policy on
-    `app.venue_id` as every tenant table.
-  - Grants: the runtime role gets SELECT and INSERT only. No UPDATE, no
-    DELETE, and nothing for the worker, which redacts only through the
-    function in (c).
-  - Trigger `order_item_notes_guard` BEFORE UPDATE OR DELETE:
-    - DELETE: always refused (TF002).
-    - UPDATE: allowed only if `OLD.note IS NOT NULL AND NEW.note IS NULL`,
-      `redacted_at` goes from NULL to `now()`, a reason is set, and `id`,
-      `venue_id`, `order_item_id` and `created_at` are unchanged. Anything
-      else, including a second redaction, is TF002.
-    - The INSERT trigger requires `redacted_at IS NULL`.
-  - The row is written in the same transaction as the line, and only when
-    the guest sent a note. A redacted row stays, so the fact that a note
-    existed and was removed is visible.
+  **4. GDPR: notes are erasable, never editable (APPROVED 2026-11-24 with
+  the precisions below; BUILT 2026-11-24).** A note can name an allergy
+  (health data, GDPR Art. 9), and `order_items` is append-only. So the line
+  note is not stored in `order_items`, and the order's `guest_note` becomes
+  erasable too. The only change ever allowed to a note is its removal
+  (redaction), after the retention period or on request. A note is never
+  changed to another text.
+  _Precisions of the approval (binding):_
+  1. The redaction of `orders.guest_note` is allowed in EVERY status,
+     DELIVERED and CANCELLED included. It does NOT change `version` and is
+     not a transition. The trigger branch checks that ONLY `guest_note` (to
+     NULL), `notes_redacted_at` (NULL to now) and `notes_redaction_reason`
+     change, and only once. It writes no outbox event: the board sees the
+     new value on its next read.
+  2. The runtime role's UPDATE on `orders` is a column grant, exactly:
+     `status`, `version`, `cancel_reason`, `cancel_reason_code`,
+     `acknowledged_at`, `acknowledged_by_user_id`, `updated_at` (Prisma names
+     it, `@updatedAt`).
+  3. The reason of a redaction is a code, `RETENTION` | `GUEST_REQUEST`, with
+     a CHECK and no free text. The same on `order_item_notes`.
+  4. `order.notes.redact`: OWNER and MANAGER only. The platform does NOT get
+     it (it belongs to orders). The audit entry `order.notes_redacted` holds
+     the reason code and the number of notes removed, never the text.
+  5. The retention job runs every hour, in batches, idempotent, with a
+     deterministic job id, and measures by `orders.created_at`.
+     `ORDER_NOTE_RETENTION_DAYS` (default 30, validated in `packages/config`,
+     min 1). A metric of notes redacted, and an alarm when the job fails 3
+     times in a row.
+  6. A redacted text stays in the backups (PITR) until they expire. EXTERNAL
+     VALIDATION REQUIRED, with the period and the lawful basis (Q-19).
+  7. The CONTRACT of part 1 is built at once (no staging or production yet),
+     as its own migration and commit after the expand step.
 
-  _(b) `orders.guest_note` erasable:_
-  - Migration: `notes_redacted_at timestamptz NULL` and
-    `notes_redaction_reason text NULL` with the same CHECKs as in (a).
-    `guest_note IS NULL OR notes_redacted_at IS NULL`: a redacted order has
-    no note.
-  - **Privileges (least privilege):** the runtime role's table-wide UPDATE on
-    `orders` is replaced by a column grant: `status`, `version`,
-    `cancel_reason`, `cancel_reason_code`, `acknowledged_at`,
-    `acknowledged_by_user_id` and `updated_at`. Every column the application
-    sets today is in that list (it must be checked again at build). The
-    runtime role then cannot even name `guest_note` or `notes_redacted_at` in
-    an UPDATE (42501).
-  - **In `tf_orders_before_update`**, a branch is added before rule 1 for a
-    redaction-only update. It applies when
-    `to_jsonb(NEW) - '{guest_note,notes_redacted_at,notes_redaction_reason,updated_at}'`
-    equals the same of OLD, `OLD.guest_note IS NOT NULL`,
-    `NEW.guest_note IS NULL`, `OLD.notes_redacted_at IS NULL`, and
-    `NEW.notes_redacted_at` and the reason are set. That branch sets
-    `updated_at` and returns. It skips rule 2 (terminal orders are frozen)
-    and rule 3 (version + 1), because redaction is not a workflow step.
-  - Every other update goes through rules 1–5 as today. Rule 1 also gets
-    `notes_redacted_at` and `notes_redaction_reason` as immutable columns
-    beside `guest_note`. So a redaction combined with any other change, a
-    note replaced by text, or a redaction undone is TF002. The branch
-    compares whole rows, so a column added later is protected without
-    editing the trigger.
-  - The version stays the same, so an open order's ETag does not change. A
-    redacted order is old (after the retention period) or explicitly
-    requested, and the next read shows no note.
+  _(a) `order_item_notes`_ (migration `20261124120000_order_notes_redaction`):
+  - Columns `id`, `venue_id`, `order_item_id`, `note` (NULL once redacted),
+    `created_at`, `redacted_at`, `redaction_reason`. `UNIQUE (venue_id,
+order_item_id)`: one note per line. Composite FK to `order_items (venue_id,
+id)`, RESTRICT.
+  - CHECKs: `note` 1–280; `(note IS NULL) = (redacted_at IS NOT NULL)`;
+    `redaction_reason IN ('RETENTION', 'GUEST_REQUEST')`;
+    `(redacted_at IS NULL) = (redaction_reason IS NULL)`.
+  - RLS: ENABLE with the `tenant_isolation` policy of every tenant table.
+    Not FORCE, unlike the draft: the owner is exempt on every table, and the
+    two SECURITY DEFINER functions below rely on that.
+  - Grants: SELECT and INSERT for the runtime role; nothing for the worker.
+  - `order_item_notes_before_insert`: a new row must be a note (not
+    redacted), not on an order whose notes were removed (TF002), and its
+    `created_at` is set to the ORDER's `created_at`, whatever the writer sent
+    (the retention scan reads this copy through a partial index).
+  - `order_item_notes_guard` (BEFORE UPDATE OR DELETE): DELETE is TF002;
+    an UPDATE passes only from a note to NULL, once, with a reason, with
+    `id`, `venue_id`, `order_item_id` and `created_at` unchanged, and
+    `redacted_at` is set to the database's `now()`. Everything else is TF002.
+    TRUNCATE is TF001.
 
-  _(c) Who redacts:_
-  - SECURITY DEFINER functions, `SET search_path = public, pg_temp`, as
-    `worker_cleanup_*`:
-    - `worker_redact_order_notes(p_retention_days int, p_batch int)`, for
-      the worker only. It removes `guest_note` and every `order_item_notes`
-      text of orders created before `now() - p_retention_days`, up to
-      `p_batch` orders per call, oldest first, with reason RETENTION. It
-      returns the count per venue.
-    - `redact_order_notes(p_order_id uuid)`, for the runtime role. It
-      requires `app.venue_id` to be the order's venue and uses reason
-      REQUEST.
-  - The API exposes the on-request path as
-    `POST /venues/:venueId/orders/:orderId/notes/redact` under a new
-    permission `order.notes.redact` (OWNER and MANAGER; the platform as for
-    any owner action). Its audit entry is `order.notes_redacted` with
-    `{ reason, lines }` and no text.
-  - The same call deletes the order's `idempotency_keys` rows, whose stored
-    201 body holds the note (at most 24 hours).
-  - The retention job writes one audit entry per venue and run:
-    `{ reason: 'RETENTION', orders, before }`.
+  _(b) `orders`:_
+  - `notes_redacted_at`, `notes_redaction_reason` with the same CHECKs, and
+    `notes_redacted_at IS NULL OR guest_note IS NULL`. A new order is never
+    born redacted (TF005).
+  - Branch 0 of `tf_orders_before_update`, before rule 1: OLD not redacted,
+    NEW redacted with a reason and `guest_note` NULL, and
+    `to_jsonb(NEW) - {guest_note, notes_redacted_at, notes_redaction_reason}`
+    equal to the same of OLD. Then `notes_redacted_at := now()` and return:
+    no version step, no new `updated_at` (precision 1). An order with only
+    line notes is marked the same way (its `guest_note` was NULL already).
+  - Every other update goes through rules 1–5. Rule 1 holds
+    `notes_redacted_at` and `notes_redaction_reason` immutable beside
+    `guest_note`. So a redaction combined with any other change, a note
+    replaced by text, a redaction undone, re-dated or repeated is TF002, and
+    any other change of a terminal order is still TF004.
 
-  _(d) The worker job:_ `notes-redaction` in the maintenance queue, hourly,
-  in batches of 500 until none remain. The setting
-  `ORDER_NOTE_RETENTION_DAYS` is per platform, not per venue, with a
-  default of 30 (proposal) and a range of 1–365. The worker reads it from its
-  environment, validated at start. It adds the metric
-  `tableflow_worker_order_notes_redacted_total` and a warning when a run
-  leaves a backlog. **EXTERNAL VALIDATION REQUIRED** (with Q-19): the period,
-  the lawful basis for keeping a health note even 30 days, and whether
-  database backups, which keep a note until they expire, need a shorter
-  backup retention or a documented exception.
-  _(e) Where note text must not be:_
-  - Analytics snapshots: `analytics_*` hold counts, sums and product names
-    only. A test places orders with a unique note marker, runs the analytics
-    job, and searches every analytics row for the marker.
-  - The outbox payload and the audit log: tested in the same way.
-  - Logs: pino redaction of `guestNote` and `items[*].note`, tested.
+  _(c) Who redacts_ (SECURITY DEFINER, `search_path` pinned):
+  - `redact_order_notes(order)`, runtime role: only an order of the current
+    `app.venue_id` (none: 42501; another venue's or unknown: NULL), reason
+    `GUEST_REQUEST`. Returns the number of notes removed (the order's own
+    counts as one), 0 when none are left.
+  - `worker_redact_order_notes(days, batch)`, worker role: orders created
+    before `now() - days` with a note left, oldest first, at most `batch`
+    (1–10000), `FOR NO KEY UPDATE SKIP LOCKED`, reason `RETENTION`. One audit
+    entry per venue and call, `SYSTEM`, `{ reason, orders, notes }`. Returns
+    the counts per venue.
+  - Both go through the internal `tf_redact_order_notes()` (no grant). It also
+    rewrites the stored 201 of the order's `idempotency_keys` with
+    `guestNote` and every `items[].note` set to null. **This replaces the
+    draft's deletion of the key:** a deleted key would let a retry within
+    24 hours place the same order a second time. The rewritten answer is
+    still the same order.
+  - API: `POST /venues/:venueId/orders/:orderId/notes/redact`, permission
+    `order.notes.redact` (inline snapshot of the matrix updated). The
+    platform's 404 is covered by the auto-generated boundary test in
+    `rbac.test.ts`, which derives it from `PLATFORM_SETUP_PERMISSIONS`.
+    No `If-Match`, 200 `{ redacted, order }`, audit only when something was
+    removed.
 
-  _(f) UI:_ under the guest's note field (order and line) a short hint, "Za
-  alergije se slobodno obratite i konobaru." It informs and does not forbid.
-  After a redaction, staff see "Napomena uklonjena (rok čuvanja)" or "(na
-  zahtjev)", from `notesRedactedAt` and the reason in `StaffOrderView`. The
-  guest sees no note.
+  _(d) The worker job_ `redactNotes` in the maintenance queue: every hour
+  (fixed, not configurable), job scheduler id `redactNotes` (BullMQ derives
+  one job id per tick, so several instances run each tick once), 500 orders
+  per call until a call returns fewer (at most 200 calls a run; a run that
+  stops early logs `order_notes_backlog`). `ORDER_NOTE_RETENTION_DAYS`
+  1–365, default 30. Metric `tableflow_order_notes_redacted_total`. Every
+  maintenance job now counts failed attempts in a row (gauge
+  `tableflow_job_failures_in_a_row`); at 3 the alarm goes off once (log
+  `maintenance_job_failing`, the error tracker, alert rule
+  `TableflowMaintenanceJobFailing`, runbook entry). A success resets it.
+  **EXTERNAL VALIDATION REQUIRED** (Q-19): the period, the lawful basis for
+  keeping a health note that long, and the backups (below).
+  _(e) Where note text must not be, and is not:_ analytics, the outbox, the
+  audit log (`order.created` counts notes), the logs (pino redacts
+  `guestNote`, `note`, `*.note`, `items[*].note`), and the idempotent answer
+  after a redaction.
+  _(f) UI:_ under the order note and each line note in the basket, "Za
+  alergije se slobodno obratite i konobaru." (it informs, it does not
+  forbid). A line note sits behind "Dodaj napomenu" on each line. Notes show
+  as text with `pre-line` on the guest's order, the board's card and the
+  administration's order. The administration's order has "Obriši napomenu"
+  with a confirmation for OWNER and MANAGER (from the member's permissions;
+  the server decides again). Staff then read "Napomena uklonjena (rok
+  čuvanja)" or "(na zahtjev)". The guest sees no note. The button is only in
+  the administration, not on the waiters' board.
   _(g) Tests:_
-  - Redaction works for both kinds of note, by the job and on request, with
-    the audit entries.
-  - Nothing else can change. As the owner: text to another text, NULL back to
-    text, a second redaction, a redaction together with a status change,
-    `created_at` or `order_item_id` changed, and DELETE are each TF002.
-  - The runtime role cannot change the text: UPDATE of `guest_note` or
-    `notes_redacted_at` on `orders`, and any UPDATE or DELETE on
-    `order_item_notes`, are 42501.
-  - The worker has no table privilege and only the function.
-  - A redaction-only update of a CANCELLED or DELIVERED order passes, and any
-    other update of it is still TF004.
-  - RLS: another venue's notes are invisible, and the function refuses
-    another venue's order.
-  - Analytics, outbox, audit and log contain no marker.
+  - Database (`packages/database/test/order-notes.test.ts`): every forbidden
+    change as the owner (TF002/TF001), the branch in each of the six
+    statuses without a version step or new `updated_at`, TF004 after a
+    redaction, 42501 for the runtime role on `guest_note`, the redaction
+    columns, the amounts and every immutable column, and on UPDATE/DELETE of
+    `order_item_notes`; the runtime role still makes every change it makes
+    (AUTO acceptance as Prisma writes it, acknowledgement, transition,
+    cancellation); RLS; the worker reaches no table; both functions, their
+    arguments, batches, SKIP LOCKED, idempotence, the audit entry; a redaction
+    in the middle of an open order leaves the waiter's version valid.
+  - API (`apps/api/test/order-notes.test.ts`): line notes, their validation
+    and their place in the request hash; the redaction by role, in terminal
+    states, without an event, with the audit entry; the waiter's ETag after a
+    redaction; the replayed answer. **The key test:** after a redaction a
+    unique note text is in no column of any table (`idempotency_keys`,
+    `audit_logs`, `outbox_events`, analytics included), in no line of the
+    test file's debug log, and in no API answer (guest list and detail, the
+    replay, staff detail and list, audit, analytics, events).
+  - Worker: the job, its metric and its log; batches; the alarm after 3
+    failures in a row, once, reset by a success.
+  - Web: the basket's merge key with notes, the request, the stored basket.
+    e2e: a line note written with the hint, read on the board, removed by the
+    manager after a confirmation; screenshots 23–25.
 
-  **2. A note per product (BLOCKED until 4 is approved).** As proposed,
-  except for storage: the line's note goes in `order_item_notes` from (a),
-  not in `order_items`.
-  - The limit is ≤ 280 per line, with the same rules as `guest_note`
-    (including part 3).
-  - The note is part of the `request_hash` through `normalisedRequest`: the
-    same key with another note is 422.
-  - The database CHECK is the one in (a).
-  - The basket's merge key includes the note.
-  - It is shown as React text with `pre-line`, on the table panel, the guest
-    page and the administration.
-  - The audit records only a count.
-  - A-194 and the menu copy are unaffected, because the note belongs to the
-    order line.
+  **2. A note per line (BUILT 2026-11-24).** Storage as in 4(a).
+  - `items[].note`: ≤ 280, the same rules as `guest_note` (trimmed, part 3).
+  - Part of the `request_hash` through `normalisedRequest`: the same key with
+    another note is 422 `IDEMPOTENCY_CONFLICT`.
+  - The basket merges a line only with the same product, modifiers AND note.
+    A line keeps its key while its note is edited.
+  - The audit entry `order.created` records `notes` (a count).
+  - A-194 and the menu copy are unaffected: the note belongs to the order
+    line.
+
+  **CONTRACT of part 1 (BUILT 2026-11-24,** migration
+  `20261124130000_cancel_reason_code_required`): a move into CANCELLED
+  without `cancel_reason_code` is refused by `tf_orders_before_update` with
+  **TF018**, not TF009 as drafted: TF009 was already `IMAGE_NOT_READY`. It
+  is a rule of the transition, so cancellations older than the codes stay
+  valid. The API answers 422 `reasonCode: required` first.
 
   **Risks.**
-  - Rollout: an old staff tab sends no code, which expand accepts. The
-    contract step waits one release.
   - Codes cannot be renamed: they are append-only.
   - A refused invisible character may surprise someone pasting text, for
     example from a document with an RLM. The message names the cause.
-  - Part 4: the change of the runtime role's grant on `orders` must list
-    every column the application writes. A missed one fails loudly (42501)
-    in the API tests, not silently.
-  - A redaction does not bump the version.
+  - The column grant on `orders` lists every column the application writes.
+    A column added to an UPDATE later fails loudly (42501) in the tests.
+  - A redaction does not bump the version: an open board shows the old note
+    until its next read (at most 15 s when realtime is down, at the next
+    event otherwise).
   - Backups keep notes until they expire.
 
   **EXTERNAL VALIDATION REQUIRED:** the retention period of notes and its
-  lawful basis, and backups (4d, Q-19). Parts 1 and 3 need none.
+  lawful basis, and backups (4, precision 6, Q-19). Parts 1 and 3 need none.
 
 - **A-202 `effect` 3.20.0 → 3.22.4 (security), by an override and a floor**
-  (2026-11-22). CI's audit (`high`) and the image gate (Trivy, HIGH with a
+  (2026-11-22; APPROVED by the product owner 2026-11-24). CI's audit (`high`) and the image gate (Trivy, HIGH with a
   fix) failed on GHSA-7589-6fvf-x4pw (CVE-2026-121707). The advisory is a ReDoS
   in `Schema.TemplateLiteral` of `effect` ≤ 3.22.0, fixed in 3.22.1, and was
   published after the last green run (2026-11-18). `effect` comes in only

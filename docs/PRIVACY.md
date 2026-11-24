@@ -20,15 +20,23 @@ is GDPR-compliant because it is built this way.
 
 ### Guests (no account)
 
-| Data                                                                               | Where                                              | Why                                        | How long                                                                                                                                                                         |
-| ---------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| guest session (random token, only its SHA-256 stored), table, times                | `guest_sessions`                                   | ordering from one table without an account | expires after the venue's TTL (default 180 min); the IP HMAC is removed and the row deleted `GUEST_SESSION_RETENTION_DAYS` (default 30) after expiry, unless orders reference it |
-| client IP as HMAC (`IP_HASH_SECRET`), never the raw address                        | `guest_sessions.ip_hash`, rate-limit keys in Redis | abuse protection (rate limits)             | as above; Redis counters expire with their window                                                                                                                                |
-| orders: items, quantities, prices, optional **free-text note** (<= 280 characters) | `orders`, `order_items`, ...                       | the order itself                           | kept as the venue's order history (append-only); **retention period to be decided** (Q-19)                                                                                       |
-| the session cookie (`__Host-tf_guest`)                                             | the guest's browser                                | strictly necessary for the function        | session lifetime                                                                                                                                                                 |
+| Data                                                                          | Where                                              | Why                                        | How long                                                                                                                                                                         |
+| ----------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| guest session (random token, only its SHA-256 stored), table, times           | `guest_sessions`                                   | ordering from one table without an account | expires after the venue's TTL (default 180 min); the IP HMAC is removed and the row deleted `GUEST_SESSION_RETENTION_DAYS` (default 30) after expiry, unless orders reference it |
+| client IP as HMAC (`IP_HASH_SECRET`), never the raw address                   | `guest_sessions.ip_hash`, rate-limit keys in Redis | abuse protection (rate limits)             | as above; Redis counters expire with their window                                                                                                                                |
+| orders: items, quantities, prices                                             | `orders`, `order_items`, ...                       | the order itself                           | kept as the venue's order history (append-only); **retention period to be decided** (Q-19)                                                                                       |
+| optional **free-text notes** (<= 280 characters): the order's and each line's | `orders.guest_note`, `order_item_notes`            | what the guest asks the staff for          | removed `ORDER_NOTE_RETENTION_DAYS` (default 30) after the order, or earlier on request (A-201); backups keep them until they expire. **EXTERNAL VALIDATION REQUIRED** (Q-19)    |
+| the session cookie (`__Host-tf_guest`)                                        | the guest's browser                                | strictly necessary for the function        | session lifetime                                                                                                                                                                 |
 
-The guest note is free text: a guest can write anything into it, including
-personal data. It is shown only to staff of that venue.
+A note is free text: a guest can write anything into it, including personal
+data and health data (an allergy, GDPR Art. 9). It is shown only to staff of
+that venue and to the guest who wrote it. Under each note field the guest
+reads "Za alergije se slobodno obratite i konobaru." (informs, does not
+forbid). Erasure on request: an owner or manager opens the order in the
+administration and chooses "Obriši napomenu" (API
+`POST /venues/:venueId/orders/:orderId/notes/redact`); the notes are gone at
+once from the order, its lines and the stored idempotent answer, and the audit
+log records that it happened (code and count only).
 
 ### Staff
 
@@ -102,9 +110,11 @@ Find the user id: platform administrator view, or as owner
 1. DPA template between TableFlow and venues; list of sub-processors; DPAs
    with each (hosting, storage, e-mail, optional Sentry/tracing).
 2. Records of processing (Art. 30) for TableFlow as processor.
-3. Retention periods: orders (Q-19), audit log (Q-01, Q-08), application
-   logs, backups (PITR retention means deleted data lives on in backups
-   until they expire).
+3. Retention periods: orders (Q-19), notes (`ORDER_NOTE_RETENTION_DAYS`,
+   proposal 30 days, and the lawful basis for keeping a health note that
+   long, A-201), audit log (Q-01, Q-08), application logs, backups (PITR
+   retention means deleted and redacted data lives on in backups until they
+   expire).
 4. Whether pseudonymisation is enough for erasure of staff (above).
 5. Breach notification: who tells whom, how fast (runbooks/incident.md).
 6. Privacy notice for guests (shown where? the guest UI has no page for it

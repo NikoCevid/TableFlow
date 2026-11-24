@@ -356,6 +356,32 @@ a busy table would lock itself.
   catalogue, floor plans, the venue profile) refuses control characters and
   bidi or zero-width formatting characters (`invisible_characters`, A-201);
   everything is rendered as text, never as HTML.
+- **Notes are erasable, never editable** (A-201 part 4). A note can name an
+  allergy (health data, GDPR Art. 9). The order's `guest_note` and each
+  line's note (`order_item_notes`, a tenant table of its own because
+  `order_items` is append-only) can only go to NULL, once, with a reason
+  code (`RETENTION` | `GUEST_REQUEST`, CHECK, no free text). Triggers refuse
+  every other change, a second redaction and DELETE (TF002), as the owner
+  too. The runtime role holds UPDATE on `orders` only for `status`,
+  `version`, `cancel_reason`, `cancel_reason_code`, `acknowledged_at`,
+  `acknowledged_by_user_id` and `updated_at`, and SELECT/INSERT on
+  `order_item_notes`: it cannot even name a note in an UPDATE (42501).
+  Redaction happens only in SECURITY DEFINER functions:
+  `redact_order_notes()` (runtime role, current venue, behind
+  `order.notes.redact`: OWNER and MANAGER, never the platform) and
+  `worker_redact_order_notes()` (worker role, after
+  `ORDER_NOTE_RETENTION_DAYS`, default 30). Both also strip the notes from
+  the stored answer of the order's idempotency key. Note text never reaches
+  the outbox, the audit log (counts only), analytics or the logs (pino
+  redacts `guestNote` and every `note`); a test proves that a unique text is
+  nowhere after a redaction.
+- **Backups keep notes.** A redacted note stays in the database backups and
+  the WAL archive (PITR) until they expire under their own retention. It is
+  not restored into the live database by anything but a full restore, after
+  which the retention job removes it again within the hour. **EXTERNAL
+  VALIDATION REQUIRED** (Q-19, A-201): the note retention period, its lawful
+  basis, and whether backups need a shorter retention or a documented
+  exception.
 - Staff transitions re-check the role inside the transaction (a demotion a
   moment ago counts), go through the state machine and the role rules of
   `packages/shared`, and are a compare-and-swap on `version` (the database

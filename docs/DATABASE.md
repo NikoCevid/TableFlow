@@ -115,11 +115,11 @@ context venue.
 
 ### Orders
 
-| Trigger                           | Rule                                                                                                                                                                                   |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `orders_before_insert`            | born `PENDING`, `version = 0`, not acknowledged or cancelled; the guest session belongs to the same table and venue; currency equals the venue currency                                |
-| `orders_before_update`            | immutable columns; terminal orders are frozen; `version = old.version + 1`; only allowed transitions; reason required when cancelling an accepted order; acknowledgement recorded once |
-| `orders_total_matches_items` etc. | deferred to COMMIT: order total equals the sum of its lines (at least one), line modifiers total equals the sum of its modifier rows                                                   |
+| Trigger                           | Rule                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `orders_before_insert`            | born `PENDING`, `version = 0`, not acknowledged or cancelled; the guest session belongs to the same table and venue; currency equals the venue currency                                                                                                                                                                                                                 |
+| `orders_before_update`            | branch 0: a redaction of the notes only (A-201), in any status, no version step; otherwise immutable columns (the note and the redaction columns too); terminal orders are frozen; `version = old.version + 1`; only allowed transitions; reason required when cancelling an accepted order; a reason code on every cancellation (TF018); acknowledgement recorded once |
+| `orders_total_matches_items` etc. | deferred to COMMIT: order total equals the sum of its lines (at least one), line modifiers total equals the sum of its modifier rows                                                                                                                                                                                                                                    |
 
 ### QR codes and guest sessions
 
@@ -186,6 +186,7 @@ to read the code from a `pg` or Prisma error.
 | `TF009` | a product image must be a READY media asset that is not deleted      |
 | `TF010` | a media asset that a live product shows cannot be deleted            |
 | `TF011` | a media asset must be created as a PENDING upload                    |
+| `TF018` | `cancel_reason_code` required on every cancellation (A-201)          |
 | `40001` | order version compare-and-swap lost                                  |
 | `42501` | permission denied, RLS violation, or platform administrator required |
 
@@ -299,6 +300,18 @@ venue's version in the same transaction as the change. The migration gives every
 existing venue version 1; a venue opened later has no row (version 0) until its
 menu first changes.
 
+### Notes (A-201 part 4)
+
+`20261124120000_order_notes_redaction`: a note can be removed, never changed.
+`order_item_notes` holds a line's note (one per line; `order_items` is
+append-only), dated like its order. `orders` gains `notes_redacted_at` and
+`notes_redaction_reason` (`RETENTION` | `GUEST_REQUEST`). Triggers allow one
+change to a note, to NULL with a reason, once (TF002 otherwise; DELETE too).
+Only `redact_order_notes(order)` (runtime role, current venue) and
+`worker_redact_order_notes(days, batch)` (worker role) redact; both also take
+the notes out of the stored answer of the order's idempotency key.
+`20261124130000_cancel_reason_code_required` adds TF018.
+
 ## Row Level Security
 
 RLS is enabled on **every** table. The owner role is exempt (it owns the
@@ -351,15 +364,17 @@ Authentication (second migration):
 
 ## Privileges of the runtime role
 
-| Tables                                                                                                                                                                                    | Privileges                                                                                 |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `users`                                                                                                                                                                                   | SELECT; UPDATE (`name`) only                                                               |
-| `venues`                                                                                                                                                                                  | SELECT; UPDATE of operational and legal columns only (not `status`, `currency`, `country`) |
-| `venue_members`, `venue_invitations`, `tables`, `qr_codes`, `categories`, `media_assets`, `products`, `modifier_groups`, `modifiers`, `product_modifier_groups`, `orders`, counter tables | SELECT, INSERT, UPDATE                                                                     |
-| `order_items`, `order_item_modifiers`, `order_status_history`, `audit_logs`                                                                                                               | SELECT, INSERT                                                                             |
-| `guest_sessions`, `idempotency_keys`, `outbox_events`                                                                                                                                     | SELECT, INSERT, UPDATE, DELETE                                                             |
-| `user_credentials`                                                                                                                                                                        | SELECT, UPDATE (created only by `auth_create_user`)                                        |
-| `user_sessions`, `mfa_factors`, `mfa_recovery_codes`, `password_reset_tokens`                                                                                                             | SELECT, INSERT, UPDATE (deleted only by `cleanup_expired_auth`)                            |
+| Tables                                                                                                                                                                          | Privileges                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                                                                                                                                                                         | SELECT; UPDATE (`name`) only                                                                                                                                  |
+| `venues`                                                                                                                                                                        | SELECT; UPDATE of operational and legal columns only (not `status`, `currency`, `country`)                                                                    |
+| `venue_members`, `venue_invitations`, `tables`, `qr_codes`, `categories`, `media_assets`, `products`, `modifier_groups`, `modifiers`, `product_modifier_groups`, counter tables | SELECT, INSERT, UPDATE                                                                                                                                        |
+| `orders`                                                                                                                                                                        | SELECT, INSERT; UPDATE of `status`, `version`, `cancel_reason`, `cancel_reason_code`, `acknowledged_at`, `acknowledged_by_user_id`, `updated_at` only (A-201) |
+| `order_item_notes`                                                                                                                                                              | SELECT, INSERT (redacted only through `redact_order_notes`)                                                                                                   |
+| `order_items`, `order_item_modifiers`, `order_status_history`, `audit_logs`                                                                                                     | SELECT, INSERT                                                                                                                                                |
+| `guest_sessions`, `idempotency_keys`, `outbox_events`                                                                                                                           | SELECT, INSERT, UPDATE, DELETE                                                                                                                                |
+| `user_credentials`                                                                                                                                                              | SELECT, UPDATE (created only by `auth_create_user`)                                                                                                           |
+| `user_sessions`, `mfa_factors`, `mfa_recovery_codes`, `password_reset_tokens`                                                                                                   | SELECT, INSERT, UPDATE (deleted only by `cleanup_expired_auth`)                                                                                               |
 
 No `TRUNCATE`, no `REFERENCES`, no `TRIGGER`, no grant options, no DDL. The
 exact matrix is pinned by an inline snapshot in `test/rls.test.ts`.

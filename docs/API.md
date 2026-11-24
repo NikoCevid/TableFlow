@@ -627,7 +627,7 @@ product (`imageId`).
 ```json
 {
   "items": [
-    { "productId": "…", "quantity": 2, "modifierIds": ["…"] },
+    { "productId": "…", "quantity": 2, "modifierIds": ["…"], "note": "Bez laktoze" },
     { "productId": "…", "quantity": 1 }
   ],
   "guestNote": "Bez šećera",
@@ -635,6 +635,15 @@ product (`imageId`).
 }
 ```
 
+- `guestNote` (the order's) and `items[].note` (one line's, A-201 part 2):
+  optional, 1–280 characters after trimming, no control or invisible
+  formatting characters (422 `VALIDATION_FAILED`, path `guestNote` or
+  `items.N.note`). A line note is part of the request: the same
+  `Idempotency-Key` with another note is 422 `IDEMPOTENCY_CONFLICT`. The
+  same product with different notes is two lines. Both views carry
+  `items[].note` (null for none). Notes can be removed later (retention, or
+  on request), never changed: then `guestNote` and every `items[].note` are
+  null, also in the answer a retry of the same key gets.
 - **The client sends what it wants, never a price.** The server reads the
   current menu, checks that everything is orderable, prices it, snapshots
   names and prices and numbers the order (per venue and business day).
@@ -675,12 +684,13 @@ product (`imageId`).
 
 ## Orders (`/venues/:venueId/orders`)
 
-| Method and path                        | Permission         | Body / headers                                          | Success                                             |
-| -------------------------------------- | ------------------ | ------------------------------------------------------- | --------------------------------------------------- |
-| `GET .../orders`                       | `order.read`       | query below                                             | 200 `{ items, nextCursor }`, newest first           |
-| `GET .../orders/:orderId`              | `order.read`       |                                                         | 200 the order with `history`; `ETag: "<version>"`   |
-| `POST .../orders/:orderId/transitions` | `order.transition` | `If-Match: "<version>"`; `{ to, reasonCode?, reason? }` | 200 `{ changed, order }`; `ETag` of the new version |
-| `POST .../orders/:orderId/acknowledge` | `order.transition` | `If-Match: "<version>"`                                 | 200 `{ changed, order }`                            |
+| Method and path                         | Permission           | Body / headers                                          | Success                                             |
+| --------------------------------------- | -------------------- | ------------------------------------------------------- | --------------------------------------------------- |
+| `GET .../orders`                        | `order.read`         | query below                                             | 200 `{ items, nextCursor }`, newest first           |
+| `GET .../orders/:orderId`               | `order.read`         |                                                         | 200 the order with `history`; `ETag: "<version>"`   |
+| `POST .../orders/:orderId/transitions`  | `order.transition`   | `If-Match: "<version>"`; `{ to, reasonCode?, reason? }` | 200 `{ changed, order }`; `ETag` of the new version |
+| `POST .../orders/:orderId/acknowledge`  | `order.transition`   | `If-Match: "<version>"`                                 | 200 `{ changed, order }`                            |
+| `POST .../orders/:orderId/notes/redact` | `order.notes.redact` | none                                                    | 200 `{ redacted, order }`                           |
 
 Query: `limit`, `cursor`, `status=PENDING,CONFIRMED`, `active=true|false`
 (not DELIVERED/CANCELLED), `businessDate=YYYY-MM-DD`, `tableId`. Or
@@ -700,9 +710,23 @@ accepted in the last 15 minutes (A-182).
   one of `SOLD_OUT`, `NOT_SERVING_NOW`, `DUPLICATE`, `ASK_STAFF`, `OTHER`;
   the client translates it. `reason` is the staff's own text (3–500), never
   shown to the guest: required when cancelling an accepted order, and with
-  `OTHER` (422 `reason: required`). For now a cancellation without
-  `reasonCode` is still accepted (expand); a later release requires it. The
-  order carries `cancelReasonCode` and each history entry `reasonCode`.
+  `OTHER` (422 `reason: required`). `reasonCode` is required with every
+  `to: "CANCELLED"` (422 `reasonCode: required`; contract step of A-201,
+  the database refuses it too, TF018). The order carries `cancelReasonCode`
+  and each history entry `reasonCode` (null on cancellations older than the
+  codes).
+- **Removing the notes** (A-201 part 4), `POST .../notes/redact`: removes the
+  order's `guestNote` and every `items[].note`, on the guest's request, in
+  any status (DELIVERED and CANCELLED too). OWNER and MANAGER only
+  (`order.notes.redact`; a platform administrator gets 404, as for every order
+  route). It is **not a status change**: no `If-Match`, the version and the
+  ETag stay, no outbox event (the board shows it on its next read), so a
+  waiter holding the ETag is not disturbed. `redacted` is how many notes
+  went (the order's own counts as one); repeated, `redacted: 0` and nothing
+  is written. The order then carries `notesRedactedAt` and
+  `notesRedactionReason` (`GUEST_REQUEST`, or `RETENTION` from the worker
+  after `ORDER_NOTE_RETENTION_DAYS`). Audit `order.notes_redacted` with
+  `{ reason, notes }`, never the text. Rate limit `orderWritePerUser`.
 - Errors: 428/422 without `If-Match`; 409 `VERSION_CONFLICT` for a stale
   version (refetch and decide again); 409 `INVALID_TRANSITION` `{ from, to, allowed }`
   (also for a step outside the flow);

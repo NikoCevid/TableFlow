@@ -58,21 +58,22 @@ Empty values (`COOKIE_DOMAIN=`) are treated as unset.
 
 ### Worker (`apps/worker`)
 
-| Variable                             | Required | Default | Description                                                                                                                 |
-| ------------------------------------ | :------: | ------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `WORKER_DATABASE_URL`                |   yes    |         | PostgreSQL URL of the **worker role** (`tableflow_worker`). Staging and production refuse empty or development credentials. |
-| `REDIS_URL`, `APP_ENV`, `LOG_LEVEL`  |          |         | As for the API.                                                                                                             |
-| `WORKER_HEALTH_PORT`                 |          | `3002`  | `/health` and `/ready` (0 = off).                                                                                           |
-| `WORKER_RELAY_INTERVAL_MS`           |          | `250`   | Pause of the relay when nothing is pending (50-10000).                                                                      |
-| `WORKER_RELAY_BATCH`                 |          | `200`   | Events per relay batch (1-1000).                                                                                            |
-| `WORKER_RELAY_PER_VENUE`             |          | `50`    | Events per venue per batch (1-1000).                                                                                        |
-| `WORKER_ESCALATION_INTERVAL_SECONDS` |          | `5`     | How often unacknowledged orders are checked (1-60).                                                                         |
-| `WORKER_CLEANUP_INTERVAL_MINUTES`    |          | `60`    | Retention job interval (1-1440).                                                                                            |
-| `WORKER_ANALYTICS_INTERVAL_SECONDS`  |          | `60`    | How often changed business days are aggregated for analytics (10-3600).                                                     |
-| `WORKER_OUTBOX_ALERT_SECONDS`        |          | `30`    | Alert when the oldest pending event is older (5-3600).                                                                      |
-| `GUEST_SESSION_RETENTION_DAYS`       |          | `30`    | Retention of ended guest sessions (1-3650). **EXTERNAL VALIDATION REQUIRED.**                                               |
-| `OUTBOX_RETENTION_HOURS`             |          | `72`    | How long published events stay available for catch-up (1-8760).                                                             |
-| `SENTRY_DSN`                         |          | unset   | As for the API (dead-lettered jobs, relay outages, undeliverable events).                                                   |
+| Variable                             | Required | Default | Description                                                                                                                  |
+| ------------------------------------ | :------: | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `WORKER_DATABASE_URL`                |   yes    |         | PostgreSQL URL of the **worker role** (`tableflow_worker`). Staging and production refuse empty or development credentials.  |
+| `REDIS_URL`, `APP_ENV`, `LOG_LEVEL`  |          |         | As for the API.                                                                                                              |
+| `WORKER_HEALTH_PORT`                 |          | `3002`  | `/health` and `/ready` (0 = off).                                                                                            |
+| `WORKER_RELAY_INTERVAL_MS`           |          | `250`   | Pause of the relay when nothing is pending (50-10000).                                                                       |
+| `WORKER_RELAY_BATCH`                 |          | `200`   | Events per relay batch (1-1000).                                                                                             |
+| `WORKER_RELAY_PER_VENUE`             |          | `50`    | Events per venue per batch (1-1000).                                                                                         |
+| `WORKER_ESCALATION_INTERVAL_SECONDS` |          | `5`     | How often unacknowledged orders are checked (1-60).                                                                          |
+| `WORKER_CLEANUP_INTERVAL_MINUTES`    |          | `60`    | Retention job interval (1-1440).                                                                                             |
+| `WORKER_ANALYTICS_INTERVAL_SECONDS`  |          | `60`    | How often changed business days are aggregated for analytics (10-3600).                                                      |
+| `WORKER_OUTBOX_ALERT_SECONDS`        |          | `30`    | Alert when the oldest pending event is older (5-3600).                                                                       |
+| `GUEST_SESSION_RETENTION_DAYS`       |          | `30`    | Retention of ended guest sessions (1-3650). **EXTERNAL VALIDATION REQUIRED.**                                                |
+| `ORDER_NOTE_RETENTION_DAYS`          |          | `30`    | Days after an order is placed when its notes are removed by the hourly job (1-365, A-201). **EXTERNAL VALIDATION REQUIRED.** |
+| `OUTBOX_RETENTION_HOURS`             |          | `72`    | How long published events stay available for catch-up (1-8760).                                                              |
+| `SENTRY_DSN`                         |          | unset   | As for the API (dead-lettered jobs, relay outages, undeliverable events).                                                    |
 
 ### Web (`apps/web`): build arguments
 
