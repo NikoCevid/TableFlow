@@ -655,9 +655,19 @@ describe('loadWorkerEnv()', () => {
       analyticsIntervalSeconds: 60,
       outboxAlertSeconds: 30,
       guestSessionRetentionDays: 30,
+      orderNoteRetentionDays: 30,
       outboxRetentionHours: 72,
       sentryDsn: undefined,
     });
+  });
+
+  it('ORDER_NOTE_RETENTION_DAYS is a whole number of days from 1 to 365 (A-201 part 4)', () => {
+    expect(
+      loadWorkerEnv({ ...WORKER, ORDER_NOTE_RETENTION_DAYS: '1' }).orderNoteRetentionDays,
+    ).toBe(1);
+    expect(
+      loadWorkerEnv({ ...WORKER, ORDER_NOTE_RETENTION_DAYS: '365' }).orderNoteRetentionDays,
+    ).toBe(365);
   });
 
   it('does not need any secret of the API', () => {
@@ -725,6 +735,9 @@ describe('loadWorkerEnv()', () => {
     ['WORKER_ESCALATION_INTERVAL_SECONDS', '61'],
     ['WORKER_ANALYTICS_INTERVAL_SECONDS', '5'],
     ['GUEST_SESSION_RETENTION_DAYS', '0'],
+    ['ORDER_NOTE_RETENTION_DAYS', '0'],
+    ['ORDER_NOTE_RETENTION_DAYS', '366'],
+    ['ORDER_NOTE_RETENTION_DAYS', '1.5'],
     ['OUTBOX_RETENTION_HOURS', 'abc'],
   ])('%s=%s is out of range', (variable, value) => {
     expect(() => loadWorkerEnv({ ...WORKER, [variable]: value })).toThrow(EnvValidationError);

@@ -100,6 +100,12 @@ groups:
         annotations:
           summary: 'A maintenance job failed for good (cleanup, analytics or escalation).'
           runbook: docs/runbooks/incident.md
+      - alert: TableflowMaintenanceJobFailing
+        expr: max(tableflow_job_failures_in_a_row) >= 3
+        labels: { severity: ticket }
+        annotations:
+          summary: 'A maintenance job failed three times in a row (the note retention among them, A-201).'
+          runbook: docs/runbooks/incident.md
 
   - name: tableflow-api-quality
     rules:

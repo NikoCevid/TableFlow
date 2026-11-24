@@ -724,6 +724,8 @@ const workerSchema = z
     WORKER_ANALYTICS_INTERVAL_SECONDS: integer(10, 3600, 60),
     WORKER_OUTBOX_ALERT_SECONDS: integer(5, 3600, 30),
     GUEST_SESSION_RETENTION_DAYS: integer(1, 3650, 30),
+    /** A-201 part 4. EXTERNAL VALIDATION REQUIRED (Q-19). */
+    ORDER_NOTE_RETENTION_DAYS: integer(1, 365, 30),
     OUTBOX_RETENTION_HOURS: integer(1, 8760, 72),
     SENTRY_DSN: sentryDsn,
   })
@@ -768,6 +770,12 @@ export interface WorkerEnv {
   readonly outboxAlertSeconds: number;
   /** EXTERNAL VALIDATION REQUIRED: the legal retention period of guest session data. */
   readonly guestSessionRetentionDays: number;
+  /**
+   * After how many days (from the order's creation) the notes of an order are
+   * removed (A-201 part 4). EXTERNAL VALIDATION REQUIRED (Q-19): the period
+   * and its lawful basis.
+   */
+  readonly orderNoteRetentionDays: number;
   /** How long published events stay available for catch-up. */
   readonly outboxRetentionHours: number;
   /** Error reports to Sentry (EU region); undefined = off. A-174. */
@@ -802,6 +810,7 @@ export function loadWorkerEnv(
     analyticsIntervalSeconds: env.WORKER_ANALYTICS_INTERVAL_SECONDS,
     outboxAlertSeconds: env.WORKER_OUTBOX_ALERT_SECONDS,
     guestSessionRetentionDays: env.GUEST_SESSION_RETENTION_DAYS,
+    orderNoteRetentionDays: env.ORDER_NOTE_RETENTION_DAYS,
     outboxRetentionHours: env.OUTBOX_RETENTION_HOURS,
     sentryDsn: env.SENTRY_DSN,
   });

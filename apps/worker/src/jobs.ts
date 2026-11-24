@@ -1,20 +1,31 @@
 import type { WorkerEnv } from '@tableflow/config';
 import type { WorkerDb } from './db.ts';
 import type { WorkerLogger } from './logger.ts';
+import type { WorkerMetrics } from './metrics.ts';
 
 /** Rows per cleanup call: small enough for short transactions, looped until done. */
 const CLEANUP_BATCH = 5000;
 /** Upper bound of loops per cleanup run, so one run cannot go on forever. */
 const MAX_CLEANUP_ROUNDS = 200;
 const ESCALATION_BATCH = 500;
+/** Orders per note redaction call (A-201 part 4): one short transaction each. */
+export const NOTE_REDACTION_BATCH = 500;
+/** Upper bound of calls per run; what is left waits for the next hour. */
+const MAX_NOTE_REDACTION_ROUNDS = 200;
 /** Upper bound of days per run (one short transaction each); the rest waits for the next run. */
 const MAX_ANALYTICS_DAYS = 2000;
 /** Failures in a row after which a run stops (only failing days are left). */
 const MAX_FAILED_IN_A_ROW = 5;
 
-export type JobName = 'escalate' | 'cleanup' | 'reconcile' | 'analytics';
+export type JobName = 'escalate' | 'cleanup' | 'reconcile' | 'analytics' | 'redactNotes';
 
-export const JOB_NAMES: readonly JobName[] = ['escalate', 'cleanup', 'reconcile', 'analytics'];
+export const JOB_NAMES: readonly JobName[] = [
+  'escalate',
+  'cleanup',
+  'reconcile',
+  'analytics',
+  'redactNotes',
+];
 
 export type JobResult = Readonly<Record<string, number | boolean>>;
 
@@ -29,8 +40,12 @@ export class MaintenanceJobs {
     private readonly logger: WorkerLogger,
     private readonly env: Pick<
       WorkerEnv,
-      'guestSessionRetentionDays' | 'outboxRetentionHours' | 'outboxAlertSeconds'
+      | 'guestSessionRetentionDays'
+      | 'outboxRetentionHours'
+      | 'outboxAlertSeconds'
+      | 'orderNoteRetentionDays'
     >,
+    private readonly metrics?: Pick<WorkerMetrics, 'notesRedacted'>,
   ) {}
 
   run(name: JobName): Promise<JobResult> {
@@ -43,6 +58,8 @@ export class MaintenanceJobs {
         return this.reconcile();
       case 'analytics':
         return this.analytics();
+      case 'redactNotes':
+        return this.redactNotes();
     }
   }
 
@@ -100,6 +117,41 @@ export class MaintenanceJobs {
       resetTokens: auth.resetTokens,
     };
     this.logger.info({ metric: 'retention_cleanup', ...result }, 'retention cleanup done');
+    return result;
+  }
+
+  /**
+   * Note retention (A-201 part 4): removes every note of the orders created
+   * more than ORDER_NOTE_RETENTION_DAYS ago, in batches, oldest first.
+   * Idempotent: a redacted order is never found again, and two runs at once
+   * skip each other's orders (SKIP LOCKED). Logs and counts numbers, never a
+   * note (the database function writes one audit entry per venue and call).
+   */
+  async redactNotes(): Promise<JobResult> {
+    let orders = 0;
+    let notes = 0;
+    let more = false;
+    for (let round = 0; round < MAX_NOTE_REDACTION_ROUNDS; round += 1) {
+      const venues = await this.db.redactOrderNotes(
+        this.env.orderNoteRetentionDays,
+        NOTE_REDACTION_BATCH,
+      );
+      const batchOrders = venues.reduce((sum, venue) => sum + venue.orders, 0);
+      orders += batchOrders;
+      notes += venues.reduce((sum, venue) => sum + venue.notes, 0);
+      more = batchOrders >= NOTE_REDACTION_BATCH;
+      if (!more) break;
+    }
+    if (notes > 0) this.metrics?.notesRedacted.inc(notes);
+    const result = { orders, notes, more };
+    if (more) {
+      this.logger.warn(
+        { metric: 'order_notes_redacted', ...result, alert: 'order_notes_backlog' },
+        'note retention: more orders are waiting than one run removes',
+      );
+    } else {
+      this.logger.info({ metric: 'order_notes_redacted', ...result }, 'note retention done');
+    }
     return result;
   }
 

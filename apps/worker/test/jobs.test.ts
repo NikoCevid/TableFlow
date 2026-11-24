@@ -12,8 +12,9 @@ import type { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WorkerDb } from '../src/db.ts';
 import { startHealthServer } from '../src/health.ts';
-import { type JobName, MaintenanceJobs } from '../src/jobs.ts';
-import { MaintenanceScheduler, scheduleOf } from '../src/scheduler.ts';
+import { type JobName, MaintenanceJobs, NOTE_REDACTION_BATCH } from '../src/jobs.ts';
+import { WorkerMetrics } from '../src/metrics.ts';
+import { FAILING_ALARM_AFTER, MaintenanceScheduler, scheduleOf } from '../src/scheduler.ts';
 import { capturedLogger, eventually, redisOrUndefined } from './support/index.ts';
 import { recordingReporter } from './support/errors.ts';
 
@@ -39,7 +40,12 @@ const venue = async (): Promise<VenueFixture> => {
   return createVenueFixture(db.owner, `J${String(fixtureCounter)}`);
 };
 
-const ENV = { guestSessionRetentionDays: 30, outboxRetentionHours: 72, outboxAlertSeconds: 30 };
+const ENV = {
+  guestSessionRetentionDays: 30,
+  outboxRetentionHours: 72,
+  outboxAlertSeconds: 30,
+  orderNoteRetentionDays: 30,
+};
 
 describe('maintenance jobs', () => {
   it('escalate: one event per overdue order, logged as a metric; idempotent', async () => {
@@ -137,6 +143,80 @@ describe('maintenance jobs', () => {
   });
 });
 
+describe('note retention (A-201 part 4)', () => {
+  const DAY = 86_400;
+
+  it('removes the notes of orders older than ORDER_NOTE_RETENTION_DAYS, counts them, logs no text; idempotent', async () => {
+    const a = await venue();
+    const marker = `m-${uuidv7()}`;
+    const old = await insertOrder(db.owner, a, {
+      guestNote: `Alergija ${marker}`,
+      ageSeconds: 31 * DAY,
+    });
+    await db.owner.query(
+      `INSERT INTO order_item_notes (id, venue_id, order_item_id, note) VALUES ($1, $2, $3, $4)`,
+      [uuidv7(), a.venueId, old.itemId, `Bez ${marker}`],
+    );
+    const young = await insertOrder(db.owner, a, {
+      guestNote: `Mlado ${marker}`,
+      ageSeconds: 29 * DAY,
+    });
+    const log = capturedLogger();
+    const metrics = new WorkerMetrics(workerDb, () => undefined);
+    const jobs = new MaintenanceJobs(workerDb, log.logger, ENV, metrics);
+
+    const result = await jobs.run('redactNotes');
+    expect(result.orders).toBeGreaterThanOrEqual(1);
+    expect(result.notes).toBeGreaterThanOrEqual(2);
+    expect(result.more).toBe(false);
+    const rows = await db.owner.query<{
+      id: string;
+      guest_note: string | null;
+      reason: string | null;
+    }>(`SELECT id, guest_note, notes_redaction_reason AS reason FROM orders WHERE id = ANY($1)`, [
+      [old.orderId, young.orderId],
+    ]);
+    const byId = Object.fromEntries(rows.rows.map((row) => [row.id, row]));
+    expect(byId[old.orderId]).toMatchObject({ guest_note: null, reason: 'RETENTION' });
+    expect(byId[young.orderId]?.guest_note).toContain(marker);
+    const counted = await metrics.registry.getSingleMetricAsString(
+      'tableflow_order_notes_redacted_total',
+    );
+    expect(counted).toMatch(
+      new RegExp(`tableflow_order_notes_redacted_total ${String(result.notes)}`),
+    );
+    expect(log.lines.find((line) => line.metric === 'order_notes_redacted')).toMatchObject({
+      level: 'info',
+      orders: result.orders,
+      notes: result.notes,
+    });
+    expect(JSON.stringify(log.lines)).not.toContain(marker);
+
+    // A second run finds nothing.
+    expect(await jobs.run('redactNotes')).toEqual({ orders: 0, notes: 0, more: false });
+  });
+
+  it('works through a backlog in batches within one run', async () => {
+    const a = await venue();
+    for (let i = 0; i < 3; i += 1) {
+      await insertOrder(db.owner, a, { guestNote: 'Stara', ageSeconds: 90 * DAY });
+    }
+    const calls: number[] = [];
+    const counting = {
+      redactOrderNotes: async (days: number, batch: number) => {
+        const rows = await workerDb.redactOrderNotes(days, batch);
+        calls.push(rows.reduce((sum, row) => sum + row.orders, 0));
+        return rows;
+      },
+    } as unknown as WorkerDb;
+    const result = await new MaintenanceJobs(counting, capturedLogger().logger, ENV).run(
+      'redactNotes',
+    );
+    expect(result.orders).toBeGreaterThanOrEqual(3);
+    expect(calls.at(-1)).toBeLessThan(NOTE_REDACTION_BATCH);
+  });
+});
+
 describe('scheduling (BullMQ)', () => {
   it('declares one scheduler per job with the configured intervals, and runs them', async (context) => {
     if (redis === undefined) return context.skip();
@@ -153,7 +233,7 @@ describe('scheduling (BullMQ)', () => {
       connection,
       jobs,
       capturedLogger().logger,
-      { escalate: 200, cleanup: 60_000, reconcile: 60_000, analytics: 60_000 },
+      { escalate: 200, cleanup: 60_000, reconcile: 60_000, analytics: 60_000, redactNotes: 60_000 },
       queueName,
     );
     try {
@@ -164,6 +244,7 @@ describe('scheduling (BullMQ)', () => {
         ['cleanup', 60_000],
         ['escalate', 200],
         ['reconcile', 60_000],
+        ['redactNotes', 60_000],
       ]);
       await eventually(
         () => runs.filter((name) => name === 'escalate').length >= 3,
@@ -172,7 +253,7 @@ describe('scheduling (BullMQ)', () => {
       );
       // Declaring again (another instance, a restart) does not add schedules.
       await scheduler.start();
-      expect(await scheduler.maintenanceQueue.getJobSchedulersCount()).toBe(4);
+      expect(await scheduler.maintenanceQueue.getJobSchedulersCount()).toBe(5);
     } finally {
       await scheduler.stop();
       await scheduler.maintenanceQueue.obliterate({ force: true }).catch(() => undefined);
@@ -193,7 +274,13 @@ describe('scheduling (BullMQ)', () => {
       connection,
       jobs,
       log.logger,
-      { escalate: 60_000, cleanup: 3_600_000, reconcile: 3_600_000, analytics: 3_600_000 },
+      {
+        escalate: 60_000,
+        cleanup: 3_600_000,
+        reconcile: 3_600_000,
+        analytics: 3_600_000,
+        redactNotes: 3_600_000,
+      },
       queueName,
       undefined,
       errors.reporter,
@@ -210,14 +297,62 @@ describe('scheduling (BullMQ)', () => {
       expect(await scheduler.maintenanceQueue.getFailedCount()).toBeGreaterThanOrEqual(1);
       // Only the dead letter is reported, never a retry.
       const deadLetters = log.lines.filter((line) => line.alert === 'maintenance_job_dead_letter');
-      expect(errors.reports).toHaveLength(deadLetters.length);
-      expect(errors.reports[0]?.context).toMatchObject({ kind: 'job_dead_letter' });
+      const reportedDeadLetters = errors.reports.filter(
+        (report) => report.context?.kind === 'job_dead_letter',
+      );
+      expect(reportedDeadLetters).toHaveLength(deadLetters.length);
+      // Three failed attempts in a row also raise the "failing" alarm (once).
+      expect(log.lines.some((line) => line.alert === 'maintenance_job_failing')).toBe(true);
     } finally {
       await scheduler.stop();
       await scheduler.maintenanceQueue.obliterate({ force: true }).catch(() => undefined);
       connection.disconnect();
     }
   }, 30_000);
+
+  it('three failed attempts in a row raise the alarm once; a success resets the count', async (context) => {
+    if (redis === undefined) return context.skip();
+    const log = capturedLogger();
+    const errors = recordingReporter();
+    const metrics = new WorkerMetrics(workerDb, () => undefined);
+    const connection = redis.duplicate({ maxRetriesPerRequest: null });
+    const scheduler = new MaintenanceScheduler(
+      connection,
+      {} as MaintenanceJobs,
+      log.logger,
+      scheduleOf({
+        escalationIntervalSeconds: 5,
+        cleanupIntervalMinutes: 60,
+        analyticsIntervalSeconds: 60,
+      }),
+      `tableflow-test-${randomUUID()}`,
+      metrics,
+      errors.reporter,
+    );
+    const alarms = () => log.lines.filter((line) => line.alert === 'maintenance_job_failing');
+    const boom = new Error('database unavailable');
+    for (let i = 1; i < FAILING_ALARM_AFTER; i += 1)
+      scheduler.recordOutcome('redactNotes', false, boom);
+    expect(alarms()).toHaveLength(0);
+    scheduler.recordOutcome('redactNotes', false, boom);
+    expect(alarms()).toEqual([
+      expect.objectContaining({ level: 'error', job: 'redactNotes', failures_in_a_row: 3 }),
+    ]);
+    expect(errors.reports.map((report) => report.context)).toEqual([
+      { kind: 'job_failing', job: 'redactNotes' },
+    ]);
+    // Once, not on every further failure.
+    scheduler.recordOutcome('redactNotes', false, boom);
+    expect(alarms()).toHaveLength(1);
+    // Another job counts on its own; a success resets.
+    scheduler.recordOutcome('cleanup', false, boom);
+    scheduler.recordOutcome('redactNotes', true);
+    for (let i = 0; i < FAILING_ALARM_AFTER - 1; i += 1)
+      scheduler.recordOutcome('redactNotes', false, boom);
+    expect(alarms()).toHaveLength(1);
+    await scheduler.maintenanceQueue.close();
+    connection.disconnect();
+  });
 
   it('the schedule follows the environment', () => {
     expect(
@@ -231,6 +366,8 @@ describe('scheduling (BullMQ)', () => {
       cleanup: 3_600_000,
       reconcile: 60_000,
       analytics: 120_000,
+      // Every hour, whatever the environment (A-201 part 4).
+      redactNotes: 3_600_000,
     });
   });
 });

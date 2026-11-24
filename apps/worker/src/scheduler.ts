@@ -11,6 +11,12 @@ export const MAINTENANCE_QUEUE = 'tableflow-maintenance';
 /** Retries of a failed run; after the last one the job stays in the failed set (dead letters). */
 const ATTEMPTS = 3;
 
+/** Failed attempts in a row (across runs) after which a job raises an alarm. */
+export const FAILING_ALARM_AFTER = 3;
+
+/** How often the notes of old orders are removed (A-201 part 4): every hour. */
+export const NOTE_REDACTION_INTERVAL_MS = 3_600_000;
+
 export function scheduleOf(
   env: Pick<
     WorkerEnv,
@@ -22,6 +28,7 @@ export function scheduleOf(
     cleanup: env.cleanupIntervalMinutes * 60_000,
     reconcile: 60_000,
     analytics: env.analyticsIntervalSeconds * 1000,
+    redactNotes: NOTE_REDACTION_INTERVAL_MS,
   };
 }
 
@@ -44,6 +51,8 @@ function isJobName(name: string): name is JobName {
 export class MaintenanceScheduler {
   private readonly queue: Queue;
   private worker: Worker | undefined;
+  /** Failed attempts in a row, per job; a success resets it. */
+  private readonly failuresInARow = new Map<JobName, number>();
 
   constructor(
     private readonly connection: Redis,
@@ -51,7 +60,7 @@ export class MaintenanceScheduler {
     private readonly logger: WorkerLogger,
     private readonly intervals: Readonly<Record<JobName, number>>,
     private readonly queueName = MAINTENANCE_QUEUE,
-    private readonly metrics?: Pick<WorkerMetrics, 'jobFailures'>,
+    private readonly metrics?: Pick<WorkerMetrics, 'jobFailures' | 'jobFailuresInARow'>,
     private readonly errors?: ErrorReporter,
   ) {
     this.queue = new Queue(queueName, { connection });
@@ -85,8 +94,12 @@ export class MaintenanceScheduler {
       // One job at a time per instance: the jobs are short and must not pile up.
       { connection: this.connection, concurrency: 1 },
     );
+    worker.on('completed', (job) => {
+      if (isJobName(job.name)) this.recordOutcome(job.name, true);
+    });
     worker.on('failed', (job, error) => {
       const exhausted = job !== undefined && job.attemptsMade >= (job.opts.attempts ?? 1);
+      if (job !== undefined && isJobName(job.name)) this.recordOutcome(job.name, false, error);
       this.metrics?.jobFailures.inc({ job: job?.name ?? 'unknown', exhausted: String(exhausted) });
       this.logger.error(
         {
@@ -106,6 +119,26 @@ export class MaintenanceScheduler {
       this.logger.warn({ err: error }, 'maintenance worker connection error');
     });
     this.worker = worker;
+  }
+
+  /**
+   * Counts failed attempts in a row per job. At FAILING_ALARM_AFTER the alarm
+   * goes off once (a log line with `alert`, the error tracker, and the gauge
+   * tableflow_job_failures_in_a_row that an alert rule watches); a success
+   * resets it. The retries of one run and the next runs count alike: three
+   * failures in a row are three failures in a row.
+   */
+  recordOutcome(name: JobName, succeeded: boolean, error?: unknown): void {
+    const count = succeeded ? 0 : (this.failuresInARow.get(name) ?? 0) + 1;
+    this.failuresInARow.set(name, count);
+    this.metrics?.jobFailuresInARow.set({ job: name }, count);
+    if (count === FAILING_ALARM_AFTER) {
+      this.logger.error(
+        { err: error, job: name, failures_in_a_row: count, alert: 'maintenance_job_failing' },
+        'maintenance job failed several times in a row',
+      );
+      this.errors?.report(error, { kind: 'job_failing', job: name });
+    }
   }
 
   /** Waits for the job in progress, then stops. */

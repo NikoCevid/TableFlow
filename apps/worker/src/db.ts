@@ -139,6 +139,22 @@ export class WorkerDb {
     return Number(result.rows[0]?.n ?? 0);
   }
 
+  /** One batch of the note retention (worker_redact_order_notes()): what it did per venue. */
+  async redactOrderNotes(
+    retentionDays: number,
+    batch: number,
+  ): Promise<{ venueId: string; orders: number; notes: number }[]> {
+    const result = await this.pool.query<{ venue_id: string; orders: string; notes: string }>(
+      'SELECT venue_id, orders, notes FROM worker_redact_order_notes($1, $2)',
+      [retentionDays, batch],
+    );
+    return result.rows.map((row) => ({
+      venueId: row.venue_id,
+      orders: Number(row.orders),
+      notes: Number(row.notes),
+    }));
+  }
+
   async cleanupAuth(): Promise<{ sessions: number; resetTokens: number }> {
     const result = await this.pool.query<{
       sessions_deleted: string;

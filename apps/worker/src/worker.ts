@@ -78,7 +78,7 @@ export function createWorkerProcess(
     perVenue: env.relayPerVenue,
     idleMs: env.relayIntervalMs,
   });
-  const jobs = new MaintenanceJobs(db, logger, env);
+  const jobs = new MaintenanceJobs(db, logger, env, metrics);
   const maintenance = new MaintenanceScheduler(
     scheduling,
     jobs,

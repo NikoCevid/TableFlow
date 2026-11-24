@@ -29,6 +29,20 @@ export class WorkerMetrics {
     registers: [this.registry],
   });
 
+  /** A-201 part 4: notes removed by the retention job (counts only, never text). */
+  readonly notesRedacted = new Counter({
+    name: 'tableflow_order_notes_redacted_total',
+    help: 'Order notes removed by the retention job (the order note and each line note count one)',
+    registers: [this.registry],
+  });
+
+  readonly jobFailuresInARow = new Gauge({
+    name: 'tableflow_job_failures_in_a_row',
+    help: 'Failed attempts in a row of a maintenance job (0 after a success)',
+    labelNames: ['job'] as const,
+    registers: [this.registry],
+  });
+
   constructor(db: WorkerDb, queue: () => Queue | undefined) {
     collectDefaultMetrics({ register: this.registry, prefix: 'tableflow_worker_' });
 
