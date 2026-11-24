@@ -22,11 +22,15 @@ export function priceCart(menu: GuestMenu, cart: Cart): PricingResult {
 export function orderRequest(cart: Cart, expectedTotal: number): GuestOrderRequest {
   const note = cart.note.trim();
   return {
-    items: cart.lines.map((line) => ({
-      productId: line.productId,
-      quantity: line.quantity,
-      modifierIds: [...line.modifierIds],
-    })),
+    items: cart.lines.map((line) => {
+      const lineNote = line.note.trim();
+      return {
+        productId: line.productId,
+        quantity: line.quantity,
+        modifierIds: [...line.modifierIds],
+        ...(lineNote === '' ? {} : { note: lineNote }),
+      };
+    }),
     ...(note === '' ? {} : { guestNote: note }),
     expectedTotal,
   };

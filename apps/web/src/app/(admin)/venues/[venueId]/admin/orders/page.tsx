@@ -183,7 +183,12 @@ export default function AdminOrdersPage() {
           </thead>
           <tbody>
             {items.map((order) => (
-              <tr key={order.id} data-testid="admin-order-row" data-order-number={order.number}>
+              <tr
+                key={order.id}
+                data-testid="admin-order-row"
+                data-order-id={order.id}
+                data-order-number={order.number}
+              >
                 <th scope="row">
                   #{order.number} <span className="admin-cell__sub">{order.businessDate}</span>
                 </th>
@@ -252,7 +257,7 @@ function OrderDetail({
   const to = useTranslations('admin.orders');
   const tb = useTranslations('board');
   const errorText = useErrorText();
-  const { venueId } = useAdmin();
+  const { venueId, access } = useAdmin();
   const { state, reload } = useResource(
     () =>
       orderId === null
@@ -267,11 +272,38 @@ function OrderDetail({
   const [cancelling, setCancelling] = useState<StaffOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [redacting, setRedacting] = useState(false);
+  const [redacted, setRedacted] = useState(false);
   const order = state.status === 'ready' ? state.value : null;
+  // A-201 part 4: OWNER and MANAGER only; the server decides again.
+  const mayRedact = access.permissions.includes('order.notes.redact');
+  const hasNotes =
+    order !== null && (order.guestNote !== null || order.items.some((item) => item.note !== null));
 
   const close = () => {
     setFailure(null);
+    setRedacted(false);
     onClose();
+  };
+
+  const redactNotes = async (target: StaffOrder) => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await call(
+        api().POST('/api/v1/venues/{venueId}/orders/{orderId}/notes/redact', {
+          params: { path: { venueId, orderId: target.id } },
+        }),
+      );
+      setRedacted(true);
+      onChanged();
+    } catch (error) {
+      setFailure(errorText(error));
+    } finally {
+      setRedacting(false);
+      setBusy(false);
+      reload();
+    }
   };
 
   const cancel = async (target: StaffOrder, choice: CancelChoice) => {
@@ -311,11 +343,22 @@ function OrderDetail({
   return (
     <>
       <Dialog
-        open={orderId !== null && cancelling === null}
+        open={orderId !== null && cancelling === null && !redacting}
         title={order === null ? to('details') : tb('order', { number: order.number })}
         onClose={close}
         actions={
           <>
+            {mayRedact && hasNotes ? (
+              <Button
+                variant="secondary"
+                data-testid="redact-notes"
+                onClick={() => {
+                  setRedacting(true);
+                }}
+              >
+                {to('notesRedact')}
+              </Button>
+            ) : null}
             {order?.allowedTransitions.includes('CANCELLED') === true ? (
               <Button
                 variant="danger"
@@ -350,6 +393,11 @@ function OrderDetail({
                 {failure}
               </Alert>
             )}
+            {redacted ? (
+              <Alert tone="success" live="status">
+                {to('notesRedactDone')}
+              </Alert>
+            ) : null}
             <p>
               {tb('table', { number: order.table.number })} · {order.businessDate} ·{' '}
               <strong>{t(`board.status.${order.status}`)}</strong>
@@ -363,6 +411,11 @@ function OrderDetail({
                     ? null
                     : ` (${item.modifiers.map((m) => m.name).join(', ')})`}{' '}
                   · {displayMoney(item.lineTotalGross, order.currency)}
+                  {item.note === null ? null : (
+                    <span className="line-note" data-testid="line-note">
+                      {tb('lineNote')}: {item.note}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -370,8 +423,13 @@ function OrderDetail({
               {tb('total')}: <strong>{displayMoney(order.totalGross, order.currency)}</strong>
             </p>
             {order.guestNote === null ? null : (
-              <p>
+              <p className="line-note">
                 {tb('note')}: {order.guestNote}
+              </p>
+            )}
+            {order.notesRedactionReason === null ? null : (
+              <p className="muted" data-testid="notes-redacted">
+                {tb(`notesRedacted.${order.notesRedactionReason}`)}
               </p>
             )}
             {order.cancelReasonCode === null ? null : (
@@ -397,6 +455,40 @@ function OrderDetail({
             <p className="muted">{to('notReceipt')}</p>
           </div>
         )}
+      </Dialog>
+      <Dialog
+        open={redacting && order !== null}
+        title={
+          order === null ? to('notesRedact') : to('notesRedactTitle', { number: order.number })
+        }
+        onClose={() => {
+          setRedacting(false);
+        }}
+        actions={
+          <>
+            <Button
+              variant="danger"
+              busy={busy}
+              data-testid="redact-notes-confirm"
+              onClick={() => {
+                if (order !== null) void redactNotes(order);
+              }}
+            >
+              {to('notesRedactConfirm')}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                setRedacting(false);
+              }}
+            >
+              {t('common.cancel')}
+            </Button>
+          </>
+        }
+      >
+        <p>{to('notesRedactBody')}</p>
       </Dialog>
       <CancelDialog
         order={cancelling}

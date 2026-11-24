@@ -1342,6 +1342,17 @@
   display: block;
   font-size: var(--tf-text-sm);
 }
+/* A guest's note (A-201): their own line breaks, as text. */
+.line-note {
+  display: block;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.order-note span,
+.guest-note span {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .guest-note {
   display: flex;
   gap: var(--tf-space-2);

@@ -94,6 +94,12 @@ export function OrderCard({
             {line.modifiers.length === 0 ? null : (
               <div className="mods">{line.modifiers.map((m) => m.name).join(', ')}</div>
             )}
+            {line.note === null ? null : (
+              <div className="mods line-note" data-testid="line-note">
+                <span className="tf-visually-hidden">{t('lineNote')}: </span>
+                {line.note}
+              </div>
+            )}
             {openLine === line.id ? (
               <Button
                 variant="secondary"
@@ -115,6 +121,11 @@ export function OrderCard({
             <span className="tf-visually-hidden">{t('note')}: </span>
             {order.guestNote}
           </span>
+        </p>
+      )}
+      {order.notesRedactionReason === null ? null : (
+        <p className="muted" data-testid="notes-redacted">
+          {t(`notesRedacted.${order.notesRedactionReason}`)}
         </p>
       )}
       {order.cancelReasonCode === null ? null : (

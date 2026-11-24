@@ -264,6 +264,12 @@ function OrderCard({ order }: { readonly order: GuestOrder }) {
                   {line.modifiers.map((m) => m.name).join(' · ')}
                 </span>
               )}
+              {line.note === null ? null : (
+                <span className="muted guest-order-card__mods line-note" data-testid="line-note">
+                  <span className="tf-visually-hidden">{t('lineNote')}: </span>
+                  {line.note}
+                </span>
+              )}
             </span>
             <span>{displayMoney(line.lineTotalGross, order.currency)}</span>
           </li>

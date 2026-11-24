@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { type Page, expect, test } from '@playwright/test';
 import { WEB_ORIGIN } from './env.ts';
 import {
@@ -9,9 +10,16 @@ import {
   openBoardAsWaiter,
   query,
   seed,
+  signIn,
   sql,
   tableWithCode,
 } from './support.ts';
+
+const SCREENS = new URL('../../../docs/design/screens/', import.meta.url);
+const shot = (name: string) => {
+  mkdirSync(SCREENS, { recursive: true });
+  return new URL(name, SCREENS).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+};
 
 /** Tables 3..7 are the guest specs' (the board specs use 0..2). */
 const tokenOf = (index: number) => {
@@ -145,6 +153,104 @@ test.describe('guest', () => {
     await expect(page.getByTestId('guest-cancel-reason')).toHaveText('Artikl je upravo rasprodan.');
     await expect(page.locator('body')).not.toContainText(note);
     await expectAccessible(page);
+  });
+
+  test('a note per line (A-201): written with the allergy hint, read by the waiter, removed on request', async ({
+    page,
+    browser,
+  }) => {
+    // A guest, the board and the administration in one story.
+    test.setTimeout(120_000);
+    const marker = `bez orašastih ${String(Date.now())}`;
+    await scan(page, 5);
+    await addToCart(page, 'Cappuccino', 'Zobeno mlijeko');
+    await addToCart(page, 'Espresso');
+    await page.getByRole('link', { name: /^Košarica · 2 ·/ }).click();
+    const lines = page.getByTestId('cart-line');
+    await expect(lines).toHaveCount(2);
+    // Each line has its own note, behind a button; the hint invites a word with the waiter.
+    await lines.first().getByRole('button', { name: 'Dodaj napomenu za Cappuccino' }).click();
+    const lineNote = page.getByLabel('Napomena za Cappuccino');
+    await lineNote.fill(`Alergija: ${marker}`);
+    await expect(lines.first()).toContainText('Za alergije se slobodno obratite i konobaru.');
+    await expect(page.getByText('Za alergije se slobodno obratite i konobaru.')).toHaveCount(2);
+    await expectAccessible(page);
+    await page.screenshot({ path: shot('23-cart-line-note.png'), fullPage: true });
+    await orderButton(page).click();
+
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\?placed=1$/);
+    await expect(page.getByTestId('line-note')).toHaveText(
+      `Napomena uz stavku: Alergija: ${marker}`,
+    );
+    const number = Number(
+      ((await page.getByTestId('guest-order-number').textContent()) ?? '').replace(/\D/g, ''),
+    );
+    const orderId = new URL(page.url()).pathname.split('/').at(-1) ?? '';
+
+    const staffContext = await browser.newContext();
+    const staff = await staffContext.newPage();
+    try {
+      // The waiter reads it on the board, on the line it belongs to.
+      await openBoardAsWaiter(staff);
+      const order = card(staff, number);
+      await expect(order.getByTestId('line-note')).toContainText(`Alergija: ${marker}`);
+      await expectAccessible(staff);
+      await order.screenshot({ path: shot('24-board-line-note.png') });
+    } finally {
+      await staffContext.close();
+    }
+
+    // The guest asks for it to be removed; the manager does it, after a confirmation.
+    // The administration is a desk tool: a desk-sized window.
+    const managerContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const manager = await managerContext.newPage();
+    try {
+      await signIn(manager, seed.manager);
+      await expect(manager).toHaveURL(/\/venues$/);
+      await manager.getByRole('link', { name: 'Administracija' }).click();
+      await manager
+        .getByRole('navigation', { name: 'Administracija lokala' })
+        .getByRole('link', { name: 'Narudžbe' })
+        .click();
+      const row = manager.locator(`[data-testid="admin-order-row"][data-order-id="${orderId}"]`);
+      await row.getByRole('button', { name: 'Detalji' }).click();
+      const detail = manager.getByTestId('admin-order-detail');
+      await expect(detail.getByTestId('line-note')).toContainText(marker);
+      await manager.getByTestId('redact-notes').click();
+      const confirm = manager.getByRole('dialog', {
+        name: `Obrisati napomene narudžbe #${String(number)}?`,
+      });
+      await expect(confirm).toContainText('To se ne može poništiti.');
+      await expectAccessible(manager);
+      await manager.screenshot({ path: shot('25-admin-notes-redact.png') });
+      await confirm.getByTestId('redact-notes-confirm').click();
+      await expect(detail.getByTestId('notes-redacted')).toHaveText(
+        'Napomena uklonjena (na zahtjev)',
+      );
+      await expect(detail).not.toContainText(marker);
+      await expect(manager.getByTestId('redact-notes')).toHaveCount(0);
+      // Settled, so the table's cap of open orders stays free for the next spec.
+      await manager.getByRole('dialog').getByRole('button', { name: 'Odbij' }).click();
+      await manager
+        .getByRole('dialog')
+        .getByLabel('Narudžba je poslana dvaput, jednu smo otkazali.')
+        .check();
+      await manager.getByRole('dialog').getByRole('button', { name: 'Da, odbij' }).click();
+      await expect(detail).toContainText('Otkazana');
+    } finally {
+      await managerContext.close();
+    }
+
+    // The guest's page reads the order again: no note. Nothing in the database either.
+    await page.reload();
+    await expect(page.getByTestId('guest-order-status')).toHaveText(/otkazana/i);
+    await expect(page.locator('body')).not.toContainText(marker);
+    const [where] = await query<{ n: string }>(
+      `SELECT (SELECT count(*) FROM order_item_notes WHERE note LIKE '%' || $1 || '%')
+             + (SELECT count(*) FROM idempotency_keys WHERE response_body::text LIKE '%' || $1 || '%') AS n`,
+      [marker],
+    );
+    expect(Number(where?.n)).toBe(0);
   });
 
   test('the waiter marks a product sold out and back: the guest sees it live and can order only then', async ({

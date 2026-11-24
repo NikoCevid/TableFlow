@@ -120,6 +120,47 @@ describe('cart', () => {
     expect(cart.lines).toHaveLength(ORDER_LIMITS.linesPerOrder);
   });
 
+  it('a line note keeps the line apart: the same choice merges only with the same note (A-201)', () => {
+    let cart = cartReducer(EMPTY_CART, add(ids.espresso, [ids.oat]));
+    const plain = cart.lines[0]?.key ?? '';
+    cart = cartReducer(cart, { type: 'lineNote', key: plain, note: 'Bez šećera' });
+    // From the menu (no note): a new line, with a key of its own.
+    cart = cartReducer(cart, add(ids.espresso, [ids.oat]));
+    expect(cart.lines.map((line) => [line.note, line.quantity])).toEqual([
+      ['Bez šećera', 1],
+      ['', 1],
+    ]);
+    expect(new Set(cart.lines.map((line) => line.key)).size).toBe(2);
+    // Editing a note keeps the line's key (the field keeps its focus).
+    cart = cartReducer(cart, { type: 'lineNote', key: plain, note: 'Bez šećera, vruće' });
+    expect(cart.lines[0]?.key).toBe(plain);
+    // The same choice with the same note (a stored basket) merges.
+    cart = cartReducer(cart, {
+      ...add(ids.espresso, [ids.oat], 2),
+      note: '  Bez šećera, vruće ',
+    });
+    expect(cart.lines.map((line) => line.quantity)).toEqual([3, 1]);
+    expect(
+      cartReducer(cart, { type: 'lineNote', key: plain, note: 'x'.repeat(400) }).lines[0]?.note,
+    ).toHaveLength(280);
+  });
+
+  it('a line note is sent trimmed, and only when there is one; a stored one comes back', () => {
+    let cart = cartReducer(EMPTY_CART, add(ids.espresso));
+    cart = cartReducer(cart, add(ids.cappuccino));
+    cart = cartReducer(cart, { type: 'lineNote', key: cart.lines[0]?.key ?? '', note: '  Topla ' });
+    cart = cartReducer(cart, { type: 'lineNote', key: cart.lines[1]?.key ?? '', note: '   ' });
+    expect(orderRequest(cart, 570).items).toEqual([
+      { productId: ids.espresso, quantity: 1, modifierIds: [], note: 'Topla' },
+      { productId: ids.cappuccino, quantity: 1, modifierIds: [] },
+    ]);
+    const back = parseStoredCart(JSON.stringify(cart));
+    expect(back.lines.map((line) => line.note)).toEqual(['  Topla ', '   ']);
+    expect(
+      parseStoredCart(JSON.stringify({ lines: [{ ...cart.lines[0], note: 7 }] })).lines[0]?.note,
+    ).toBe('');
+  });
+
   it('the note is capped at 280 characters', () => {
     expect(cartReducer(EMPTY_CART, { type: 'note', note: 'x'.repeat(400) }).note).toHaveLength(280);
   });

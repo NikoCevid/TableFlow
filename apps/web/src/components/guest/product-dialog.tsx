@@ -56,7 +56,7 @@ export function ProductDialog({
       ? null
       : priceCart(menu, {
           ...EMPTY_CART,
-          lines: [{ key: 'x', productId: product.id, modifierIds, quantity }],
+          lines: [{ key: 'x', productId: product.id, modifierIds, quantity, note: '' }],
         });
   const total = priced?.ok === true ? priced.totalGross : null;
   const name = product === null ? '' : localized(product.name, locale);

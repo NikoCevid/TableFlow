@@ -122,6 +122,11 @@
     "minutesAgo": "{minutes, plural, =0 {upravo} one {prije # min} few {prije # min} other {prije # min}}",
     "items": "Stavke",
     "note": "Napomena gosta",
+    "lineNote": "Napomena uz stavku",
+    "notesRedacted": {
+      "RETENTION": "Napomena uklonjena (rok čuvanja)",
+      "GUEST_REQUEST": "Napomena uklonjena (na zahtjev)"
+    },
     "total": "Ukupno (informativno)",
     "cancelReason": "Interna napomena",
     "cancelCode": "Gost vidi",
@@ -286,6 +291,10 @@
       "toMenu": "Natrag na meni",
       "remove": "Ukloni {name}",
       "note": "Napomena za osoblje (nije obavezno)",
+      "noteHint": "Za alergije se slobodno obratite i konobaru. {count} / {max}",
+      "lineNote": "Napomena za {name}",
+      "lineNoteAdd": "Dodaj napomenu za {name}",
+      "lineNoteAddShort": "Dodaj napomenu",
       "total": "Ukupno (informativno)",
       "order": "Pošalji narudžbu · {total}",
       "unavailableLine": "Više nije dostupno. Uklonite stavku ili je promijenite.",
@@ -309,7 +318,6 @@
       "heading": "Vaša narudžba",
       "subtitle": "{count, plural, one {# stavka} few {# stavke} other {# stavki}}",
       "addMore": "Dodaj još nešto",
-      "noteCount": "{count} / {max}",
       "removeShort": "Ukloni",
       "summary": "Sažetak"
     },
@@ -321,6 +329,7 @@
       "placedBody": "Konobar je vidi odmah. Status se ovdje osvježava sam.",
       "items": "Stavke",
       "note": "Napomena",
+      "lineNote": "Napomena uz stavku",
       "total": "Ukupno (informativno)",
       "status": {
         "PENDING": "Narudžba je poslana",
@@ -676,7 +685,12 @@
       "system": "sustav",
       "guest": "gost",
       "empty": "Nema narudžbi za odabrane filtre.",
-      "notReceipt": "Iznosi su informativni; narudžba nije račun."
+      "notReceipt": "Iznosi su informativni; narudžba nije račun.",
+      "notesRedact": "Obriši napomenu",
+      "notesRedactTitle": "Obrisati napomene narudžbe #{number}?",
+      "notesRedactBody": "Napomena gosta i napomene uz stavke trajno se brišu, na gostov zahtjev. To se ne može poništiti. Sve ostalo u narudžbi ostaje kako jest.",
+      "notesRedactConfirm": "Obriši napomenu",
+      "notesRedactDone": "Napomene su obrisane."
     },
     "analytics": {
       "title": "Analitika",
@@ -767,6 +781,7 @@
         "rotated": "zamijenjen",
         "revoked": "opozvano",
         "cancelled": "otkazano",
+        "notes_redacted": "obrisane napomene",
         "role_changed": "promijenjena uloga",
         "removed": "uklonjen",
         "disabled": "onemogućen",

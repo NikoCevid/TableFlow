@@ -312,6 +312,15 @@ function Checkout({
                     {t('cart.removeShort')}
                   </Button>
                 </div>
+                <LineNote
+                  name={name}
+                  note={line.note}
+                  disabled={locked}
+                  onChange={(note) => {
+                    edit();
+                    dispatch({ type: 'lineNote', key: line.key, note });
+                  }}
+                />
               </div>
             </li>
           );
@@ -323,7 +332,7 @@ function Checkout({
       </Link>
       <TextAreaField
         label={t('cart.note')}
-        hint={t('cart.noteCount', { count: cart.note.length, max: NOTE_MAX })}
+        hint={t('cart.noteHint', { count: cart.note.length, max: NOTE_MAX })}
         value={cart.note}
         maxLength={NOTE_MAX}
         disabled={locked}
@@ -397,6 +406,59 @@ function Checkout({
         </Button>
       )}
     </div>
+  );
+}
+
+/**
+ * The guest's note on one line (A-201 part 2), behind a button so a short
+ * basket stays short. Open from the start when the line already has a note.
+ * The hint invites a word with the waiter about allergies: it informs, it
+ * does not forbid writing one here.
+ */
+function LineNote({
+  name,
+  note,
+  disabled,
+  onChange,
+}: {
+  readonly name: string;
+  readonly note: string;
+  readonly disabled: boolean;
+  readonly onChange: (note: string) => void;
+}) {
+  const t = useTranslations('guest.cart');
+  const [open, setOpen] = useState(note !== '');
+  if (!open) {
+    return (
+      <div>
+        <Button
+          variant="ghost"
+          className="cart-line__note-toggle"
+          disabled={disabled}
+          aria-label={t('lineNoteAdd', { name })}
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          <Icon name="note" />
+          {t('lineNoteAddShort')}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <TextAreaField
+      label={t('lineNote', { name })}
+      hint={t('noteHint', { count: note.length, max: NOTE_MAX })}
+      value={note}
+      maxLength={NOTE_MAX}
+      rows={2}
+      disabled={disabled}
+      data-testid="cart-line-note"
+      onChange={(event) => {
+        onChange(event.currentTarget.value);
+      }}
+    />
   );
 }
 
