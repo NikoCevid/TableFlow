@@ -167,10 +167,13 @@ export function AdminShell({
         }
       >
         {showsMfaReminder(membership.role, me.mfa) ? (
-          <Alert tone="info" live="none" className="mfa-reminder" data-testid="mfa-reminder">
-            <Icon name="info" /> {t('admin.mfaReminder.text')}{' '}
-            <Link href={ROUTES.account}>{t('admin.mfaReminder.link')}</Link>
-          </Alert>
+          // The test id on a wrapper: Alert passes on only its own props.
+          <div data-testid="mfa-reminder">
+            <Alert tone="info" live="none" className="mfa-reminder">
+              <Icon name="info" /> {t('admin.mfaReminder.text')}{' '}
+              <Link href={ROUTES.account}>{t('admin.mfaReminder.link')}</Link>
+            </Alert>
+          </div>
         ) : null}
         {children}
       </AppShell>
