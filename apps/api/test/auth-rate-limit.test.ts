@@ -184,11 +184,13 @@ describe('rate limiting of invitations', () => {
     expect((await invite(manager, 4)).status).toBe(201);
 
     await t.drain();
-    expect(t.emails.sent.map((message) => message.to).sort()).toEqual([
-      'rate1@example.test',
-      'rate2@example.test',
-      'rate4@example.test',
-    ]);
+    // Invitations only (the owner's and manager's sign-ins are told of too, A-204).
+    expect(
+      t.emails.sent
+        .filter((message) => message.kind === 'invitation')
+        .map((message) => message.to)
+        .sort(),
+    ).toEqual(['rate1@example.test', 'rate2@example.test', 'rate4@example.test']);
     t.clock.advanceMinutes(61);
     const again = await signIn(t, venue.owner.email);
     expect((await invite(again, 5)).status).toBe(201);

@@ -70,6 +70,7 @@ const AUTH_TABLES = [
   'mfa_factors',
   'mfa_recovery_codes',
   'password_reset_tokens',
+  'security_notifications',
 ] as const;
 
 /** The platform's catalogue (A-194): no venue; a platform administrator's only. */
@@ -796,6 +797,7 @@ describe('least privilege of the runtime role', () => {
           "product_modifier_groups": "INSERT SELECT UPDATE",
           "products": "INSERT SELECT UPDATE",
           "qr_codes": "INSERT SELECT UPDATE",
+          "security_notifications": "INSERT SELECT",
           "tables": "INSERT SELECT UPDATE",
           "user_credentials": "SELECT UPDATE",
           "user_sessions": "INSERT SELECT UPDATE",
@@ -852,11 +854,14 @@ describe('least privilege of the runtime role', () => {
     expect(result.rows).toEqual([
       // A-188: names of the platform administrators who changed the current venue.
       { name: 'audit_platform_actors', ...A },
+      // A-204: the delivery of security notifications (claim with a lease, mark sent).
+      { name: 'auth_claim_security_notifications', ...A },
       { name: 'auth_consume_reset_token', ...A },
       { name: 'auth_create_user', ...A },
       // A-192: a person turns their own optional second factor off.
       { name: 'auth_disable_mfa', ...A },
       { name: 'auth_find_user_by_email', ...A },
+      { name: 'auth_mark_security_notification_sent', ...A },
       { name: 'auth_resolve_session', ...A },
       { name: 'cleanup_expired_auth', ...W },
       { name: 'platform_create_venue', ...A },
@@ -1143,6 +1148,7 @@ describe('least privilege of the runtime role', () => {
       'tf_prevent_user_change',
       'tf_prevent_venue_change',
       'tf_qr_codes_before_update',
+      'tf_security_notifications_before_insert',
       'tf_set_updated_at',
       'tf_user_sessions_before_update',
       'tf_validate_venue_timezone',

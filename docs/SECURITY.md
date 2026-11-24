@@ -168,11 +168,29 @@ its inline snapshot test is the reviewed specification.
   means "not even the platform administrator"); in staging and production it
   must stay true. It never switches off verification for a user who has a
   factor.
-- **Accepted risk**: an owner's or manager's account is protected by the
-  password alone unless they turn the factor on; the owner sees the venue's
-  reports and staff, the manager its menu and orders. Mitigations: the
-  password policy, the per-account and per-IP lockouts, sessions ended on a
-  password change, the audit log.
+- **Accepted risk** (A-192, approved by the product owner 2026-11-24): an
+  owner's or manager's account is protected by the password alone unless
+  they turn the factor on; the owner sees the venue's reports and staff, the
+  manager its menu and orders. **To be decided again before more than 3
+  venues use TableFlow.** Controls:
+  - the password policy, the per-account and per-IP lockouts, sessions ended
+    on a password change, the audit log;
+  - (A-204) a constant, quiet reminder on every administration page,
+    "Zaštitite račun drugim faktorom", with a link to "Moj račun"; it blocks
+    nothing;
+  - (A-204) an e-mail to the owner or manager on a sign-in from a new device,
+    a changed password (in "Moj račun" or by a reset link), and a second
+    factor turned on or off. A device is new when no session of the person
+    within 30 days had the same kind of device and browser AND the same IP
+    HMAC; the raw IP is never stored. The mail says what happened, when
+    (Croatian time) and the general kind of device ("računalo, Chrome"),
+    never an IP address, a token or the user agent, and links "Nisam to bio
+    ja" to `/forgot-password` (a new password ends every session). It is
+    written in the transaction of the event (`security_notifications`, a
+    transactional outbox without address, IP or user agent) and sent by the
+    API after the commit; a sweep every minute retries what is left (5-minute
+    lease, at most 5 attempts, given up after a day, rows removed after 30
+    days). The mail provider is Q-17's (in tests the in-memory provider).
 - RFC 6238, SHA-1, 6 digits, 30 s, window of one step either side.
 - The secret is stored encrypted with AES-256-GCM (`MFA_ENCRYPTION_KEY`),
   bound to the user id as additional authenticated data: a ciphertext copied to

@@ -7,7 +7,7 @@ export interface EmailMessage {
   readonly subject: string;
   readonly text: string;
   /** What kind of mail this is; useful for provider-side categorisation and for tests. */
-  readonly kind: 'password_reset' | 'invitation';
+  readonly kind: 'password_reset' | 'invitation' | 'security_notice';
 }
 
 export interface EmailProvider {

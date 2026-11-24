@@ -554,7 +554,10 @@ export function totpCode(t: TestApp, secretBase32: string, stepOffset = 0): stri
 
 /** Extracts the token from the `#token=` fragment of the last mail sent to `address`. */
 export function tokenFromLastEmail(t: TestApp, address: string): string {
-  const message = t.emails.lastTo(address);
+  // The last mail WITH a token: a security notification (A-204) may come after it.
+  const message = t.emails.sent.findLast(
+    (sent) => sent.to === address && sent.kind !== 'security_notice',
+  );
   const match = message === undefined ? null : /#token=([A-Za-z0-9_-]{43})/.exec(message.text);
   if (match?.[1] === undefined) throw new Error(`No mail with a token was sent to ${address}`);
   return match[1];

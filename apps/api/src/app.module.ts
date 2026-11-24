@@ -57,6 +57,7 @@ import { S3StorageProvider } from './infra/storage/s3-storage-provider.ts';
 import type { StorageProvider } from './infra/storage/storage-provider.ts';
 import { AuthController } from './modules/auth/auth.controller.ts';
 import { AuthService } from './modules/auth/auth.service.ts';
+import { SecurityNotices } from './modules/auth/security-notices.service.ts';
 import { MfaService } from './modules/auth/mfa.service.ts';
 import { PasswordService } from './modules/auth/password.service.ts';
 import { SessionService } from './modules/auth/session.service.ts';
@@ -336,6 +337,7 @@ export class AppModule {
         SessionService,
         MfaService,
         AuthService,
+        SecurityNotices,
         VenuesService,
         MembersService,
         TablesService,

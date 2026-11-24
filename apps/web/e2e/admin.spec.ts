@@ -52,6 +52,13 @@ test.describe.serial('venue administration (manager)', () => {
     await expect(page).toHaveURL(/\/venues\/[0-9a-f-]{36}\/admin$/);
     await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
     await expect(page.getByText('Čekaju prihvaćanje')).toBeVisible();
+    // A-204: no second factor yet, so a quiet reminder that blocks nothing.
+    const reminder = page.getByTestId('mfa-reminder');
+    await expect(reminder).toContainText('Zaštitite račun drugim faktorom');
+    await expect(reminder.getByRole('link', { name: /Moj račun/ })).toHaveAttribute(
+      'href',
+      '/account',
+    );
     adminUrl = page.url();
     await expectAccessible(page);
   });

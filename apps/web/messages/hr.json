@@ -430,6 +430,10 @@
   },
   "admin": {
     "title": "Administracija",
+    "mfaReminder": {
+      "text": "Zaštitite račun drugim faktorom: uz lozinku traži se i kod s mobitela.",
+      "link": "Uključite ga u \"Moj račun\""
+    },
     "noAccess": "Za administraciju ovog lokala nemate ovlasti.",
     "nav": {
       "overview": "Pregled",

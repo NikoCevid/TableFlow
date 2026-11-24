@@ -300,6 +300,17 @@ venue's version in the same transaction as the change. The migration gives every
 existing venue version 1; a venue opened later has no row (version 0) until its
 menu first changes.
 
+### Security notifications (A-204)
+
+`20261124140000_security_notifications`: `security_notifications` (per user,
+`own_rows` RLS like every authentication table) holds the kind
+(`NEW_DEVICE`, `PASSWORD_CHANGED`, `MFA_ENABLED`, `MFA_DISABLED`), the device
+from a closed list (`computer/chrome`) and the time; never an address, an IP
+or a user agent. The runtime role inserts (with its event) and reads its own
+rows. `auth_claim_security_notifications(limit)` (a 5-minute lease, at most 5
+attempts, a day, removes rows older than 30 days) and
+`auth_mark_security_notification_sent(id)` deliver them.
+
 ### Notes (A-201 part 4)
 
 `20261124120000_order_notes_redaction`: a note can be removed, never changed.

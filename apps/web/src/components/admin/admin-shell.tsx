@@ -11,6 +11,7 @@ import { useStaffSession } from '../../lib/use-staff-session.ts';
 import { StaffAccount } from '../staff-shell.tsx';
 import { useErrorText } from '../error-text.tsx';
 import { ADMIN_ROUTES, AdminContext } from './admin-context.tsx';
+import { showsMfaReminder } from '../../lib/admin/mfa-reminder.ts';
 
 /**
  * The frame of every admin page (A-191 d): the AppShell as on the board, with
@@ -165,6 +166,12 @@ export function AdminShell({
           </ul>
         }
       >
+        {showsMfaReminder(membership.role, me.mfa) ? (
+          <Alert tone="info" live="none" className="mfa-reminder" data-testid="mfa-reminder">
+            <Icon name="info" /> {t('admin.mfaReminder.text')}{' '}
+            <Link href={ROUTES.account}>{t('admin.mfaReminder.link')}</Link>
+          </Alert>
+        ) : null}
         {children}
       </AppShell>
     </AdminContext.Provider>

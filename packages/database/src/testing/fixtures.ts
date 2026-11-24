@@ -366,5 +366,10 @@ export async function createAuthFixture(db: Queryable, userId: string): Promise<
      VALUES ($1, $2, $3, now() + interval '60 minutes')`,
     [f.resetTokenId, userId, f.resetTokenHash],
   );
+  // A-204: one security notification, waiting to be sent.
+  await db.query(
+    `INSERT INTO security_notifications (id, user_id, kind, device) VALUES ($1, $2, 'NEW_DEVICE', 'computer/chrome')`,
+    [uuidv7(), userId],
+  );
   return f;
 }

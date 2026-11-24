@@ -2175,6 +2175,44 @@ id)`, RESTRICT.
     redaction; a row in the old format replays without a second order.
   - `env.test.ts`: the validation rules above.
 
+- **A-204 Compensating controls of A-192** (requested by the product owner
+  2026-11-24; BUILT 2026-11-24). OWNER and MANAGER need no second factor
+  (A-192). In return:
+  1. _A reminder:_ every administration page shows OWNER and MANAGER without a
+     factor "Zaštitite račun drugim faktorom" with a link to "Moj račun". It is
+     quiet (no live region) and blocks nothing (`showsMfaReminder()`).
+  2. _E-mail on security events_, to an active OWNER or MANAGER of some venue:
+     a sign-in from a new device, a changed password (in "Moj račun" or by a
+     reset link), a second factor turned on or off.
+     - _New device:_ no session of the same person within 30 days with the
+       same kind of device and browser (`deviceOf()`: `computer|phone|tablet|other`
+       × seven browser families) AND the same IP HMAC. The raw IP is never
+       stored. A first sign-in counts as new.
+     - _The mail:_ what, when (Croatian time), the general kind of device
+       ("računalo, Chrome"), and "Nisam to bio ja" leading to
+       `/forgot-password`. Never an IP, a token, the user agent or a link that
+       acts by itself.
+     - _Delivery:_ written in the transaction of the event
+       (`security_notifications`, migration
+       `20261124140000_security_notifications`), so it exists exactly when the
+       event happened, and sent by the API after the commit through the
+       existing EmailProvider. A sweep every minute in the API retries what a
+       crash or a failed send left (a 5-minute lease, at most 5 attempts,
+       given up after a day; rows removed after 30 days). It is the API, not
+       the worker, because the API alone holds the mail provider and its SMTP
+       secret; the worker would need them too. Q-17 (the SMTP provider) stays
+       open; tests use the in-memory provider.
+  3. _SECURITY.md:_ the accepted risk lists these controls and when to decide
+     again (before more than 3 venues).
+
+  _Tests:_ `packages/database/test/security-notifications.test.ts` (own rows
+  only, born unsent, closed lists, no update or delete, the lease, attempts,
+  a day, 30 days, the worker has nothing); `apps/api/test/security-notices.test.ts`
+  (each event, owner and manager only, known and new devices, 30 days, the
+  stored row, no IP/user agent/token in the mail, a failed send retried once,
+  a request never waits for mail, the device families); web unit test and
+  e2e (the manager sees the reminder).
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP

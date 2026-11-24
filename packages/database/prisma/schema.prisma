@@ -168,6 +168,7 @@ model User {
   mfaFactor           MfaFactor?
   mfaRecoveryCodes    MfaRecoveryCode[]
   passwordResetTokens PasswordResetToken[] @relation("ResetTokenUser")
+  securityNotifications SecurityNotification[]
   floorPlanRevisions  FloorPlanRevision[]
   catalogCategories   CatalogCategory[]
   catalogImages       CatalogImage[]
@@ -1108,4 +1109,26 @@ model AnalyticsProduct {
   @@id([venueId, businessDate, productId])
   @@index([venueId, productId])
   @@map("analytics_products")
+}
+
+/// A-204: a security notification by e-mail, written with its event (a
+/// transactional outbox) and sent by the API. No address, IP, token or user
+/// agent: the kind, the general kind of device and the time.
+model SecurityNotification {
+  id         String    @id @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// NEW_DEVICE, PASSWORD_CHANGED, MFA_ENABLED or MFA_DISABLED.
+  kind       String
+  /// "<computer|phone|tablet|other>/<browser>", a closed list.
+  device     String
+  occurredAt DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  claimedAt  DateTime? @map("claimed_at") @db.Timestamptz(3)
+  attempts   Int       @default(0)
+  sentAt     DateTime? @map("sent_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId])
+  @@index([occurredAt], map: "security_notifications_pending_idx", where: raw("sent_at IS NULL"))
+  @@map("security_notifications")
 }

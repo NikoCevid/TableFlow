@@ -68,7 +68,7 @@ function defaultMatches(expectedDefault: ExpectedDefault, actual: string | null)
 }
 
 describe('parser sanity', () => {
-  it('found every model and enum of the Lite schema (40 tables)', () => {
+  it('found every model and enum of the Lite schema (41 tables)', () => {
     expect(expected.tables.map((table) => table.name).sort()).toEqual([
       'analytics_daily',
       'analytics_dirty_days',
@@ -102,6 +102,7 @@ describe('parser sanity', () => {
       'product_modifier_groups',
       'products',
       'qr_codes',
+      'security_notifications',
       'tables',
       'user_credentials',
       'user_sessions',
@@ -440,7 +441,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.indexes.map((index) => `${table.name}: ${describeIndex(index)}`))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(97);
+    expect(actual.length).toBe(99);
   });
 
   it('has exactly the modelled foreign keys: name, columns, target, actions', async () => {
@@ -506,7 +507,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.foreignKeys.map((key) => format(table.name, key)))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(59);
+    expect(actual.length).toBe(60);
   });
 
   it('there are no sequences: numbering uses counter tables, ids come from the application', async () => {

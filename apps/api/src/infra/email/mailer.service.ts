@@ -6,7 +6,32 @@ import {
   PLATFORM_LINK_TTL_HOURS,
 } from '@tableflow/shared';
 import { EMAIL_PROVIDER, ENV } from '../../common/tokens.ts';
+import { deviceLabel } from '../../modules/auth/device.ts';
 import type { EmailProvider } from './email-provider.ts';
+
+const SECURITY_SUBJECT = {
+  NEW_DEVICE: 'TableFlow: prijava s novog uređaja',
+  PASSWORD_CHANGED: 'TableFlow: lozinka je promijenjena',
+  MFA_ENABLED: 'TableFlow: drugi faktor je uključen',
+  MFA_DISABLED: 'TableFlow: drugi faktor je isključen',
+} as const;
+
+const SECURITY_EVENT = {
+  NEW_DEVICE: 'prijava s uređaja s kojeg se dosad niste prijavljivali',
+  PASSWORD_CHANGED: 'lozinka je promijenjena',
+  MFA_ENABLED: 'uključen je drugi faktor prijave',
+  MFA_DISABLED: 'isključen je drugi faktor prijave',
+} as const;
+
+/** "24. 11. 2026. 14:05", in the venues' time zone. */
+const ZAGREB_TIME = new Intl.DateTimeFormat('hr-HR', {
+  timeZone: 'Europe/Zagreb',
+  day: 'numeric',
+  month: 'numeric',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 /**
  * Renders transactional mail (Croatian, the product's primary language) and
@@ -73,6 +98,40 @@ export class Mailer {
         this.invitationLink(token),
         '',
         'Ako ne očekujete ovu pozivnicu, zanemarite poruku.',
+      ].join('\n'),
+    });
+  }
+
+  /** Where "Nisam to bio ja" leads: asking for a new password (A-204). */
+  notMeLink(): string {
+    return `${this.env.webOrigin}/forgot-password`;
+  }
+
+  /**
+   * A security notification (A-204): what happened, when, and the general kind
+   * of device. Never an IP address, a token or the user agent.
+   */
+  sendSecurityNotice(
+    to: string,
+    kind: keyof typeof SECURITY_SUBJECT,
+    device: string,
+    occurredAt: Date,
+  ): Promise<void> {
+    return this.provider.send({
+      to,
+      kind: 'security_notice',
+      subject: SECURITY_SUBJECT[kind],
+      text: [
+        `Na vašem TableFlow računu: ${SECURITY_EVENT[kind]}.`,
+        '',
+        `Vrijeme: ${ZAGREB_TIME.format(occurredAt)} (po hrvatskom vremenu)`,
+        `Uređaj: ${deviceLabel(device)}`,
+        '',
+        'Ako ste to bili vi, ne trebate ništa učiniti.',
+        '',
+        'Nisam to bio ja: zatražite novu lozinku ovdje, odmah:',
+        this.notMeLink(),
+        'Nova lozinka odjavljuje sve dosadašnje prijave. Javite se i vlasniku lokala.',
       ].join('\n'),
     });
   }

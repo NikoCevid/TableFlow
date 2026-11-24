@@ -27,6 +27,7 @@ import {
   mfaKeyring,
   sqlStateOf,
 } from '@tableflow/database';
+import { SecurityNotices } from './security-notices.service.ts';
 import { SessionService } from './session.service.ts';
 
 export interface MfaEnrollment {
@@ -50,6 +51,7 @@ export class MfaService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(ENV) env: Env,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(SecurityNotices) private readonly notices: SecurityNotices,
   ) {
     this.key = mfaKeyring(env.mfaEncryptionKey, env.mfaPreviousEncryptionKeys);
   }
@@ -158,6 +160,7 @@ export class MfaService {
         entityId: session.userId,
         meta,
       });
+      await this.notices.enqueue(tx, session.userId, 'MFA_ENABLED', meta, this.clock.now());
       return true;
     });
 
@@ -165,6 +168,7 @@ export class MfaService {
       await this.recordFailure(session, 'enrollment_code', false, meta);
       throw new AppError('MFA_INVALID_CODE');
     }
+    this.notices.deliverSoon();
     return recoveryCodes;
   }
 
@@ -256,6 +260,7 @@ export class MfaService {
           after: { recovery_codes_removed: codes, other_sessions_revoked: revoked },
           meta,
         });
+        await this.notices.enqueue(tx, session.userId, 'MFA_DISABLED', meta, this.clock.now());
         return true;
       });
     } catch (error) {
@@ -272,6 +277,7 @@ export class MfaService {
       await this.recordFailure(session, 'disable_code', attempt.lockedNow, meta);
       throw new AppError('MFA_INVALID_CODE');
     }
+    this.notices.deliverSoon();
   }
 
   /** One atomic UPDATE, the same shape as the password attempt reservation. */

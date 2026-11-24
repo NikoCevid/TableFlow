@@ -25,6 +25,7 @@ import { AuditService } from '../../infra/audit/audit.service.ts';
 import { BackgroundTasks } from '../../infra/background-tasks.service.ts';
 import { Db, type InvitationRow } from '../../infra/db/db.service.ts';
 import { Mailer } from '../../infra/email/mailer.service.ts';
+import { SecurityNotices } from './security-notices.service.ts';
 import { MfaService } from './mfa.service.ts';
 import { PasswordService } from './password.service.ts';
 import { RealtimeService } from '../realtime/realtime.service.ts';
@@ -84,6 +85,7 @@ export class AuthService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(RealtimeService) private readonly realtime: RealtimeService,
     @Inject(MfaService) private readonly mfa: MfaService,
+    @Inject(SecurityNotices) private readonly notices: SecurityNotices,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -147,6 +149,10 @@ export class AuthService {
       if (cleared.count !== 1) return undefined;
 
       const created = await this.sessions.create(tx, user.user_id, meta);
+      // A-204: an OWNER or MANAGER is told of a sign-in from a new device.
+      if (await this.notices.isNewDevice(tx, user.user_id, created.sessionId, meta, now)) {
+        await this.notices.enqueue(tx, user.user_id, 'NEW_DEVICE', meta, now);
+      }
       await this.audit.record(tx, {
         actorType: 'STAFF',
         actorUserId: user.user_id,
@@ -161,6 +167,7 @@ export class AuthService {
       await this.recordLoginFailure(user.user_id, 'credentials_changed', false, meta);
       throw new AppError('INVALID_CREDENTIALS');
     }
+    this.notices.deliverSoon();
 
     return { session, me: await this.meForToken(session.token) };
   }
@@ -340,10 +347,12 @@ export class AuthService {
         after: { other_sessions_revoked: revoked },
         meta,
       });
+      await this.notices.enqueue(tx, session.userId, 'PASSWORD_CHANGED', meta, this.clock.now());
       return true;
     });
     // Changed by a concurrent request in the meantime: the verified password is no longer current.
     if (!changed) throw new AppError('INVALID_CREDENTIALS');
+    this.notices.deliverSoon();
     this.realtime.endUserSessions(session.userId, session.sessionId);
   }
 
@@ -483,8 +492,10 @@ export class AuthService {
         after: { sessions_revoked: revoked },
         meta,
       });
+      await this.notices.enqueue(tx, userId, 'PASSWORD_CHANGED', meta, this.clock.now());
       return userId;
     });
+    this.notices.deliverSoon();
     this.realtime.endUserSessions(resetUserId);
   }
 
