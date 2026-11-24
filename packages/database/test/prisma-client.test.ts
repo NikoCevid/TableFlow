@@ -313,7 +313,14 @@ describe('compare-and-swap through Prisma', () => {
     expect(await update({ status: 'READY', version: { increment: 1 } })).toBe(
       E.INVALID_ORDER_TRANSITION,
     );
-    expect(await update({ totalGross: 1, version: { increment: 1 } })).toBe(E.IMMUTABLE_COLUMN);
+    // A-201 part 4: the runtime role holds UPDATE on the workflow columns only;
+    // the amounts cannot even be named (the trigger, TF002, is the second line).
+    expect(await update({ totalGross: 1, version: { increment: 1 } })).toBe(
+      E.INSUFFICIENT_PRIVILEGE,
+    );
+    expect(await update({ guestNote: null, version: { increment: 1 } })).toBe(
+      E.INSUFFICIENT_PRIVILEGE,
+    );
     expect(await update({ status: 'CONFIRMED', version: { increment: 1 } })).toBe('no error');
     expect(await update({ status: 'CANCELLED', version: { increment: 1 } })).toBe(
       E.CANCEL_REASON_REQUIRED,

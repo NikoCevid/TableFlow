@@ -68,7 +68,7 @@ function defaultMatches(expectedDefault: ExpectedDefault, actual: string | null)
 }
 
 describe('parser sanity', () => {
-  it('found every model and enum of the Lite schema (39 tables)', () => {
+  it('found every model and enum of the Lite schema (40 tables)', () => {
     expect(expected.tables.map((table) => table.name).sort()).toEqual([
       'analytics_daily',
       'analytics_dirty_days',
@@ -92,6 +92,7 @@ describe('parser sanity', () => {
       'modifiers',
       'order_escalations',
       'order_item_modifiers',
+      'order_item_notes',
       'order_items',
       'order_number_counters',
       'order_status_history',
@@ -439,7 +440,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.indexes.map((index) => `${table.name}: ${describeIndex(index)}`))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(94);
+    expect(actual.length).toBe(97);
   });
 
   it('has exactly the modelled foreign keys: name, columns, target, actions', async () => {
@@ -505,7 +506,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.foreignKeys.map((key) => format(table.name, key)))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(58);
+    expect(actual.length).toBe(59);
   });
 
   it('there are no sequences: numbering uses counter tables, ids come from the application', async () => {
@@ -520,7 +521,7 @@ describe('the migrated database matches schema.prisma', () => {
     const tenantTables = expected.tables
       .filter((table) => table.columns.some((column) => column.name === 'venue_id'))
       .map((table) => table.name);
-    expect(tenantTables).toHaveLength(29);
+    expect(tenantTables).toHaveLength(30);
     const result = await db.owner.query<{ name: string }>(
       `SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity

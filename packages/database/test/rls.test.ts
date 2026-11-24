@@ -44,6 +44,7 @@ const TENANT_TABLES = [
   'product_modifier_groups',
   'orders',
   'order_items',
+  'order_item_notes',
   'order_item_modifiers',
   'order_status_history',
   'idempotency_keys',
@@ -106,6 +107,10 @@ async function populate(f: VenueFixture): Promise<string> {
       `INSERT INTO order_item_modifiers (id, venue_id, order_item_id, modifier_id, name_snapshot, price_delta_gross)
        VALUES ($1, $2, $3, $4, 'Zobeno mlijeko', 30)`,
       [uuidv7(), f.venueId, itemId, f.modifierId],
+    );
+    await client.query(
+      `INSERT INTO order_item_notes (id, venue_id, order_item_id, note) VALUES ($1, $2, $3, 'Bez šećera')`,
+      [uuidv7(), f.venueId, itemId],
     );
     await client.query(
       `INSERT INTO order_status_history (id, venue_id, order_id, to_status, actor_type, actor_guest_session_id)
@@ -781,10 +786,11 @@ describe('least privilege of the runtime role', () => {
           "modifiers": "INSERT SELECT UPDATE",
           "order_escalations": "SELECT",
           "order_item_modifiers": "INSERT SELECT",
+          "order_item_notes": "INSERT SELECT",
           "order_items": "INSERT SELECT",
           "order_number_counters": "INSERT SELECT UPDATE",
           "order_status_history": "INSERT SELECT",
-          "orders": "INSERT SELECT UPDATE",
+          "orders": "INSERT SELECT",
           "outbox_events": "DELETE INSERT SELECT UPDATE",
           "password_reset_tokens": "INSERT SELECT UPDATE",
           "product_modifier_groups": "INSERT SELECT UPDATE",
@@ -802,16 +808,20 @@ describe('least privilege of the runtime role', () => {
       `);
   });
 
-  it('column-level UPDATE on users and venues is exactly the approved list', async () => {
+  it('column-level UPDATE on users, venues and orders is exactly the approved list', async () => {
     const result = await db.owner.query<{ table_name: string; columns: string }>(`
       SELECT table_name, string_agg(column_name, ' ' ORDER BY column_name) AS columns
       FROM information_schema.column_privileges
       WHERE grantee = 'tableflow_app' AND table_schema = 'public' AND privilege_type = 'UPDATE'
-        AND table_name IN ('users', 'venues')
+        AND table_name IN ('users', 'venues', 'orders')
       GROUP BY table_name ORDER BY table_name`);
+    // REVIEWED (A-201 part 4): on orders exactly what a transition, an
+    // acknowledgement and an AUTO acceptance set. Never guest_note, the
+    // redaction columns, the amounts or the placement.
     expect(Object.fromEntries(result.rows.map((row) => [row.table_name, row.columns])))
       .toMatchInlineSnapshot(`
         {
+          "orders": "acknowledged_at acknowledged_by_user_id cancel_reason cancel_reason_code status updated_at version",
           "users": "name updated_at",
           "venues": "acceptance_mode address business_day_cutoff_minutes city contact_email contact_phone guest_session_ttl_minutes legal_name name oib ordering_enabled postal_code timezone unacknowledged_alert_seconds updated_at version",
         }
@@ -855,6 +865,8 @@ describe('least privilege of the runtime role', () => {
       { name: 'platform_list_venues', ...A },
       // A-188: the console's list, with table counts and whether a plan is published.
       { name: 'platform_venue_directory', ...A },
+      // A-201 part 4: removes the notes of one order of the current venue, on request.
+      { name: 'redact_order_notes', ...A },
       { name: 'resolve_guest_session', ...A },
       { name: 'resolve_invitation', ...A },
       { name: 'resolve_qr_token', ...A },
@@ -890,6 +902,8 @@ describe('least privilege of the runtime role', () => {
       { name: 'worker_outbox_backlog', ...W },
       { name: 'worker_outbox_claim', ...W },
       { name: 'worker_outbox_mark_published', ...W },
+      // A-201 part 4: the retention of notes.
+      { name: 'worker_redact_order_notes', ...W },
     ]);
   });
 
@@ -1120,6 +1134,7 @@ describe('least privilege of the runtime role', () => {
       'tf_is_valid_i18n',
       'tf_media_assets_before_insert',
       'tf_mfa_factors_before_update',
+      'tf_order_item_notes_guard',
       'tf_order_transition_allowed',
       'tf_orders_before_update',
       'tf_prevent_group_change',

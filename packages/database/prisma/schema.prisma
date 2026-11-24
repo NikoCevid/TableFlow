@@ -690,6 +690,10 @@ model Order {
   updatedAt            DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// What the guest is told (A-201): one of CANCEL_REASON_CODES; null on older cancellations.
   cancelReasonCode     String?     @map("cancel_reason_code")
+  /// When every note of the order was removed (A-201 part 4); then guest_note is null.
+  notesRedactedAt      DateTime?   @map("notes_redacted_at") @db.Timestamptz(3)
+  /// RETENTION or GUEST_REQUEST.
+  notesRedactionReason String?     @map("notes_redaction_reason")
 
   venue          Venue                @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   table          Table                @relation(fields: [venueId, tableId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -712,6 +716,8 @@ model Order {
   @@index([venueId, id], map: "orders_board_unattended_idx", where: raw("((status = 'PENDING'::order_status) OR (acknowledged_at IS NULL)) AND (status <> ALL (ARRAY['DELIVERED'::order_status, 'CANCELLED'::order_status]))"))
   /// The board's list: accepted orders by their last change.
   @@index([venueId, updatedAt], map: "orders_board_accepted_idx", where: raw("status = ANY (ARRAY['CONFIRMED'::order_status, 'IN_PREPARATION'::order_status, 'READY'::order_status])"))
+  /// The note retention scan: orders that still have a note of their own.
+  @@index([createdAt], map: "orders_guest_note_created_at_idx", where: raw("guest_note IS NOT NULL"))
   @@map("orders")
 }
 
@@ -749,11 +755,32 @@ model OrderItem {
   order     Order               @relation(fields: [venueId, orderId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   product   Product             @relation(fields: [venueId, productId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   modifiers OrderItemModifier[]
+  note      OrderItemNote?
 
   @@unique([venueId, id])
   @@index([venueId, orderId])
   @@index([venueId, productId])
   @@map("order_items")
+}
+
+/// The guest's note on one line (A-201 parts 2 and 4). Not in order_items,
+/// which is append-only: a note can be redacted (note -> NULL, once), never
+/// edited or deleted (trigger order_item_notes_guard).
+model OrderItemNote {
+  id              String    @id @db.Uuid
+  venueId         String    @map("venue_id") @db.Uuid
+  orderItemId     String    @map("order_item_id") @db.Uuid
+  note            String?
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  redactedAt      DateTime? @map("redacted_at") @db.Timestamptz(3)
+  /// RETENTION or GUEST_REQUEST.
+  redactionReason String?   @map("redaction_reason")
+
+  orderItem OrderItem @relation(fields: [venueId, orderItemId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([venueId, orderItemId])
+  @@index([createdAt], map: "order_item_notes_created_at_idx", where: raw("note IS NOT NULL"))
+  @@map("order_item_notes")
 }
 
 /// Append-only.
