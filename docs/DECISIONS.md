@@ -1344,8 +1344,12 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   of an order does not carry it; a rejection and a cancellation both read
   "Otkazano").
 - **A-192 A second factor is required only of platform administrators**
-  (the product owner's decision; **changes specification 7.4**, which required
-  it of OWNER and MANAGER too). Owners, managers, waiters and the kitchen sign
+  (the product owner's decision of 2026-11-10; **APPROVED by the product
+  owner, 2026-11-24**; **changes specification 7.4**, which required it of
+  OWNER and MANAGER too). _Why:_ less friction for the owners of the pilot;
+  the venues are set up by a platform administrator, whose factor stays
+  required. **To be decided again before more than 3 venues use TableFlow.**
+  Compensating controls: A-204. Owners, managers, waiters and the kitchen sign
   in with e-mail and password; there is no step to set up a factor at the first
   sign-in or after accepting an invitation. A factor stays available to
   everyone as an option in "Moj račun": turned on with the usual enrolment
