@@ -2232,5 +2232,9 @@ either absent (Lite) or explicitly marked as unvalidated.
 - **Sub-processors of phase 13**: the SMTP provider (A-170) and, if enabled,
   the error tracker and the tracing backend (A-174): DPAs, EU location.
 - **Pseudonymisation as erasure** for staff (A-175, docs/PRIVACY.md).
+- **Retention of order notes** (`ORDER_NOTE_RETENTION_DAYS`, 30 days by
+  default, A-201): the period, the lawful basis for keeping a note that may
+  name an allergy (health data, Art. 9) that long, and the database backups
+  (PITR), which keep a removed note until they expire.
 - **Retention period of guest session data** (`GUEST_SESSION_RETENTION_DAYS`,
   30 days by default, A-112) and of published realtime events.
