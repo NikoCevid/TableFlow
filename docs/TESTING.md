@@ -130,6 +130,11 @@ A new test that needs "now" asks the service that keeps the time.
   (`DROP DATABASE` waiting while the other suites create and drop theirs).
   It passes alone and in the next full runs. Not changed; if it fails, run
   the suite again, and look into it if it fails twice in a row.
+- `packages/api-client/src/fresh.test.ts` "src/schema.ts is generated from
+  the current openapi.json" (noted 2026-11-25): it ran into vitest's default
+  5 s timeout once under the full `pnpm check` (it runs the generator, about
+  2.4 s alone). Not a stale schema: it passed alone and in the next full run.
+  Not changed; if it fails again, give it a longer timeout.
 - RESOLVED 2026-11-24: `apps/api/test/realtime.test.ts` "the periodic
   re-check ends what changed without the API (expiry, database changes)"
   (noted 2026-11-24, A-203). **The cause was in the application**:
