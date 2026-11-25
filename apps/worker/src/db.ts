@@ -139,6 +139,15 @@ export class WorkerDb {
     return Number(result.rows[0]?.n ?? 0);
   }
 
+  /** One batch of the security notifications' retention (30 days after the event, A-204). */
+  async cleanupSecurityNotifications(batch: number): Promise<number> {
+    const result = await this.pool.query<{ n: string }>(
+      'SELECT cleanup_security_notifications($1) AS n',
+      [batch],
+    );
+    return Number(result.rows[0]?.n ?? 0);
+  }
+
   /** One batch of the note retention (worker_redact_order_notes()): what it did per venue. */
   async redactOrderNotes(
     retentionDays: number,

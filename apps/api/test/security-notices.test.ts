@@ -1,5 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createPrismaClient } from '@tableflow/database';
+import { uuidv7 } from '@tableflow/shared';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LOGGER } from '../src/common/tokens.ts';
+import { BackgroundTasks } from '../src/infra/background-tasks.service.ts';
+import { Db } from '../src/infra/db/db.service.ts';
 import type { EmailMessage } from '../src/infra/email/email-provider.ts';
+import { Mailer } from '../src/infra/email/mailer.service.ts';
+import type { AppLogger } from '../src/infra/logging/logger.ts';
 import { deviceLabel, deviceOf } from '../src/modules/auth/device.ts';
 import { SecurityNotices } from '../src/modules/auth/security-notices.service.ts';
 import {
@@ -10,6 +17,7 @@ import {
   WEB_ORIGIN,
   browser,
   createTestApp,
+  createUser,
   createVenue,
   totpCode,
 } from './support/harness.ts';
@@ -219,6 +227,122 @@ describe('delivery', () => {
     expect(await service.deliver()).toBe(1);
     expect(await service.deliver()).toBe(0);
     expect(notices(email)).toHaveLength(1);
+  });
+
+  it('two API instances sending at once: 20 notifications, exactly 20 mails, each once', async () => {
+    // Each instance with its own connection pool, as two API processes have.
+    const pool = createPrismaClient({ connectionString: t.db.appUrl, maxConnections: 5 });
+    const instance = (db: Db) =>
+      new SecurityNotices(
+        db,
+        t.app.get(Mailer),
+        t.app.get(BackgroundTasks),
+        t.app.get<symbol, AppLogger>(LOGGER),
+      );
+    const one = instance(t.app.get(Db));
+    const two = instance(new Db(pool));
+    // The app's own minute sweep would be a third sender: paused here.
+    const app = t.app.get(SecurityNotices);
+    app.onModuleDestroy();
+
+    await t.db.owner.query('DELETE FROM security_notifications');
+    const people: string[] = [];
+    for (let i = 0; i < 20; i += 1) {
+      const user = await createUser(t, `parallel${String(i)}-${String(counter)}@example.test`);
+      people.push(user.email);
+      await t.db.owner.query(
+        `INSERT INTO security_notifications (id, user_id, kind, device) VALUES ($1, $2, 'NEW_DEVICE', 'phone/safari')`,
+        [uuidv7(), user.id],
+      );
+    }
+
+    // A barrier: the first send waits until the other instance is sending too,
+    // so both are provably at work at the same time (no timing involved).
+    let inFlight = 0;
+    let bothSending: () => void = () => undefined;
+    const barrier = new Promise<void>((resolve) => {
+      bothSending = resolve;
+    });
+    const send = t.emails.send.bind(t.emails);
+    const spy = vi.spyOn(t.emails, 'send').mockImplementation(async (message) => {
+      inFlight += 1;
+      if (inFlight === 2) bothSending();
+      await barrier;
+      await send(message);
+      inFlight -= 1;
+    });
+    try {
+      t.emails.clear();
+      const [byOne, byTwo] = await Promise.all([one.deliver(), two.deliver()]);
+      expect(byOne + byTwo).toBe(20);
+      expect(byOne).toBeGreaterThan(0);
+      expect(byTwo).toBeGreaterThan(0);
+      const mailed = t.emails.sent
+        .filter((message) => message.kind === 'security_notice')
+        .map((message) => message.to);
+      expect(mailed).toHaveLength(20);
+      expect(new Set(mailed).size).toBe(20);
+      expect([...mailed].sort()).toEqual([...people].sort());
+      // Every row sent once, on its first attempt.
+      const rows = await t.db.owner.query<{ sent: boolean; attempts: number }>(
+        'SELECT sent_at IS NOT NULL AS sent, attempts FROM security_notifications',
+      );
+      expect(rows.rows).toHaveLength(20);
+      expect(rows.rows.every((row) => row.sent && row.attempts === 1)).toBe(true);
+      // Nothing left for either.
+      expect(await one.deliver()).toBe(0);
+      expect(await two.deliver()).toBe(0);
+    } finally {
+      spy.mockRestore();
+      app.onModuleInit();
+      await pool.$disconnect();
+    }
+  });
+
+  it('only after the commit: a rolled-back event never sends a mail', async () => {
+    const service = t.app.get(SecurityNotices);
+    const db = t.app.get(Db);
+    await t.db.owner.query('DELETE FROM security_notifications');
+    t.emails.clear();
+    await expect(
+      db.run({ userId: venue.owner.id }, async (tx) => {
+        expect(
+          await service.enqueue(
+            tx,
+            venue.owner.id,
+            'PASSWORD_CHANGED',
+            { userAgent: null },
+            new Date(),
+          ),
+        ).toBe(true);
+        // While the event's transaction is open, delivery does not see it.
+        expect(await service.deliver()).toBe(0);
+        throw new Error('the event fails after the notification was written');
+      }),
+    ).rejects.toThrow('the event fails');
+    // Rolled back: nothing to send, ever.
+    expect(await service.deliver()).toBe(0);
+    await t.drain();
+    expect(notices(venue.owner.email)).toEqual([]);
+    const rows = await t.db.owner.query('SELECT 1 FROM security_notifications');
+    expect(rows.rowCount).toBe(0);
+  });
+
+  it('a row holds only what the mail needs: no address, IP, token, password or user agent', async () => {
+    const columns = await t.db.owner.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+        WHERE table_name = 'security_notifications' ORDER BY ordinal_position`,
+    );
+    expect(columns.rows.map((row) => row.column_name)).toEqual([
+      'id',
+      'user_id',
+      'kind',
+      'device',
+      'occurred_at',
+      'claimed_at',
+      'attempts',
+      'sent_at',
+    ]);
   });
 
   it('a request never waits for, nor fails with, the mail', async () => {

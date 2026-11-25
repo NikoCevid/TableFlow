@@ -2213,7 +2213,8 @@ id)`, RESTRICT.
        event happened, and sent by the API after the commit through the
        existing EmailProvider. A sweep every minute in the API retries what a
        crash or a failed send left (a 5-minute lease, at most 5 attempts,
-       given up after a day; rows removed after 30 days). It is the API, not
+       given up after a day; rows removed 30 days after the event by the
+       worker's cleanup, see the addendum below). It is the API, not
        the worker, because the API alone holds the mail provider and its SMTP
        secret; the worker would need them too. Q-17 (the SMTP provider) stays
        open; tests use the in-memory provider.
@@ -2227,6 +2228,35 @@ id)`, RESTRICT.
   stored row, no IP/user agent/token in the mail, a failed send retried once,
   a request never waits for mail, the device families); web unit test and
   e2e (the manager sees the reminder).
+
+  _Addendum 2026-11-25, several API instances_ (requested by the product
+  owner). Checked and proven by test:
+  - _No mail twice:_ the claim selects with `FOR UPDATE SKIP LOCKED` and
+    leases the row for 5 minutes. **Fixed:** the API claimed 50 at a time and
+    sent them one after another; one send to a slow SMTP server can take
+    about 2 minutes (3 attempts of ~40 s, 6 s of pauses), so a batch could
+    outlast its lease and a second instance would claim and send the rest
+    again. It now claims ONE row right before sending it; the lease only has
+    to outlast one send. A send that still ends after its lease is logged as
+    a warning ("may have been sent twice"). What remains is at least once in
+    one case only: the process dies after the SMTP server accepted the mail
+    and before it is marked sent; it is then sent again after the lease.
+  - _Only after the commit:_ the row is written in the event's transaction,
+    and delivery runs in its own transaction after it, reading only committed
+    rows. A rolled-back event leaves no row, so no mail.
+  - _Only what is needed:_ id, user, kind, device (closed list), time, claim,
+    attempts, sent. No address (read at sending), password, token, IP or user
+    agent.
+  - _Retention:_ 30 days after the event, sent or not. **Moved** into the
+    worker's existing `cleanup` job (`cleanup_security_notifications()`,
+    worker only, migration `20261125120000_security_notifications_cleanup`;
+    the result reports `securityNotifications`); the claim no longer deletes.
+    _Tests:_ two `SecurityNotices` instances, each with its own connection
+    pool, deliver 20 notifications at once (a barrier makes sure both are
+    sending at the same time): exactly 20 mails to 20 addresses, each row sent
+    on its first attempt (passed 10 of 10 repeats); a notification written in a
+    transaction that rolls back is never sent, not even while it is open; the
+    row's columns; the worker's cleanup removes rows past 30 days, in batches.
 
 ### Configuration
 

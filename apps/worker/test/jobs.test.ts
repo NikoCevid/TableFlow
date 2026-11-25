@@ -68,7 +68,7 @@ describe('maintenance jobs', () => {
     expect(await jobs.run('escalate')).toEqual({ escalated: 0 });
   });
 
-  it('cleanup: retention of sessions, keys, published events and auth data, with counts', async () => {
+  it('cleanup: retention of sessions, keys, published events, security notifications and auth data, with counts', async () => {
     const a = await venue();
     const oldSession = uuidv7();
     await db.owner.query(
@@ -81,9 +81,24 @@ describe('maintenance jobs', () => {
        VALUES ($1, $2, $3, $4, $5, now() - interval '3 days', now() - interval '2 days')`,
       [uuidv7(), a.venueId, `guest_order:${uuidv7()}`, randomUUID(), randomTokenHash()],
     );
+    // A-204: one security notification past its 30 days, one within them.
+    const oldNotice = uuidv7();
+    const newNotice = uuidv7();
+    await db.owner.query(
+      `INSERT INTO security_notifications (id, user_id, kind, device, occurred_at)
+       VALUES ($1, $3, 'NEW_DEVICE', 'phone/safari', now() - interval '31 days'),
+              ($2, $3, 'NEW_DEVICE', 'phone/safari', now() - interval '29 days')`,
+      [oldNotice, newNotice, a.ownerUserId],
+    );
     const log = capturedLogger();
     const result = await new MaintenanceJobs(workerDb, log.logger, ENV).run('cleanup');
     expect(result.deletedSessions).toBeGreaterThanOrEqual(1);
+    expect(result.securityNotifications).toBeGreaterThanOrEqual(1);
+    const notices = await db.owner.query<{ id: string }>(
+      'SELECT id FROM security_notifications WHERE id = ANY($1::uuid[])',
+      [[oldNotice, newNotice]],
+    );
+    expect(notices.rows.map((row) => row.id)).toEqual([newNotice]);
     expect(result.idempotencyKeys).toBeGreaterThanOrEqual(1);
     expect(result).toHaveProperty('outboxEvents');
     expect(result).toHaveProperty('authSessions');

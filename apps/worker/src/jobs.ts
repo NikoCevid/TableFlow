@@ -85,12 +85,16 @@ export class MaintenanceJobs {
     return { escalated };
   }
 
-  /** Retention: guest sessions, idempotency keys, published outbox events, expired auth data. */
+  /**
+   * Retention: guest sessions, idempotency keys, published outbox events,
+   * security notifications (30 days after the event, A-204), expired auth data.
+   */
   async cleanup(): Promise<JobResult> {
     let deletedSessions = 0;
     let anonymisedSessions = 0;
     let idempotencyKeys = 0;
     let outboxEvents = 0;
+    let securityNotifications = 0;
     for (let round = 0; round < MAX_CLEANUP_ROUNDS; round += 1) {
       const sessions = await this.db.cleanupGuestSessions(
         this.env.guestSessionRetentionDays,
@@ -98,11 +102,13 @@ export class MaintenanceJobs {
       );
       const keys = await this.db.cleanupIdempotencyKeys(CLEANUP_BATCH);
       const events = await this.db.cleanupOutbox(this.env.outboxRetentionHours, CLEANUP_BATCH);
+      const notices = await this.db.cleanupSecurityNotifications(CLEANUP_BATCH);
       deletedSessions += sessions.deleted;
       anonymisedSessions += sessions.anonymised;
       idempotencyKeys += keys;
       outboxEvents += events;
-      const busy = [sessions.deleted, sessions.anonymised, keys, events].some(
+      securityNotifications += notices;
+      const busy = [sessions.deleted, sessions.anonymised, keys, events, notices].some(
         (count) => count >= CLEANUP_BATCH,
       );
       if (!busy) break;
@@ -113,6 +119,7 @@ export class MaintenanceJobs {
       anonymisedSessions,
       idempotencyKeys,
       outboxEvents,
+      securityNotifications,
       authSessions: auth.sessions,
       resetTokens: auth.resetTokens,
     };

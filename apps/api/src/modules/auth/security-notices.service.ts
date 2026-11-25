@@ -15,7 +15,16 @@ export type SecurityNoticeKind = 'NEW_DEVICE' | 'PASSWORD_CHANGED' | 'MFA_ENABLE
 export const KNOWN_DEVICE_DAYS = 30;
 /** How often leftovers (a crash, a failed delivery) are swept. */
 export const SECURITY_NOTICE_SWEEP_MS = 60_000;
-const CLAIM_BATCH = 50;
+/**
+ * The claim's lease (auth_claim_security_notifications). A row is claimed
+ * ONE at a time, right before it is sent: the lease only has to outlast one
+ * send (SMTP: at most 3 attempts of ~40 s each plus 6 s of pauses, about
+ * 2 minutes), never a whole batch. A batch of 50 sent one after another could
+ * outlast it, and another instance would then claim and send the same rows.
+ */
+export const SECURITY_NOTICE_LEASE_MS = 5 * 60_000;
+/** Upper bound of claims per run, so one run cannot go on forever. */
+const MAX_PER_RUN = 500;
 
 /**
  * Security notifications by e-mail for OWNER and MANAGER (A-204, the
@@ -113,10 +122,17 @@ export class SecurityNotices implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /** Sends every pending notification it can claim. Answers how many were sent. */
+  /**
+   * Sends every pending notification it can claim, one claim per send. Safe
+   * with any number of API instances: the claim takes a row with FOR UPDATE
+   * SKIP LOCKED and leases it, so two instances never hold the same row; it
+   * reads only committed rows, so an event that rolled back sends nothing.
+   * Answers how many were sent.
+   */
   async deliver(): Promise<number> {
     let sent = 0;
-    for (;;) {
+    for (let round = 0; round < MAX_PER_RUN; round += 1) {
+      const claimedAt = Date.now();
       const claimed = await this.db.run(
         {},
         (tx) =>
@@ -128,7 +144,7 @@ export class SecurityNotices implements OnModuleInit, OnModuleDestroy {
               device: string;
               occurred_at: Date;
             }[]
-          >`SELECT id, email, kind, device, occurred_at FROM auth_claim_security_notifications(${CLAIM_BATCH}::integer)`,
+          >`SELECT id, email, kind, device, occurred_at FROM auth_claim_security_notifications(1)`,
       );
       for (const notice of claimed) {
         try {
@@ -138,6 +154,14 @@ export class SecurityNotices implements OnModuleInit, OnModuleDestroy {
             notice.device,
             notice.occurred_at,
           );
+          if (Date.now() - claimedAt >= SECURITY_NOTICE_LEASE_MS) {
+            // Should not happen (one send is far shorter); if it does, another
+            // instance may have sent it as well.
+            this.logger.warn(
+              { notification: notice.id, kind: notice.kind },
+              'security notification sent after its lease ended; it may have been sent twice',
+            );
+          }
           await this.db.run(
             {},
             (tx) => tx.$queryRaw`SELECT auth_mark_security_notification_sent(${notice.id}::uuid)`,
@@ -152,7 +176,10 @@ export class SecurityNotices implements OnModuleInit, OnModuleDestroy {
           );
         }
       }
-      if (claimed.length < CLAIM_BATCH) return sent;
+      // Nothing claimable (or the claimed row's user is no longer active):
+      // done; the sweep comes back within a minute.
+      if (claimed.length === 0) return sent;
     }
+    return sent;
   }
 }

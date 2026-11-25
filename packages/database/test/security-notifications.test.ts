@@ -14,7 +14,8 @@ import {
 /**
  * A-204: security notifications are written with their event by the runtime
  * role (its user's own rows only), and delivered at least once through two
- * SECURITY DEFINER functions with a lease.
+ * SECURITY DEFINER functions with a lease. Kept 30 days after the event,
+ * removed by the worker's cleanup.
  */
 
 let db: TestDatabase;
@@ -116,7 +117,7 @@ describe('writing a notification (runtime role)', () => {
     }
   });
 
-  it('the worker reaches neither the table nor the functions', async () => {
+  it('the worker reaches neither the table nor the delivery, only the cleanup', async () => {
     for (const sql of [
       'SELECT * FROM security_notifications',
       'SELECT * FROM auth_claim_security_notifications(1)',
@@ -124,6 +125,9 @@ describe('writing a notification (runtime role)', () => {
     ]) {
       expect(await sqlStateOfRejection(db.worker.query(sql)), sql).toBe(PERMISSION_DENIED);
     }
+    expect(
+      await sqlStateOfRejection(db.app.query('SELECT cleanup_security_notifications(10)')),
+    ).toBe(PERMISSION_DENIED);
   });
 });
 
@@ -159,7 +163,7 @@ describe('delivering (claim with a lease, mark sent)', () => {
     expect(await claim()).toEqual([]);
   });
 
-  it('nothing for a disabled user or one older than a day; rows older than 30 days are removed', async () => {
+  it('nothing for a disabled user or one older than a day; the claim deletes nothing', async () => {
     await enqueue(a.waiterUserId);
     await db.owner.query(`UPDATE users SET status = 'DISABLED' WHERE id = $1`, [a.waiterUserId]);
     await enqueue(a.managerUserId);
@@ -176,8 +180,9 @@ describe('delivering (claim with a lease, mark sent)', () => {
     const left = await db.owner.query<{ user_id: string }>(
       'SELECT user_id FROM security_notifications ORDER BY user_id',
     );
+    // Retention is the worker's cleanup (below), not the delivery's.
     expect(left.rows.map((row) => row.user_id).sort()).toEqual(
-      [a.managerUserId, a.waiterUserId].sort(),
+      [a.managerUserId, a.ownerUserId, a.waiterUserId].sort(),
     );
     await db.owner.query(`UPDATE users SET status = 'ACTIVE' WHERE id = $1`, [a.waiterUserId]);
   });
@@ -187,6 +192,56 @@ describe('delivering (claim with a lease, mark sent)', () => {
       expect(
         await sqlStateOfRejection(
           db.app.query('SELECT * FROM auth_claim_security_notifications($1)', [limit]),
+        ),
+      ).toBe('22023');
+    }
+  });
+});
+
+describe("retention (the worker's cleanup)", () => {
+  const cleanup = async (limit: number) =>
+    Number(
+      (
+        await db.worker.query<{ n: string }>('SELECT cleanup_security_notifications($1) AS n', [
+          limit,
+        ])
+      ).rows[0]?.n,
+    );
+
+  it('removes rows 30 days after their event, sent or not, in batches, and nothing younger', async () => {
+    for (let i = 0; i < 3; i += 1) await enqueue(a.ownerUserId);
+    await enqueue(a.managerUserId);
+    await enqueue(a.waiterUserId);
+    // The owner's three are 31 days old, one of them sent; the manager's is 29.
+    await db.owner.query(
+      `UPDATE security_notifications SET occurred_at = now() - interval '31 days' WHERE user_id = $1`,
+      [a.ownerUserId],
+    );
+    await db.owner.query(
+      `UPDATE security_notifications SET claimed_at = now(), sent_at = now()
+        WHERE id = (SELECT id FROM security_notifications WHERE user_id = $1 LIMIT 1)`,
+      [a.ownerUserId],
+    );
+    await db.owner.query(
+      `UPDATE security_notifications SET occurred_at = now() - interval '29 days' WHERE user_id = $1`,
+      [a.managerUserId],
+    );
+    expect(await cleanup(2)).toBe(2);
+    expect(await cleanup(2)).toBe(1);
+    expect(await cleanup(2)).toBe(0);
+    const left = await db.owner.query<{ user_id: string }>(
+      'SELECT user_id FROM security_notifications',
+    );
+    expect(left.rows.map((row) => row.user_id).sort()).toEqual(
+      [a.managerUserId, a.waiterUserId].sort(),
+    );
+  });
+
+  it('validates the limit', async () => {
+    for (const limit of [0, 100_001]) {
+      expect(
+        await sqlStateOfRejection(
+          db.worker.query('SELECT cleanup_security_notifications($1)', [limit]),
         ),
       ).toBe('22023');
     }

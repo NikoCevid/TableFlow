@@ -189,8 +189,11 @@ its inline snapshot test is the reviewed specification.
     written in the transaction of the event (`security_notifications`, a
     transactional outbox without address, IP or user agent) and sent by the
     API after the commit; a sweep every minute retries what is left (5-minute
-    lease, at most 5 attempts, given up after a day, rows removed after 30
-    days). The mail provider is Q-17's (in tests the in-memory provider).
+    lease, at most 5 attempts, given up after a day). Safe with several API
+    instances: a row is claimed with `FOR UPDATE SKIP LOCKED`, one per send,
+    so no two instances send the same mail (tested with two at once); a
+    rolled-back event leaves no row and so no mail. Rows are removed 30 days
+    after the event by the worker's cleanup. The mail provider is Q-17's (in tests the in-memory provider).
 - RFC 6238, SHA-1, 6 digits, 30 s, window of one step either side.
 - The secret is stored encrypted with AES-256-GCM (`MFA_ENCRYPTION_KEY`),
   bound to the user id as additional authenticated data: a ciphertext copied to

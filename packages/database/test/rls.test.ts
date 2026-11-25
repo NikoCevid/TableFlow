@@ -864,6 +864,8 @@ describe('least privilege of the runtime role', () => {
       { name: 'auth_mark_security_notification_sent', ...A },
       { name: 'auth_resolve_session', ...A },
       { name: 'cleanup_expired_auth', ...W },
+      // A-204: the retention of security notifications (30 days after the event).
+      { name: 'cleanup_security_notifications', ...W },
       { name: 'platform_create_venue', ...A },
       // A-189: a new login link for a member, with its fence.
       { name: 'platform_issue_login_link', ...A },

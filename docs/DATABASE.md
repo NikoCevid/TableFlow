@@ -307,9 +307,13 @@ menu first changes.
 (`NEW_DEVICE`, `PASSWORD_CHANGED`, `MFA_ENABLED`, `MFA_DISABLED`), the device
 from a closed list (`computer/chrome`) and the time; never an address, an IP
 or a user agent. The runtime role inserts (with its event) and reads its own
-rows. `auth_claim_security_notifications(limit)` (a 5-minute lease, at most 5
-attempts, a day, removes rows older than 30 days) and
+rows. `auth_claim_security_notifications(limit)` (`FOR UPDATE SKIP LOCKED`, a
+5-minute lease, at most 5 attempts, a day) and
 `auth_mark_security_notification_sent(id)` deliver them.
+`20261125120000_security_notifications_cleanup`: retention moves to the
+worker's cleanup job, `cleanup_security_notifications(limit)` (worker only)
+removes rows 30 days after their event, sent or not; the claim no longer
+deletes.
 
 ### Notes (A-201 part 4)
 
