@@ -48,12 +48,21 @@ describe('audit exceptions (A-200)', () => {
     ]);
   });
 
-  it('match the repository: exactly the one picomatch advisory', () => {
+  it('an empty list passes, with an empty ignoreGhsas or none at all', () => {
+    expect(auditExceptionProblems(ignoring([]), [], '2026-11-25')).toEqual([]);
+    expect(auditExceptionProblems({}, [], '2026-11-25')).toEqual([]);
+    expect(auditExceptionProblems(ignoring([ONE.ghsa]), [], '2026-11-25')).toEqual([
+      'GHSA-fc5q-39xc-vjpf is ignored in package.json but not registered',
+    ]);
+  });
+
+  it('match the repository: no exceptions since the picomatch advisory was withdrawn', () => {
     const manifest: unknown = JSON.parse(
       readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
     );
-    expect(EXCEPTIONS.map((entry) => entry.ghsa)).toEqual(['GHSA-fc5q-39xc-vjpf']);
-    expect(EXCEPTIONS[0]?.expires).toBe('2026-12-02');
-    expect(auditExceptionProblems(manifest, EXCEPTIONS, '2026-12-02')).toEqual([]);
+    expect(EXCEPTIONS).toEqual([]);
+    expect(auditExceptionProblems(manifest, EXCEPTIONS, '2026-11-25')).toEqual([]);
+    // Passes past the old expiry too: nothing is left to expire.
+    expect(auditExceptionProblems(manifest, EXCEPTIONS, '2027-01-01')).toEqual([]);
   });
 });

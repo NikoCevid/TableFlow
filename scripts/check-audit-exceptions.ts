@@ -29,20 +29,11 @@ export interface AuditException {
   readonly decision: string;
 }
 
-export const EXCEPTIONS: readonly AuditException[] = [
-  {
-    ghsa: 'GHSA-fc5q-39xc-vjpf',
-    advisory: 'https://github.com/advisories/GHSA-fc5q-39xc-vjpf',
-    reason:
-      'picomatch <=4.0.7 ReDoS with attacker-supplied glob patterns; no fixed version exists. ' +
-      'Reached only from dev and build tools (typescript-eslint, vite, vitest) and, in production ' +
-      'dependencies, from next-intl > @parcel/watcher, which next-intl starts only for its message ' +
-      'extractor in `next dev` (not configured here), with its own constant patterns. No pattern ' +
-      'from a user or the database ever reaches picomatch.',
-    expires: '2026-12-02',
-    decision: 'A-200',
-  },
-];
+/**
+ * None today. The last one, `picomatch` GHSA-fc5q-39xc-vjpf (A-200), was
+ * removed on 2026-11-25 after the advisory was withdrawn (2026-11-19).
+ */
+export const EXCEPTIONS: readonly AuditException[] = [];
 
 const GHSA = /^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -94,6 +85,7 @@ function main(): number {
   const problems = auditExceptionProblems(manifest, EXCEPTIONS, today);
   for (const problem of problems) console.error(`FAIL ${problem}`);
   if (problems.length > 0) return 1;
+  if (EXCEPTIONS.length === 0) console.log('ok   no audit exceptions');
   for (const entry of EXCEPTIONS) {
     console.log(`ok   ${entry.ghsa} ignored until ${entry.expires} (${entry.decision})`);
   }

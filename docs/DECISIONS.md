@@ -1792,6 +1792,21 @@ audit` at every level, CI's `high` included, and so every CI run until it
   it. Ignoring a high advisory is not decided here. **Decided in A-200.**
 - **A-200 `picomatch` GHSA-fc5q-39xc-vjpf: a reviewed exception by its id,
   until 2026-12-02** (2026-11-18; approved explicitly by the product owner).
+  **CLOSED 2026-11-25: the advisory was withdrawn, the exception removed**
+  (product owner, 2026-11-25). GitHub marked GHSA-fc5q-39xc-vjpf
+  "Withdrawn" on 2026-11-19; no fixed `picomatch` was released (4.0.7 is
+  still the latest), so there is no override and no floor. Removed from
+  `pnpm.auditConfig.ignoreGhsas` (now an empty list) and from the registry
+  in `scripts/check-audit-exceptions.ts` (now empty; `pnpm deps:exceptions`
+  stays for future exceptions and passes with none, a unit test holds it).
+  Checked without it: `pnpm audit --audit-level high` and
+  `--audit-level moderate` find nothing; Trivy 0.70.0 with the database of
+  2026-11-25, unfixed findings shown and development dependencies included,
+  finds nothing in `pnpm-lock.yaml`, and in the `ops` image it lists
+  `picomatch` 4.0.7 on disk with 0 findings (on 2026-11-18 it showed
+  CVE-2026-112366 there). Should the advisory be published again, it fails
+  the audit again and needs a new decision. The record of 2026-11-18 follows
+  unchanged.
   **The advisory** (https://github.com/advisories/GHSA-fc5q-39xc-vjpf,
   CWE-1333, high): `picomatch` up to 4.0.7, the latest, compiles
   single-branch repeated extglobs such as `+(*)` or `+(*a)` into a regular

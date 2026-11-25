@@ -78,9 +78,7 @@
       "effect@<3.22.1": "3.22.4"
     },
     "auditConfig": {
-      "ignoreGhsas": [
-        "GHSA-fc5q-39xc-vjpf"
-      ]
+      "ignoreGhsas": []
     },
     "neverBuiltDependencies": [
       "@scarf/scarf"

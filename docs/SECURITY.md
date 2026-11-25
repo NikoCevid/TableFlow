@@ -604,9 +604,10 @@ not mounted in production.
   by its single GHSA id in `pnpm.auditConfig.ignoreGhsas` and registered, with
   its reason and expiry, in `scripts/check-audit-exceptions.ts`;
   `pnpm deps:exceptions` (in `pnpm check` and CI) fails on anything
-  unregistered or broader, and on any exception past its expiry. The only one:
-  `picomatch` GHSA-fc5q-39xc-vjpf until 2026-12-02 (no fixed version; never
-  given a pattern from a user or the database).
+  unregistered or broader, and on any exception past its expiry. None today:
+  the only one, `picomatch` GHSA-fc5q-39xc-vjpf, was removed on 2026-11-25
+  after GitHub withdrew the advisory (2026-11-19); the audit and Trivy find
+  nothing without it.
 
 ## Phase 10 hardening
 
@@ -623,9 +624,9 @@ not mounted in production.
   built browser bundle for any server secret value of the build environment
   (`pnpm --filter @tableflow/web check:bundle`); the web image build, which
   has no secrets, scans it for secret patterns instead (`--image`, A-177).
-- **Supply chain**: `pnpm audit`'s moderate findings fixed (A-197); one high
-  finding with no fix is open, `picomatch` GHSA-fc5q-39xc-vjpf (no pattern it
-  parses comes from a user; awaiting the product owner's decision); third-party GitHub
+- **Supply chain**: `pnpm audit`'s moderate findings fixed (A-197); the one
+  high finding with no fix, `picomatch` GHSA-fc5q-39xc-vjpf, was an
+  exception (A-200) until its advisory was withdrawn, closed 2026-11-25; third-party GitHub
   Actions pinned to commits; Dependabot for npm and actions; k6 and gitleaks
   downloads verified against their published checksums.
 - **Chaos** (A-153): Redis killed mid-service (`apps/api/test/chaos.test.ts`).
