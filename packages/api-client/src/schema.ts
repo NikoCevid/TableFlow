@@ -311,6 +311,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/features/{feature}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Turn a feature of the venue on or off (A-205): platform administrators only. Requires If-Match. */
+    put: operations['VenuesController_setFeature'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/venues/{venueId}/type': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Change the venue's type, optionally applying its profile's features (A-205): platform administrators only. Requires If-Match. */
+    put: operations['VenuesController_setType'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/platform/venues': {
     parameters: {
       query?: never;
@@ -1456,6 +1490,7 @@ export interface operations {
                 | 'venue.read'
                 | 'venue.update'
                 | 'venue.update_legal'
+                | 'venue.features'
                 | 'member.read'
                 | 'member.invite'
                 | 'member.disable'
@@ -1577,6 +1612,7 @@ export interface operations {
                 | 'venue.read'
                 | 'venue.update'
                 | 'venue.update_legal'
+                | 'venue.features'
                 | 'member.read'
                 | 'member.invite'
                 | 'member.disable'
@@ -2118,6 +2154,7 @@ export interface operations {
                 | 'venue.read'
                 | 'venue.update'
                 | 'venue.update_legal'
+                | 'venue.features'
                 | 'member.read'
                 | 'member.invite'
                 | 'member.disable'
@@ -2247,6 +2284,7 @@ export interface operations {
                 | 'venue.read'
                 | 'venue.update'
                 | 'venue.update_legal'
+                | 'venue.features'
                 | 'member.read'
                 | 'member.invite'
                 | 'member.disable'
@@ -2337,6 +2375,7 @@ export interface operations {
               | 'venue.read'
               | 'venue.update'
               | 'venue.update_legal'
+              | 'venue.features'
               | 'member.read'
               | 'member.invite'
               | 'member.disable'
@@ -2397,6 +2436,9 @@ export interface operations {
             guestSessionTtlMinutes: number;
             unacknowledgedAlertSeconds: number;
             orderingEnabled: boolean;
+            /** @enum {string} */
+            venueType: 'CAFE_BAR' | 'RESTAURANT';
+            features: ('kitchen_flow' | 'stations' | 'allergens' | 'time_availability')[];
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -2508,6 +2550,9 @@ export interface operations {
             guestSessionTtlMinutes: number;
             unacknowledgedAlertSeconds: number;
             orderingEnabled: boolean;
+            /** @enum {string} */
+            venueType: 'CAFE_BAR' | 'RESTAURANT';
+            features: ('kitchen_flow' | 'stations' | 'allergens' | 'time_availability')[];
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -2691,6 +2736,290 @@ export interface operations {
       };
     };
   };
+  VenuesController_setFeature: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        feature: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          enabled: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+            legalName: string | null;
+            oib: string | null;
+            address: string | null;
+            city: string | null;
+            postalCode: string | null;
+            country: string;
+            timezone: string;
+            currency: string;
+            contactEmail: string | null;
+            contactPhone: string | null;
+            /** @enum {string} */
+            status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+            /** @enum {string} */
+            acceptanceMode: 'AUTO' | 'MANUAL';
+            businessDayCutoffMinutes: number;
+            guestSessionTtlMinutes: number;
+            unacknowledgedAlertSeconds: number;
+            orderingEnabled: boolean;
+            /** @enum {string} */
+            venueType: 'CAFE_BAR' | 'RESTAURANT';
+            features: ('kitchen_flow' | 'stations' | 'allergens' | 'time_availability')[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT | CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  VenuesController_setType: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          venueType: 'CAFE_BAR' | 'RESTAURANT';
+          /** @default false */
+          applyProfile?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+            legalName: string | null;
+            oib: string | null;
+            address: string | null;
+            city: string | null;
+            postalCode: string | null;
+            country: string;
+            timezone: string;
+            currency: string;
+            contactEmail: string | null;
+            contactPhone: string | null;
+            /** @enum {string} */
+            status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+            /** @enum {string} */
+            acceptanceMode: 'AUTO' | 'MANUAL';
+            businessDayCutoffMinutes: number;
+            guestSessionTtlMinutes: number;
+            unacknowledgedAlertSeconds: number;
+            orderingEnabled: boolean;
+            /** @enum {string} */
+            venueType: 'CAFE_BAR' | 'RESTAURANT';
+            features: ('kitchen_flow' | 'stations' | 'allergens' | 'time_availability')[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT | CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
   PlatformVenuesController_list: {
     parameters: {
       query?: {
@@ -2767,6 +3096,8 @@ export interface operations {
           contactPhone?: string;
           id?: string;
           sendEmail?: boolean;
+          /** @enum {string} */
+          venueType?: 'CAFE_BAR' | 'RESTAURANT';
         };
       };
     };

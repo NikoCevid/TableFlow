@@ -15,6 +15,11 @@ export const PERMISSIONS = [
   'venue.read',
   'venue.update',
   'venue.update_legal',
+  /**
+   * The venue's type and features (A-205). NO role holds it: only the platform
+   * (PLATFORM_SETUP_PERMISSIONS). The owner sees them, never changes them.
+   */
+  'venue.features',
   'member.read',
   'member.invite',
   'member.disable',
@@ -97,6 +102,8 @@ export const PLATFORM_SETUP_PERMISSIONS: readonly Permission[] = [
   'venue.read',
   'venue.update',
   'venue.update_legal',
+  // A-205: the platform's own; no role of a venue holds it.
+  'venue.features',
   'member.read',
   'member.invite',
   'member.disable',

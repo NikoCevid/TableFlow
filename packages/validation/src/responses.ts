@@ -1,4 +1,4 @@
-import { PERMISSIONS } from '@tableflow/shared';
+import { PERMISSIONS, VENUE_FEATURES, VENUE_TYPES } from '@tableflow/shared';
 import {
   ACCEPTANCE_MODES,
   ACTOR_TYPES,
@@ -96,6 +96,10 @@ export const venueViewSchema = z
     guestSessionTtlMinutes: z.number().int(),
     unacknowledgedAlertSeconds: z.number().int(),
     orderingEnabled: z.boolean(),
+    /** A-205: the type names the venue; what it can do is `features`. */
+    venueType: z.enum(VENUE_TYPES),
+    /** Enabled features, in catalogue order. Planned ones have no effect yet. */
+    features: z.array(z.enum(VENUE_FEATURES)),
     version: z.number().int(),
     createdAt: isoDateTime,
     updatedAt: isoDateTime,

@@ -15,6 +15,13 @@ import { describe, expect, it } from 'vitest';
  */
 const ALLOWED: Readonly<Record<string, string>> = {
   'packages/shared/src/venue-profiles.ts': 'the profiles themselves',
+  'packages/validation/src/venue.ts': 'the API contract: creating a venue with a type, changing it',
+  'packages/validation/src/responses.ts': 'the API contract: a venue names its type',
+  'packages/api-client/src/schema.ts': 'generated from the API contract',
+  'apps/api/src/modules/venues/venues.service.ts':
+    'applies the profile at creation; the platform changes the type',
+  'apps/api/src/modules/venues/venues.controller.ts': 'the route that changes the type',
+  'apps/api/src/infra/db/db.service.ts': 'calls platform_set_venue_type()',
 };
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));

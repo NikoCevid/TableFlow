@@ -245,6 +245,27 @@ export class Db {
         ${venue.contactEmail ?? null}, ${venue.contactPhone ?? null})`;
   }
 
+  /** A-205: the type of the context's venue, platform administrators only. */
+  async platformSetVenueType(
+    tx: TransactionClient,
+    venueId: string,
+    venueType: string,
+  ): Promise<void> {
+    await tx.$queryRaw`SELECT platform_set_venue_type(${venueId}::uuid, ${venueType})`;
+  }
+
+  /** A-205: one feature of the context's venue on or off. Answers whether it changed. */
+  async platformSetVenueFeature(
+    tx: TransactionClient,
+    venueId: string,
+    feature: string,
+    enabled: boolean,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw<{ changed: boolean }[]>`
+      SELECT platform_set_venue_feature(${venueId}::uuid, ${feature}, ${enabled}) AS changed`;
+    return rows[0]?.changed === true;
+  }
+
   async platformListVenues(
     tx: TransactionClient,
     limit: number,

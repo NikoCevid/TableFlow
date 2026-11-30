@@ -250,7 +250,7 @@ describe('what the platform never sees', () => {
     }
   });
 
-  it('the modules it reaches read orders only to refuse deleting a table that has some', () => {
+  it('the modules it reaches read orders only to refuse a change while one is in play (deleting a table; A-205 turning a feature off)', () => {
     const reached = ['venues', 'members', 'menu', 'media', 'tables'];
     const uses: string[] = [];
     for (const module of reached) {
@@ -265,6 +265,10 @@ describe('what the platform never sees', () => {
       }
     }
     expect(uses).toEqual([
+      // A-205: turning off a feature that moves orders waits for none in play;
+      // the answer says only "open_orders", never which or how many.
+      'venues/venues.service.ts: ../orders/order-visibility',
+      'venues/venues.service.ts: tx.order.findFirst',
       // The overview: the platform's last change, PLATFORM entries only (test below).
       'venues/venues.service.ts: tx.auditLog.findFirst',
       'tables/tables.service.ts: ../orders/order-visibility',
