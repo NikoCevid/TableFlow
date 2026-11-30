@@ -10,7 +10,12 @@ import { GUEST_ROUTES, GuestShell } from '../../../../components/guest/guest-she
 import type { GuestOrder } from '../../../../lib/api.ts';
 import { displayMoney, displayTime } from '../../../../lib/format.ts';
 import { DEFAULT_TIME_ZONE } from '../../../../i18n/locales.ts';
-import { guestCancelMessage, guestStatus, isOpen } from '../../../../lib/guest/order-status.ts';
+import {
+  KITCHEN_STEPS,
+  guestCancelMessage,
+  guestStatus,
+  isOpen,
+} from '../../../../lib/guest/order-status.ts';
 import { useGuestOrder } from '../../../../lib/guest/use-guest-orders.ts';
 
 /**
@@ -62,11 +67,18 @@ function OrderView() {
   );
 }
 
-const PILL_TONE = { PENDING: 'warning', CONFIRMED: 'accent', CANCELLED: 'danger' } as const;
+const PILL_TONE = {
+  PENDING: 'warning',
+  CONFIRMED: 'accent',
+  CANCELLED: 'danger',
+  IN_PREPARATION: 'info',
+  READY: 'accent',
+  DELIVERED: 'neutral',
+} as const;
 
 function StatusPill({ order }: { readonly order: GuestOrder }) {
   const t = useTranslations('guest.orders');
-  const status = guestStatus(order.status);
+  const status = guestStatus(order.status, order.flow);
   return (
     <Badge tone={PILL_TONE[status]} dot>
       {t(`pill.${status}`)}
@@ -109,7 +121,7 @@ function OrderPlaced({ order, live }: { readonly order: GuestOrder; readonly liv
       </div>
       {/* Announced to screen readers whenever it changes. */}
       <p role="status" className="tf-visually-hidden" data-testid="guest-order-status">
-        {t(`status.${guestStatus(order.status)}`)}
+        {t(`status.${guestStatus(order.status, order.flow)}`)}
       </p>
       <CancelReason order={order} />
       <OrderCard order={order} />
@@ -148,7 +160,8 @@ function OrderJourney({
   readonly live: boolean;
 }) {
   const t = useTranslations('guest.orders');
-  const status = guestStatus(order.status);
+  const status = guestStatus(order.status, order.flow);
+  const accepted = status !== 'PENDING' && status !== 'CANCELLED';
   const time = displayTime(order.createdAt, DEFAULT_TIME_ZONE);
   return (
     <div className="tf-stack" data-testid="guest-order-detail" data-status={order.status}>
@@ -190,20 +203,41 @@ function OrderJourney({
           </li>
         ) : (
           <li
-            data-state={status === 'CONFIRMED' ? 'done' : 'waiting'}
+            data-state={accepted ? 'done' : 'waiting'}
             aria-current={status === 'CONFIRMED' ? 'step' : undefined}
           >
             <span className="guest-timeline__dot" aria-hidden="true">
-              <Icon name={status === 'CONFIRMED' ? 'check' : 'clock'} size={16} />
+              <Icon name={accepted ? 'check' : 'clock'} size={16} />
             </span>
             <span>
               <strong>{t('stepAccepted')}</strong>
-              <span className="muted">
-                {status === 'CONFIRMED' ? t('stepAcceptedBody') : t('stepWaiting')}
-              </span>
+              <span className="muted">{accepted ? t('stepAcceptedBody') : t('stepWaiting')}</span>
             </span>
           </li>
         )}
+        {/* A-205 phase 2: a kitchen order's further steps. A café order has none. */}
+        {order.flow === 'kitchen' && status !== 'CANCELLED'
+          ? KITCHEN_STEPS.map((step, index) => {
+              const reached = KITCHEN_STEPS.indexOf(status as (typeof KITCHEN_STEPS)[number]);
+              const done = reached >= index;
+              return (
+                <li
+                  key={step}
+                  data-state={done ? 'done' : 'waiting'}
+                  aria-current={reached === index ? 'step' : undefined}
+                  data-testid={`guest-step-${step}`}
+                >
+                  <span className="guest-timeline__dot" aria-hidden="true">
+                    <Icon name={done ? 'check' : 'clock'} size={16} />
+                  </span>
+                  <span>
+                    <strong>{t(`kitchenStep.${step}`)}</strong>
+                    <span className="muted">{t(`kitchenStepBody.${step}`)}</span>
+                  </span>
+                </li>
+              );
+            })
+          : null}
       </ol>
       <CancelReason order={order} />
       <OrderCard order={order} />

@@ -80,7 +80,12 @@ export type ActiveColumn = (typeof ACTIVE_COLUMNS)[number];
  * The status as the board calls it: older orders that are in preparation or
  * ready are simply accepted here. The admin order list shows the real status.
  */
-export function boardStatus(status: OrderStatus): OrderStatus {
+export function boardStatus(
+  status: OrderStatus,
+  flow: 'simple' | 'kitchen' = 'simple',
+): OrderStatus {
+  // A kitchen order says where it is (A-205 phase 2); a café order is accepted.
+  if (flow === 'kitchen') return status;
   return isAcceptedStatus(status) ? 'CONFIRMED' : status;
 }
 

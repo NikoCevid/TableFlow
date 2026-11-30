@@ -41,12 +41,14 @@ export function isOnBoard(
     readonly updatedAt: Date | string;
     /** A-205 phase 2: a kitchen order stays until served or cancelled. */
     readonly kitchenFlow?: boolean;
+    /** The same, as the API names it. */
+    readonly flow?: 'simple' | 'kitchen';
   },
   now: Date | number,
 ): boolean {
   if (FINISHED_STATUSES.includes(order.status)) return false;
   if (order.status === 'PENDING' || order.acknowledgedAt === null) return true;
-  if (order.kitchenFlow === true) return true;
+  if (order.kitchenFlow === true || order.flow === 'kitchen') return true;
   return new Date(order.updatedAt).getTime() >= acceptedVisibleSince(now).getTime();
 }
 

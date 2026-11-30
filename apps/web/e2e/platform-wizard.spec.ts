@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { type Page, expect, test } from '@playwright/test';
+import { API, WEB_ORIGIN } from './env.ts';
 import {
   demoVenueId,
   enrolMfa,
@@ -243,42 +244,29 @@ test('a restaurant through the wizard; its type and features in the workspace (A
   );
   const venueId = row?.id ?? '';
   expect(row).toMatchObject({ venue_type: 'RESTAURANT', ttl: 240 });
+  // A-205 phase 2: planned features are not turned on, not even by the profile.
   expect(
     await countRows('SELECT count(*) AS n FROM venue_features WHERE venue_id = $1', [venueId]),
-  ).toBe(4);
+  ).toBe(0);
 
-  // The workspace's settings: the type and its four features, each "Uskoro".
+  // The workspace's settings: the type, and its four features "Uskoro", off, with no switch.
   await page.goto(`/platform/venues/${venueId}/settings`);
   const section = page.getByTestId('venue-type');
   await expect(page.getByTestId('venue-type-current')).toHaveText('Sada: Restoran');
-  await expect(section.getByRole('switch')).toHaveCount(4);
   await expect(section.locator('.tf-badge', { hasText: 'Uskoro' })).toHaveCount(4);
-  for (const name of ['Tok s kuhinjom', 'Stanice', 'Alergeni', 'Dostupnost po vremenu']) {
-    await expect(section.getByRole('switch', { name })).toHaveAttribute('aria-checked', 'true');
-  }
+  await expect(section.getByTestId('feature-planned-off')).toHaveCount(4);
+  await expect(section.getByRole('switch')).toHaveCount(0);
   await expectAccessible(page);
   await section.screenshot({ path: shot('27-workspace-venue-type.png') });
-
-  // Off, audited as PLATFORM; the kitchen flow is needed by stations, so that one is refused.
-  await section.getByRole('switch', { name: 'Alergeni' }).click();
-  await expect(section.getByText('Spremljeno.')).toBeVisible();
-  await expect(section.getByRole('switch', { name: 'Alergeni' })).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
-  expect(
-    await countRows(
-      `SELECT count(*) AS n FROM audit_logs
-        WHERE venue_id = $1 AND action = 'venue.feature_disabled' AND actor_type = 'PLATFORM'`,
-      [venueId],
-    ),
-  ).toBe(1);
-  await section.getByRole('switch', { name: 'Tok s kuhinjom' }).click();
-  await expect(section.locator('.tf-alert[role="alert"]')).toHaveText(
-    'Najprije isključite: Stanice.',
-  );
-  await expect(section.getByRole('switch', { name: 'Tok s kuhinjom' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+  // The API refuses it as well.
+  const read = await page.request.get(`${API}/venues/${venueId}`);
+  const version = ((await read.json()) as { version: number }).version;
+  const refused = await page.request.put(`${API}/venues/${venueId}/features/kitchen_flow`, {
+    headers: { 'If-Match': `"${String(version)}"`, Origin: WEB_ORIGIN },
+    data: { enabled: true },
+  });
+  expect(refused.status()).toBe(409);
+  expect(((await refused.json()) as { error: { details: unknown } }).error.details).toEqual({
+    reason: 'feature_planned',
+  });
 });

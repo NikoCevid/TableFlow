@@ -3,11 +3,21 @@ import type { OrderStatus } from '../api.ts';
 /** The steps a guest sees, in order. CANCELLED is shown on its own. */
 export const GUEST_STEPS = ['PENDING', 'CONFIRMED'] as const;
 
+/** A kitchen order's steps after "accepted" (A-205 phase 2). */
+export const KITCHEN_STEPS = ['IN_PREPARATION', 'READY', 'DELIVERED'] as const;
+
+export type GuestStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | (typeof KITCHEN_STEPS)[number];
+
 /**
- * What the guest is told: sent, accepted or cancelled. An older order further
- * along (in preparation, ready, delivered) is simply accepted.
+ * What the guest is told. A café order (A-182): sent, accepted or cancelled;
+ * an older order further along is simply accepted. A kitchen order (A-205
+ * phase 2) says where it is: in preparation, ready, served.
  */
-export function guestStatus(status: OrderStatus): 'PENDING' | 'CONFIRMED' | 'CANCELLED' {
+export function guestStatus(
+  status: OrderStatus,
+  flow: 'simple' | 'kitchen' = 'simple',
+): GuestStatus {
+  if (flow === 'kitchen') return status;
   return status === 'PENDING' || status === 'CANCELLED' ? status : 'CONFIRMED';
 }
 

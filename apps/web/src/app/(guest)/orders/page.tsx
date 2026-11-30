@@ -45,7 +45,7 @@ function OrderList() {
                 </span>
                 <Badge
                   tone={
-                    guestStatus(order.status) === 'PENDING'
+                    guestStatus(order.status, order.flow) === 'PENDING'
                       ? 'warning'
                       : isOpen(order.status)
                         ? 'accent'
@@ -53,7 +53,7 @@ function OrderList() {
                   }
                   dot
                 >
-                  {t(`status.${guestStatus(order.status)}`)}
+                  {t(`status.${guestStatus(order.status, order.flow)}`)}
                 </Badge>
               </Link>
             </li>

@@ -137,7 +137,11 @@
       "CONFIRMED": "Prihvati",
       "CANCELLED_PENDING": "Odbij",
       "CANCELLED": "Otkaži",
-      "acknowledge": "Vidio/la sam"
+      "acknowledge": "Vidio/la sam",
+      "IN_PREPARATION": "Počni pripremu",
+      "READY": "Spremno",
+      "DELIVERED": "Posluženo",
+      "outsideKitchen": "{action} (mimo kuhinje)"
     },
     "done": "Gotovo: narudžba #{number} je sada „{status}”.",
     "cancelTitle": "Otkazati narudžbu #{number}?",
@@ -219,7 +223,8 @@
       "tables": "Stolovi s narudžbom",
       "tablesHint": "na tlocrtu sada"
     },
-    "home": "Moji lokali"
+    "home": "Moji lokali",
+    "stale": "Zastarjelo"
   },
   "guest": {
     "landing": {
@@ -334,7 +339,10 @@
       "status": {
         "PENDING": "Narudžba je poslana",
         "CONFIRMED": "Narudžba je prihvaćena",
-        "CANCELLED": "Narudžba je otkazana"
+        "CANCELLED": "Narudžba je otkazana",
+        "IN_PREPARATION": "Narudžba je u pripremi",
+        "READY": "Narudžba je spremna",
+        "DELIVERED": "Narudžba je poslužena"
       },
       "progress": "Tijek narudžbe",
       "current": "trenutno",
@@ -351,7 +359,10 @@
       "pill": {
         "PENDING": "Čeka prihvat",
         "CONFIRMED": "Prihvaćeno",
-        "CANCELLED": "Otkazano"
+        "CANCELLED": "Otkazano",
+        "IN_PREPARATION": "U pripremi",
+        "READY": "Spremno",
+        "DELIVERED": "Posluženo"
       },
       "yourOrder": "Vaša narudžba",
       "placedAt": "Poslano u {time}",
@@ -369,7 +380,17 @@
       "stepCancelledBody": "Za pitanja se obratite konobaru.",
       "liveUpdated": "Uživo · ažurirano upravo",
       "toPay": "Plaća se konobaru (informativno)",
-      "heading": "Narudžba"
+      "heading": "Narudžba",
+      "kitchenStep": {
+        "IN_PREPARATION": "U pripremi",
+        "READY": "Spremno",
+        "DELIVERED": "Posluženo"
+      },
+      "kitchenStepBody": {
+        "IN_PREPARATION": "Kuhinja priprema vašu narudžbu",
+        "READY": "Konobar je donosi",
+        "DELIVERED": "Dobar tek"
+      }
     },
     "strip": "{venue} · na stolu",
     "payShort": "Plaća se konobaru · narudžba nije račun"
@@ -1075,7 +1096,7 @@
         }
       },
       "soon": "Uskoro",
-      "soonHint": "Značajke s oznakom „Uskoro” još ništa ne mijenjaju: dok ne budu gotove, lokal radi kao kafić.",
+      "soonHint": "Značajke s oznakom „Uskoro” još se ne mogu uključiti: dok ne budu gotove, lokal radi kao kafić.",
       "on": "Uključeno",
       "off": "Isključeno",
       "applyProfile": "Postavi i značajke odabranog tipa",
@@ -1084,7 +1105,8 @@
       "conflict": {
         "feature_requires": "Najprije uključite: {features}.",
         "feature_required_by": "Najprije isključite: {features}.",
-        "open_orders": "Lokal sada ima narudžbe u tijeku. Ova se značajka može isključiti kad ih ne bude."
+        "open_orders": "Lokal sada ima narudžbe u tijeku. Ova se značajka može isključiti kad ih ne bude.",
+        "feature_planned": "Ova značajka još nije gotova i ne može se uključiti."
       }
     }
   },

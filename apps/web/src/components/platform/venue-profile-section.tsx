@@ -59,6 +59,7 @@ export function VenueProfileSection({
       return tv('conflict.feature_required_by', { features: names(details.required_by) });
     }
     if (details.reason === 'open_orders') return tv('conflict.open_orders');
+    if (details.reason === 'feature_planned') return tv('conflict.feature_planned');
     return errorText(error);
   };
 
@@ -176,14 +177,22 @@ export function VenueProfileSection({
                 ) : null}
                 <p className="muted">{tv(`features.${feature}.description`)}</p>
               </div>
-              <Switch
-                label={tv(`features.${feature}.name`)}
-                checked={enabled.has(feature)}
-                onText={tv('on')}
-                offText={tv('off')}
-                busy={busy === feature}
-                onChange={(on) => void toggle(feature, on)}
-              />
+              {FEATURE_STATUS[feature] === 'planned' && !enabled.has(feature) ? (
+                // A-205 phase 2: a planned feature is never turned on; one
+                // still on from phase 1 can be turned off.
+                <span className="muted" data-testid="feature-planned-off">
+                  {tv('off')}
+                </span>
+              ) : (
+                <Switch
+                  label={tv(`features.${feature}.name`)}
+                  checked={enabled.has(feature)}
+                  onText={tv('on')}
+                  offText={tv('off')}
+                  busy={busy === feature}
+                  onChange={(on) => void toggle(feature, on)}
+                />
+              )}
             </li>
           ))}
         </ul>
