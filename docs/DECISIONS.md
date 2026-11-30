@@ -955,6 +955,58 @@ sandbox`, `Cache-Control: private, max-age=604800, immutable`,
   that have a fix (`--ignore-unfixed`). Findings without a fix, all in Debian
   packages of the base image (for example zlib1g CVE-2023-45853, marked
   will_not_fix), are known and accepted until the base image changes.
+
+  **Addendum 2026-12-01: a lasting approach to Debian updates (PROPOSAL,
+  awaiting the product owner; nothing of it is built).**
+
+  _The problem:_ upgrading one package at a time
+  (`apt libapt-pkg6.0`, and on 2026-11-30 PAM, zstd and zlib after Images
+  failed on a push that had nothing to do with them, c9f2cfd) runs behind
+  Debian. Every new fix in the base image fails the next push, whatever it
+  changes, until someone adds a name to the list.
+
+  _Proposal:_
+  1. **One base image, pinned by tag and digest.** A single
+     `ARG NODE_IMAGE=node:22.23.3-bookworm-slim@sha256:3ed98443…` (today's
+     digest) used by the `build`, `runtime` and `ops` stages. The tag says
+     what it is; the digest says exactly which build of it.
+  2. **`apt-get upgrade` in `runtime` and `ops`** instead of the list:
+     `apt-get update && apt-get upgrade -y --no-install-recommends`, then
+     the lists removed as today. This takes every fix Debian has published
+     for bookworm (security and stable updates), so the list goes away.
+     - A narrower variant upgrades from `bookworm-security` only. Stable
+       point updates would then wait for the base image. It is safer against
+       a behaviour change, but slower for fixes that Debian ships as a point
+       update.
+     - The `build` stage is not shipped and needs no upgrade.
+  3. **Fresh on a schedule, not by accident.**
+     - Dependabot (`docker`, weekly) already watches the image. With a digest
+       pin it also proposes the new digest whenever the node image is rebuilt
+       upstream, so the pin moves in a reviewed PR with its own Images run.
+     - The Images workflow gains a weekly `schedule` that builds and scans
+       without pushing. A new Debian finding with a fix then fails that run,
+       not the next unrelated push.
+  4. **The gate stays:** Trivy on HIGH and CRITICAL with a fix.
+
+  _What it means for reproducible builds:_
+  - The base layer becomes exactly reproducible (the digest). The
+    `apt-get upgrade` layer does not: it is what the Debian mirror holds on
+    the day of the build. Two builds of the same commit on different days
+    may differ in Debian packages, never in our code or node_modules (the
+    lockfile).
+  - Mitigations:
+    1. Deploy by the digest of the image that CI built, scanned and pushed,
+       never by rebuilding. What runs is exactly what was scanned. The build
+       log lists the upgraded packages.
+    2. For a bit-for-bit rebuild, point apt at a fixed
+       `snapshot.debian.org` timestamp, bumped in the same PR as the digest.
+       This is fully reproducible, but fixes again arrive only when someone
+       bumps the timestamp, which is a list by another name. **Not
+       recommended now.**
+
+  _Recommended:_ 1, 2 (all of bookworm, not security only), 3 and 4, with
+  mitigation 1. The per-package lines go away when it is built.
+
 - **A-181 Accepted orders are the realised ones** (changes A-147). With the
   simple order flow (A-182) an order stays CONFIRMED, so counting DELIVERED
   would report nothing. `orders_accepted`, the value, the average and the top
