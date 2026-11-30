@@ -1154,6 +1154,7 @@ describe('least privilege of the runtime role', () => {
       'tf_order_item_notes_guard',
       'tf_order_transition_allowed',
       'tf_orders_before_update',
+      'tf_orders_kitchen_flow_fixed',
       'tf_prevent_group_change',
       'tf_prevent_mutation',
       'tf_prevent_unconsume',

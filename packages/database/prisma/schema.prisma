@@ -700,6 +700,8 @@ model Order {
   notesRedactedAt      DateTime?   @map("notes_redacted_at") @db.Timestamptz(3)
   /// RETENTION or GUEST_REQUEST.
   notesRedactionReason String?     @map("notes_redaction_reason")
+  /// A-205 phase 2: the flow it was created with (the venue had `kitchen_flow`). Never changes.
+  kitchenFlow          Boolean     @default(false) @map("kitchen_flow")
 
   venue          Venue                @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   table          Table                @relation(fields: [venueId, tableId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -724,6 +726,8 @@ model Order {
   @@index([venueId, updatedAt], map: "orders_board_accepted_idx", where: raw("status = ANY (ARRAY['CONFIRMED'::order_status, 'IN_PREPARATION'::order_status, 'READY'::order_status])"))
   /// The note retention scan: orders that still have a note of their own.
   @@index([createdAt], map: "orders_guest_note_created_at_idx", where: raw("guest_note IS NOT NULL"))
+  /// The board's list: kitchen orders until served or cancelled (A-205 phase 2).
+  @@index([venueId, id], map: "orders_board_kitchen_idx", where: raw("kitchen_flow AND (status = ANY (ARRAY['CONFIRMED'::order_status, 'IN_PREPARATION'::order_status, 'READY'::order_status]))"))
   @@map("orders")
 }
 
@@ -822,6 +826,8 @@ model OrderStatusHistory {
   reason              String?
   createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   reasonCode          String?      @map("reason_code")
+  /// A kitchen step done by an OWNER or MANAGER from the board (A-205 phase 2).
+  outsideKitchen      Boolean      @default(false) @map("outside_kitchen")
 
   order             Order         @relation(fields: [venueId, orderId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   actorUser         User?         @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
