@@ -11,3 +11,4 @@ export * from './pricing.ts';
 export * from './realtime.ts';
 export * from './table-state.ts';
 export * from './uuid.ts';
+export * from './venue-profiles.ts';

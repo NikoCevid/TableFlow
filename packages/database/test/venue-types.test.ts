@@ -1,4 +1,4 @@
-import { uuidv7 } from '@tableflow/shared';
+import { VENUE_FEATURES, VENUE_PROFILES, VENUE_TYPES, uuidv7 } from '@tableflow/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DB_ERROR_CODES as E } from '../src/errors.ts';
 import {
@@ -92,6 +92,42 @@ describe('a venue as it is today', () => {
         ]),
       ),
     ).toBe(E.CHECK_VIOLATION);
+  });
+});
+
+describe('the database and packages/shared agree', () => {
+  const checkOf = async (name: string) =>
+    (
+      await db.owner.query<{ def: string }>(
+        `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = $1`,
+        [name],
+      )
+    ).rows[0]?.def ?? '';
+  const quoted = (def: string) => [...def.matchAll(/'([a-z_A-Z]+)'::text/g)].map((m) => m[1]);
+
+  it('the CHECKs list exactly VENUE_TYPES and VENUE_FEATURES', async () => {
+    expect(quoted(await checkOf('venues_venue_type_valid'))).toEqual([...VENUE_TYPES]);
+    expect(quoted(await checkOf('venue_features_feature_valid'))).toEqual([...VENUE_FEATURES]);
+  });
+
+  it("a café's profile is exactly the columns' defaults (an existing venue is unchanged)", async () => {
+    const result = await db.owner.query<{ column_name: string; column_default: string }>(
+      `SELECT column_name, column_default FROM information_schema.columns
+        WHERE table_name = 'venues' AND column_name IN
+          ('venue_type', 'acceptance_mode', 'unacknowledged_alert_seconds',
+           'guest_session_ttl_minutes', 'business_day_cutoff_minutes')`,
+    );
+    const defaults = Object.fromEntries(
+      result.rows.map((row) => [row.column_name, row.column_default.replace(/'|::[a-z_]+/g, '')]),
+    );
+    const cafe = VENUE_PROFILES.CAFE_BAR.defaults;
+    expect(defaults).toEqual({
+      venue_type: 'CAFE_BAR',
+      acceptance_mode: cafe.acceptanceMode,
+      unacknowledged_alert_seconds: String(cafe.unacknowledgedAlertSeconds),
+      guest_session_ttl_minutes: String(cafe.guestSessionTtlMinutes),
+      business_day_cutoff_minutes: String(cafe.businessDayCutoffMinutes),
+    });
   });
 });
 
