@@ -2777,6 +2777,51 @@ NULL`;
   - This changes phase 1's switches for planned features: shown, but no
     longer switchable on.
 
+  _Built, sub-phase 2a (2026-12-01):_
+  - _Database_ (`20261201120000_kitchen_flow`):
+    - `orders.kitchen_flow` is set when an order is made and never changed
+      (trigger, and no UPDATE privilege);
+    - `order_status_history.outside_kitchen`, allowed only on a step into
+      IN_PREPARATION or READY;
+    - the board's index for unfinished kitchen orders;
+    - the rollout: `kitchen_flow` and `stations` off everywhere, one SYSTEM
+      audit entry per venue.
+  - _Shared:_
+    - `canRoleTransition`: WAITER no longer takes the kitchen's steps (the
+      reviewed snapshot shows the diff); KITCHEN only those; OWNER and
+      MANAGER every step.
+    - `flowOf`, `transitionsForRole` and `isTransitionOfFlow` per order.
+    - `isOutsideKitchen`; `isOnBoard` keeps kitchen orders; "zastarjelo" at
+      `KITCHEN_STALE_MINUTES = 120`.
+  - _API:_
+    - The order takes the venue's flow under the venue lock (the toggle
+      needs it exclusively, so no race).
+    - Views carry `flow`, and history entries carry `outsideKitchen`.
+    - An OWNER's or MANAGER's kitchen step is audited
+      (`order.kitchen_step_outside`).
+    - The board gets a third indexed branch.
+    - "In play" keeps kitchen orders until served or cancelled.
+    - Turning the kitchen flow off waits for unfinished kitchen orders only.
+    - `feature_planned`, as decided above.
+  - _Web:_
+    - kitchen statuses and steps on the board, "(mimo kuhinje)" for
+      everyone but the kitchen, "Zastarjelo";
+    - the guest's five steps for a kitchen order;
+    - no switch for a planned feature that is off.
+  - _PILOT.md:_ "kuhinjski tablet je pao".
+  - _A café:_
+    - `venue-type-regression`'s inline snapshot of A-182 passes unchanged.
+      Its restaurant now has the two planned features of phase 1 on instead
+      of all four, because planned features are no longer turned on.
+    - Every existing order, guest and board suite and e2e passes with no
+      change of expectation, except the two new fields in the reviewed
+      views (`flow`, `outsideKitchen`).
+  - _Screenshots:_ 27 (settings, updated), 28 (a kitchen order on the
+    manager's board), 29 (a kitchen order on the guest's phone).
+  - _Not yet:_ `kitchen_flow` stays **planned**, because nothing can turn it
+    on in production. It becomes available at the end of 2d (the kitchen
+    screen), as approved. 2c, 2d, 2b and 2e wait for approval.
+
   _What stays fixed:_
   - A café is untouched: every path below is behind a feature, and a café
     has none.
