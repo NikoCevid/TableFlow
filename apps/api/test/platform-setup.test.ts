@@ -267,7 +267,6 @@ describe('what the platform never sees', () => {
     expect(uses).toEqual([
       // A-205: turning off a feature that moves orders waits for none in play;
       // the answer says only "open_orders", never which or how many.
-      'venues/venues.service.ts: ../orders/order-visibility',
       'venues/venues.service.ts: tx.order.findFirst',
       // The overview: the platform's last change, PLATFORM entries only (test below).
       'venues/venues.service.ts: tx.auditLog.findFirst',

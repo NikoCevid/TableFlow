@@ -828,7 +828,8 @@
         "mfa_disable_failed": "neuspjelo isključivanje dvostruke potvrde",
         "feature_enabled": "uključena značajka",
         "feature_disabled": "isključena značajka",
-        "type_changed": "promijenjen tip lokala"
+        "type_changed": "promijenjen tip lokala",
+        "kitchen_step_outside": "kuhinjski korak mimo kuhinje"
       },
       "platformActor": "Platforma ({name})"
     }

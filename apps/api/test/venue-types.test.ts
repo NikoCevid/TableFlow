@@ -98,16 +98,16 @@ const auditOf = async (venueId: string, action: string) =>
   ).rows;
 
 /** An order of the venue that is in play (waiting), straight in the database. */
-async function waitingOrder(v: VenueWithUsers): Promise<string> {
+async function waitingOrder(v: VenueWithUsers, kitchenFlow = false): Promise<string> {
   const id = uuidv7();
   const client = await t.db.owner.connect();
   try {
     // One transaction: the order's total is checked against its lines at commit.
     await client.query('BEGIN');
     await client.query(
-      `INSERT INTO orders (id, venue_id, table_id, guest_session_id, business_date, number, currency, total_gross)
-       VALUES ($1, $2, $3, $4, CURRENT_DATE, next_order_number($2, CURRENT_DATE), 'EUR', 250)`,
-      [id, v.venueId, v.tableId, v.guestSessionId],
+      `INSERT INTO orders (id, venue_id, table_id, guest_session_id, business_date, number, currency, total_gross, kitchen_flow)
+       VALUES ($1, $2, $3, $4, CURRENT_DATE, next_order_number($2, CURRENT_DATE), 'EUR', 250, $5)`,
+      [id, v.venueId, v.tableId, v.guestSessionId, kitchenFlow],
     );
     await client.query(
       `INSERT INTO order_items (id, venue_id, order_id, product_id, product_name_snapshot,
@@ -138,14 +138,16 @@ describe('adding a venue applies its type once', () => {
     expect(created[0]?.after).toMatchObject({ venue_type: 'CAFE_BAR', features: [] });
   });
 
-  it('a restaurant: its four (planned) features and its defaults', async () => {
+  it('a restaurant: its defaults, and no feature while they are planned (A-205 phase 2)', async () => {
     const added = await addVenue('RESTAURANT');
     const venue = (await read(added.url)).body;
     expect(venue).toMatchObject({
       venueType: 'RESTAURANT',
-      features: ['kitchen_flow', 'stations', 'allergens', 'time_availability'],
+      features: [],
       ...VENUE_PROFILES.RESTAURANT.defaults,
     });
+    const created = await auditOf(added.id, 'venue.created');
+    expect(created[0]?.after).toMatchObject({ venue_type: 'RESTAURANT', features: [] });
   });
 
   it('sending the same venue again (A-190) makes nothing twice', async () => {
@@ -158,11 +160,8 @@ describe('adding a venue applies its type once', () => {
     };
     expect((await admin.post(`${API}/platform/venues`).set(browser).send(body)).status).toBe(201);
     expect((await admin.post(`${API}/platform/venues`).set(browser).send(body)).status).toBe(201);
-    const rows = await t.db.owner.query('SELECT 1 FROM venue_features WHERE venue_id = $1', [
-      body.id,
-    ]);
-    expect(rows.rowCount).toBe(4);
     expect(await auditOf(body.id, 'venue.created')).toHaveLength(1);
+    expect((await read(`${API}/venues/${body.id}`)).body.venueType).toBe('RESTAURANT');
   });
 
   it('a type outside the list is refused', async () => {
@@ -207,31 +206,46 @@ describe('everyone of the venue sees the type and features; nobody of it changes
   });
 });
 
+/** Turns features on in the database, as a later phase's rollout would (A-205 phase 2). */
+async function turnOn(venueId: string, ...features: string[]): Promise<void> {
+  for (const feature of features) {
+    await t.db.owner.query(
+      'INSERT INTO venue_features (venue_id, feature) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [venueId, feature],
+    );
+  }
+}
+
 describe('the platform turns a feature on or off', () => {
-  it('on and off, each audited as PLATFORM with the features before and after; the version rises', async () => {
+  it('a planned feature is never turned on: 409 feature_planned, nothing changes (A-205 phase 2)', async () => {
     const v = await venue();
+    const version = (await read(v.url)).body.version as number;
+    for (const feature of ['kitchen_flow', 'stations', 'allergens', 'time_availability']) {
+      const refused = await setFeature(v.url, feature, true);
+      expect(refused.status, feature).toBe(409);
+      expect(refused.body.error.details, feature).toEqual({ reason: 'feature_planned' });
+    }
+    expect((await read(v.url)).body).toMatchObject({ features: [], version });
+    expect(await auditOf(v.venueId, 'venue.feature_enabled')).toEqual([]);
+  });
+
+  it('off, audited as PLATFORM with the features before and after; the version rises', async () => {
+    const v = await venue();
+    await turnOn(v.venueId, 'allergens', 'time_availability');
     const before = (await read(v.url)).body as { version: number };
-    const on = await setFeature(v.url, 'allergens', true);
-    expect(on.status).toBe(200);
-    expect(on.body.features).toEqual(['allergens']);
-    expect(on.body.version).toBe(before.version + 1);
-    expect(on.headers.etag).toBe(`"${String(on.body.version)}"`);
     const off = await setFeature(v.url, 'allergens', false);
-    expect(off.body.features).toEqual([]);
-    const enabled = await auditOf(v.venueId, 'venue.feature_enabled');
-    expect(enabled).toEqual([
+    expect(off.status).toBe(200);
+    expect(off.body.features).toEqual(['time_availability']);
+    expect(off.body.version).toBe(before.version + 1);
+    expect(off.headers.etag).toBe(`"${String(off.body.version)}"`);
+    expect(await auditOf(v.venueId, 'venue.feature_disabled')).toEqual([
       {
         actor_type: 'PLATFORM',
         actor_user_id: adminId,
-        before: { features: [] },
-        after: { features: ['allergens'], feature: 'allergens' },
+        before: { features: ['allergens', 'time_availability'] },
+        after: { features: ['time_availability'], feature: 'allergens' },
       },
     ]);
-    const disabled = await auditOf(v.venueId, 'venue.feature_disabled');
-    expect(disabled[0]).toMatchObject({
-      before: { features: ['allergens'] },
-      after: { features: [], feature: 'allergens' },
-    });
   });
 
   it('asking for what is already so changes nothing: same version, no audit', async () => {
@@ -243,46 +257,48 @@ describe('the platform turns a feature on or off', () => {
     expect(await auditOf(v.venueId, 'venue.feature_disabled')).toEqual([]);
   });
 
-  it('requirements hold both ways: stations needs the kitchen flow', async () => {
+  it('the kitchen flow is not turned off while stations need it', async () => {
     const v = await venue();
-    const without = await setFeature(v.url, 'stations', true);
-    expect(without.status).toBe(409);
-    expect(without.body.error.details).toEqual({
-      reason: 'feature_requires',
-      requires: ['kitchen_flow'],
-    });
-    expect((await setFeature(v.url, 'kitchen_flow', true)).status).toBe(200);
-    expect((await setFeature(v.url, 'stations', true)).status).toBe(200);
+    await turnOn(v.venueId, 'kitchen_flow', 'stations');
     const needed = await setFeature(v.url, 'kitchen_flow', false);
     expect(needed.status).toBe(409);
     expect(needed.body.error.details).toEqual({
       reason: 'feature_required_by',
       required_by: ['stations'],
     });
+    expect((await setFeature(v.url, 'stations', false)).status).toBe(200);
+    expect((await setFeature(v.url, 'kitchen_flow', false)).status).toBe(200);
   });
 
-  it('a feature that decides how orders move is not turned off while an order is in play; the answer gives no number', async () => {
+  it('the kitchen flow is not turned off while a kitchen order is unfinished; a café order does not hold it; no number in the answer', async () => {
     const v = await venue();
-    expect((await setFeature(v.url, 'kitchen_flow', true)).status).toBe(200);
-    expect((await setFeature(v.url, 'allergens', true)).status).toBe(200);
-    await waitingOrder(v);
+    await turnOn(v.venueId, 'kitchen_flow', 'allergens');
+    // A café order waiting (made before the flow was on) does not hold it.
+    await waitingOrder(v, false);
+    const kitchen = await waitingOrder(v, true);
     const refused = await setFeature(v.url, 'kitchen_flow', false);
     expect(refused.status).toBe(409);
     expect(refused.body.error.details).toEqual({ reason: 'open_orders' });
-    // A feature that holds no order state is turned off at any time; on is always allowed.
+    // A feature that holds no order state is turned off at any time.
     expect((await setFeature(v.url, 'allergens', false)).status).toBe(200);
-    expect((await setFeature(v.url, 'time_availability', true)).status).toBe(200);
-    expect((await read(v.url)).body.features).toEqual(['kitchen_flow', 'time_availability']);
+    // Once the kitchen order is finished, the flow can be turned off.
+    await t.db.owner.query(
+      `UPDATE orders SET status = 'CANCELLED', cancel_reason_code = 'OTHER', cancel_reason = 'test',
+              version = version + 1 WHERE id = $1`,
+      [kitchen],
+    );
+    expect((await setFeature(v.url, 'kitchen_flow', false)).status).toBe(200);
   });
 
   it('an old If-Match is a VERSION_CONFLICT, and an unknown feature does not exist', async () => {
     const v = await venue();
+    await turnOn(v.venueId, 'allergens', 'time_availability');
     const version = (await read(v.url)).body.version as number;
-    expect((await setFeature(v.url, 'allergens', true, version)).status).toBe(200);
-    const stale = await setFeature(v.url, 'allergens', false, version);
+    expect((await setFeature(v.url, 'allergens', false, version)).status).toBe(200);
+    const stale = await setFeature(v.url, 'time_availability', false, version);
     expect(stale.status).toBe(409);
     expect(stale.body.error.code).toBe('VERSION_CONFLICT');
-    const unknown = await setFeature(v.url, 'printer', true);
+    const unknown = await setFeature(v.url, 'printer', false);
     expect(unknown.status).toBe(404);
   });
 });
@@ -290,7 +306,7 @@ describe('the platform turns a feature on or off', () => {
 describe('the platform changes the type', () => {
   it('alone: the name only, features and settings stay', async () => {
     const v = await venue();
-    expect((await setFeature(v.url, 'allergens', true)).status).toBe(200);
+    await turnOn(v.venueId, 'allergens');
     const changed = await setType(v.url, 'RESTAURANT');
     expect(changed.status).toBe(200);
     expect(changed.body).toMatchObject({
@@ -308,42 +324,44 @@ describe('the platform changes the type', () => {
     ]);
   });
 
-  it("with its profile: the features become the profile's, all or nothing, under the same rules", async () => {
+  it('with its profile: planned features are not turned on (A-205 phase 2)', async () => {
     const v = await venue();
     const up = await setType(v.url, 'RESTAURANT', true);
-    expect(up.body.features).toEqual([
-      'kitchen_flow',
-      'stations',
-      'allergens',
-      'time_availability',
-    ]);
-    await waitingOrder(v);
+    expect(up.status).toBe(200);
+    expect(up.body).toMatchObject({ venueType: 'RESTAURANT', features: [] });
+  });
+
+  it("back to a café with its profile: the kitchen's features go, all or nothing, under the same rules", async () => {
+    const v = await venue();
+    await setType(v.url, 'RESTAURANT');
+    await turnOn(v.venueId, 'kitchen_flow', 'stations', 'allergens');
+    await waitingOrder(v, true);
     const down = await setType(v.url, 'CAFE_BAR', true);
     expect(down.status).toBe(409);
     expect(down.body.error.details).toEqual({ reason: 'open_orders' });
     // Nothing of it happened.
     expect((await read(v.url)).body).toMatchObject({
       venueType: 'RESTAURANT',
-      features: ['kitchen_flow', 'stations', 'allergens', 'time_availability'],
+      features: ['kitchen_flow', 'stations', 'allergens'],
     });
-    // The type alone is a name: allowed with orders in play.
+    // The type alone is a name: allowed with a kitchen order unfinished.
     expect((await setType(v.url, 'CAFE_BAR')).status).toBe(200);
   });
 
-  it('back to a café with its profile when nothing is in play: no feature left', async () => {
+  it('back to a café with its profile when no kitchen order is unfinished: no feature left', async () => {
     const v = await venue();
-    expect((await setType(v.url, 'RESTAURANT', true)).status).toBe(200);
+    await setType(v.url, 'RESTAURANT');
+    await turnOn(v.venueId, 'kitchen_flow', 'stations', 'allergens');
     const down = await setType(v.url, 'CAFE_BAR', true);
     expect(down.status).toBe(200);
     expect(down.body).toMatchObject({ venueType: 'CAFE_BAR', features: [] });
   });
 });
 
-describe('phase 1: a restaurant works exactly like a café (every feature is planned)', () => {
-  it('what each role may do with an order is the café flow (A-182), whatever the type', async () => {
+describe('a restaurant whose features are all planned works exactly like a café', () => {
+  it('what each role may do with an order is the café flow (A-182)', async () => {
     const added = await addVenue('RESTAURANT');
-    expect((await read(added.url)).body.features).toHaveLength(4);
-    // Nothing in the order flow reads a feature in phase 1: the flow is A-182's.
+    expect((await read(added.url)).body.features).toEqual([]);
     const flow = Object.fromEntries(
       ROLES.map((role) => [
         role,

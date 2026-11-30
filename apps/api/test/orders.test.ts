@@ -165,6 +165,7 @@ describe('reading orders', () => {
         reason: null,
         reasonCode: null,
         createdAt: expect.any(String) as unknown,
+        outsideKitchen: false,
       },
     ]);
   });

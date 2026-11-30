@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   FEATURES_WITH_ORDER_STATE,
   FEATURE_REQUIRES,
+  FEATURE_STATUS,
   PLATFORM_LINK_TTL_HOURS,
   type VenueFeature,
   type VenueType,
@@ -35,7 +36,6 @@ import { AuditService } from '../../infra/audit/audit.service.ts';
 import { BackgroundTasks } from '../../infra/background-tasks.service.ts';
 import { Db, type PlatformDirectoryRow } from '../../infra/db/db.service.ts';
 import { Mailer } from '../../infra/email/mailer.service.ts';
-import { stillInPlay } from '../orders/order-visibility.ts';
 
 const VENUE_SELECT = {
   id: true,
@@ -209,6 +209,12 @@ export class VenuesService {
       const current = new Set(before.features);
       if (current.has(feature) === enabled) return before;
       if (enabled) {
+        // A-205 phase 2: a planned feature is never turned on. Its code may
+        // already read it (the kitchen flow does from 2a); it is turned on
+        // per venue once it is available.
+        if (FEATURE_STATUS[feature] === 'planned') {
+          throw new AppError('CONFLICT', { details: { reason: 'feature_planned' } });
+        }
         const missing = FEATURE_REQUIRES[feature].filter((required) => !current.has(required));
         if (missing.length > 0) {
           throw new AppError('CONFLICT', {
@@ -259,9 +265,14 @@ export class VenuesService {
     const platform = this.platformOnly(actor);
     return this.db.run({ venueId: platform.venueId, userId: platform.userId }, async (tx) => {
       const before = await this.lockedForPlatform(tx, platform, expectedVersion);
-      const changes = applyProfile
+      const all = applyProfile
         ? profileChanges(before.features, venueType)
         : { enable: [], disable: [] };
+      // Only what is available is turned on (A-205 phase 2).
+      const changes = {
+        enable: all.enable.filter((feature) => FEATURE_STATUS[feature] === 'available'),
+        disable: all.disable,
+      };
       if (
         before.venueType === venueType &&
         changes.enable.length === 0 &&
@@ -335,9 +346,10 @@ export class VenuesService {
   }
 
   /**
-   * A-205 phase 1: turning off a feature that decides how orders move waits
-   * until the venue has no order in play (A-182's rule). The answer says why,
-   * never how many: the platform does not see a venue's orders (A-188).
+   * Turning off a feature that decides how orders move waits until no order
+   * made with it is unfinished (A-205 phase 2: the per-order snapshot). The
+   * answer says why, never how many: the platform does not see a venue's
+   * orders (A-188).
    */
   private async assertNoOrdersInPlay(
     tx: TransactionClient,
@@ -346,7 +358,7 @@ export class VenuesService {
   ): Promise<void> {
     if (!turningOff.some((feature) => FEATURES_WITH_ORDER_STATE.includes(feature))) return;
     const open = await tx.order.findFirst({
-      where: { venueId, ...stillInPlay(this.clock.now()) },
+      where: { venueId, kitchenFlow: true, status: { notIn: ['DELIVERED', 'CANCELLED'] } },
       select: { id: true },
     });
     if (open !== null) throw new AppError('CONFLICT', { details: { reason: 'open_orders' } });
@@ -426,8 +438,12 @@ export class VenuesService {
         await this.db.platformCreateVenue(tx, { id: venueId, ...venue });
         // A-205: the type's profile, applied once: its features and defaults.
         const profile = profileOf(venueType);
+        // Only what is available (A-205 phase 2): a planned feature waits.
+        const features = profile.features.filter(
+          (feature) => FEATURE_STATUS[feature] === 'available',
+        );
         await this.db.platformSetVenueType(tx, venueId, venueType);
-        for (const feature of profile.features) {
+        for (const feature of features) {
           await this.db.platformSetVenueFeature(tx, venueId, feature, true);
         }
         await tx.venue.update({ where: { id: venueId }, data: { ...profile.defaults } });
@@ -442,7 +458,7 @@ export class VenuesService {
             name: venue.name,
             owner_invitation_id: invitationId,
             venue_type: venueType,
-            features: [...profile.features],
+            features: [...features],
           },
           meta,
         });

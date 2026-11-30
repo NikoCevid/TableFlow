@@ -33,7 +33,7 @@ afterAll(async () => {
   await t.close();
 });
 
-/** Makes the venue a restaurant with its whole profile, as the platform does. */
+/** Makes the venue a restaurant with its profile, as the platform does, and the planned features of phase 1 on. */
 async function makeRestaurant(venue: VenueWithUsers): Promise<void> {
   const url = `${API}/venues/${venue.venueId}`;
   const version = (await admin.get(url)).body.version as number;
@@ -43,12 +43,15 @@ async function makeRestaurant(venue: VenueWithUsers): Promise<void> {
     .set('If-Match', `"${String(version)}"`)
     .send({ venueType: 'RESTAURANT', applyProfile: true });
   expect(changed.status).toBe(200);
-  expect(changed.body.features).toEqual([
-    'kitchen_flow',
-    'stations',
-    'allergens',
-    'time_availability',
-  ]);
+  // A-205 phase 2: planned features are not turned on by a profile. A phase 1
+  // restaurant may still have these two on: they change nothing.
+  for (const feature of ['allergens', 'time_availability']) {
+    await t.db.owner.query('INSERT INTO venue_features (venue_id, feature) VALUES ($1, $2)', [
+      venue.venueId,
+      feature,
+    ]);
+  }
+  expect((await admin.get(url)).body.features).toEqual(['allergens', 'time_availability']);
 }
 
 /** One order from a guest to accepted, as everyone sees it; ids and times left out. */

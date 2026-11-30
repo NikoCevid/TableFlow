@@ -1,5 +1,5 @@
 import type { Prisma } from '@tableflow/database';
-import { flowTransitionsForRole } from '@tableflow/shared';
+import { type OrderFlow, flowOf, transitionsForRole } from '@tableflow/shared';
 import {
   CANCEL_REASON_CODES,
   NOTE_REDACTION_REASONS,
@@ -54,6 +54,8 @@ export interface GuestOrderView {
   readonly cancelReasonCode: CancelReasonCode | null;
   readonly createdAt: Date;
   readonly items: readonly OrderLineView[];
+  /** A-205 phase 2: `kitchen` shows the guest the kitchen's steps; `simple` is A-182. */
+  readonly flow: OrderFlow;
 }
 
 export interface StaffOrderLineModifierView extends OrderLineModifierView {
@@ -75,6 +77,8 @@ export interface OrderHistoryEntryView {
   readonly reason: string | null;
   readonly reasonCode: CancelReasonCode | null;
   readonly createdAt: Date;
+  /** A kitchen step taken from the board by an OWNER or MANAGER (A-205 phase 2). */
+  readonly outsideKitchen: boolean;
 }
 
 /** An order as staff see it. */
@@ -109,6 +113,8 @@ export interface StaffOrderView {
   readonly items: readonly StaffOrderLineView[];
   /** What the CURRENT user may do with it now. The server checks again on every change. */
   readonly allowedTransitions: readonly OrderStatus[];
+  /** The flow it was created with (A-205 phase 2): `simple` (A-182) or `kitchen`. */
+  readonly flow: OrderFlow;
   /** Only in the detail view. */
   readonly history?: readonly OrderHistoryEntryView[];
 }
@@ -152,6 +158,7 @@ export const ORDER_SELECT = {
   acknowledgedAt: true,
   createdAt: true,
   updatedAt: true,
+  kitchenFlow: true,
   table: { select: { id: true, number: true, name: true } },
   acknowledgedBy: { select: { id: true, name: true } },
   escalation: { select: { escalatedAt: true } },
@@ -172,6 +179,7 @@ export const GUEST_ORDER_SELECT = {
   guestNote: true,
   cancelReasonCode: true,
   createdAt: true,
+  kitchenFlow: true,
   items: ITEMS,
 } satisfies Prisma.OrderSelect;
 
@@ -184,6 +192,7 @@ export const HISTORY_SELECT = {
     reason: true,
     reasonCode: true,
     createdAt: true,
+    outsideKitchen: true,
     actorUser: { select: { id: true, name: true } },
   },
 } satisfies Prisma.Order$statusHistoryArgs;
@@ -250,6 +259,7 @@ export function toGuestOrderView(row: GuestOrderRow): GuestOrderView {
         priceDeltaGross: modifier.priceDeltaGross,
       })),
     })),
+    flow: flowOf(row),
   };
 }
 
@@ -278,7 +288,8 @@ export function toStaffOrderView(
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     items: lines(row),
-    allowedTransitions: flowTransitionsForRole(role, row.status),
+    allowedTransitions: transitionsForRole(role, flowOf(row), row.status),
+    flow: flowOf(row),
     ...(history === undefined
       ? {}
       : {
@@ -290,6 +301,7 @@ export function toStaffOrderView(
             reason: entry.reason,
             reasonCode: reasonCodeOf(entry.reasonCode),
             createdAt: entry.createdAt,
+            outsideKitchen: entry.outsideKitchen,
           })),
         }),
   };

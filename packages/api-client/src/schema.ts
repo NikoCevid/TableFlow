@@ -12488,6 +12488,8 @@ export interface operations {
               allowedTransitions: (
                 'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED'
               )[];
+              /** @enum {string} */
+              flow: 'simple' | 'kitchen';
               history?: {
                 /** @enum {string|null} */
                 fromStatus:
@@ -12513,6 +12515,7 @@ export interface operations {
                   'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
                 /** Format: date-time */
                 createdAt: string;
+                outsideKitchen: boolean;
               }[];
             }[];
             nextCursor: string | null;
@@ -12654,6 +12657,8 @@ export interface operations {
             allowedTransitions: (
               'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED'
             )[];
+            /** @enum {string} */
+            flow: 'simple' | 'kitchen';
             history?: {
               /** @enum {string|null} */
               fromStatus:
@@ -12679,6 +12684,7 @@ export interface operations {
                 'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
               /** Format: date-time */
               createdAt: string;
+              outsideKitchen: boolean;
             }[];
           };
         };
@@ -12813,6 +12819,8 @@ export interface operations {
               allowedTransitions: (
                 'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED'
               )[];
+              /** @enum {string} */
+              flow: 'simple' | 'kitchen';
               history?: {
                 /** @enum {string|null} */
                 fromStatus:
@@ -12838,6 +12846,7 @@ export interface operations {
                   'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
                 /** Format: date-time */
                 createdAt: string;
+                outsideKitchen: boolean;
               }[];
             };
           };
@@ -13020,6 +13029,8 @@ export interface operations {
               allowedTransitions: (
                 'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED'
               )[];
+              /** @enum {string} */
+              flow: 'simple' | 'kitchen';
               history?: {
                 /** @enum {string|null} */
                 fromStatus:
@@ -13045,6 +13056,7 @@ export interface operations {
                   'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
                 /** Format: date-time */
                 createdAt: string;
+                outsideKitchen: boolean;
               }[];
             };
           };
@@ -13190,6 +13202,8 @@ export interface operations {
               allowedTransitions: (
                 'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED'
               )[];
+              /** @enum {string} */
+              flow: 'simple' | 'kitchen';
               history?: {
                 /** @enum {string|null} */
                 fromStatus:
@@ -13215,6 +13229,7 @@ export interface operations {
                   'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
                 /** Format: date-time */
                 createdAt: string;
+                outsideKitchen: boolean;
               }[];
             };
           };
@@ -14055,6 +14070,8 @@ export interface operations {
                 priceDeltaGross: number;
               }[];
             }[];
+            /** @enum {string} */
+            flow: 'simple' | 'kitchen';
           }[];
         };
       };
@@ -14160,6 +14177,8 @@ export interface operations {
                 priceDeltaGross: number;
               }[];
             }[];
+            /** @enum {string} */
+            flow: 'simple' | 'kitchen';
           };
         };
       };
@@ -14290,6 +14309,8 @@ export interface operations {
                 priceDeltaGross: number;
               }[];
             }[];
+            /** @enum {string} */
+            flow: 'simple' | 'kitchen';
           };
         };
       };

@@ -201,9 +201,18 @@ export class GuestOrdersService {
         const number = numbers[0]?.number;
         if (number === undefined) throw new Error('next_order_number returned no row');
 
+        // A-205 phase 2: the order keeps the venue's flow of this moment. The
+        // venue row is held (FOR SHARE, above), so turning the feature off
+        // (which locks it exclusively) cannot slip in between.
+        const kitchenFlow =
+          (await tx.venueFeature.findFirst({
+            where: { venueId: guest.venueId, feature: 'kitchen_flow' },
+            select: { feature: true },
+          })) !== null;
         await this.insertOrder(tx, guest, {
           orderId,
           number,
+          kitchenFlow,
           businessDate: day,
           currency: venue.currency,
           totalGross: priced.totalGross,
@@ -439,6 +448,7 @@ export class GuestOrdersService {
     order: {
       readonly orderId: string;
       readonly number: number;
+      readonly kitchenFlow: boolean;
       readonly businessDate: string;
       readonly currency: string;
       readonly totalGross: number;
@@ -462,6 +472,7 @@ export class GuestOrdersService {
           currency: order.currency,
           totalGross: order.totalGross,
           guestNote: order.guestNote,
+          kitchenFlow: order.kitchenFlow,
           createdAt: order.now,
         },
       ],

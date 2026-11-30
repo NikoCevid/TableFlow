@@ -756,6 +756,20 @@ accepted in the last 15 minutes (A-182).
   (also for a step outside the flow);
   403 `FORBIDDEN` when the role may not do it. Asking for the state the order
   is already in is a no-op: 200 `changed: false`.
+- **The kitchen flow (A-205 phase 2).** Every order (staff and guest views)
+  carries `flow`, fixed when the order is made:
+  - `simple`: A-182, accept or cancel. Every order of a café is one.
+  - `kitchen`: the venue had `kitchen_flow`. The order goes Prihvaćeno → U
+    pripremi → Spremno → Posluženo.
+    - KITCHEN starts and finishes preparation.
+    - WAITER accepts, serves and cancels an order not started; never the
+      kitchen's steps (403).
+    - OWNER and MANAGER may take every step. A kitchen step taken by them
+      (the kitchen tablet is down) has `outsideKitchen: true` in the history
+      and an audit entry `order.kitchen_step_outside`.
+    - A kitchen order stays on the board (`board=true`) and in play until
+      served or cancelled.
+  - `allowedTransitions` follows the order's flow.
 - The first staff transition also records who saw the order first
   (`acknowledgedAt/By`).
 - **acknowledge** = "I have seen it" for an order the venue accepted by itself
