@@ -2258,6 +2258,354 @@ id)`, RESTRICT.
     transaction that rolls back is never sent, not even while it is open; the
     row's columns; the worker's cleanup removes rows past 30 days, in batches.
 
+- **A-205 Venue types and feature profiles: TableFlow for restaurants**
+  (**PHASE 1 APPROVED** by the product owner, 2026-11-30: the venue type,
+  the profiles and the wizard; phases 2–5 remain a DRAFT). The product
+  owner's decision: TableFlow is offered to
+  restaurants as well. The platform administrator picks a venue's type when
+  adding it, and the type decides which features and settings it has. A café
+  stays exactly as it is today. Same product, same code, no fork.
+
+  **The principle.** `venues.venue_type` (`CAFE_BAR` | `RESTAURANT`, later
+  e.g. `PIZZERIA`) is a label and the name of a PROFILE. At creation the
+  profile is applied once: a set of per-venue features and default settings.
+  **Code checks a feature, never the type.** The only thing that reads the
+  type is the type's own name and description (the wizard, the platform's
+  settings tab).
+
+  **Model (phase 1)**
+  - `packages/shared/src/venue-profiles.ts`, the only place, like
+    `permissions.ts`:
+    - `VENUE_TYPES`;
+    - `VENUE_FEATURES = ['kitchen_flow', 'stations', 'allergens',
+'time_availability']`;
+    - `FEATURE_REQUIRES` (`stations` → `kitchen_flow`);
+    - `VENUE_PROFILES: Record<VenueType, { features, defaults }>`.
+
+    Its test holds an inline snapshot of every profile: the reviewed
+    specification. Proposed profiles:
+    - `CAFE_BAR`: no features. Defaults are exactly today's column defaults:
+      MANUAL acceptance, alert 60 s, guest session 180 min, cut-off 300.
+    - `RESTAURANT`: all four features. MANUAL, alert 60 s, guest session
+      240 min (meals last longer), cut-off 300, and in phase 2 a
+      "ready, not served" alert of 180 s.
+
+    The numbers are proposals.
+
+  - `venues.venue_type text NOT NULL DEFAULT 'CAFE_BAR'` with a CHECK
+    (text + CHECK like A-201's codes: extending it is a new CHECK, not
+    `ALTER TYPE`).
+  - `venue_features (venue_id, feature, enabled_at, enabled_by_user_id)`: one
+    row per ENABLED feature; no row means off.
+    - `feature` has a CHECK mirroring `VENUE_FEATURES`, and a database test
+      compares the two, as for the state machine.
+    - It is venue-scoped by RLS like every venue table. The runtime role
+      reads; the platform's routes write.
+    - A row-per-feature model was chosen over boolean columns on `venues`:
+      columns would add a migration per feature and share the venues ETag
+      with the owner's settings form; over JSON, the CHECK, foreign key and
+      audit are plainer.
+    - Because "no row" means off, every existing venue gets `CAFE_BAR` and
+      zero rows, so its behaviour cannot change. A feature added later is off
+      everywhere unless its migration says otherwise.
+  - Defaults are written into the venue's own columns at creation, once. After
+    that they are the venue's settings; changing the type or a profile later
+    never rewrites them.
+  - `GET /venues/:venueId` (`venue.read`) adds `venue_type` and
+    `features: string[]`; the web shows or hides by feature. The server
+    checks `venueHas(tx, venueId, feature)` in the same transaction as the
+    operation: no cache, so a toggle and an operation cannot disagree.
+  - A route of a feature that is off answers 404, as if it did not exist
+    (the house style of the platform boundary). Operations on an order follow
+    the order's snapshot (below), not the current flag.
+
+  **Toggling, and changing the type (the safest rule)**
+  - Only the platform administrator, in the venue workspace's "Postavke"
+    tab:
+    - the type and each feature with what it does;
+    - `PUT /platform/venues/:venueId/features/:feature {enabled}`;
+    - audited as `actor_type = PLATFORM`: `venue.feature_enabled`,
+      `venue.feature_disabled`, `venue.type_changed`.
+
+    The owner sees only the settings of enabled features and never toggles.
+
+  - **What a flag means for existing orders: nothing.** An order snapshots
+    its flow at creation (`orders.kitchen_flow`, phase 2), and each line
+    snapshots its station (`order_items.station`, phase 3). Turning a feature
+    on therefore only affects new orders; a café's accepted orders, CONFIRMED
+    for good under A-182, never turn into kitchen orders.
+  - **Turning `kitchen_flow` or `stations` off is refused** with 409
+    `feature_in_use` (and a count) while any order with that snapshot is
+    unfinished (not DELIVERED or CANCELLED). A manager finishes or cancels
+    them first.
+    - Race: an order creation reads the feature row `FOR SHARE`. A
+      concurrent DELETE waits for it, then sees the new order and refuses.
+    - Turning a feature on is always allowed. Turning off `allergens` or
+      `time_availability` is always allowed: they hold no order state.
+    - Dependencies are refused both ways: `stations` cannot be on without
+      `kitchen_flow`.
+  - **Data of a feature is never deleted.** Allergens, stations and time
+    windows stay on the products when their feature is off. They are hidden
+    and not applied, and they return when it is turned on again.
+  - **Changing the type** changes the label and the texts only, and is
+    allowed at any time. "Apply the new type's profile" is a separate,
+    explicit action: it shows the difference, then makes each feature change
+    under the rules above, all or nothing in one transaction.
+
+  **Wizard.** "Dodaj kafić" (A-190) becomes "Dodaj lokal".
+  - New first step, "Tip lokala": Kafić/bar | Restoran, each with a short
+    list of what it includes, taken from the profile.
+  - The rest stays as A-190: data, first owner, menu, done. The type goes
+    into `POST /platform/venues`, and type, defaults and feature rows are
+    written in its existing transaction, including the "same id again"
+    repeat rule.
+  - The global catalogue (A-194) and the menu copy work for both types. A
+    copy carries stations and allergens when the target has them; otherwise
+    they are kept but hidden.
+
+  **Texts.** "kafić" becomes "lokal" where it is general; where it depends on
+  the venue, it depends on a feature (e.g. the guest's "U pripremi" step
+  exists with the kitchen flow), not on the type. Inventory of
+  `kafić`/`kafic` in every form, 2026-11-30:
+  - **UI:** `apps/web/messages/hr.json`, 18 lines:
+    - `platform_admin_email`;
+    - `copyTitle`, `copied`;
+    - `venues`, `noneFound`, `back`;
+    - workspace `intro`, `lastChangeNone`;
+    - menu copy `copy`, `from`, `sourceUntouched`;
+    - wizard `add`, `title`, `create`, `ownerCreated`, `menuIntro`;
+    - catalogue `intro`, `removeItemBody`.
+  - **Web code:** 6 lines, comments only, in `platform/new/page.tsx`,
+    `venue-wizard.tsx`, `menu-copy-form.tsx`, `orders-board.tsx` and
+    `navigation.ts`, plus a test e-mail address in `account.test.ts`.
+  - **API:** 2 comment lines in `menu-copy.controller.ts` and
+    `menu-copy.service.ts`.
+  - **E-mails:** none.
+  - **E2e:** 43 lines in 10 files. Mostly the demo venue's name "Kafić Demo"
+    (data, which stays) and the wizard's "Dodaj kafić":
+    - `platform-wizard.spec.ts` (12), `admin.spec.ts` (8);
+    - `platform-staff`, `platform-console` and `onboarding-journey` (4
+      each);
+    - `support.ts` (3), `platform-catalog` and `floor-plan` (2 each),
+      `board-plan` (1);
+    - `.state/seed.json` (3, generated).
+  - **API tests:** 11 lines in 4 files, all data.
+  - **Packages:** 15 lines in 5 files: the seed's "Kafić Demo" and
+    validation test data.
+  - **Documentation:** 15 lines in 6 files: DECISIONS (9), API (2),
+    TESTING, SECURITY, PILOT and DATABASE (1 each); README (4).
+
+  **Café regression (phase 1's acceptance test)**
+  1. The profile snapshot: `CAFE_BAR` has no features and today's defaults,
+     compared with the columns' defaults.
+  2. A migration test: every existing venue is `CAFE_BAR` with no feature
+     row.
+  3. The existing A-182 suites run unchanged against a `CAFE_BAR` venue:
+     `orders`, `guest-orders`, `realtime`, `board.spec`, `guest.spec`.
+  4. An API test: what a café offers each role in each state equals
+     `flowTransitionsForRole` today, and the guest's steps are the same two.
+  5. An e2e test: a café's board, guest pages and administration have no
+     kitchen, station, allergen or time-window control (by test id), and the
+     wizard's other steps are unchanged.
+
+  **RESTAURANT features: where the code is today, and the design**
+
+  _a) Kitchen flow, PARTLY THERE._ The statuses IN_PREPARATION, READY and
+  DELIVERED, the transitions, the trigger mirror and the events
+  (`order.preparing`, `.ready`, `.delivered`, `packages/types/src/events.ts`)
+  exist. The guest receives every non-staff-only event
+  (`packages/shared/src/realtime.ts`). `canRoleTransition` already says:
+  KITCHEN only starts and finishes preparation; cancelling a started order
+  is for MANAGER and OWNER.
+  - Missing:
+    - A-182 hides all of it: `isFlowTransition` and `flowTransitionsForRole`
+      in `packages/shared/src/order-flow.ts`, checked in
+      `apps/api/src/modules/orders/orders.service.ts`;
+    - the board has two columns (`apps/web/src/lib/board.ts`);
+    - the guest is shown three statuses
+      (`apps/web/src/lib/guest/order-status.ts`).
+  - Design:
+    - `orders.kitchen_flow boolean NOT NULL DEFAULT false`, set at creation
+      and immutable (trigger, like the other snapshots).
+    - `flowOf(order)`: the A-182 flow, or the full state machine.
+    - The permission matrix and `canRoleTransition` stay as they are:
+      - WAITER: accept, serve (READY→DELIVERED), cancel an unstarted order;
+      - KITCHEN: start and ready;
+      - MANAGER and OWNER: all.
+    - CAS, `order_status_history`, the outbox and the events are unchanged:
+      the statuses already have them.
+    - The guest's steps: Poslano → Prihvaćeno → U pripremi → Spremno →
+      Posluženo.
+    - In play: a kitchen order counts until DELIVERED or CANCELLED, not 15
+      minutes. `isOnBoard` and `stillInPlay` (board, guest sessions, deleting
+      a table) take the order's flow. The board's list gains one indexed
+      branch for unfinished kitchen orders (`CREATE INDEX CONCURRENTLY`, as
+      for the board's other indexes).
+    - Alarms: "unacknowledged" stays as it is (`acknowledged_at`, worker
+      `escalate`). New: "ready, not served" after
+      `venues.ready_alert_seconds` (only with this feature), a worker job
+      modelled on `escalate`. It is held in `order_ready_alerts` (order id
+      primary key: once per order) and sends a staff-only
+      `order.ready_overdue` event.
+  - Size **L**. Risk: A-182's "in play" rule decides three things (board,
+    sessions, tables). Every one needs both flows tested.
+
+  _b) Kitchen screen for KITCHEN, NOT THERE._ The web has no screen for that
+  role. The KITCHEN role exists and has `order.read`/`order.transition`.
+  - Design:
+    - route `/venues/[venueId]/kitchen` in the `(waiter)` group, tablet
+      first like the board;
+    - columns "Za pripremu" (CONFIRMED), "U pripremi" and "Spremno" (until
+      served);
+    - large buttons, lines with modifiers and notes, the sound of the board's
+      alarm;
+    - KITCHEN lands there after sign-in when the venue has the kitchen flow;
+    - reads the existing order list with `view=kitchen` (filtered by the
+      server) and the existing staff room. Nothing new in realtime: KITCHEN
+      sockets are already in the venue's staff room.
+  - Size **M**. Risk: a tablet left signed in (A-192 sessions and the idle
+    timeout apply as they do to the board).
+
+  _c) Stations, NOT THERE._
+  - Design:
+    - `categories.station` (BAR | KITCHEN, default BAR) and a nullable
+      override `products.station`; `catalog_categories.station` as the
+      suggestion carried by an import;
+    - `order_items.station NOT NULL DEFAULT 'BAR'`, snapshotted at creation,
+      like the product's name.
+  - **Status stays per order** (recommended). Per-line statuses would be a
+    second state machine with its own CAS and events.
+    - The kitchen screen shows only KITCHEN lines.
+    - An order with no KITCHEN line is created with `kitchen_flow = false`:
+      it is a café order (accept and done) even in a restaurant, so no new
+      transition is needed (no CONFIRMED→DELIVERED).
+    - A mixed order follows the kitchen flow. The waiter sees its BAR lines
+      on the board as "za šank" from acceptance, and the whole order is
+      served once.
+  - Alternative, not recommended: split a mixed basket into two orders, one
+    per station, linked by a group id. Invariants are kept, but the guest
+    sees two orders and two numbers.
+  - Per-line status is listed under "later" in case pilots need it.
+  - Size **M**.
+
+  _d) Allergens, NOT THERE._
+  - Design:
+    - `products.allergens text[] NULL` and `catalog_items.allergens text[]
+NULL`;
+    - a CHECK that the list is a subset of the closed catalogue of the 14 EU
+      codes in `packages/shared` (gluten, crustaceans, eggs, fish, peanuts,
+      soybeans, milk, nuts, celery, mustard, sesame, sulphites, lupin,
+      molluscs), with names in hr/en/de/it;
+    - NULL means "not declared"; `{}` means "declared none".
+  - From the catalogue an import copies a SUGGESTION. A guest sees a
+    product's allergens only once the venue confirmed them:
+    `products.allergens_confirmed_at`, set by OWNER, MANAGER or the platform
+    under `menu.write`, audited. Unconfirmed or NULL shows "Za alergene
+    pitajte osoblje".
+  - Editing raises the menu version (guests reload, as for any menu change).
+  - Size **M**.
+  - **EXTERNAL VALIDATION REQUIRED** (to be added to section 4 when
+    approved):
+    - the obligations under Regulation (EU) 1169/2011 for food sold
+      non-prepacked and the Croatian rules that implement it;
+    - whether a digital list fulfils them or the venue must also inform
+      orally or in writing;
+    - the venue's sole responsibility for accuracy;
+    - the text of the disclaimer shown to guests and of the contract clause.
+
+    Nothing here claims compliance.
+
+  _e) Availability by time, NOT THERE._ Today there are only `active`
+  (shown) and `available` (sold out, A-184).
+  - Design: `availability_windows (id, venue_id, category_id | product_id
+(exactly one), weekdays bitmask, start_minute, end_minute)`, RLS like the
+    menu.
+    - Times are local minutes in the venue's zone. A window may cross
+      midnight and belongs to the business day it starts in (D-07,
+      `packages/shared/src/business-day.ts`), so Friday 23:00–01:00 is
+      Friday's.
+    - A product is orderable when it is `active` and `available`, and both
+      its category's windows and its own allow it (no window means always).
+  - Checked where it matters:
+    - the guest's menu (marked "dostupno od 07:00", with `available_until`
+      so the page refreshes itself; no event at a window's edge);
+    - the basket;
+    - order creation: the server refuses an unavailable product with the
+      existing error.
+  - Size **M/L**. Risk: time zones and DST; covered by tests on the change
+    days.
+
+  _f) Later (named only):_ calling the waiter; asking for the bill; number of
+  guests; expected preparation time; courses; splitting the bill; a kitchen
+  printer.
+
+  **Per part: migrations (all additive), API, UI, RLS, permissions,
+  outbox/realtime, tests, size**
+
+  | Part                            | Migrations                                                                                              | API                                                                          | UI                                         | RLS                                                           | Permissions                                                                      | Outbox/realtime                                                               | Size    |
+  | ------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------- |
+  | 1 Type, profiles, wizard, texts | `venue_type`, `venue_features`                                                                          | create with type; platform feature and type routes; `features` in venue read | wizard step; workspace "Postavke"; texts   | `venue_features` venue-scoped, platform route context (A-188) | matrix unchanged (platform-only routes; on the reviewed list of platform routes) | staff-only `venue.features_changed`; menu version when the guest menu changes | **M**   |
+  | a+b Kitchen flow and screen     | `orders.kitchen_flow`, `venues.ready_alert_seconds`, `order_ready_alerts`, worker function, board index | flow per order; `view=kitchen`; ready alert                                  | kitchen screen; board columns; guest steps | new table venue-scoped; worker function SECURITY DEFINER      | unchanged (`canRoleTransition` already right)                                    | existing status events; new staff-only `order.ready_overdue`                  | **L**   |
+  | c Stations                      | `categories.station`, `products.station`, `catalog_categories.station`, `order_items.station`           | menu and catalogue fields; kitchen filter                                    | menu editor; kitchen screen                | columns of RLS tables                                         | `menu.write`                                                                     | none                                                                          | **M**   |
+  | d Allergens                     | `products.allergens`, `allergens_confirmed_at`, `catalog_items.allergens`                               | menu, catalogue, guest menu                                                  | editor, confirm, guest display, disclaimer | columns                                                       | `menu.write`                                                                     | menu version                                                                  | **M**   |
+  | e Time windows                  | `availability_windows`                                                                                  | menu, guest menu, order check                                                | editor; guest marks                        | venue-scoped                                                  | `menu.write`                                                                     | none (time is computed)                                                       | **M/L** |
+
+  Every new route goes into `rbac.test.ts`'s route table. A second generated
+  test, driven by a `FEATURE_ROUTES` list, checks that every route of a
+  feature answers 404 with the feature off, as a manager and as the platform.
+  The permission matrix snapshot does not change in any phase. If it does
+  change, that is a finding.
+
+  **Phases**
+  1. Type, profiles, features, the wizard, the platform's settings tab, the
+     texts and the café regression. No restaurant function: every venue that
+     exists, and every new café, behaves exactly as today.
+  2. Kitchen flow and the kitchen screen.
+  3. Stations.
+  4. Allergens, once the external validation answers (it can run in parallel
+     with 2–3).
+  5. Time availability.
+
+  **Risks overall:**
+  - the combinations of flags (each phase tests its feature on and off, and
+    with its dependencies);
+  - A-182's assumptions spread across the board, sessions and tables;
+  - the board index;
+  - allergen liability;
+  - a sound alarm on a tablet (browsers block autoplay until a tap, as on
+    the board).
+
+  **Decided by the product owner, 2026-11-30:**
+  1. _Price:_ restaurants have a different price. It goes through the
+     contract, with no code (the product has no subscription billing, Lite
+     scope, section 1).
+  2. _Food in a café:_ not forbidden. A restaurant sells food and drinks, a
+     café drinks, and the only difference in the product is the stations: in
+     a café everything is the bar. **No product kind is introduced.**
+  3. _Kitchen tablet:_ the kitchen has its own tablet, and a café its own
+     (the waiters' board, as today). Who signs in on the kitchen's is
+     **Q-22** (open, the product owner prefers a device account), decided
+     with the phase of the kitchen screen.
+
+  **Phase 1 as built** (2026-11-30; details in "Built, phase 1" below once
+  done):
+  - Every feature of the profiles is _planned_ in phase 1: none has any
+    effect and no code checks one yet. The RESTAURANT profile still stores
+    its four features at creation, as an explicit "on", so the switch, its
+    rules and its audit are real and tested now. The workspace shows each
+    with "Uskoro".
+  - **For the phase that ships a feature:** the feature starts working for
+    every venue that has it on at that moment. That phase decides, before
+    it ships, whether it does so or first turns it off where the venue is
+    not ready (kitchen tablet, KITCHEN accounts). It is never silent.
+  - The rule for open orders: per-order snapshots arrive with phase 2, so
+    phase 1 uses the stricter rule. Turning `kitchen_flow` or `stations` off
+    (alone, or by applying a profile) is refused while the venue has any
+    order in play (A-182's `stillInPlay`: waiting, unseen, or accepted within
+    15 minutes). Phase 2 narrows it to orders with the kitchen-flow
+    snapshot. The answer names the reason only, never a number of orders:
+    the platform does not see a venue's orders (A-188).
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP
@@ -2273,27 +2621,28 @@ access: A-106, A-107).
 
 These do not block the current phase. Each needs a decision before the phase named.
 
-| ID   | Question                                                                                                                                                                                                                                                                                                                                                                   | Needed by    |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| Q-01 | **Audit log retention.** `audit_logs` is append-only even for the owner role, but GDPR retention ("audit according to the rule") implies deleting old rows eventually. Needs a retention mechanism (e.g. time partitions dropped by a privileged job) and the retention period itself. **EXTERNAL VALIDATION REQUIRED** for the period.                                    | Phase 9      |
-| Q-04 | **Invitation route naming.** The specification lists `POST /auth/invitations/accept` and `POST /invitations/accept-existing`. **Implemented as `POST /auth/invitations/accept-existing`** so both live under `/auth`; awaiting confirmation (renaming is a one-line change plus the route snapshot).                                                                       | Phase 3      |
-| Q-06 | **Decided (A-170):** `EMAIL_PROVIDER=console` is refused in staging as well as production.                                                                                                                                                                                                                                                                                 | --           |
-| Q-07 | **Lost second factor.** A user who loses both the authenticator and the recovery codes cannot sign in, and there is deliberately no self-service reset. Needs an audited procedure (who may reset whose factor: an owner for their staff? the platform for an owner?).                                                                                                     | Phase 8      |
-| Q-08 | **Failed logins for unknown e-mails are written to the append-only audit log.** This keeps the response time identical for existing and non-existing accounts and follows the specified event list, but lets unauthenticated traffic grow a table that cannot be purged (bounded only by the per-IP rate limit). Decide together with Q-01.                                | Phase 9      |
-| Q-09 | **Decided (A-161):** the staff cookie is `__Host-tf_session` over HTTPS, like the guest cookie.                                                                                                                                                                                                                                                                            | --           |
-| Q-10 | **CAPTCHA / Turnstile for guests.** Optional in the specification; not built. Decide whether and which provider (a third party that sees guest traffic: **EXTERNAL VALIDATION REQUIRED** for GDPR).                                                                                                                                                                        | Phase 10     |
-| Q-11 | **Object storage.** Which EU provider and bucket; the bucket must be private, allow `PUT` from `WEB_ORIGIN` with `Content-Type` (CORS, for uploads from the browser), and expire `uploads/` after one day (lifecycle). Static keys or role credentials. One real upload must be run against the chosen service (section 4).                                                | Phase 12     |
-| Q-12 | **Files of deleted images.** The row is soft-deleted and the file removed at once, best effort. A failed removal leaves a file no one can reach until something sweeps it. Proposal: a worker job that removes files of deleted and rejected images and reports what it found. A product photo can show a person: **EXTERNAL VALIDATION REQUIRED** for the retention rule. | Phase 10     |
-| Q-13 | **Where images are served from.** The specification asks for a separate domain or a CDN. Images are private (cookie-authorised), so a CDN needs signed URLs or a public bucket for menu images. Today the API serves them itself with sandboxing headers.                                                                                                                  | Phase 12     |
-| Q-14 | **Escalation beyond the board.** Today an escalation is a badge and an event on every staff board (A-111). Push notifications or SMS to managers (post-Lite) need a provider (**EXTERNAL VALIDATION REQUIRED** for GDPR) and a decision on who is woken up at night.                                                                                                       | Post-Lite    |
-| Q-15 | **Deployment topology of web and API.** They must be on the same site (A-114). Proposal: `app.<domain>` and `api.<domain>` behind one EU load balancer with TLS.                                                                                                                                                                                                           | Phase 12     |
-| Q-16 | **Order creation under a burst.** 50 orders of one venue at the same instant take up to ~1.6 s (A-154): every order holds the venue's order-number counter from the number to the commit (about ten statements). Possible later: fewer round trips while the counter is held (one statement for order, lines and history). Decide after production sizing.                 | Phase 12     |
-| Q-17 | **Which SMTP provider** (A-170: the adapter is generic). An EU provider with a DPA (**EXTERNAL VALIDATION REQUIRED**); SPF/DKIM/DMARC for the sender domain (needs the domain, Q-15).                                                                                                                                                                                      | Real staging |
-| Q-18 | **Hosting provider.** Phase 12 is provider-agnostic (DEPLOYMENT.md lists what the provider must offer). Needs the choice, an account, and the provider's DPA (**EXTERNAL VALIDATION REQUIRED**).                                                                                                                                                                           | Real staging |
-| Q-05 | **RPO/RTO.** Proposed RPO <= 5 min, RTO <= 1 h; to be confirmed.                                                                                                                                                                                                                                                                                                           | Phase 12     |
-| Q-19 | **Retention of orders.** Orders (with the optional guest note, free text) are kept indefinitely as the venue's history. Needs a period and a purge or anonymisation job (**EXTERNAL VALIDATION REQUIRED**, with the venue's accountant: the cash register's receipts are the legal record, not these orders).                                                              | Pilot        |
-| Q-20 | **What routes traffic: `/health` or `/ready`.** `/ready` fails while Redis is down, so routing by it turns a Redis outage into a full API outage (staff lose the board). Proposal: route by `/health`, gate rollouts by `/ready` (runbooks/redis-outage.md).                                                                                                               | Real staging |
-| Q-21 | **Who is on call** during opening hours (evenings, nights) and how pages reach them (docs/PILOT.md go/no-go).                                                                                                                                                                                                                                                              | Pilot        |
+| ID   | Question                                                                                                                                                                                                                                                                                                                                                                   | Needed by     |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Q-01 | **Audit log retention.** `audit_logs` is append-only even for the owner role, but GDPR retention ("audit according to the rule") implies deleting old rows eventually. Needs a retention mechanism (e.g. time partitions dropped by a privileged job) and the retention period itself. **EXTERNAL VALIDATION REQUIRED** for the period.                                    | Phase 9       |
+| Q-04 | **Invitation route naming.** The specification lists `POST /auth/invitations/accept` and `POST /invitations/accept-existing`. **Implemented as `POST /auth/invitations/accept-existing`** so both live under `/auth`; awaiting confirmation (renaming is a one-line change plus the route snapshot).                                                                       | Phase 3       |
+| Q-06 | **Decided (A-170):** `EMAIL_PROVIDER=console` is refused in staging as well as production.                                                                                                                                                                                                                                                                                 | --            |
+| Q-07 | **Lost second factor.** A user who loses both the authenticator and the recovery codes cannot sign in, and there is deliberately no self-service reset. Needs an audited procedure (who may reset whose factor: an owner for their staff? the platform for an owner?).                                                                                                     | Phase 8       |
+| Q-08 | **Failed logins for unknown e-mails are written to the append-only audit log.** This keeps the response time identical for existing and non-existing accounts and follows the specified event list, but lets unauthenticated traffic grow a table that cannot be purged (bounded only by the per-IP rate limit). Decide together with Q-01.                                | Phase 9       |
+| Q-09 | **Decided (A-161):** the staff cookie is `__Host-tf_session` over HTTPS, like the guest cookie.                                                                                                                                                                                                                                                                            | --            |
+| Q-10 | **CAPTCHA / Turnstile for guests.** Optional in the specification; not built. Decide whether and which provider (a third party that sees guest traffic: **EXTERNAL VALIDATION REQUIRED** for GDPR).                                                                                                                                                                        | Phase 10      |
+| Q-11 | **Object storage.** Which EU provider and bucket; the bucket must be private, allow `PUT` from `WEB_ORIGIN` with `Content-Type` (CORS, for uploads from the browser), and expire `uploads/` after one day (lifecycle). Static keys or role credentials. One real upload must be run against the chosen service (section 4).                                                | Phase 12      |
+| Q-12 | **Files of deleted images.** The row is soft-deleted and the file removed at once, best effort. A failed removal leaves a file no one can reach until something sweeps it. Proposal: a worker job that removes files of deleted and rejected images and reports what it found. A product photo can show a person: **EXTERNAL VALIDATION REQUIRED** for the retention rule. | Phase 10      |
+| Q-13 | **Where images are served from.** The specification asks for a separate domain or a CDN. Images are private (cookie-authorised), so a CDN needs signed URLs or a public bucket for menu images. Today the API serves them itself with sandboxing headers.                                                                                                                  | Phase 12      |
+| Q-14 | **Escalation beyond the board.** Today an escalation is a badge and an event on every staff board (A-111). Push notifications or SMS to managers (post-Lite) need a provider (**EXTERNAL VALIDATION REQUIRED** for GDPR) and a decision on who is woken up at night.                                                                                                       | Post-Lite     |
+| Q-15 | **Deployment topology of web and API.** They must be on the same site (A-114). Proposal: `app.<domain>` and `api.<domain>` behind one EU load balancer with TLS.                                                                                                                                                                                                           | Phase 12      |
+| Q-16 | **Order creation under a burst.** 50 orders of one venue at the same instant take up to ~1.6 s (A-154): every order holds the venue's order-number counter from the number to the commit (about ten statements). Possible later: fewer round trips while the counter is held (one statement for order, lines and history). Decide after production sizing.                 | Phase 12      |
+| Q-17 | **Which SMTP provider** (A-170: the adapter is generic). An EU provider with a DPA (**EXTERNAL VALIDATION REQUIRED**); SPF/DKIM/DMARC for the sender domain (needs the domain, Q-15).                                                                                                                                                                                      | Real staging  |
+| Q-18 | **Hosting provider.** Phase 12 is provider-agnostic (DEPLOYMENT.md lists what the provider must offer). Needs the choice, an account, and the provider's DPA (**EXTERNAL VALIDATION REQUIRED**).                                                                                                                                                                           | Real staging  |
+| Q-05 | **RPO/RTO.** Proposed RPO <= 5 min, RTO <= 1 h; to be confirmed.                                                                                                                                                                                                                                                                                                           | Phase 12      |
+| Q-19 | **Retention of orders.** Orders (with the optional guest note, free text) are kept indefinitely as the venue's history. Needs a period and a purge or anonymisation job (**EXTERNAL VALIDATION REQUIRED**, with the venue's accountant: the cash register's receipts are the legal record, not these orders).                                                              | Pilot         |
+| Q-20 | **What routes traffic: `/health` or `/ready`.** `/ready` fails while Redis is down, so routing by it turns a Redis outage into a full API outage (staff lose the board). Proposal: route by `/health`, gate rollouts by `/ready` (runbooks/redis-outage.md).                                                                                                               | Real staging  |
+| Q-21 | **Who is on call** during opening hours (evenings, nights) and how pages reach them (docs/PILOT.md go/no-go).                                                                                                                                                                                                                                                              | Pilot         |
+| Q-22 | **Who signs in on a restaurant's kitchen tablet** (A-205 b). One KITCHEN account per cook, or a device account. **The product owner prefers a device account:** no e-mail, bound to one venue, paired once by a one-time QR code (like A-189's login link), the kitchen screen only, revoked with one click, audited.                                                      | A-205 phase 2 |
 
 ## 4. EXTERNAL VALIDATION REQUIRED
 
