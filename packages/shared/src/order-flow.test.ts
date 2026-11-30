@@ -12,6 +12,7 @@ import {
   isStaleKitchenOrder,
   isTransitionOfFlow,
   transitionsForRole,
+  routeOrder,
 } from './order-flow.ts';
 import { canTransition } from './order-state.ts';
 import { canRoleTransition } from './permissions.ts';
@@ -214,5 +215,38 @@ describe('the kitchen flow (A-205 phase 2)', () => {
     expect(
       isStaleKitchenOrder({ status: 'CONFIRMED', kitchenFlow: false, createdAt: at(300) }, now),
     ).toBe(false);
+  });
+});
+
+describe('routeOrder (A-205 phase 2c)', () => {
+  const drink = { productStation: null, categoryStation: 'BAR' } as const;
+  const food = { productStation: null, categoryStation: 'KITCHEN' } as const;
+  const barSnack = { productStation: 'BAR', categoryStation: 'KITCHEN' } as const;
+  const kitchenDrink = { productStation: 'KITCHEN', categoryStation: 'BAR' } as const;
+
+  it('a café: every line at the bar, whatever the menu says', () => {
+    expect(
+      routeOrder({ kitchenFlow: false, stations: false }, [drink, food, kitchenDrink]),
+    ).toEqual({ kitchenFlow: false, stations: ['BAR', 'BAR', 'BAR'] });
+  });
+
+  it('the kitchen flow without stations: everything to the kitchen', () => {
+    expect(routeOrder({ kitchenFlow: true, stations: false }, [drink, food])).toEqual({
+      kitchenFlow: true,
+      stations: ['KITCHEN', 'KITCHEN'],
+    });
+  });
+
+  it('with stations: the product, else its category; drinks only is a café order', () => {
+    const on = { kitchenFlow: true, stations: true };
+    expect(routeOrder(on, [drink, food, barSnack, kitchenDrink])).toEqual({
+      kitchenFlow: true,
+      stations: ['BAR', 'KITCHEN', 'BAR', 'KITCHEN'],
+    });
+    expect(routeOrder(on, [drink, barSnack])).toEqual({
+      kitchenFlow: false,
+      stations: ['BAR', 'BAR'],
+    });
+    expect(routeOrder(on, [kitchenDrink])).toEqual({ kitchenFlow: true, stations: ['KITCHEN'] });
   });
 });

@@ -1,4 +1,4 @@
-import type { OrderStatus, Role } from '@tableflow/types';
+import type { OrderStatus, Role, Station } from '@tableflow/types';
 import { canTransition } from './order-state.ts';
 import { allowedTransitionsForRole, isKitchenStep } from './permissions.ts';
 
@@ -114,4 +114,29 @@ export function isStaleKitchenOrder(
   return (
     new Date(order.createdAt).getTime() < new Date(now).getTime() - KITCHEN_STALE_MINUTES * 60_000
   );
+}
+
+/**
+ * A-205 phase 2c: where each line of a new order is prepared, and whether the
+ * order follows the kitchen flow. Decided once, when the order is made:
+ * - no `kitchen_flow`: a café order, every line at the BAR (A-182 exactly);
+ * - `kitchen_flow` without `stations`: everything goes to the kitchen;
+ * - with `stations`: each line at its product's station, else its category's;
+ *   the order follows the kitchen flow when at least one line is KITCHEN. A
+ *   drinks-only order is a café order, even in a restaurant.
+ */
+export function routeOrder(
+  features: { readonly kitchenFlow: boolean; readonly stations: boolean },
+  lines: readonly {
+    readonly productStation: Station | null;
+    readonly categoryStation: Station;
+  }[],
+): { readonly kitchenFlow: boolean; readonly stations: readonly Station[] } {
+  if (!features.kitchenFlow) return { kitchenFlow: false, stations: lines.map(() => 'BAR') };
+  if (!features.stations) return { kitchenFlow: true, stations: lines.map(() => 'KITCHEN') };
+  const stations = lines.map((line) => line.productStation ?? line.categoryStation);
+  if (!stations.includes('KITCHEN')) {
+    return { kitchenFlow: false, stations: lines.map(() => 'BAR') };
+  }
+  return { kitchenFlow: true, stations };
 }

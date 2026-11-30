@@ -36,6 +36,10 @@ export type GuestSessionStatus = (typeof GUEST_SESSION_STATUSES)[number];
 export const MEDIA_STATUSES = ['PENDING', 'READY', 'REJECTED'] as const;
 export type MediaStatus = (typeof MEDIA_STATUSES)[number];
 
+/** Where an order line is prepared (A-205 phase 2c). */
+export const STATIONS = ['BAR', 'KITCHEN'] as const;
+export type Station = (typeof STATIONS)[number];
+
 /** There is no DRAFT: the cart lives on the client and an order is born PENDING. */
 export const ORDER_STATUSES = [
   'PENDING',

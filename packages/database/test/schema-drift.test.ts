@@ -12,6 +12,7 @@ import {
   ORDER_STATUSES,
   QR_STATUSES,
   ROLES,
+  STATIONS,
   USER_STATUSES,
   VENUE_STATUSES,
 } from '@tableflow/types';
@@ -113,7 +114,7 @@ describe('parser sanity', () => {
       'venue_members',
       'venues',
     ]);
-    expect(expected.enums).toHaveLength(13);
+    expect(expected.enums).toHaveLength(14);
     expect(expected.previewFeatures).toContain('partialIndexes');
   });
 
@@ -284,6 +285,7 @@ describe('schema.prisma conventions', () => {
       mfa_factor_type: [...MFA_FACTOR_TYPES],
       floor_plan_state: [...FLOOR_PLAN_STATES],
       floor_plan_revision_kind: [...FLOOR_PLAN_REVISION_KINDS],
+      station: [...STATIONS],
     });
   });
 });
