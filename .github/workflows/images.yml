@@ -11,12 +11,19 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # A-180 addendum: every Monday, the images are built and scanned again from
+  # main WITHOUT pushing (the publish job runs on a push only). A new Debian or
+  # npm finding with a fix turns this run red, not the next unrelated push.
+  schedule:
+    - cron: '17 5 * * 1'
 
 permissions:
   contents: read
 
 concurrency:
-  group: images-${{ github.ref }}
+  # The event is part of the group: a scheduled run and a push run of main never
+  # cancel each other.
+  group: images-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -180,9 +187,56 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Build and push (tagged with the commit)
+      # A-180 addendum: what is pushed is exactly what was scanned. The images
+      # are built here (this job alone may write packages), scanned with the
+      # same gate as above, and only then pushed; their digests go into the
+      # run's summary, and a deployment uses those digests (DEPLOYMENT.md).
+      - name: Build (tagged with the commit)
+        id: build
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
           for target in api worker ops; do
-            docker buildx build --push --target "$target" -t "$repo/$target:${GITHUB_SHA}" .
+            docker buildx build --load --target "$target" -t "$repo/$target:${GITHUB_SHA}" .
+          done
+
+      - name: Scan exactly these images (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.build.outputs.repo }}/api:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.build.outputs.repo }}/worker:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.build.outputs.repo }}/ops:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      - name: Push, and record the digests to deploy
+        env:
+          REPO: ${{ steps.build.outputs.repo }}
+        run: |
+          {
+            echo "### Images to deploy (by digest, never rebuilt)"
+            echo
+            echo "| Target | Digest |"
+            echo "| --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for target in api worker ops; do
+            docker push "$REPO/$target:${GITHUB_SHA}"
+            digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$REPO/$target:${GITHUB_SHA}")
+            echo "| $target | \`$digest\` |" >> "$GITHUB_STEP_SUMMARY"
           done

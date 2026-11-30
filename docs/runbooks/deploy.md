@@ -1,8 +1,10 @@
 # Runbook: deploying a new version
 
 Applies to staging and production alike. Production deploys only a commit
-that ran through staging (same `api`/`worker`/`ops` images, a web image built
-from the same commit).
+that ran through staging (the same `api`/`worker`/`ops` images **by digest**, a
+web image built from the same commit). Images are deployed by digest and never
+rebuilt to deploy (DEPLOYMENT.md, A-180 addendum): the digests are in the
+`Images` run's summary, "Images to deploy".
 
 ## Before
 
@@ -18,7 +20,7 @@ from the same commit).
 
 ## Deploy
 
-1. **Migrate** (one-off `ops` job, owner URL, the new image):
+1. **Migrate** (one-off `ops` job, owner URL, the new `ops` image by digest):
    `ops migrate`. It stops the deployment when it exits non-zero: read its
    JSON report (migration, role or RLS finding) and do not continue.
 2. **Roll out** `worker`, then `api`, then `web` (rolling; readiness gates on
@@ -32,7 +34,7 @@ from the same commit).
 
 ## Roll back
 
-- Deploy the previous `api`/`worker`/`web` images. They run against the new
+- Deploy the previous `api`/`worker`/`web` images, by their digests. They run against the new
   schema because migrations are backwards compatible (step 2 above).
 - **Never** migrate down and never edit the production database by hand. A
   migration that must be undone is undone by a new, forward migration.

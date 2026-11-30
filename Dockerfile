@@ -16,13 +16,14 @@
 # .env file, and ships only what scripts/package-service.sh packages (the
 # same script the e2e run against packaged services uses: `pnpm e2e:artifacts`).
 
-# Base image: written out in every stage (not an ARG) so Dependabot can update
-# it. Pin it by digest as well (node:22.23.3-bookworm-slim@sha256:...) once the
-# first CI build has resolved it: the sandbox this was written in cannot reach
-# Docker Hub (A-168).
+# ---- the base image: ONE place, pinned by tag and digest (A-180 addendum) -------
+# The tag says what it is, the digest exactly which build of it. Every stage
+# starts from this one. It is a FROM line, not an ARG, so that Dependabot (docker,
+# weekly) can propose the next digest in a reviewed PR (A-168).
+FROM node:22.23.3-bookworm-slim@sha256:3ed98443660ff48413b5af19ecefce3b9d50845a901a43420d47cc63a9fddbe9 AS node-base
 
 # ---- build: the whole workspace, installed from the lockfile -------------------
-FROM node:22.23.3-bookworm-slim AS build
+FROM node-base AS build
 ENV CI=1 \
     NEXT_TELEMETRY_DISABLED=1 \
     PNPM_HOME=/pnpm \
@@ -74,17 +75,18 @@ RUN bash scripts/package-service.sh web /out \
  && pnpm --filter @tableflow/web run check:bundle --image
 
 # ---- runtime base ----------------------------------------------------------------
-FROM node:22.23.3-bookworm-slim AS runtime
+FROM node-base AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
+# Every fix Debian has published for bookworm, at build time (A-180 addendum):
+# the base image lags behind, and a list of packages ran behind Debian. This
+# layer follows the Debian mirror of the build day; what is deployed is the
+# image CI built and scanned, by its digest (DEPLOYMENT.md).
 # The services run `node` only: the package managers of the base image are
 # never used at run time, and their own dependencies carry vulnerabilities
-# (Trivy, A-180). Removed, not patched. apt stays (Debian marks it required), at
-# the security update the base image does not have yet; so are PAM, zstd and
-# zlib (Debian security fixes of 2026-11, not yet in the base image).
+# (Trivy, A-180). Removed, not patched.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0 \
-      libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 zlib1g \
+ && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
@@ -120,11 +122,11 @@ CMD ["node", "apps/web/server.js"]
 
 # ops: PostgreSQL 16 client tools (pg_dump/pg_restore for the restore drill)
 # from the PostgreSQL project's repository (Debian bookworm ships 15).
-FROM node:22.23.3-bookworm-slim AS ops
+FROM node-base AS ops
 USER root
+# Every Debian fix first, as in `runtime` (A-180 addendum).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0 \
-      libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 zlib1g \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
  && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
  && apt-get install -y --no-install-recommends postgresql-client-16 \

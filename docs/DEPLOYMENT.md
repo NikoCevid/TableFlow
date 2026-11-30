@@ -47,8 +47,27 @@ the worker role (`tableflow_worker`, functions only).
 
 ## Images
 
-One `Dockerfile`, four targets (`api`, `worker`, `web`, `ops`), all on
-`node:22.23.3-bookworm-slim`:
+One `Dockerfile`, four targets (`api`, `worker`, `web`, `ops`), all on one base
+image written once (stage `node-base`): `node:22.23.3-bookworm-slim` pinned by
+its digest. Dependabot proposes the next digest weekly. The `runtime` and
+`ops` stages take every Debian fix of the build day (`apt-get upgrade`, A-180
+addendum).
+
+**Rule: deploy by digest, never rebuild to deploy.**
+
+- `api`, `worker` and `ops` are deployed **only** by the digest of the image
+  CI built, scanned and pushed. The `Images` run of the commit lists them under
+  "Images to deploy" in its summary.
+- Staging and production get the same digests. A rollback deploys the
+  previous digests.
+- No one builds these images again for a deployment. A rebuild takes another
+  day's Debian packages, so it is another, unscanned image.
+- **The web image** is the one built per environment (A-160). It is built
+  once per environment and that exact image passes the same Trivy gate (HIGH
+  and CRITICAL with a fix, `--ignore-unfixed`). It is then deployed by its
+  digest and never built again for the same deployment.
+
+Further:
 
 - Built from the lockfile (`pnpm install --frozen-lockfile`), then packaged by
   `scripts/package-service.sh`: an esbuild bundle of the service with the
@@ -69,8 +88,12 @@ One `Dockerfile`, four targets (`api`, `worker`, `web`, `ops`), all on
   (fails on fixable HIGH/CRITICAL), boots them against throwaway
   PostgreSQL/Redis, migrates with the `ops` image and runs the smoke test.
   On `main`, after those checks, a separate job (the only one with package
-  write access) builds and pushes `api`, `worker` and `ops` to GHCR, tagged
-  with the commit.
+  write access) builds `api`, `worker` and `ops`, scans exactly those images
+  with the same gate, then pushes them to GHCR tagged with the commit and
+  records their digests in the run's summary.
+- Every Monday the same workflow builds and scans from `main` **without
+  pushing**. A new finding with a fix turns that scheduled run red, and the
+  fix is a Dependabot digest PR or a rebuild through a commit.
 
 ## What the provider must offer (Q-18)
 
