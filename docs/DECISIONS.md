@@ -3048,8 +3048,8 @@ false`, set when the order is created and never changed (trigger, like
     the deploy.
 
 - **A-206 GitHub Actions minutes: what we use, and savings that keep every
-  check** (DRAFT, 2026-12-01; status: **awaiting the product owner's
-  approval**; no workflow is changed).
+  check** (draft 2026-12-01; **partly approved 2026-12-01**: 1, 2 and 6
+  approved, 4 rejected for now; built locally, see "Decision" at the end).
 
   The CI and Images runs of 115c151 were not started: "recent account
   payments have failed or your spending limit needs to be increased". The
@@ -3107,6 +3107,66 @@ false`, set when the order is created and never changed (trigger, like
     - Free (2,000), Pro (3,000) or a spending limit?
     - At more pushes a day the saving shrinks less than the bill grows: the
       biggest single cost is e2e, at about 16 min per push.
+
+  **Decision (product owner, 2026-12-01):**
+  - **Approved:**
+    - 1: `paths-ignore` for documentation;
+    - 2: Images only when what goes into an image changes, with a wide list
+      and a guard against it quietly narrowing;
+    - 6: StrictMode e2e only when the web app changes, on pull requests and
+      nightly; the production-build and packaged e2e on every push. A failed
+      nightly run must be red and visible.
+  - **Rejected for now:** 4 (Docker layer cache), because the images could
+    be left without Debian patches (A-180). It can come back if minutes
+    become a problem again.
+  - **New push rule:** commit locally as often as needed; push to main once
+    per sub-phase (or when the product owner asks), after a green local
+    `pnpm check` and e2e (TESTING.md, "When to push").
+
+  **As built** (local, not pushed until GitHub billing is fixed):
+  - **1.** CI ignores `docs/**` and `**/*.md` (no test reads either). The
+    secret scan moved to its own workflow, `secrets.yml`, with **no** path
+    filter, so a secret in a document is still scanned. A push's scan is
+    also no longer cancelled by the next push. gitleaks scans only the
+    pushed commits, so a cancelled scan used to leave them unscanned; that
+    gap was in CI before.
+  - **2.** Images uses `paths-ignore`, not a list of paths to build: a new
+    directory builds images. The ignored paths are `docs/**`, `**/*.md`,
+    `apps/api/test/**`, `apps/worker/test/**` and `packages/*/test/**`.
+    - The same patterns are now in `.dockerignore`, so nothing the filter
+      skips can be in an image.
+    - `apps/web/e2e` stays in: `next build` type-checks it through
+      `playwright.config.ts`.
+    - `scripts/images-filter.test.ts` (in `pnpm check`) fails when:
+      - a `paths-ignore` pattern is missing from `.dockerignore`;
+      - a tracked file in the build context matches the filter;
+      - a file the Dockerfile copies by name is ignored;
+      - push and pull request differ, or a positive `paths:` list appears.
+  - **6.** `.github/strict-mode-needed.sh` decides whether a push runs
+    StrictMode.
+    - It runs StrictMode when the push touches `apps/web/`, any
+      `packages/`, the manifests or lockfile, `.nvmrc`, or the check itself,
+      and whenever the previous commit cannot be compared.
+    - CI runs nightly (02:41 UTC) with a small gate job. The gate runs only
+      the StrictMode e2e, and only if a commit of the last 25 hours may have
+      skipped it.
+    - A failure turns the run red and opens, or comments on, the issue
+      "Nightly StrictMode e2e failed".
+  - **Corrected estimate.** The draft's figures were too high. A wide filter
+    skips less, and the nightly run costs minutes. Counted over the same 45
+    pushes with the patterns as built:
+
+    | #     | Pushes skipped    | Saved per month                                                                                        |
+    | ----- | ----------------- | ------------------------------------------------------------------------------------------------------ |
+    | 1     | 2 (CI)            | about 50                                                                                               |
+    | 2     | 4 (Images)        | about 45 (e2e-only pushes still build)                                                                 |
+    | 6     | 9 skip StrictMode | about 80 saved, minus about 30 for the nightly gate and about 40 for 3 nightly catch-up runs: about 10 |
+    | Total |                   | **about 105 a month**, so about 1,985: just under the Free plan's 2,000                                |
+    - Most of the saving now comes from the push rule: each push not made
+      saves about 37 minutes.
+    - Without 6, the nightly gate's 30 minutes would not be spent. 6 buys
+      little at this pace; it pays when more pushes leave the web app
+      alone.
 
 ### Configuration
 

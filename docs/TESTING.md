@@ -23,6 +23,29 @@ pnpm deps:floors     # no installed copy below its security floor (A-196)
 `pnpm db:generate` must have run once (the generated Prisma client is not
 committed).
 
+## When to push (A-206)
+
+Commit locally as often as needed. **Push to `main` once per sub-phase** (or
+when the product owner asks for a push), and only after a green local run of:
+
+```bash
+corepack pnpm check                      # floors, exceptions, lint, format, types, all tests
+corepack pnpm --filter @tableflow/web e2e # production build
+```
+
+Every push costs about 25 to 37 GitHub Actions minutes (A-206); CI is the
+second check, not the first. What a push runs:
+
+| Workflow           | Runs on                                       | Skipped when the push changes only                                                                                                           |
+| ------------------ | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI: verify, e2e    | push to main, pull request; nightly (e2e)     | `docs/**`, `**/*.md`                                                                                                                         |
+| CI: e2e `next dev` | as above, when the web app or what it runs on | `.github/strict-mode-needed.sh` decides; nightly on main catches up within 25 hours                                                          |
+| Secret scan        | every push and pull request                   | never                                                                                                                                        |
+| Images             | push to main, pull request; Mondays           | `docs/**`, `**/*.md`, `apps/{api,worker}/test/**`, `packages/*/test/**` (all in `.dockerignore`, checked by `scripts/images-filter.test.ts`) |
+
+A failed nightly StrictMode run is red and opens (or comments on) the issue
+"Nightly StrictMode e2e failed".
+
 ## Projects (vitest.config.ts)
 
 | Project    | Files                                                                   | Needs                                                                       |
@@ -313,7 +336,8 @@ Chromium as a tablet (1180x820, touch). Specs:
 
 Every page state of interest is checked with axe (WCAG 2.2 A/AA tags).
 `E2E_NEXT_DEV=1` runs the same against `next dev` (React StrictMode); CI runs
-both.
+both (`next dev` only when the web app or what it runs on changed, and nightly:
+A-206, "When to push").
 
 Phase 6 was spot-checked with 13 mutants over the worker functions, the
 handshake, catch-up, the re-check and the board logic. Two survived: an extra
@@ -547,7 +571,8 @@ no mark on status change) are all caught.
   the build environment in the browser bundle (CI, after the e2e build).
   `check:bundle --image` (web image build, A-177): no connection URL, private
   key or assigned server variable in it.
-- Secret scan: `gitleaks git .` over the whole history (CI: gitleaks action).
+- Secret scan: `gitleaks git .` over the whole history (CI: gitleaks action,
+  `.github/workflows/secrets.yml`, on every push with no path filter).
 
 ## Phase 11: end-to-end and failure tests
 
