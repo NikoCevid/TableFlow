@@ -170,9 +170,7 @@ describe('canRoleTransition()', () => {
         "WAITER": [
           "PENDING->CONFIRMED",
           "PENDING->CANCELLED",
-          "CONFIRMED->IN_PREPARATION",
           "CONFIRMED->CANCELLED",
-          "IN_PREPARATION->READY",
           "READY->DELIVERED",
         ],
       }

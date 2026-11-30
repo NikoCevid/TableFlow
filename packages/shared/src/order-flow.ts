@@ -1,6 +1,6 @@
 import type { OrderStatus, Role } from '@tableflow/types';
 import { canTransition } from './order-state.ts';
-import { allowedTransitionsForRole } from './permissions.ts';
+import { allowedTransitionsForRole, isKitchenStep } from './permissions.ts';
 
 /**
  * The order flow venues work with (A-182): staff accept or cancel an order,
@@ -39,11 +39,14 @@ export function isOnBoard(
     readonly status: OrderStatus;
     readonly acknowledgedAt: Date | string | null;
     readonly updatedAt: Date | string;
+    /** A-205 phase 2: a kitchen order stays until served or cancelled. */
+    readonly kitchenFlow?: boolean;
   },
   now: Date | number,
 ): boolean {
   if (FINISHED_STATUSES.includes(order.status)) return false;
   if (order.status === 'PENDING' || order.acknowledgedAt === null) return true;
+  if (order.kitchenFlow === true) return true;
   return new Date(order.updatedAt).getTime() >= acceptedVisibleSince(now).getTime();
 }
 
@@ -56,4 +59,57 @@ export function isFlowTransition(from: OrderStatus, to: OrderStatus): boolean {
 /** What `role` may do with an order now. This is what the API returns to the client. */
 export function flowTransitionsForRole(role: Role, from: OrderStatus): readonly OrderStatus[] {
   return allowedTransitionsForRole(role, from).filter((to) => isFlowTransition(from, to));
+}
+
+/**
+ * The flow an order follows (A-205 phase 2), fixed when it is made: a café
+ * order (A-182: accept or cancel) or a kitchen order (the whole state machine:
+ * accepted, in preparation, ready, served).
+ */
+export type OrderFlow = 'simple' | 'kitchen';
+
+export function flowOf(order: { readonly kitchenFlow: boolean }): OrderFlow {
+  return order.kitchenFlow ? 'kitchen' : 'simple';
+}
+
+/** A change the order's own flow has. */
+export function isTransitionOfFlow(flow: OrderFlow, from: OrderStatus, to: OrderStatus): boolean {
+  return flow === 'kitchen' ? canTransition(from, to) : isFlowTransition(from, to);
+}
+
+/** What `role` may do with an order of `flow` now. What the API returns to the client. */
+export function transitionsForRole(
+  role: Role,
+  flow: OrderFlow,
+  from: OrderStatus,
+): readonly OrderStatus[] {
+  return flow === 'kitchen'
+    ? allowedTransitionsForRole(role, from)
+    : flowTransitionsForRole(role, from);
+}
+
+/**
+ * A kitchen step taken by someone who is not the kitchen: an OWNER or MANAGER
+ * from the board while the kitchen tablet is down. Marked in the history.
+ */
+export function isOutsideKitchen(role: Role, from: OrderStatus, to: OrderStatus): boolean {
+  return isKitchenStep(from, to) && role !== 'KITCHEN';
+}
+
+/** After this long a kitchen order still not served is marked "zastarjelo" on the board. */
+export const KITCHEN_STALE_MINUTES = 120;
+
+/** A kitchen order accepted and not finished, made more than KITCHEN_STALE_MINUTES ago. */
+export function isStaleKitchenOrder(
+  order: {
+    readonly status: OrderStatus;
+    readonly kitchenFlow: boolean;
+    readonly createdAt: Date | string;
+  },
+  now: Date | number,
+): boolean {
+  if (!order.kitchenFlow || !isAcceptedStatus(order.status)) return false;
+  return (
+    new Date(order.createdAt).getTime() < new Date(now).getTime() - KITCHEN_STALE_MINUTES * 60_000
+  );
 }
