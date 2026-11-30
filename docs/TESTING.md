@@ -135,6 +135,17 @@ A new test that needs "now" asks the service that keeps the time.
   (`DROP DATABASE` waiting while the other suites create and drop theirs).
   It passes alone and in the next full runs. Not changed; if it fails, run
   the suite again, and look into it if it fails twice in a row.
+- The `api` project under the full `pnpm check`, once (noted 2026-11-30, A-205
+  phase 1, five new test files that day).
+  - What failed: `afterAll` (`t.close()`) ran into the 60 s hook timeout in
+    `auth-rate-limit`, `order-notes` and `reports`, and `guest-orders` "ten
+    tables ordering at the same moment" had one answer that was not 201.
+  - What followed: the four files passed alone (84 tests), and the next full
+    run passed (129 files, 2922 tests) in a similar time.
+  - Not changed: most likely load, with closing apps dropping their
+    databases at the same time as other suites.
+  - If it fails again: look into the time `t.close()` spends dropping the
+    database.
 - `packages/api-client/src/fresh.test.ts` "src/schema.ts is generated from
   the current openapi.json" (noted 2026-11-25): it ran into vitest's default
   5 s timeout once under the full `pnpm check` (it runs the generator, about
