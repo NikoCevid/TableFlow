@@ -846,22 +846,125 @@ describe('open-order caps (spam protection)', () => {
   });
 });
 
+/** What an answer to placing an order says, for a readable failure. */
+const answerOf = (r: supertest.Response) => ({
+  status: r.status,
+  reason: (r.body as { error?: { details?: { reason?: string } } }).error?.details?.reason,
+  number: (r.body as { number?: number }).number,
+});
+
+/**
+ * Sends as the guest's app does (A-185): "busy, try again" (409 busy_try_again,
+ * which created nothing) is sent again with the same Idempotency-Key, at most
+ * three times in all; every other answer is final.
+ */
+async function placeLikeTheApp(
+  guest: SeatedGuest,
+  body: Parameters<typeof placeOrder>[1],
+): Promise<{ final: supertest.Response; answers: ReturnType<typeof answerOf>[] }> {
+  const key = uuidv7();
+  const answers: ReturnType<typeof answerOf>[] = [];
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await placeOrder(guest.agent, body, key);
+    answers.push(answerOf(response));
+    if (attempt >= 3 || answerOf(response).reason !== 'busy_try_again') {
+      return { final: response, answers };
+    }
+  }
+}
+
 describe('many guests at once', () => {
+  // 2026-11-30 this failed once under the full `pnpm check`, while other suites
+  // waited 60 s on the database: one answer was not 201, and the assertion did
+  // not say which. Under a stalled database the one non-201 answer this valid
+  // basket can get is "busy, try again" (a lock waited for 5 s, or the whole
+  // transaction 15 s), which created nothing and which the app sends again. So
+  // this test sends as the app does and asserts what matters: every order
+  // made, numbered 1..10, each once. Every answer is printed if it fails.
   it('ten tables ordering at the same moment get the numbers 1..10, each once', async () => {
     const s = await scene();
     const guests: SeatedGuest[] = [];
     for (let n = 0; n < 10; n += 1) guests.push(await seatGuest(t, s.staff, s.venue.venueId));
-    const responses = await Promise.all(guests.map((guest) => placeOrder(guest.agent, basket(s))));
-    expect(responses.every((r) => r.status === 201)).toBe(true);
-    expect(responses.map((r) => r.body.number as number).sort((a, b) => a - b)).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
-    ]);
+    const placed = await Promise.all(guests.map((guest) => placeLikeTheApp(guest, basket(s))));
+    const trail = JSON.stringify(placed.map((p) => p.answers));
+    expect(
+      placed.every((p) => p.final.status === 201),
+      trail,
+    ).toBe(true);
+    expect(
+      placed.map((p) => p.final.body.number as number).sort((a, b) => a - b),
+      trail,
+    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     const seqs = await sql<{ seq: string }>(
       'SELECT seq FROM outbox_events WHERE venue_id = $1 ORDER BY seq',
       [s.venue.venueId],
     );
     expect(seqs.map((row) => Number(row.seq))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
+
+  it('ten at once while five tables are held too long: five made, five busy and nothing of them; sent again, 1..10 each once', async () => {
+    const s = await scene();
+    const guests: SeatedGuest[] = [];
+    for (let n = 0; n < 10; n += 1) guests.push(await seatGuest(t, s.staff, s.venue.venueId));
+    const keys = guests.map(() => uuidv7());
+    const held = guests.slice(0, 5);
+    const blocker = await t.db.owner.connect();
+    let first: supertest.Response[];
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM tables WHERE id = ANY($1::uuid[]) FOR UPDATE', [
+        held.map((guest) => guest.table.id),
+      ]);
+      first = await Promise.all(
+        guests.map((guest, i) => placeOrder(guest.agent, basket(s), keys[i])),
+      );
+      await blocker.query('ROLLBACK');
+    } finally {
+      blocker.release();
+    }
+    // The held five: busy, Retry-After, nothing written; the others: made, 1..5.
+    expect(first.slice(0, 5).map(answerOf)).toEqual(
+      Array.from({ length: 5 }, () => ({
+        status: 409,
+        reason: 'busy_try_again',
+        number: undefined,
+      })),
+    );
+    expect(first.slice(0, 5).every((r) => r.headers['retry-after'] === '1')).toBe(true);
+    expect(
+      first
+        .slice(5)
+        .map((r) => r.body.number as number)
+        .sort((a, b) => a - b),
+    ).toEqual([1, 2, 3, 4, 5]);
+    expect(await countOrders(s.venue.venueId)).toBe(5);
+
+    // Sent again with the same keys: made now, 6..10; the five made before replay.
+    const again = await Promise.all(
+      guests.map((guest, i) => placeOrder(guest.agent, basket(s), keys[i])),
+    );
+    expect(again.every((r) => r.status === 201)).toBe(true);
+    expect(again.slice(5).every((r) => r.headers['idempotent-replayed'] === 'true')).toBe(true);
+    expect(again.slice(5).map((r) => r.body.number)).toEqual(
+      first.slice(5).map((r) => r.body.number),
+    );
+    expect(
+      again
+        .slice(0, 5)
+        .map((r) => r.body.number as number)
+        .sort((a, b) => a - b),
+    ).toEqual([6, 7, 8, 9, 10]);
+    const numbers = await sql<{ number: number }>(
+      'SELECT number FROM orders WHERE venue_id = $1 ORDER BY number',
+      [s.venue.venueId],
+    );
+    expect(numbers.map((row) => row.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    const seqs = await sql<{ seq: string }>(
+      'SELECT seq FROM outbox_events WHERE venue_id = $1 ORDER BY seq',
+      [s.venue.venueId],
+    );
+    expect(seqs.map((row) => Number(row.seq))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  }, 30_000);
 });
 
 describe('AUTO acceptance', () => {

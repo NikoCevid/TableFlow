@@ -142,10 +142,33 @@ A new test that needs "now" asks the service that keeps the time.
     tables ordering at the same moment" had one answer that was not 201.
   - What followed: the four files passed alone (84 tests), and the next full
     run passed (129 files, 2922 tests) in a similar time.
-  - Not changed: most likely load, with closing apps dropping their
-    databases at the same time as other suites.
-  - If it fails again: look into the time `t.close()` spends dropping the
-    database.
+  - The hook timeouts are not changed: most likely load, with closing apps
+    dropping their databases at the same time as other suites. If they fail
+    again, look into the time `t.close()` spends dropping the database.
+  - **The non-201 answer was looked into** (2026-12-01, the product owner
+    asked for it as a possible correctness problem, not a flake):
+    - The answer itself was not recorded: the assertion printed only
+      `false`.
+    - A probe ran the same scene 200 times alone and 200 times inside the
+      whole `api` project (57 files in parallel), 4,000 orders in all. It
+      checked every answer and, each round, the database: every 201 is
+      exactly one order, numbers 1..n each once, one outbox event per order,
+      and a repeat with the same key makes nothing twice. **0 of 400 rounds
+      failed**; the slowest round took 3.4 s.
+    - For this valid basket the only non-201 answer the API can give under a
+      stalled database is 409 `busy_try_again` with Retry-After: a lock
+      waited for 5 s (55P03) or the whole transaction for 15 s (P2028). It
+      creates nothing, and the guest's app sends it again with the same key
+      (A-185). In that run other suites waited 60 s on the database.
+    - The test asserted that the database answers within those limits, not
+      only that numbering is right. **Changed:** it now sends as the app does
+      (busy answers again, with the same key) and prints every answer if it
+      fails.
+    - A new deterministic test holds five of the ten tables too long: five
+      orders are made (1..5), five are busy with nothing written. Sent again
+      with the same keys they are 6..10; the five made before are replayed.
+      Numbers are 1..10 each once, with one outbox event each.
+    - No duplicate, wrong number or lost order was found.
 - `packages/api-client/src/fresh.test.ts` "src/schema.ts is generated from
   the current openapi.json" (noted 2026-11-25): it ran into vitest's default
   5 s timeout once under the full `pnpm check` (it runs the generator, about
