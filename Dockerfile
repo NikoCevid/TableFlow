@@ -80,9 +80,11 @@ WORKDIR /app
 # The services run `node` only: the package managers of the base image are
 # never used at run time, and their own dependencies carry vulnerabilities
 # (Trivy, A-180). Removed, not patched. apt stays (Debian marks it required), at
-# the security update the base image does not have yet.
+# the security update the base image does not have yet; so are PAM, zstd and
+# zlib (Debian security fixes of 2026-11, not yet in the base image).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0 \
+      libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 zlib1g \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
@@ -122,6 +124,7 @@ FROM node:22.23.3-bookworm-slim AS ops
 USER root
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0 \
+      libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 zlib1g \
  && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
  && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
  && apt-get install -y --no-install-recommends postgresql-client-16 \
