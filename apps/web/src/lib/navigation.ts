@@ -24,7 +24,7 @@ export const ROUTES = {
   venuesAccessEnded: '/venues?access=ended',
   account: '/account',
   platform: '/platform',
-  /** "Dodaj kafić": the platform's wizard (A-190). */
+  /** "Dodaj lokal": the platform's wizard (A-190). */
   platformNew: '/platform/new',
   /** The platform's product catalogue (A-194). */
   platformCatalog: '/platform/catalog',

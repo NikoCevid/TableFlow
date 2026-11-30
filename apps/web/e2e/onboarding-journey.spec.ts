@@ -59,13 +59,13 @@ test('a new venue, from the wizard to its first accepted order', async ({ page, 
   await page.getByLabel('Grad (nije obavezno)').fill('Zadar');
   await page.getByRole('button', { name: 'Dalje' }).click();
   await page.getByLabel('E-mail vlasnika').fill(ownerEmail);
-  await page.getByRole('button', { name: 'Dodaj kafić i prikaži link' }).click();
+  await page.getByRole('button', { name: 'Dodaj lokal i prikaži link' }).click();
   const ownerPanel = page.getByRole('dialog', { name: `Link za ${ownerEmail}` });
   const ownerLink = await ownerPanel.getByTestId('setup-link-url').inputValue();
   await ownerPanel.getByRole('button', { name: 'Gotovo' }).click();
   await page.getByRole('button', { name: 'Dalje' }).click();
-  await page.getByLabel('Kopiraj iz drugog kafića').check();
-  await page.getByLabel('Iz kafića').selectOption({ label: 'Kafić Demo · Zagreb' });
+  await page.getByLabel('Kopiraj iz drugog lokala').check();
+  await page.getByLabel('Iz lokala').selectOption({ label: 'Kafić Demo · Zagreb' });
   await page.getByRole('button', { name: 'Dalje' }).click();
   await expect(page.getByTestId('wizard-done')).toContainText('Meni je kopiran');
   venueId =

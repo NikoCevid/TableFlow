@@ -62,7 +62,7 @@ Every route carries exactly one of:
   `invitation.accept_rejected_platform_admin` with no venue (so the venue's
   staff cannot read it) and no personal data; an owner's or manager's
   invitation to such an address is created as any other, so inviting reveals
-  nobody's role; "Dodaj kafić" refuses a platform administrator's address as
+  nobody's role; "Dodaj lokal" refuses a platform administrator's address as
   the first owner at once (`platform_admin_email` at `ownerEmail`); accepting
   as a new account with that address is 409 `USER_EXISTS`. The database
   (migration `20261117120000_platform_admin_not_member`, SQLSTATE TF017): a

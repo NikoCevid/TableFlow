@@ -9,7 +9,7 @@ import { VenueWizard } from '../../../../components/platform/venue-wizard.tsx';
 import { ROUTES } from '../../../../lib/navigation.ts';
 import { useStaffSession } from '../../../../lib/use-staff-session.ts';
 
-/** "Dodaj kafić" (A-190): the platform's wizard for a new venue. */
+/** "Dodaj lokal" (A-190, A-205): the platform's wizard for a new venue. */
 export default function NewVenuePage() {
   const t = useTranslations();
   const errorText = useErrorText();

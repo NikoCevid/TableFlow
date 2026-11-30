@@ -11,7 +11,7 @@ import {
 } from './support.ts';
 
 /**
- * A-190: "Dodaj kafić", the wizard: the venue's type (A-205), its data, its
+ * A-190: "Dodaj lokal" (renamed by A-205), the wizard: the venue's type (A-205), its data, its
  * first owner (a link once), its menu copied from another venue, done; and a
  * wizard stopped half way, finished from the workspace. Sending a step twice
  * makes nothing twice. A restaurant through the wizard, and its type and
@@ -45,8 +45,8 @@ test('the wizard: venue, owner with a link once, menu copied from Kafić Demo, d
   );
   await platformAdmin(page, 'wiz');
   await page.goto('/platform');
-  await page.getByRole('link', { name: 'Dodaj kafić' }).click();
-  await expect(page.getByRole('heading', { name: 'Dodaj kafić', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'Dodaj lokal' }).click();
+  await expect(page.getByRole('heading', { name: 'Dodaj lokal', level: 1 })).toBeVisible();
 
   // 0. The type (A-205): a café unless chosen otherwise.
   const steps = page.getByRole('list', { name: 'Koraci' });
@@ -71,7 +71,7 @@ test('the wizard: venue, owner with a link once, menu copied from Kafić Demo, d
   await expect(steps.locator('[aria-current="step"]')).toContainText('Prvi vlasnik');
   const owner = `vlasnica.${stamp}@bistro-riva.test`;
   await page.getByLabel('E-mail vlasnika').fill(owner);
-  await page.getByRole('button', { name: 'Dodaj kafić i prikaži link' }).click();
+  await page.getByRole('button', { name: 'Dodaj lokal i prikaži link' }).click();
   const panel = page.getByRole('dialog', { name: `Link za ${owner}` });
   await expect(panel.getByRole('img', { name: `QR kod s linkom za ${owner}` })).toBeVisible();
   await panel.getByRole('button', { name: 'Gotovo' }).click();
@@ -106,8 +106,8 @@ test('the wizard: venue, owner with a link once, menu copied from Kafić Demo, d
     [demo],
   );
   await expect(steps.locator('[aria-current="step"]')).toContainText('Meni');
-  await page.getByLabel('Kopiraj iz drugog kafića').check();
-  await page.getByLabel('Iz kafića').selectOption({ label: 'Kafić Demo · Zagreb' });
+  await page.getByLabel('Kopiraj iz drugog lokala').check();
+  await page.getByLabel('Iz lokala').selectOption({ label: 'Kafić Demo · Zagreb' });
   await expect(page.getByLabel('S cijenama')).toBeChecked();
   await expect(page.getByLabel('Sa slikama')).toBeChecked();
   await expectAccessible(page);
@@ -170,7 +170,7 @@ test('stopped half way: the venue is on the list, and its workspace finishes the
   await page.getByLabel('Naziv lokala').fill(halfName);
   await page.getByRole('button', { name: 'Dalje' }).click();
   await page.getByLabel('E-mail vlasnika').fill(`pola.${stamp}@pola.test`);
-  await page.getByRole('button', { name: 'Dodaj kafić i prikaži link' }).click();
+  await page.getByRole('button', { name: 'Dodaj lokal i prikaži link' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Gotovo' }).click();
 
   // Gone: back to the list. The venue is there, once.
@@ -186,7 +186,7 @@ test('stopped half way: the venue is on the list, and its workspace finishes the
     .getByTestId('next-steps')
     .getByRole('link', { name: 'Napraviti ili kopirati meni' })
     .click();
-  await page.getByLabel('Iz kafića').selectOption({ label: 'Kafić Demo · Zagreb' });
+  await page.getByLabel('Iz lokala').selectOption({ label: 'Kafić Demo · Zagreb' });
   await page.getByLabel('S cijenama').uncheck();
   await page.getByRole('button', { name: 'Kopiraj meni' }).click();
   await expect(page.getByText('Meni je kopiran.', { exact: false })).toBeVisible();
@@ -212,8 +212,8 @@ test("a platform administrator's own address as the first owner: refused at the 
   await page.getByRole('button', { name: 'Dalje' }).click();
   const owner = page.getByLabel('E-mail vlasnika');
   await owner.fill(admin.email);
-  await page.getByRole('button', { name: 'Dodaj kafić i prikaži link' }).click();
-  const message = 'To je e-mail administratora platforme. Vlasnik kafića treba vlastiti račun.';
+  await page.getByRole('button', { name: 'Dodaj lokal i prikaži link' }).click();
+  const message = 'To je e-mail administratora platforme. Vlasnik lokala treba vlastiti račun.';
   await expect(owner).toHaveAccessibleDescription(message);
   await expect(owner).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -234,7 +234,7 @@ test('a restaurant through the wizard; its type and features in the workspace (A
   await page.getByLabel('Naziv lokala').fill(restaurant);
   await page.getByRole('button', { name: 'Dalje' }).click();
   await page.getByLabel('E-mail vlasnika').fill(`konoba.${stamp}@konoba.test`);
-  await page.getByRole('button', { name: 'Dodaj kafić i prikaži link' }).click();
+  await page.getByRole('button', { name: 'Dodaj lokal i prikaži link' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Gotovo' }).click();
 
   const [row] = await query<{ id: string; venue_type: string; ttl: number }>(

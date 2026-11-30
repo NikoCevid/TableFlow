@@ -55,7 +55,7 @@ Every item is a yes, or the pilot does not start.
 The platform administrator does it in the **platform console** (README, "Adding
 a new venue"), with the owner present. Nobody types a password for anyone else.
 
-1. **Venue and owner**: "Dodaj kafić" → the venue's data → the owner's e-mail.
+1. **Venue and owner**: "Dodaj lokal" → the type (Kafić/bar or Restoran) → the venue's data → the owner's e-mail.
    The owner scans the QR code shown once (24 hours) on their phone and sets a
    password; a second factor is optional ("Moj račun"). Legal data (legal name,
    OIB) in the wizard or later in "Postavke".

@@ -469,7 +469,7 @@ no mark on status change) are all caught.
   says. The first was checked against a mutant (the venue left out of the tag).
 - `apps/api/test/platform-admin-membership.test.ts` (A-195): a platform
   administrator becomes a member by no path (the owner's invitation, the staff
-  link, the first owner of "Dodaj kafić", accepting as a new or as the signed-in
+  link, the first owner of "Dodaj lokal", accepting as a new or as the signed-in
   account, "Nova prijava"); the refused acceptance leaves the invitation unused
   and one audit entry with no venue; the database refuses it from both sides
   (TF017), for the runtime role and the owner role, and never revives a

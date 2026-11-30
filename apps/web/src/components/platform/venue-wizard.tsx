@@ -43,7 +43,7 @@ const venueFields = createVenueSchema.pick({
 });
 
 /**
- * "Dodaj kafić" (A-190): the venue's data, its first owner (an invitation of
+ * "Dodaj lokal" (A-190, A-205): the venue's type, its data, its first owner (an invitation of
  * 24 hours whose link and QR code show once), its menu (empty, or copied from
  * another venue), done. The venue's id is chosen here once, so sending it
  * again (a lost answer, a second click, going back) makes no second venue and
