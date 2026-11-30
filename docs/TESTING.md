@@ -173,7 +173,8 @@ A new test that needs "now" asks the service that keeps the time.
   the current openapi.json" (noted 2026-11-25): it ran into vitest's default
   5 s timeout once under the full `pnpm check` (it runs the generator, about
   2.4 s alone). Not a stale schema: it passed alone and in the next full run.
-  Not changed; if it fails again, give it a longer timeout.
+  **It failed again the same way on 2026-12-01** (fresh alone, 2.5 s): its
+  timeout is now 30 s.
 - RESOLVED 2026-11-24: `apps/api/test/realtime.test.ts` "the periodic
   re-check ends what changed without the API (expiry, database changes)"
   (noted 2026-11-24, A-203). **The cause was in the application**:

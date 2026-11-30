@@ -23,5 +23,7 @@ describe('generated client types', () => {
       { ...options, filepath: schemaPath },
     );
     expect(readFileSync(schemaPath, 'utf8')).toBe(expected);
-  });
+    // It runs the generator and Prettier (about 2.5 s alone); under the full
+    // `pnpm check` it ran into the default 5 s twice (TESTING.md).
+  }, 30_000);
 });
