@@ -68,10 +68,15 @@ then `DATABASE_MIGRATION_URL` / `DATABASE_URL`, then the local development defau
 
 ### Snapshots that are specifications
 
-Four inline snapshots are **reviewed specifications**, not conveniences. Never
-update them with `-u` without a deliberate review:
+These inline snapshots are **reviewed specifications**, not conveniences.
+Never update them with `-u` without a deliberate review:
 
 - the RBAC matrix (`packages/shared/src/permissions.test.ts`);
+- the venue profiles and features (A-205,
+  `packages/shared/src/venue-profiles.test.ts`);
+- one order through a café, A-182's flow as it was before venue types
+  (`apps/api/test/venue-type-regression.test.ts`; a restaurant must answer
+  the same while its features are planned);
 - the order transition table (`packages/shared/src/order-state.test.ts`);
 - the runtime role's privilege matrix (`packages/database/test/rls.test.ts`);
 - the route table with each route's policy and rate limits

@@ -2606,6 +2606,54 @@ NULL`;
     snapshot. The answer names the reason only, never a number of orders:
     the platform does not see a venue's orders (A-188).
 
+  **Built, phase 1** (2026-11-30):
+  - _Database_ (`20261130120000_venue_types`): `venues.venue_type` and
+    `venue_features`.
+    - The runtime role reads; only `platform_set_venue_type()` and
+      `platform_set_venue_feature()` write. Both are platform administrators
+      only, and only for the venue of the context.
+    - No UPDATE privilege on `venue_type`.
+    - Every existing venue is `CAFE_BAR` with no feature.
+  - _Profiles_ (`packages/shared/src/venue-profiles.ts`): an inline snapshot
+    is the specification. Database tests hold the CHECKs and the café's
+    column defaults to it.
+    - "Code checks a feature, never the type" is held by
+      `scripts/venue-type-usage.test.ts`: a reviewed list of the source files
+      that mention the type. Today that is the profiles, the API contract,
+      the generated client, venue creation and the platform's two routes,
+      the wizard and the platform's settings section.
+  - _API_:
+    - `venue.features`, a permission no role holds and only the platform has
+      (`PLATFORM_SETUP_PERMISSIONS`, as a `PlatformVenueActor`);
+    - `PUT /venues/:venueId/features/:feature` and `PUT /venues/:venueId/type`
+      (If-Match; audited as PLATFORM with before and after);
+    - the rules above, with 409 `feature_requires`, `feature_required_by` and
+      `open_orders`.
+
+    The reviewed boundary test of the platform gains one read of orders: the
+    `open_orders` check, which answers whether one exists, never which.
+
+  - _Web_:
+    - the wizard's first step "Tip lokala";
+    - the section "Tip lokala i značajke" in the platform's "Postavke": type,
+      change of type with or without its profile, a switch per feature with
+      "Uskoro";
+    - a venue's own staff do not see the section;
+    - "kafić" becomes "lokal" where it means any venue.
+  - _Regression_:
+    - `apps/api/test/venue-type-regression.test.ts` takes one order through a
+      café and a restaurant with all four features. The café's answers are
+      an inline snapshot of A-182, and the restaurant's must be equal to
+      them.
+    - The existing order, guest and board suites and the e2e run unchanged.
+      The only exception is the wizard's new first step, which the specs
+      that open the wizard now pass.
+    - The e2e also covers a restaurant through the wizard and its settings.
+  - _Proposed and built for the UI:_ restaurant features are shown, never
+    hidden, with "Uskoro" and a line saying they change nothing yet. The
+    platform sees what a restaurant is getting, and a switch already records
+    the intent.
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP
