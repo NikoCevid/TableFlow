@@ -1,7 +1,13 @@
 'use client';
 
-import { uuidv7 } from '@tableflow/shared';
-import { Alert, Button, TextField } from '@tableflow/ui';
+import {
+  FEATURE_STATUS,
+  VENUE_PROFILES,
+  VENUE_TYPES,
+  type VenueType,
+  uuidv7,
+} from '@tableflow/shared';
+import { Alert, Badge, Button, TextField } from '@tableflow/ui';
 import { createVenueSchema } from '@tableflow/validation';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -17,8 +23,8 @@ import { useFieldError } from '../admin/use-field-error.ts';
 import { useErrorText } from '../error-text.tsx';
 import { MenuCopyForm, type MenuCopyResult } from './menu-copy-form.tsx';
 
-type Step = 'venue' | 'owner' | 'menu' | 'done';
-const STEPS: readonly Step[] = ['venue', 'owner', 'menu', 'done'];
+type Step = 'type' | 'venue' | 'owner' | 'menu' | 'done';
+const STEPS: readonly Step[] = ['type', 'venue', 'owner', 'menu', 'done'];
 
 interface VenueData {
   readonly name: string;
@@ -47,7 +53,9 @@ const venueFields = createVenueSchema.pick({
 export function VenueWizard() {
   const tw = useTranslations('platform.wizard');
   const [venueId] = useState(() => uuidv7());
-  const [step, setStep] = useState<Step>('venue');
+  const [step, setStep] = useState<Step>('type');
+  // A-205: chosen first; a café unless the platform picks otherwise.
+  const [venueType, setVenueType] = useState<VenueType>('CAFE_BAR');
   const [venue, setVenue] = useState<VenueData | null>(null);
   const [owner, setOwner] = useState<{ email: string; expiresAt: string } | null>(null);
   const [shown, setShown] = useState<ShownSetupLink | null>(null);
@@ -70,9 +78,21 @@ export function VenueWizard() {
         ))}
       </ol>
 
+      {step === 'type' ? (
+        <TypeStep
+          initial={venueType}
+          onNext={(chosen) => {
+            setVenueType(chosen);
+            setStep('venue');
+          }}
+        />
+      ) : null}
       {step === 'venue' ? (
         <VenueStep
           initial={venue}
+          onBack={() => {
+            setStep('type');
+          }}
           onNext={(data) => {
             setVenue(data);
             setStep('owner');
@@ -82,6 +102,7 @@ export function VenueWizard() {
       {step === 'owner' && venue !== null ? (
         <OwnerStep
           venueId={venueId}
+          venueType={venueType}
           venue={venue}
           created={owner}
           onBack={() => {
@@ -165,11 +186,86 @@ export function VenueWizard() {
   );
 }
 
-function VenueStep({
+/**
+ * "Tip lokala" (A-205): what each type includes, from its profile. Features
+ * still being built say "uskoro": until then a restaurant works like a café.
+ */
+function TypeStep({
   initial,
   onNext,
 }: {
+  readonly initial: VenueType;
+  readonly onNext: (chosen: VenueType) => void;
+}) {
+  const tw = useTranslations('platform.wizard');
+  const tv = useTranslations('platform.venueType');
+  const [chosen, setChosen] = useState<VenueType>(initial);
+  return (
+    <section className="tf-card tf-stack" aria-labelledby="wizard-type" data-testid="wizard-type">
+      <h2 id="wizard-type" className="admin-title">
+        {tw('step.type')}
+      </h2>
+      <p className="muted">{tw('typeIntro')}</p>
+      <fieldset className="choice-group">
+        <legend className="tf-visually-hidden">{tw('step.type')}</legend>
+        <div className="choice-group__options">
+          {VENUE_TYPES.map((candidate) => {
+            const features = VENUE_PROFILES[candidate].features;
+            return (
+              <label key={candidate} className="choice venue-type-choice">
+                <input
+                  type="radio"
+                  name="venueType"
+                  value={candidate}
+                  checked={chosen === candidate}
+                  onChange={() => {
+                    setChosen(candidate);
+                  }}
+                />
+                <span className="venue-type-choice__text">
+                  <strong>{tv(`types.${candidate}.name`)}</strong>
+                  <span className="muted">{tv(`types.${candidate}.description`)}</span>
+                  {features.length === 0 ? (
+                    <span className="venue-type-choice__includes">{tv('includesNone')}</span>
+                  ) : (
+                    <ul className="venue-type-choice__includes">
+                      {features.map((feature) => (
+                        <li key={feature}>
+                          {tv(`features.${feature}.name`)}{' '}
+                          {FEATURE_STATUS[feature] === 'planned' ? (
+                            <Badge tone="info">{tv('soon')}</Badge>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      <div>
+        <Button
+          type="button"
+          onClick={() => {
+            onNext(chosen);
+          }}
+        >
+          {tw('next')}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function VenueStep({
+  initial,
+  onBack,
+  onNext,
+}: {
   readonly initial: VenueData | null;
+  readonly onBack: () => void;
   readonly onNext: (data: VenueData) => void;
 }) {
   const tw = useTranslations('platform.wizard');
@@ -240,7 +336,10 @@ function VenueStep({
             error={fieldError('oib')}
           />
         </div>
-        <div>
+        <div className="row-actions">
+          <Button type="button" variant="secondary" onClick={onBack}>
+            {tw('back')}
+          </Button>
           <Button type="submit">{tw('next')}</Button>
         </div>
       </form>
@@ -250,6 +349,7 @@ function VenueStep({
 
 function OwnerStep({
   venueId,
+  venueType,
   venue,
   created,
   onBack,
@@ -257,6 +357,7 @@ function OwnerStep({
   onNext,
 }: {
   readonly venueId: string;
+  readonly venueType: VenueType;
   readonly venue: VenueData;
   readonly created: { email: string; expiresAt: string } | null;
   readonly onBack: () => void;
@@ -278,6 +379,7 @@ function OwnerStep({
     const checked = check(createVenueSchema, {
       ...venue,
       id: venueId,
+      venueType,
       ownerEmail: formText(form, 'ownerEmail').trim(),
       sendEmail: form.get('sendEmail') === 'on',
     });

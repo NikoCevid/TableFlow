@@ -11,9 +11,11 @@ import {
 } from './support.ts';
 
 /**
- * A-190: "Dodaj kafić", the wizard: the venue's data, its first owner (a link
- * once), its menu copied from another venue, done; and a wizard stopped half
- * way, finished from the workspace. Sending a step twice makes nothing twice.
+ * A-190: "Dodaj kafić", the wizard: the venue's type (A-205), its data, its
+ * first owner (a link once), its menu copied from another venue, done; and a
+ * wizard stopped half way, finished from the workspace. Sending a step twice
+ * makes nothing twice. A restaurant through the wizard, and its type and
+ * features in the workspace's settings.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -46,8 +48,16 @@ test('the wizard: venue, owner with a link once, menu copied from Kafić Demo, d
   await page.getByRole('link', { name: 'Dodaj kafić' }).click();
   await expect(page.getByRole('heading', { name: 'Dodaj kafić', level: 1 })).toBeVisible();
 
-  // 1. The venue.
+  // 0. The type (A-205): a café unless chosen otherwise.
   const steps = page.getByRole('list', { name: 'Koraci' });
+  await expect(steps.locator('[aria-current="step"]')).toContainText('Tip lokala');
+  await expect(page.getByRole('radio', { name: /Kafić\/bar/ })).toBeChecked();
+  await expect(page.getByTestId('wizard-type')).toContainText('Bez dodatnih značajki');
+  await expectAccessible(page);
+  await page.screenshot({ path: shot('26-wizard-type.png') });
+  await page.getByRole('button', { name: 'Dalje' }).click();
+
+  // 1. The venue.
   await expect(steps.locator('[aria-current="step"]')).toContainText('Podaci lokala');
   await page.getByLabel('Naziv lokala').fill(name);
   await page.getByLabel('Grad (nije obavezno)').fill('Split');
@@ -69,8 +79,16 @@ test('the wizard: venue, owner with a link once, menu copied from Kafić Demo, d
   await page.getByRole('button', { name: 'Novi link za vlasnika' }).click();
   await expect(panel).toBeVisible();
   await panel.getByRole('button', { name: 'Gotovo' }).click();
-  const [venue] = await query<{ id: string }>('SELECT id FROM venues WHERE name = $1', [name]);
+  const [venue] = await query<{ id: string; venue_type: string }>(
+    'SELECT id, venue_type FROM venues WHERE name = $1',
+    [name],
+  );
   const venueId = venue?.id ?? '';
+  // A café: exactly the venue before A-205, no feature.
+  expect(venue?.venue_type).toBe('CAFE_BAR');
+  expect(
+    await countRows('SELECT count(*) AS n FROM venue_features WHERE venue_id = $1', [venueId]),
+  ).toBe(0);
   expect(await countRows('SELECT count(*) AS n FROM venues WHERE name = $1', [name])).toBe(1);
   expect(
     await countRows(
@@ -148,6 +166,7 @@ test('stopped half way: the venue is on the list, and its workspace finishes the
   const halfName = `Pola puta ${stamp}`;
   await platformAdmin(page, 'half');
   await page.goto('/platform/new');
+  await page.getByRole('button', { name: 'Dalje' }).click();
   await page.getByLabel('Naziv lokala').fill(halfName);
   await page.getByRole('button', { name: 'Dalje' }).click();
   await page.getByLabel('E-mail vlasnika').fill(`pola.${stamp}@pola.test`);
@@ -188,6 +207,7 @@ test("a platform administrator's own address as the first owner: refused at the 
   await enrolMfa(page);
   const venueName = `Vlastiti ${stamp}`;
   await page.goto('/platform/new');
+  await page.getByRole('button', { name: 'Dalje' }).click();
   await page.getByLabel('Naziv lokala').fill(venueName);
   await page.getByRole('button', { name: 'Dalje' }).click();
   const owner = page.getByLabel('E-mail vlasnika');
@@ -199,4 +219,66 @@ test("a platform administrator's own address as the first owner: refused at the 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(await countRows('SELECT count(*) AS n FROM venues WHERE name = $1', [venueName])).toBe(0);
   await expectAccessible(page);
+});
+
+test('a restaurant through the wizard; its type and features in the workspace (A-205)', async ({
+  page,
+}) => {
+  const restaurant = `Konoba ${stamp}`;
+  await platformAdmin(page, 'resto');
+  await page.goto('/platform/new');
+  await page.getByRole('radio', { name: /Restoran/ }).check();
+  await expect(page.getByTestId('wizard-type')).toContainText('Tok s kuhinjom');
+  await expect(page.getByTestId('wizard-type').getByText('Uskoro').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Dalje' }).click();
+  await page.getByLabel('Naziv lokala').fill(restaurant);
+  await page.getByRole('button', { name: 'Dalje' }).click();
+  await page.getByLabel('E-mail vlasnika').fill(`konoba.${stamp}@konoba.test`);
+  await page.getByRole('button', { name: 'Dodaj kafić i prikaži link' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Gotovo' }).click();
+
+  const [row] = await query<{ id: string; venue_type: string; ttl: number }>(
+    'SELECT id, venue_type, guest_session_ttl_minutes AS ttl FROM venues WHERE name = $1',
+    [restaurant],
+  );
+  const venueId = row?.id ?? '';
+  expect(row).toMatchObject({ venue_type: 'RESTAURANT', ttl: 240 });
+  expect(
+    await countRows('SELECT count(*) AS n FROM venue_features WHERE venue_id = $1', [venueId]),
+  ).toBe(4);
+
+  // The workspace's settings: the type and its four features, each "Uskoro".
+  await page.goto(`/platform/venues/${venueId}/settings`);
+  const section = page.getByTestId('venue-type');
+  await expect(page.getByTestId('venue-type-current')).toHaveText('Sada: Restoran');
+  await expect(section.getByRole('switch')).toHaveCount(4);
+  await expect(section.locator('.tf-badge', { hasText: 'Uskoro' })).toHaveCount(4);
+  for (const name of ['Tok s kuhinjom', 'Stanice', 'Alergeni', 'Dostupnost po vremenu']) {
+    await expect(section.getByRole('switch', { name })).toHaveAttribute('aria-checked', 'true');
+  }
+  await expectAccessible(page);
+  await section.screenshot({ path: shot('27-workspace-venue-type.png') });
+
+  // Off, audited as PLATFORM; the kitchen flow is needed by stations, so that one is refused.
+  await section.getByRole('switch', { name: 'Alergeni' }).click();
+  await expect(section.getByText('Spremljeno.')).toBeVisible();
+  await expect(section.getByRole('switch', { name: 'Alergeni' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  expect(
+    await countRows(
+      `SELECT count(*) AS n FROM audit_logs
+        WHERE venue_id = $1 AND action = 'venue.feature_disabled' AND actor_type = 'PLATFORM'`,
+      [venueId],
+    ),
+  ).toBe(1);
+  await section.getByRole('switch', { name: 'Tok s kuhinjom' }).click();
+  await expect(section.locator('.tf-alert[role="alert"]')).toHaveText(
+    'Najprije isključite: Stanice.',
+  );
+  await expect(section.getByRole('switch', { name: 'Tok s kuhinjom' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
 });

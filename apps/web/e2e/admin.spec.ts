@@ -262,6 +262,8 @@ test.describe.serial('venue administration (manager)', () => {
     await nav(page, 'Postavke').click();
     await expect(page.getByLabel('OIB')).toHaveAttribute('readonly', '');
     await expect(page.getByText('Pravne podatke može mijenjati samo vlasnik.')).toBeVisible();
+    // A-205: the type and features are the platform's; the venue's own staff never see them.
+    await expect(page.getByTestId('venue-type')).toHaveCount(0);
     await expectAccessible(page);
 
     await page.getByLabel('Kontakt telefon').fill('+385 1 234 5678');
@@ -426,6 +428,7 @@ test('platform administrator opens a venue and invites its owner from the consol
   await expectAccessible(page);
   // The wizard (A-190): its own spec walks through it; here the checks of step 1.
   await page.getByRole('link', { name: 'Dodaj kafić' }).click();
+  await page.getByRole('button', { name: 'Dalje' }).click(); // the type: a café
   await page.getByLabel('Naziv lokala').fill('E2E Bar');
   await page.getByLabel('OIB (nije obavezno)').fill('12345678901');
   await page.getByRole('button', { name: 'Dalje' }).click();

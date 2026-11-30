@@ -54,6 +54,7 @@ test('a new venue, from the wizard to its first accepted order', async ({ page, 
 
   // 1. The wizard: the venue, its owner (a link once), its menu copied.
   await page.goto('/platform/new');
+  await page.getByRole('button', { name: 'Dalje' }).click(); // the type: a café
   await page.getByLabel('Naziv lokala').fill(venueName);
   await page.getByLabel('Grad (nije obavezno)').fill('Zadar');
   await page.getByRole('button', { name: 'Dalje' }).click();

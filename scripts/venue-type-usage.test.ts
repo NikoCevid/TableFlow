@@ -22,6 +22,9 @@ const ALLOWED: Readonly<Record<string, string>> = {
     'applies the profile at creation; the platform changes the type',
   'apps/api/src/modules/venues/venues.controller.ts': 'the route that changes the type',
   'apps/api/src/infra/db/db.service.ts': 'calls platform_set_venue_type()',
+  'apps/web/src/components/platform/venue-wizard.tsx': "the wizard's first step: choosing the type",
+  'apps/web/src/components/platform/venue-profile-section.tsx':
+    "the platform's settings: the type and the features",
 };
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));

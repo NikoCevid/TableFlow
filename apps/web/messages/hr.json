@@ -825,7 +825,10 @@
         "password_change_failed": "neuspjela promjena lozinke",
         "password_reset_requested": "zatražena nova lozinka",
         "password_reset_completed": "postavljena nova lozinka",
-        "mfa_disable_failed": "neuspjelo isključivanje dvostruke potvrde"
+        "mfa_disable_failed": "neuspjelo isključivanje dvostruke potvrde",
+        "feature_enabled": "uključena značajka",
+        "feature_disabled": "isključena značajka",
+        "type_changed": "promijenjen tip lokala"
       },
       "platformActor": "Platforma ({name})"
     }
@@ -972,6 +975,7 @@
       "title": "Dodaj kafić",
       "steps": "Koraci",
       "step": {
+        "type": "Tip lokala",
         "venue": "Podaci lokala",
         "owner": "Prvi vlasnik",
         "menu": "Meni",
@@ -992,7 +996,8 @@
       "doneMenuAlready": "Meni je već kopiran.",
       "doneMenuCopied": "Meni je kopiran: {categories} kategorija, {products} proizvoda, {images} slika.",
       "doneMenuCopiedNoPrices": "Meni je kopiran bez cijena: {categories} kategorija, {products} proizvoda (skriveni dok ne upišete cijene), {images} slika.",
-      "openWorkspace": "Otvori radni prostor"
+      "openWorkspace": "Otvori radni prostor",
+      "typeIntro": "Tip određuje s kojim značajkama i zadanim postavkama lokal počinje. Kasnije ga može promijeniti samo platforma."
     },
     "catalogLink": "Katalog proizvoda",
     "catalog": {
@@ -1032,6 +1037,54 @@
       "noneFound": "Nijedan proizvod ne odgovara pretrazi.",
       "count": "{count, plural, one {# proizvod} few {# proizvoda} other {# proizvoda}}",
       "saved": "Spremljeno."
+    },
+    "venueType": {
+      "title": "Tip lokala i značajke",
+      "intro": "Tip određuje s kojim značajkama i zadanim postavkama lokal počinje. Tip i značajke mijenja samo platforma.",
+      "type": "Tip lokala",
+      "current": "Sada: {name}",
+      "types": {
+        "CAFE_BAR": {
+          "name": "Kafić/bar",
+          "description": "Pića sa šanka. Konobar prihvati narudžbu i ona je gotova."
+        },
+        "RESTAURANT": {
+          "name": "Restoran",
+          "description": "Jela i pića, s kuhinjom. Dok restoranske značajke nisu gotove, radi isto kao kafić."
+        }
+      },
+      "includesNone": "Bez dodatnih značajki: narudžbe kao i danas.",
+      "featuresTitle": "Značajke",
+      "features": {
+        "kitchen_flow": {
+          "name": "Tok s kuhinjom",
+          "description": "Prihvaćeno, u pripremi, spremno, posluženo, s kuhinjskim ekranom."
+        },
+        "stations": {
+          "name": "Stanice",
+          "description": "Šank i kuhinja: kuhinja vidi samo svoje stavke. Treba tok s kuhinjom."
+        },
+        "allergens": {
+          "name": "Alergeni",
+          "description": "14 alergena iz propisa EU uz proizvod, prikazani gostu."
+        },
+        "time_availability": {
+          "name": "Dostupnost po vremenu",
+          "description": "Proizvodi i kategorije dostupni samo u zadano vrijeme (npr. doručak)."
+        }
+      },
+      "soon": "Uskoro",
+      "soonHint": "Značajke s oznakom „Uskoro” još ništa ne mijenjaju: dok ne budu gotove, lokal radi kao kafić.",
+      "on": "Uključeno",
+      "off": "Isključeno",
+      "applyProfile": "Postavi i značajke odabranog tipa",
+      "applyProfileHint": "Bez ovoga mijenja se samo naziv tipa. Postavke (alarm, trajanje sesije gosta…) nikad se ne mijenjaju same.",
+      "changeType": "Promijeni tip",
+      "conflict": {
+        "feature_requires": "Najprije uključite: {features}.",
+        "feature_required_by": "Najprije isključite: {features}.",
+        "open_orders": "Lokal sada ima narudžbe u tijeku. Ova se značajka može isključiti kad ih ne bude."
+      }
     }
   },
   "floorPlan": {
