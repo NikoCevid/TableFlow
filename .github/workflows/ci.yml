@@ -1,9 +1,18 @@
 name: CI
 
+# A-206: a change to documentation alone runs nothing here (no test reads
+# docs/ or a Markdown file). The secret scan is its own workflow
+# (secrets.yml) and runs on every push, documentation included.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
 
 permissions:
   contents: read
@@ -227,23 +236,3 @@ jobs:
             apps/web/playwright-report
             apps/web/test-results
           retention-days: 7
-
-  secrets:
-    name: Secret scan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    # On pull requests the action lists the PR's commits through the API.
-    permissions: { contents: read, pull-requests: read }
-    steps:
-      - name: Check out (full history)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-
-      # Free for personal accounts. An organisation account additionally needs
-      # a GITLEAKS_LICENSE secret (see the action's README).
-      - name: Scan for secrets with gitleaks
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_CONFIG: .gitleaks.toml
