@@ -22,3 +22,12 @@ apps/web/CLAUDE.md
 # .env.example stays out too, so nothing is ever loaded from a file).
 **/.env
 **/.env.*
+# A-206: what the Images workflow ignores (paths-ignore) must stay out of the
+# image, so a change there cannot change an image. scripts/images-filter.test.ts
+# checks that every paths-ignore pattern of .github/workflows/images.yml is here.
+# apps/web/e2e stays IN: next build type-checks it (playwright.config.ts imports it).
+docs/**
+**/*.md
+apps/api/test/**
+apps/worker/test/**
+packages/*/test/**

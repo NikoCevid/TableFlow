@@ -6,10 +6,27 @@ name: Images
 # GHCR, tagged with the commit; the web image is built per environment by the
 # deployment (its API origin is compiled in, A-160).
 
+# A-206: a push or pull request that changes only what cannot reach an image
+# builds nothing; the last scanned digest stays the one to deploy. Every path
+# listed here is also in .dockerignore (scripts/images-filter.test.ts), so the
+# list cannot quietly grow over something the image contains. Everything not
+# listed (including new directories) builds images.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'apps/api/test/**'
+      - 'apps/worker/test/**'
+      - 'packages/*/test/**'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'apps/api/test/**'
+      - 'apps/worker/test/**'
+      - 'packages/*/test/**'
   workflow_dispatch:
   # A-180 addendum: every Monday, the images are built and scanned again from
   # main WITHOUT pushing (the publish job runs on a push only). A new Debian or
