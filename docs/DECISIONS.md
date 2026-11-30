@@ -2730,6 +2730,235 @@ NULL`;
     platform sees what a restaurant is getting, and a switch already records
     the intent.
 
+  **Phase 2: the kitchen flow, stations, the kitchen screen and the device
+  account** (DRAFT, 2026-12-01; status: **awaiting the product owner's
+  approval**; nothing is built).
+
+  _What stays fixed:_
+  - A café is untouched: every path below is behind a feature, and a café
+    has none.
+  - CAS, `order_status_history`, the outbox and the minimal realtime payload
+    (`{type, id, version, seq}`, the guest without `seq`) do not change
+    shape.
+  - The order state machine and its trigger already have every status.
+
+  _Rollout of features already on:_ every restaurant created in phase 1 has
+  `kitchen_flow` and `stations` on (the profile). Proposal:
+  - The phase 2 migration turns those two off in every venue that has them,
+    with one SYSTEM audit entry per venue (`venue.feature_disabled`, reason
+    `phase_2_rollout`).
+  - The platform then turns them on per restaurant once its kitchen tablet
+    is paired. Nothing starts working silently.
+  - `allergens` and `time_availability` stay as they are; they are still
+    planned.
+
+  _a) Kitchen flow (`kitchen_flow`)_
+  - **Per-order snapshot** `orders.kitchen_flow boolean NOT NULL DEFAULT
+false`, set when the order is created and never changed (trigger, like
+    the other snapshots). It is true when the venue has `kitchen_flow` and
+    either stations are off or the order has at least one KITCHEN line (c).
+    Turning the feature on or off changes only new orders. Turning it off
+    stays refused while a kitchen-flow order is unfinished: phase 1's
+    stricter "in play" rule becomes exactly that.
+  - **The flow:** Prihvaćeno → U pripremi → Spremno → Posluženo.
+    `flowOf(order)` is A-182's flow for a café order and the whole state
+    machine for a kitchen order.
+
+    | Transition                       | Who                                                |
+    | -------------------------------- | -------------------------------------------------- |
+    | PENDING → CONFIRMED              | WAITER, MANAGER, OWNER (or AUTO acceptance)        |
+    | CONFIRMED → IN_PREPARATION       | KITCHEN, the kitchen device, MANAGER, OWNER        |
+    | IN_PREPARATION → READY           | KITCHEN, the kitchen device, MANAGER, OWNER        |
+    | READY → DELIVERED                | WAITER, MANAGER, OWNER                             |
+    | PENDING/CONFIRMED → CANCELLED    | WAITER, MANAGER, OWNER (A-04 reason once accepted) |
+    | IN_PREPARATION/READY → CANCELLED | MANAGER, OWNER (`order.cancel_started`)            |
+    - **One matrix change:** WAITER no longer starts or finishes
+      preparation. `canRoleTransition` changes, and its snapshot shows the
+      diff. A café never reaches those steps, so it sees no change.
+    - KITCHEN never accepts, serves or cancels.
+
+  - **The guest:** a kitchen order shows five steps (Poslano, Prihvaćeno,
+    U pripremi, Spremno "konobar donosi", Posluženo). A café order still
+    shows two.
+    - The guest order view gains `flow: 'simple' | 'kitchen'`.
+    - The events already exist and already reach the guest
+      (`order.preparing`, `.ready`, `.delivered`).
+  - **Alarms:**
+    - "Nobody acknowledged" stays as it is (`acknowledged_at`, the worker's
+      `escalate`).
+    - New: **"ready, not served"**. `venues.ready_alert_seconds` (default
+      180, CHECK 30..3600) appears in the owner's settings only with the
+      feature on.
+    - A worker job modelled on `escalate` raises it once per order
+      (`order_ready_alerts`, order id as primary key) and sends a staff-only
+      `order.ready_overdue` event with the minimal payload. The board marks
+      the card and sounds.
+  - **Analytics (A-181):** "accepted is realised" stays right. A kitchen
+    order counts once CONFIRMED and through IN_PREPARATION, READY and
+    DELIVERED; a cancellation removes it, as today. No existing number
+    changes. Preparation time (CONFIRMED→READY) and serving time
+    (READY→DELIVERED) from the status history are proposed for later, not
+    for phase 2.
+  - **Visibility:** a café order stays as A-182 says (accepted, then 15
+    minutes). A kitchen order stays on the board and in play (guest session,
+    table protection) until DELIVERED or CANCELLED. After 2 hours it is
+    marked "zastarjelo" and a manager serves or cancels it, so a forgotten
+    order cannot hold a table forever. The board's list gains one indexed
+    branch for unfinished kitchen orders (`CREATE INDEX CONCURRENTLY`, as
+    for the board's other indexes).
+
+  _b) Stations (`stations`): **status per order, not per line**_
+  - `categories.station` (BAR | KITCHEN, default BAR) and an optional
+    override `products.station`. `catalog_categories.station` is a
+    suggestion carried by an import, and the menu copy carries both.
+  - `order_items.station NOT NULL DEFAULT 'BAR'` is snapshotted at creation
+    (product, else category).
+  - Drinks only: the order is created with `kitchen_flow = false` and is a
+    café order even in a restaurant. No new transition is needed (no
+    CONFIRMED → DELIVERED).
+  - Food (with or without drinks): the kitchen flow. The kitchen screen
+    shows only KITCHEN lines. The board shows the order with its BAR lines
+    marked "šank" from acceptance (poured then) and its KITCHEN lines with
+    the order's status. READY means the kitchen part is ready; DELIVERED
+    means everything is served, once.
+  - Why not per line: a second state machine with its own CAS, history,
+    events and guest view, so more payload or more events per order.
+    Splitting the basket into two orders gives the guest two numbers. If
+    pilots ask for separate service of drinks and food, per-line status is
+    "later".
+  - Realtime: unchanged. The kitchen screen reloads the order through REST
+    after the minimal event, filtered by station on the server.
+
+  _c) The kitchen screen_
+  - The web route `/venues/[venueId]/kitchen`, for KITCHEN members and the
+    kitchen device. Tablet first (1024×768 and up). A device lands there and
+    has no other page.
+  - API: `GET /venues/:venueId/kitchen/orders` (`order.read`) answers the
+    unfinished kitchen orders with only the station's lines, oldest
+    acceptance first. Transitions use the existing
+    `POST .../orders/:orderId/transitions`.
+  - Three columns: Za pripremu (CONFIRMED), U pripremi, Spremno (until
+    served). Large cards and one large button each (Počni / Spremno).
+    Quantities, modifiers, the line's note (A-201) and the order's note are
+    shown prominently, in the warning style. A note is where allergies are
+    written.
+  - Sound for a new kitchen order: the board's `AlarmSound`, on after one
+    tap, because browsers block autoplay.
+  - Wake Lock: the board's `useWakeLock`.
+  - Realtime with a fallback:
+    - catch-up over `GET /events?after=` on reconnect;
+    - polling every 15 s while the socket is down;
+    - a banner "Niste povezani: prikaz možda nije svjež" with the time of
+      the last update.
+
+  _d) The device account (Q-22, the product owner's preference): **a new kind
+  of principal, `DevicePrincipal`**. Not a user, not a member, not a role._
+  - **Why not the alternatives:**
+    - A KITCHEN account per cook needs e-mails and passwords on a shared
+      tablet.
+    - A synthetic user with a KITCHEN membership would walk every user path
+      (sessions, MFA, A-204 notices, invitations, the platform's lists) and
+      blur the boundary.
+    - A separate principal is a boundary the tests can hold.
+  - **Data** (venue-scoped tables, RLS like every venue table):
+    - `venue_devices`: id, venue_id, name ("Kuhinja 1"), station (KITCHEN
+      only in phase 2), created_by_user_id, created_at, last_seen_at
+      (written at most once a minute), session_token_hash,
+      session_expires_at, revoked_at, revoked_by_user_id.
+    - `device_pairings`: id, venue_id, device_id, token_hash, expires_at
+      (10 minutes), used_at, created_by_user_id.
+    - Only SHA-256 hashes are stored; a token is never logged.
+  - **Pairing:**
+    - Someone clicks "Upari kuhinjski tablet" in "Zaposlenici", with a name
+      and a station: OWNER or MANAGER (new permission `device.manage`) or
+      the platform (added to `PLATFORM_SETUP_PERMISSIONS`).
+    - The API answers once with a link `…/pair#token=…`, shown as a QR code
+      and as text, as in A-189. The token stays behind `#`, so it never
+      reaches a server log.
+    - The tablet's page posts the token to `POST /devices/pair`. That route
+      is public, rate limited per IP and failing closed, and consumes the
+      token once, atomically.
+    - The answer sets `__Host-tf_device` (HttpOnly, Secure, SameSite=Strict).
+      It is a separate cookie, never the staff or guest one.
+    - The session lasts 90 days at most and ends after 14 days unseen.
+      Pairing again replaces it.
+  - **What a device may do:** `DEVICE_PERMISSIONS = ['order.read',
+'order.transition']`, held by an inline snapshot like the RBAC matrix.
+    - Transitions: KITCHEN's (start, ready), and only on kitchen orders
+      that have a line of its station.
+    - Reads: the kitchen view of its own venue and station; realtime in the
+      venue's staff room (minimal payload).
+    - Nothing else: no administration, board, menu, staff, settings,
+      analytics or audit.
+  - **PolicyGuard:**
+    - A device cookie makes a `DevicePrincipal`, used only on routes marked
+      `@AllowDevice()`. Every other route answers a device as it answers no
+      session.
+    - The reviewed route table shows `device-ok`.
+    - An auto-generated test sends a device cookie to every route: 401 or
+      404 everywhere except the marked ones; on those, 404 for another venue
+      and 403 outside its permissions. Staff, guest and device cookies never
+      open each other's routes.
+  - **RLS and audit:**
+    - A device transaction runs in its venue's context with no user id, so
+      it sees no user-scoped table.
+    - `actor_type` gains `DEVICE` (an additive `ALTER TYPE … ADD VALUE`).
+    - `audit_logs` and `order_status_history` gain `actor_device_id`.
+  - **Revocation:**
+    - "Zaposlenici" lists paired devices: name, station, who paired it,
+      when, and last seen.
+    - "Opozovi" takes one click and a confirmation. The next request is
+      refused, and the device's sockets are ended at once (a `device:<id>`
+      room, as `endUserSessions` does).
+    - Audit: `device.pairing_created`, `device.paired` and `device.revoked`,
+      with who did it.
+    - Rate limits: creating a pairing, per user; consuming one, per IP.
+  - **No MFA on the device, and why that is acceptable:**
+    - A signed-in OWNER, MANAGER or platform administrator creates the
+      pairing (the platform with MFA).
+    - The token is single-use, lives 10 minutes and sits behind `#`.
+    - The device can do the least: read kitchen orders and make two moves.
+      There is no money, no staff data and no settings.
+    - Revocation is instant.
+    - **Compensations:**
+      - A security e-mail to the venue's OWNERs and MANAGERs on every
+        pairing (A-204, a new kind `DEVICE_PAIRED`).
+      - The 14-day idle expiry.
+      - The device list on "Pregled".
+  - **Privacy:** the kitchen screen shows notes, which may name an allergy
+    (health data, A-201), as the board already does to its staff. The
+    device sees them for its station's orders only. PRIVACY.md gains the
+    device as a viewer.
+
+  _e) Build order, size and migrations_
+
+  | Sub-phase | Contents                                                                                                                                                | Migrations (all additive)                                                                                                | Size  |
+  | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----- |
+  | 2a        | kitchen flow: `flowOf`, the snapshot, the matrix change, the guest's steps, the board's columns, "in play", the index, the rollout, the café regression | `orders.kitchen_flow` (+ immutability), board index `CONCURRENTLY`, the rollout's SYSTEM audit                           | **L** |
+  | 2b        | "ready, not served"                                                                                                                                     | `venues.ready_alert_seconds`, `order_ready_alerts`, worker function                                                      | **M** |
+  | 2c        | stations                                                                                                                                                | `categories.station`, `products.station`, `catalog_categories.station`, `order_items.station`                            | **M** |
+  | 2d        | the kitchen screen for KITCHEN members                                                                                                                  | none                                                                                                                     | **M** |
+  | 2e        | the device account                                                                                                                                      | `venue_devices`, `device_pairings`, `actor_type` + `DEVICE`, `actor_device_id` on two tables, security notification kind | **L** |
+
+  Order: 2a → 2c → 2d → 2b → 2e. **A restaurant pilot needs all five,
+  2e included.** Each sub-phase is a separate commit with its own tests, and
+  `FEATURE_STATUS` turns `kitchen_flow` and `stations` to `available` only
+  at the end of 2d.
+
+  _Risks:_
+  - A-182's "in play" rule decides the board, sessions and tables. Each
+    needs both flows tested.
+  - The matrix change for WAITER, held by its snapshot.
+  - A forgotten kitchen order: the 2-hour mark and a manager's action.
+  - A new kind of principal is a new path into the API, held by the
+    auto-generated device tests and `@AllowDevice()` being deny-by-default.
+  - A paired tablet that is lost: instant revocation, the security e-mail
+    and the idle expiry.
+  - A tablet's sound and wake lock need one tap; the e2e covers it as on
+    the board.
+  - The phase-1 rows turned off at rollout: told to each restaurant before
+    the deploy.
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP
@@ -2766,7 +2995,7 @@ These do not block the current phase. Each needs a decision before the phase nam
 | Q-19 | **Retention of orders.** Orders (with the optional guest note, free text) are kept indefinitely as the venue's history. Needs a period and a purge or anonymisation job (**EXTERNAL VALIDATION REQUIRED**, with the venue's accountant: the cash register's receipts are the legal record, not these orders).                                                                                                                                                                                                                                                                            | Pilot         |
 | Q-20 | **What routes traffic: `/health` or `/ready`.** `/ready` fails while Redis is down, so routing by it turns a Redis outage into a full API outage (staff lose the board). Proposal: route by `/health`, gate rollouts by `/ready` (runbooks/redis-outage.md).                                                                                                                                                                                                                                                                                                                             | Real staging  |
 | Q-21 | **Who is on call** during opening hours (evenings, nights) and how pages reach them (docs/PILOT.md go/no-go).                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Pilot         |
-| Q-22 | **Who signs in on a restaurant's kitchen tablet** (A-205 b). One KITCHEN account per cook, or a device account. **The product owner prefers a device account:** no e-mail, bound to one venue, paired once by a one-time QR code (like A-189's login link), the kitchen screen only, revoked with one click, audited.                                                      | A-205 phase 2 |
+| Q-22 | **Who signs in on a restaurant's kitchen tablet** (A-205 b). One KITCHEN account per cook, or a device account. **The product owner prefers a device account:** no e-mail, bound to one venue, paired once by a one-time QR code (like A-189's login link), the kitchen screen only, revoked with one click, audited. **Proposal (A-205 phase 2 d, awaiting approval):** a new kind of principal, `DevicePrincipal` (neither a user nor a member); `@AllowDevice()` routes only; no MFA, compensated by a security e-mail on every pairing, a 14-day idle expiry and instant revocation. | A-205 phase 2 |
 
 ## 4. EXTERNAL VALIDATION REQUIRED
 
