@@ -3047,6 +3047,67 @@ false`, set when the order is created and never changed (trigger, like
   - The phase-1 rows turned off at rollout: told to each restaurant before
     the deploy.
 
+- **A-206 GitHub Actions minutes: what we use, and savings that keep every
+  check** (DRAFT, 2026-12-01; status: **awaiting the product owner's
+  approval**; no workflow is changed).
+
+  The CI and Images runs of 115c151 were not started: "recent account
+  payments have failed or your spending limit needs to be increased". The
+  repository is **private**, so its Linux minutes count against the plan
+  (GitHub Free: 2,000 a month; Pro or Team: 3,000).
+
+  **Measured** (`gh api`, every run and job of the last 30 days, 2026-10-31
+  to 2026-11-30). A job is billed rounded up to the whole minute.
+
+  | Workflow / job                                                                                  | Runs | Median              | Billed per run          |
+  | ----------------------------------------------------------------------------------------------- | ---- | ------------------- | ----------------------- |
+  | CI / verify (lint, format, typecheck, tests, drift, audit)                                      | 58   | 8.5 min (tests 7.5) | 9                       |
+  | CI / e2e: production build 4.8 + next dev (StrictMode) 8.4 + packaged services 4.9, with set-up | 58   | 15.1 min            | 16                      |
+  | CI / secret scan                                                                                | 58   | 0.2 min             | 1                       |
+  | Images / build, scan, boot, smoke (build 3.2)                                                   | 58   | 5.9 min             | 6–7                     |
+  | Images / publish (main only: build 3.1, scan, push)                                             | 37   | 3.0 min             | 3–4                     |
+  | Load test (weekly)                                                                              | 4    | 4.6 min             | 5                       |
+  | Dependabot (npm about 6.5 min, others under 1)                                                  | 18   | n/a                 | about 37 a month in all |
+  - **Per push to main:** about 37 billed minutes (CI about 26, Images about
+    11).
+  - **Per pull-request push:** about 33.
+  - **Pace:** 45 pushes to main on 13 working days, plus 14 PR runs. CI ran
+    59 times and Images 59 times.
+  - **The month: about 2,060 minutes.** CI 1,496, Images 508, load 20,
+    Dependabot about 37. From now on add about 30 for the weekly scheduled
+    Images scan (A-180), so about 2,090: over the Free plan's 2,000.
+  - Of the 45 pushes to main, **2** changed only documentation and **10**
+    changed nothing that goes into an image (documentation and tests only).
+    Documentation usually goes with code, so a docs filter saves little.
+
+  **Proposals** (monthly estimates at the same pace):
+
+  | #   | Proposal                                                                                                                                                                                                                                                                                                                        | Saving                                                                                                                                   | Risk                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+  | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | 1   | `paths-ignore` for `docs/**` and `**/*.md` on CI and Images                                                                                                                                                                                                                                                                     | about 75 min (4 %); a docs-only push costs about 1 instead of 37                                                                         | Low. If branch protection ever requires these checks, a skipped workflow leaves a pull request "pending"; then a tiny "docs" job answers for it.                                                                                                                                                                                                                                                                                                                            |
+  | 2   | **Images only when what goes into an image changes**: a `paths` list of `apps/*/src` and their package files, `apps/web/{messages,public}`, `packages/*/src`, `Dockerfile`, `.dockerignore`, `scripts/package-service.sh`, lockfile, workspace files, `infrastructure/**`, and the workflow itself. Tests, e2e and docs do not. | about 110 min (5 %)                                                                                                                      | Low to medium. A path missed by the list means a commit whose code is not imaged, so the previous digest stays deployed without it (a deploy surprise, not a security hole). The list errs on the wide side, and the weekly scheduled build catches drift of the base image. "Deploy only scanned images" holds: a commit without images has nothing to deploy, and the last scanned digest stays the one.                                                                  |
+  | 3   | `concurrency` with `cancel-in-progress`                                                                                                                                                                                                                                                                                         | already in place (CI per branch; Images per branch and event)                                                                            | none; keep it                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+  | 4   | **Docker layer cache** (`cache-from/to: type=gha`) for both builds of Images; the publish job reuses the first job's layers                                                                                                                                                                                                     | about 200 min (10 %): builds 3.2 + 3.1 down to about 1 each                                                                              | Medium. A cached `apt-get upgrade` layer would be stale and would **defeat A-180's addendum**, so a build argument changing daily (the date) goes in front of that `RUN`. The weekly scheduled run builds without cache. GitHub scopes caches by branch: a pull request reads main's cache but cannot write it. Reused layers make the pushed image and the scanned one share more bytes; that is a gain, not a risk.                                                       |
+  | 5   | Caches for pnpm and the Playwright browser                                                                                                                                                                                                                                                                                      | pnpm already cached; Chromium installs in 0.3 min                                                                                        | nothing worth doing                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+  | 6   | **e2e: production build and packaged services on every push; StrictMode (`next dev`, 8.4 min, the longest) only when the web app's code or what it imports changed (`apps/web/src/**`, `packages/{ui,api-client,shared,validation,types}/src/**`), on pull requests, and nightly on main**                                      | about 200 min (10 %). Every push to main would save about 9 min; skipping it on every push would save about 400 (19 %), not recommended. | Medium. StrictMode exists because it once caught a double-mounted effect that left the board without a live sync. A change outside the web app cannot bring that back, so the filter keeps it wherever it can. The nightly run catches anything missed within a day. "Only one mode, all three on main" as asked saves almost nothing here: we push straight to main (45 of 59 runs). The packaged mode stays on every push, because it tests exactly what the images ship. |
+  - **With 1, 2, 4 and 6:** about 585 minutes a month less, so about 1,500
+    a month (about 25 per push to main, about 1 for a docs-only push). That
+    is under the Free plan's 2,000 at today's pace, without weakening a
+    single check:
+    - every scan, audit, secret scan and test stays;
+    - "deploy only scanned images" is untouched;
+    - every mode of e2e still runs at least nightly, and the two that guard
+      what ships run on every push.
+  - **Not proposed:**
+    - running fewer tests in verify;
+    - skipping Trivy or the secret scan;
+    - dropping the packaged e2e;
+    - self-hosted runners (a machine to keep secure, and secrets on it).
+  - **For the product owner (business):**
+    - Free (2,000), Pro (3,000) or a spending limit?
+    - At more pushes a day the saving shrinks less than the bill grows: the
+      biggest single cost is e2e, at about 16 min per push.
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP
