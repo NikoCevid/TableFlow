@@ -13,6 +13,13 @@ on:
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
+  # A-206: the e2e run against `next dev` (StrictMode) runs on a push only
+  # when the web app or what it runs on changed; every night, it runs on main
+  # if a push of the last 25 hours skipped it. A failure turns the run red and
+  # opens (or comments on) an issue.
+  schedule:
+    - cron: '41 2 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,7 +28,9 @@ permissions:
 # runs here); Dependabot proposes updates (.github/dependabot.yml).
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # The event is part of the group: the nightly run and a push to main never
+  # cancel each other.
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 # Public development/CI credentials for the throwaway service containers below.
@@ -36,6 +45,7 @@ env:
 jobs:
   verify:
     name: Lint, typecheck, test, migration drift, audit
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -140,8 +150,29 @@ jobs:
       - name: Dependency audit
         run: pnpm audit --audit-level high
 
+  # Nightly only: did a push of the last 25 hours skip the StrictMode e2e?
+  nightly-gate:
+    name: Nightly StrictMode needed?
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - name: Check out (recent history)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 200
+      - name: Decide
+        id: gate
+        run: bash .github/strict-mode-needed.sh nightly
+
   e2e:
     name: End-to-end (Playwright, axe)
+    needs: nightly-gate
+    # Runs on every push and pull request (the gate is skipped there); at night
+    # only when the gate says so, and then only the StrictMode run.
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.nightly-gate.outputs.run == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
 
@@ -203,17 +234,29 @@ jobs:
       # Fresh e2e database (migrated and seeded), then the real API, worker and
       # a production build of the web app. Development credentials only.
       - name: End-to-end tests
+        if: github.event_name != 'schedule'
         env:
           APP_ENV: development
         run: pnpm --filter @tableflow/web e2e
 
       # No server secret of the build environment may end up in the browser bundle.
       - name: Check the browser bundle for secrets
+        if: github.event_name != 'schedule'
         run: pnpm --filter @tableflow/web check:bundle
+
+      # A-206: on a push, only when the web app or what it runs on changed
+      # (always on pull requests, manual runs and the nightly run).
+      - name: StrictMode e2e needed?
+        id: strict
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: bash .github/strict-mode-needed.sh "$EVENT" "$BEFORE" "$GITHUB_SHA"
 
       # The same against `next dev`: React StrictMode mounts every effect twice,
       # which once left the board without a live sync.
       - name: End-to-end tests (next dev, StrictMode)
+        if: steps.strict.outputs.run == 'true'
         env:
           APP_ENV: development
           E2E_NEXT_DEV: '1'
@@ -223,6 +266,7 @@ jobs:
       # images ship: esbuild bundles with production-only node_modules and the
       # standalone Next.js server (scripts/package-service.sh).
       - name: End-to-end tests (packaged services)
+        if: github.event_name != 'schedule'
         env:
           APP_ENV: development
         run: pnpm --filter @tableflow/web e2e:artifacts
@@ -236,3 +280,29 @@ jobs:
             apps/web/playwright-report
             apps/web/test-results
           retention-days: 7
+
+  # A-206: a failed nightly StrictMode run is not only a red run in a list
+  # nobody opens: it opens an issue, or comments on the open one.
+  nightly-report:
+    name: Report a failed nightly run
+    needs: [nightly-gate, e2e]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or comment on the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Nightly StrictMode e2e failed"
+          body="The nightly CI run failed on main ($GITHUB_SHA): $RUN_URL"
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
