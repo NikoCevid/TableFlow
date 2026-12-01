@@ -97,6 +97,8 @@ import { GuestOrdersService } from './modules/orders/guest-orders.service.ts';
 import { EventsController } from './modules/events/events.controller.ts';
 import { EventsService } from './modules/events/events.service.ts';
 import { OrdersController } from './modules/orders/orders.controller.ts';
+import { KitchenController } from './modules/kitchen/kitchen.controller.ts';
+import { KitchenService } from './modules/kitchen/kitchen.service.ts';
 import { OrdersService } from './modules/orders/orders.service.ts';
 import { RealtimeService } from './modules/realtime/realtime.service.ts';
 import { AnalyticsService } from './modules/reports/analytics.service.ts';
@@ -326,6 +328,7 @@ export class AppModule {
         ProductsController,
         ModifierGroupsController,
         OrdersController,
+        KitchenController,
         EventsController,
         AnalyticsController,
         AuditLogController,
@@ -353,6 +356,7 @@ export class AppModule {
         ModifiersService,
         GuestOrdersService,
         OrdersService,
+        KitchenService,
         EventsService,
         AnalyticsService,
         AuditLogService,

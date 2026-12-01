@@ -147,6 +147,8 @@ describe('policy coverage (deny by default)', () => {
           "GET /venues/:venueId/events": "permission(order.read)",
           "GET /venues/:venueId/floor-plans": "permission(table.read)",
           "GET /venues/:venueId/invitations": "permission(member.invite)",
+          "GET /venues/:venueId/kitchen/orders": "permission(order.read)",
+          "GET /venues/:venueId/kitchen/orders/:orderId": "permission(order.read)",
           "GET /venues/:venueId/media": "permission(menu.read)",
           "GET /venues/:venueId/media/:mediaId": "permission(menu.read)",
           "GET /venues/:venueId/media/:mediaId/content": "permission(menu.read)",

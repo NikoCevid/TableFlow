@@ -1241,6 +1241,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/kitchen/orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The kitchen screen: accepted, unfinished kitchen orders with only their kitchen lines, the oldest acceptance first. 409 feature_disabled without the kitchen flow. */
+    get: operations['KitchenController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/venues/{venueId}/kitchen/orders/{orderId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One kitchen order as the kitchen screen shows it, in any status; 404 for any other order. */
+    get: operations['KitchenController_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/events': {
     parameters: {
       query?: never;
@@ -13367,6 +13401,349 @@ export interface operations {
       };
       /** @description RATE_LIMITED */
       429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  KitchenController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              id: string;
+              number: number;
+              businessDate: string;
+              /** @enum {string} */
+              status:
+                'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+              version: number;
+              table: {
+                id: string;
+                number: string;
+                name: string | null;
+              };
+              currency: string;
+              totalGross: number;
+              guestNote: string | null;
+              /** Format: date-time */
+              notesRedactedAt: string | null;
+              /** @enum {string|null} */
+              notesRedactionReason: 'RETENTION' | 'GUEST_REQUEST' | null;
+              cancelReason: string | null;
+              /** @enum {string|null} */
+              cancelReasonCode:
+                'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
+              /** Format: date-time */
+              acknowledgedAt: string | null;
+              acknowledgedBy: {
+                id: string;
+                name: string;
+              } | null;
+              /** Format: date-time */
+              escalatedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              items: {
+                id: string;
+                productId: string;
+                productName: string;
+                quantity: number;
+                unitPriceGross: number;
+                modifiersTotalGross: number;
+                lineTotalGross: number;
+                note: string | null;
+                /** @enum {string} */
+                station?: 'BAR' | 'KITCHEN';
+                modifiers: {
+                  modifierId: string;
+                  name: string;
+                  groupName: string | null;
+                  priceDeltaGross: number;
+                }[];
+              }[];
+              allowedTransitions: (
+                'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED'
+              )[];
+              /** @enum {string} */
+              flow: 'simple' | 'kitchen';
+              history?: {
+                /** @enum {string|null} */
+                fromStatus:
+                  | 'PENDING'
+                  | 'CONFIRMED'
+                  | 'IN_PREPARATION'
+                  | 'READY'
+                  | 'DELIVERED'
+                  | 'CANCELLED'
+                  | null;
+                /** @enum {string} */
+                toStatus:
+                  'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+                /** @enum {string} */
+                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+                actor: {
+                  id: string;
+                  name: string;
+                } | null;
+                reason: string | null;
+                /** @enum {string|null} */
+                reasonCode:
+                  'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
+                /** Format: date-time */
+                createdAt: string;
+                outsideKitchen: boolean;
+              }[];
+              /** Format: date-time */
+              acceptedAt: string | null;
+            }[];
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  KitchenController_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+        orderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            number: number;
+            businessDate: string;
+            /** @enum {string} */
+            status:
+              'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+            version: number;
+            table: {
+              id: string;
+              number: string;
+              name: string | null;
+            };
+            currency: string;
+            totalGross: number;
+            guestNote: string | null;
+            /** Format: date-time */
+            notesRedactedAt: string | null;
+            /** @enum {string|null} */
+            notesRedactionReason: 'RETENTION' | 'GUEST_REQUEST' | null;
+            cancelReason: string | null;
+            /** @enum {string|null} */
+            cancelReasonCode:
+              'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
+            /** Format: date-time */
+            acknowledgedAt: string | null;
+            acknowledgedBy: {
+              id: string;
+              name: string;
+            } | null;
+            /** Format: date-time */
+            escalatedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            items: {
+              id: string;
+              productId: string;
+              productName: string;
+              quantity: number;
+              unitPriceGross: number;
+              modifiersTotalGross: number;
+              lineTotalGross: number;
+              note: string | null;
+              /** @enum {string} */
+              station?: 'BAR' | 'KITCHEN';
+              modifiers: {
+                modifierId: string;
+                name: string;
+                groupName: string | null;
+                priceDeltaGross: number;
+              }[];
+            }[];
+            allowedTransitions: (
+              'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED'
+            )[];
+            /** @enum {string} */
+            flow: 'simple' | 'kitchen';
+            history?: {
+              /** @enum {string|null} */
+              fromStatus:
+                | 'PENDING'
+                | 'CONFIRMED'
+                | 'IN_PREPARATION'
+                | 'READY'
+                | 'DELIVERED'
+                | 'CANCELLED'
+                | null;
+              /** @enum {string} */
+              toStatus:
+                'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+              /** @enum {string} */
+              actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+              actor: {
+                id: string;
+                name: string;
+              } | null;
+              reason: string | null;
+              /** @enum {string|null} */
+              reasonCode:
+                'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
+              /** Format: date-time */
+              createdAt: string;
+              outsideKitchen: boolean;
+            }[];
+            /** Format: date-time */
+            acceptedAt: string | null;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT */
+      409: {
         headers: {
           [name: string]: unknown;
         };

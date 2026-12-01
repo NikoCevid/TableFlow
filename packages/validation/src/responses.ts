@@ -196,6 +196,17 @@ export const orderPageSchema = z
   .object({ items: z.array(staffOrderViewSchema), nextCursor: uuid.nullable() })
   .strict();
 
+/**
+ * An order on the kitchen screen (A-205 phase 2d): a kitchen order with only
+ * the lines prepared in the kitchen, and when it was accepted.
+ */
+export const kitchenOrderViewSchema = staffOrderViewSchema
+  .extend({ acceptedAt: isoDateTime.nullable() })
+  .strict();
+
+/** The kitchen screen: every unfinished kitchen order, the oldest acceptance first. */
+export const kitchenOrderListSchema = z.object({ items: z.array(kitchenOrderViewSchema) }).strict();
+
 export const orderChangeSchema = z
   .object({
     /** False when the order already was where it was asked to go (nothing was written). */
