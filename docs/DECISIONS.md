@@ -3208,6 +3208,32 @@ false`, set when the order is created and never changed (trigger, like
     - At one push per sub-phase, the month is a small fraction of today's
       45 pushes.
 
+- **A-207 engine.io and cross-spawn: two advisories, overrides and security
+  floors** (2026-12-01, approved by the product owner).
+  - **Found by:** Trivy (as in CI) on the images built for 2c, and
+    `pnpm audit --audit-level high`. Both refused; neither was bypassed.
+    - api: `engine.io` 6.6.11, **CVE-2026-137200** (HIGH), "Engine.IO DoS
+      via unhandled upgrade error", fixed in 6.6.12. It comes in through
+      socket.io: the realtime server.
+    - ops: `cross-spawn` 7.0.6, **CVE-2026-137199** / GHSA-ghv9-86vm-4v8m
+      (CRITICAL), "command injection on Windows when spawning batch files",
+      fixed in 7.1.0. It comes in through eslint and the Prisma CLI that the
+      ops image carries. Linux images never spawn batch files, but the gate
+      does not judge reachability, and neither does this decision.
+  - **Change:**
+    - pnpm overrides `engine.io@<6.6.12 → ^6.6.12` and
+      `cross-spawn@>=7.0.0 <7.1.0 → ^7.1.0`;
+    - installed: engine.io 6.6.13 and cross-spawn 7.1.2;
+    - both added to `deps:floors` (A-196), so every image build and CI run
+      fails while an installed copy is below the fix.
+  - **Checked:**
+    - the realtime suites behave as before (`realtime`, `events`,
+      `realtime-e2e`);
+    - `pnpm audit --audit-level high` finds nothing;
+    - Trivy passes on all four images.
+  - Remove an override once its parent package requires the fixed version
+    itself. The floor stays.
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP

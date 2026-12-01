@@ -33,6 +33,16 @@ const FLOORS: readonly { name: string; floor: string; why: string }[] = [
     floor: '3.22.1',
     why: 'GHSA-7589-6fvf-x4pw (via prisma > @prisma/config, A-202)',
   },
+  {
+    name: 'engine.io',
+    floor: '6.6.12',
+    why: 'CVE-2026-137200, DoS via an unhandled upgrade error (via socket.io, A-207)',
+  },
+  {
+    name: 'cross-spawn',
+    floor: '7.1.0',
+    why: 'CVE-2026-137199 / GHSA-ghv9-86vm-4v8m, command injection (via eslint, prisma, A-207)',
+  },
 ];
 
 const root = fileURLToPath(new URL('../', import.meta.url));
