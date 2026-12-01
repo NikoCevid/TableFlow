@@ -2871,6 +2871,43 @@ NULL`;
   - _Not yet:_ `stations` stays **planned** until the end of 2d, like
     `kitchen_flow`. 2d, 2b and 2e wait for approval.
 
+  _Built, sub-phase 2d (2026-12-01, the kitchen screen for KITCHEN members):_
+  - _The product owner's change:_ `kitchen_flow` and `stations` stay
+    **planned** until **2d and 2e** are both built, not only 2d. A kitchen
+    needs its tablet's account first.
+  - _API:_
+    - `GET /venues/:venueId/kitchen/orders` (`order.read`) answers the
+      accepted, unfinished kitchen orders with only their KITCHEN lines, the
+      oldest acceptance first (from the status history).
+    - `GET .../kitchen/orders/:orderId` answers one in any status, so the
+      screen learns when it was served; any other order is 404.
+    - Without `kitchen_flow` both answer 409 `feature_disabled`, so a café
+      has no kitchen screen.
+    - The steps are the orders' existing transitions, where the role
+      decides. KITCHEN gets start and ready, never serve (403).
+    - The reviewed route table gains the two routes.
+  - _Web:_
+    - `/venues/:venueId/kitchen`, tablet first, with three columns (Za
+      pripremu, U pripremi, Spremno) and large cards with one large button
+      (Počni, Spremno). OWNER and MANAGER see "(mimo kuhinje)", as on the
+      board.
+    - The guest's note and each line's note are shown as warnings, because
+      that is where allergies are written.
+    - Realtime, catch-up and 15 s polling come from the board: the same hook
+      with the kitchen's source. Because the kitchen shows its own view of an
+      order, it reads the order again after a step.
+    - A banner with the last update shows while offline. Wake lock, and the
+      sound of a new order after one tap.
+    - A KITCHEN member who opens the board of a venue with `kitchen_flow`
+      is sent to the kitchen screen. Everyone else keeps the board.
+  - _A café:_
+    - `venue-type-regression` passes unchanged.
+    - The kitchen screen answers 409 and says so, with a link to the board.
+    - The board itself is unchanged.
+  - _Screenshot:_ 32 (the kitchen screen, 1024×768: one order, the allergy
+    notes as warnings).
+  - _Not yet:_ the device account (2e); "ready, not served" (2b).
+
   _What stays fixed:_
   - A café is untouched: every path below is behind a feature, and a café
     has none.
