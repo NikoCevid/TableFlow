@@ -96,7 +96,10 @@ test.describe('the kitchen screen (A-205 phase 2d)', () => {
         'Bez orašastih plodova',
       );
       // Not the kitchen's until it is accepted.
-      await expect(kitchen.locator('[data-testid="kitchen-card"]')).toHaveCount(0);
+      // (Other specs may leave kitchen orders of their own on the screen.)
+      await expect(
+        kitchen.locator(`[data-testid="kitchen-card"][data-number="${String(placed.number)}"]`),
+      ).toHaveCount(0);
       const order = card(page, placed.number);
       await order.getByRole('button', { name: 'Prihvati' }).click();
       await expect(order).toContainText('Prihvaćena');
