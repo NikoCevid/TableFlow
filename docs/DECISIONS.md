@@ -2822,6 +2822,55 @@ NULL`;
     on in production. It becomes available at the end of 2d (the kitchen
     screen), as approved. 2c, 2d, 2b and 2e wait for approval.
 
+  _Built, sub-phase 2c (2026-12-01, approved the same day):_
+  - _Database_ (`20261202120000_stations`):
+    - an enum `station` (BAR, KITCHEN);
+    - `categories.station` (default BAR), `products.station` (NULL: the
+      category's), `catalog_categories.station` (the suggestion, default
+      BAR) and `order_items.station` (default BAR);
+    - a trigger refuses a KITCHEN line on an order without the kitchen flow.
+    - `order_items` is append-only, so a line keeps its station.
+  - _Refinement of the draft:_ `order_items.station` is **where the line is
+    prepared**, not a copy of the menu's setting.
+    - A café order is all BAR.
+    - A kitchen order without `stations` is all KITCHEN, because the whole
+      order goes to the kitchen.
+    - With `stations`, it is the product's station, else its category's.
+    - 2d's kitchen screen can then read the lines as they are, with no
+      second rule.
+    - The rule lives in one place: `routeOrder` in `@tableflow/shared`.
+    - A drinks-only order is a café order, as the draft says.
+  - _API:_
+    - A category's or product's station is set only while the venue has
+      `stations` on; otherwise 409 `feature_disabled`. A café never sets
+      one.
+    - The admin views carry `station` (a category BAR by default, a product
+      null).
+    - The order reads both features under the venue lock and reads the
+      menu's stations only when both are on, so the café's path gains no
+      query.
+    - Staff see a line's `station` **on a kitchen order only**, so a café's
+      order views are A-182's. The guest never sees it.
+    - The catalogue's station is audited when it changes. An import gives a
+      new category the suggested station, and a menu copy keeps every
+      category's and product's station.
+  - _Web:_
+    - "Gdje se priprema" on a category (Šank, Kuhinja) and on a product
+      ("Kao kategorija", Šank, Kuhinja), with a badge in the menu, only
+      while the venue has `stations` on. The menu page reads the venue's
+      features (`venue.read`).
+    - The platform's catalogue sets the suggestion.
+    - On the board, a bar line of a kitchen order is marked "šank".
+  - _A café:_
+    - `venue-type-regression`'s inline snapshot passes unchanged.
+    - One reviewed expectation changed: the admin category view's field
+      list gains `station` (`menu-admin.test`), an additive field like
+      2a's `flow`.
+  - _Screenshots:_ 30 (a category sent to the kitchen), 31 (a kitchen order
+    with a bar line).
+  - _Not yet:_ `stations` stays **planned** until the end of 2d, like
+    `kitchen_flow`. 2d, 2b and 2e wait for approval.
+
   _What stays fixed:_
   - A café is untouched: every path below is behind a feature, and a café
     has none.
