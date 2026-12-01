@@ -63,6 +63,9 @@ const TENANT_TABLES = [
   'menu_versions',
   // A-205: the features a venue has (read only; written by the platform's functions).
   'venue_features',
+  // A-205 phase 2e: paired kitchen tablets and their one-time pairing links.
+  'venue_devices',
+  'device_pairings',
 ] as const;
 
 /** Belong to a user, not to a venue: scoped with user_id = app_user_id(). */
@@ -169,6 +172,16 @@ async function populate(f: VenueFixture): Promise<string> {
     await client.query(`INSERT INTO venue_features (venue_id, feature) VALUES ($1, 'allergens')`, [
       f.venueId,
     ]);
+    const deviceId = uuidv7();
+    await client.query(
+      `INSERT INTO venue_devices (id, venue_id, name, created_by_user_id) VALUES ($1, $2, 'Kuhinja', $3)`,
+      [deviceId, f.venueId, f.ownerUserId],
+    );
+    await client.query(
+      `INSERT INTO device_pairings (id, venue_id, device_id, token_hash, expires_at, created_by_user_id)
+       VALUES ($1, $2, $3, $4, now() + interval '5 minutes', $5)`,
+      [uuidv7(), f.venueId, deviceId, randomTokenHash(), f.ownerUserId],
+    );
     await client.query('COMMIT');
     return orderId;
   } catch (error) {
@@ -779,6 +792,7 @@ describe('least privilege of the runtime role', () => {
           "catalog_images": "INSERT SELECT UPDATE",
           "catalog_items": "INSERT SELECT UPDATE",
           "categories": "INSERT SELECT UPDATE",
+          "device_pairings": "INSERT SELECT",
           "floor_plan_revision_tables": "DELETE INSERT SELECT",
           "floor_plan_revisions": "DELETE INSERT SELECT UPDATE",
           "floor_plans": "INSERT SELECT UPDATE",
@@ -807,6 +821,7 @@ describe('least privilege of the runtime role', () => {
           "user_credentials": "SELECT UPDATE",
           "user_sessions": "INSERT SELECT UPDATE",
           "users": "SELECT",
+          "venue_devices": "INSERT SELECT",
           "venue_event_counters": "INSERT SELECT UPDATE",
           "venue_features": "SELECT",
           "venue_invitations": "INSERT SELECT UPDATE",
@@ -872,6 +887,11 @@ describe('least privilege of the runtime role', () => {
       { name: 'cleanup_expired_auth', ...W },
       // A-204: the retention of security notifications (30 days after the event).
       { name: 'cleanup_security_notifications', ...W },
+      // A-205 phase 2e: a kitchen tablet's pairing (once, atomically) and its session.
+      { name: 'device_consume_pairing', ...A },
+      { name: 'device_resolve_session', ...A },
+      // A-205 phase 2e: a security e-mail to a venue's OWNERs and MANAGERs (pairing, revocation).
+      { name: 'notify_venue_managers', ...A },
       { name: 'platform_create_venue', ...A },
       // A-189: a new login link for a member, with its fence.
       { name: 'platform_issue_login_link', ...A },
@@ -961,6 +981,8 @@ describe('least privilege of the runtime role', () => {
     'floor_plans',
     'menu_versions',
     'venue_features',
+    'venue_devices',
+    'device_pairings',
     ...AUTH_TABLES,
   ])('cannot DELETE from %s', async (table) => {
     expect(await asA(`DELETE FROM ${table}`)).toBe(PERMISSION_DENIED);

@@ -121,6 +121,8 @@ enum ActorType {
   GUEST
   SYSTEM
   PLATFORM
+  /// A paired kitchen tablet (A-205 phase 2e): neither a user nor a member.
+  DEVICE
 
   @@map("actor_type")
 }
@@ -182,6 +184,9 @@ model User {
   catalogCategories     CatalogCategory[]
   catalogImages         CatalogImage[]
   catalogItems          CatalogItem[]
+  devicesCreated        VenueDevice[]          @relation("DeviceCreatedBy")
+  devicesRevoked        VenueDevice[]          @relation("DeviceRevokedBy")
+  devicePairings        DevicePairing[]        @relation("PairingCreatedBy")
 
   @@unique([email], where: raw("deleted_at IS NULL"))
   @@map("users")
@@ -238,6 +243,7 @@ model Venue {
   floorPlans          FloorPlan[]
   menuVersion         MenuVersion?
   features            VenueFeature[]
+  devices             VenueDevice[]
 
   @@map("venues")
 }
@@ -844,14 +850,18 @@ model OrderStatusHistory {
   reasonCode          String?      @map("reason_code")
   /// A kitchen step done by an OWNER or MANAGER from the board (A-205 phase 2).
   outsideKitchen      Boolean      @default(false) @map("outside_kitchen")
+  /// The kitchen device that moved it (actor_type DEVICE, A-205 phase 2e).
+  actorDeviceId       String?      @map("actor_device_id") @db.Uuid
 
   order             Order         @relation(fields: [venueId, orderId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   actorUser         User?         @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   actorGuestSession GuestSession? @relation(fields: [venueId, actorGuestSessionId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
+  actorDevice       VenueDevice?  @relation(fields: [venueId, actorDeviceId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([venueId, orderId, createdAt])
   @@index([actorUserId])
   @@index([venueId, actorGuestSessionId])
+  @@index([venueId, actorDeviceId])
   @@map("order_status_history")
 }
 
@@ -946,12 +956,16 @@ model AuditLog {
   userAgent           String?   @map("user_agent")
   requestId           String?   @map("request_id")
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// The kitchen device that acted (actor_type DEVICE, A-205 phase 2e).
+  actorDeviceId       String?   @map("actor_device_id") @db.Uuid
 
-  venue     Venue? @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  actorUser User?  @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  venue       Venue?       @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorUser   User?        @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorDevice VenueDevice? @relation(fields: [venueId, actorDeviceId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([venueId, createdAt])
   @@index([actorUserId])
+  @@index([venueId, actorDeviceId])
   @@index([entityType, entityId])
   @@map("audit_logs")
 }
@@ -1175,4 +1189,58 @@ model VenueFeature {
   @@id([venueId, feature])
   @@index([enabledByUserId])
   @@map("venue_features")
+}
+
+/// A paired kitchen tablet (A-205 phase 2e, Q-22): bound to one venue and one
+/// station; neither a user nor a member. Its session is a cookie whose SHA-256
+/// is `sessionTokenHash`; revoking it removes the session at once.
+model VenueDevice {
+  id               String    @id @db.Uuid
+  venueId          String    @map("venue_id") @db.Uuid
+  name             String
+  /// KITCHEN only in phase 2.
+  station          Station   @default(KITCHEN)
+  createdByUserId  String    @map("created_by_user_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  pairedAt         DateTime? @map("paired_at") @db.Timestamptz(3)
+  sessionTokenHash String?   @unique @map("session_token_hash") @db.Char(64)
+  /// At most 90 days after pairing.
+  sessionExpiresAt DateTime? @map("session_expires_at") @db.Timestamptz(3)
+  /// Written at most once a minute; 14 days unseen ends the session.
+  lastSeenAt       DateTime? @map("last_seen_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedByUserId  String?   @map("revoked_by_user_id") @db.Uuid
+
+  venue         Venue                @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy     User                 @relation("DeviceCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revokedBy     User?                @relation("DeviceRevokedBy", fields: [revokedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  pairings      DevicePairing[]
+  auditLogs     AuditLog[]
+  statusHistory OrderStatusHistory[]
+
+  @@unique([venueId, id])
+  @@index([venueId, createdAt])
+  @@index([createdByUserId])
+  @@index([revokedByUserId])
+  @@map("venue_devices")
+}
+
+/// A one-time pairing link (A-205 phase 2e): 10 minutes, used once, only its
+/// SHA-256 is kept. The token travels behind `#` and never reaches a log.
+model DevicePairing {
+  id              String    @id @db.Uuid
+  venueId         String    @map("venue_id") @db.Uuid
+  deviceId        String    @map("device_id") @db.Uuid
+  tokenHash       String    @unique @map("token_hash") @db.Char(64)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt          DateTime? @map("used_at") @db.Timestamptz(3)
+  createdByUserId String    @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  device    VenueDevice @relation(fields: [venueId, deviceId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy User        @relation("PairingCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([venueId, deviceId])
+  @@index([createdByUserId])
+  @@map("device_pairings")
 }

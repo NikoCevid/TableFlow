@@ -79,7 +79,7 @@ export const NOTE_REDACTION_REASONS = ['RETENTION', 'GUEST_REQUEST'] as const;
 export type NoteRedactionReason = (typeof NOTE_REDACTION_REASONS)[number];
 
 /** Who performed an action (status history, audit log). */
-export const ACTOR_TYPES = ['STAFF', 'GUEST', 'SYSTEM', 'PLATFORM'] as const;
+export const ACTOR_TYPES = ['STAFF', 'GUEST', 'SYSTEM', 'PLATFORM', 'DEVICE'] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];
 
 export const MFA_FACTOR_TYPES = ['TOTP'] as const;
