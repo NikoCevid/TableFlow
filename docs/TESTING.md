@@ -42,6 +42,16 @@ second check, not the first. What a push runs:
 | Secret scan                       | every push and pull request         | never                                                                                                                                        |
 | Images                            | push to main, pull request; Mondays | `docs/**`, `**/*.md`, `apps/{api,worker}/test/**`, `packages/*/test/**` (all in `.dockerignore`, checked by `scripts/images-filter.test.ts`) |
 
+**Never, without the product owner's explicit approval:**
+
+- `git push --force` or `git push --force-with-lease`, to any branch;
+- deleting a branch on `origin`;
+- rewriting the history of `main` (rebase, amend or reset of commits that
+  are pushed).
+
+A mistake on `main` is undone with a new commit (`git revert`), never by
+rewriting what was pushed.
+
 ## Projects (vitest.config.ts)
 
 | Project    | Files                                                                   | Needs                                                                       |
