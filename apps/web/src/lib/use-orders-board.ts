@@ -79,7 +79,7 @@ function venueSource(venueId: string): SyncSource {
 function kitchenSource(venueId: string): SyncSource {
   const params = { path: { venueId } };
   return {
-    events: venueSource(venueId).events,
+    events: (after) => venueSource(venueId).events(after),
     async orders() {
       const result = await call(api().GET('/api/v1/venues/{venueId}/kitchen/orders', { params }));
       return result.items;
