@@ -32,6 +32,8 @@ export const ROUTES = {
   platformVenue: (venueId: string) => `/platform/venues/${encodeURIComponent(venueId)}`,
   forgotPassword: '/forgot-password',
   orders: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/orders`,
+  /** The kitchen screen (A-205 phase 2d). */
+  kitchen: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/kitchen`,
   floorPlan: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/floor-plan`,
   floorPlanEditor: (venueId: string) =>
     `/platform/venues/${encodeURIComponent(venueId)}/floor-plans`,

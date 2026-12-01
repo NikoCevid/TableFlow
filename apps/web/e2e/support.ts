@@ -118,9 +118,11 @@ export class Guest {
     return (await response.json()) as { id: string; number: number; status: string };
   }
 
-  /** Orders one of each of these products (no modifiers), at their menu prices. */
+  /** Orders one of each of these products (no modifiers), at their menu prices; a line's note by product id. */
   async orderProducts(
     productIds: readonly string[],
+    notes: Readonly<Record<string, string>> = {},
+    guestNote?: string,
   ): Promise<{ id: string; number: number; status: string }> {
     const menu = (await (await this.api.get(`${API}/guest/menu`)).json()) as {
       categories: { products: { id: string; priceGross: number }[] }[];
@@ -131,8 +133,13 @@ export class Guest {
     const response = await this.api.post(`${API}/guest/orders`, {
       headers: { 'Idempotency-Key': crypto.randomUUID() },
       data: {
-        items: productIds.map((productId) => ({ productId, quantity: 1 })),
+        items: productIds.map((productId) => ({
+          productId,
+          quantity: 1,
+          ...(notes[productId] === undefined ? {} : { note: notes[productId] }),
+        })),
         expectedTotal: productIds.reduce((sum, id) => sum + (prices.get(id) ?? 0), 0),
+        ...(guestNote === undefined ? {} : { guestNote }),
       },
     });
     expect(response.status(), await response.text()).toBe(201);

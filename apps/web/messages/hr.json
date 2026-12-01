@@ -1270,5 +1270,36 @@
     "roomHint": "Ništa nije odabrano. Dodirnite element na tlocrtu da ga uredite.",
     "roomWidth": "Širina prostora (cm)",
     "roomHeight": "Dubina prostora (cm)"
+  },
+  "kitchen": {
+    "title": "Kuhinja",
+    "pageTitle": "{venue} · Kuhinja",
+    "column": {
+      "CONFIRMED": "Za pripremu",
+      "IN_PREPARATION": "U pripremi",
+      "READY": "Spremno"
+    },
+    "step": {
+      "IN_PREPARATION": "Počni",
+      "READY": "Spremno"
+    },
+    "outsideKitchen": "{action} (mimo kuhinje)",
+    "waitingWaiter": "Čeka konobara",
+    "empty": "Nema narudžbi",
+    "offline": "Niste povezani: prikaz možda nije svjež",
+    "lastUpdate": "Zadnje osvježavanje: {time}",
+    "soundOn": "Uključi zvuk novih narudžbi",
+    "soundOff": "Isključi zvuk",
+    "wakeLock": "zaslon ostaje upaljen",
+    "refresh": "Osvježi",
+    "order": "Narudžba #{number}",
+    "table": "Stol {table}",
+    "accepted": "prihvaćeno {time}",
+    "orderNote": "Napomena gosta",
+    "lineNote": "Napomena",
+    "stale": "Zastarjelo",
+    "noKitchen": "Ovaj lokal ne radi s kuhinjskim tokom. Narudžbe su na ploči.",
+    "toBoard": "Na ploču",
+    "done": "Narudžba #{number}: {status}"
   }
 }

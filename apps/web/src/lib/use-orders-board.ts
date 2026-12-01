@@ -71,6 +71,37 @@ function venueSource(venueId: string): SyncSource {
   };
 }
 
+/**
+ * The kitchen screen (A-205 phase 2d): the same events, but its orders are the
+ * kitchen's view (kitchen orders, their kitchen lines only). An order that is
+ * not a kitchen order (404) is none of its business.
+ */
+function kitchenSource(venueId: string): SyncSource {
+  const params = { path: { venueId } };
+  return {
+    events: venueSource(venueId).events,
+    async orders() {
+      const result = await call(api().GET('/api/v1/venues/{venueId}/kitchen/orders', { params }));
+      return result.items;
+    },
+    async order(orderId) {
+      try {
+        return await call(
+          api().GET('/api/v1/venues/{venueId}/kitchen/orders/{orderId}', {
+            params: { path: { venueId, orderId } },
+          }),
+        );
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'NOT_FOUND') return null;
+        throw error;
+      }
+    },
+  };
+}
+
+/** Which orders a screen follows: the waiters' board, or the kitchen's. */
+export type OrdersScreen = 'board' | 'kitchen';
+
 export interface OrdersBoard {
   readonly orders: ReadonlyMap<string, StaffOrder>;
   readonly loaded: boolean;
@@ -117,6 +148,7 @@ export function useOrdersBoard(
    * been missed). Live, caught up or polled: as the orders are.
    */
   onVenueChange?: (change: VenueChange) => void,
+  screen: OrdersScreen = 'board',
 ): OrdersBoard {
   // One store per mounted board; the page remounts the board when the venue changes.
   const [store] = useState(() => new BoardStore());
@@ -167,7 +199,8 @@ export function useOrdersBoard(
   );
 
   useEffect(() => {
-    const sync = new OrdersSync(venueSource(venueId), store, {
+    const source = screen === 'kitchen' ? kitchenSource(venueId) : venueSource(venueId);
+    const sync = new OrdersSync(source, store, {
       other(event) {
         if (event.type === 'product.availability_changed') venueChange.current?.('product');
         else if (event.type === 'floor_plan.changed') venueChange.current?.('floor_plan');
@@ -182,7 +215,7 @@ export function useOrdersBoard(
       sync.stop();
       if (syncRef.current === sync) syncRef.current = null;
     };
-  }, [venueId, store, run]);
+  }, [venueId, store, run, screen]);
 
   const connection = useStaffSocket(venueId, {
     onEvent: (event: RealtimeEvent) => {
@@ -218,7 +251,9 @@ export function useOrdersBoard(
     async (request: Promise<TransitionResult>, order: StaffOrder) => {
       try {
         const result = await request;
-        store.upsert(result.order);
+        // The answer is the whole order; the kitchen shows its own view of it.
+        if (screen === 'kitchen') await syncRef.current?.refetch(order.id);
+        else store.upsert(result.order);
         return result;
       } catch (error) {
         // Whatever happened, show the order as the server has it now.
@@ -226,7 +261,7 @@ export function useOrdersBoard(
         throw error;
       }
     },
-    [store],
+    [store, screen],
   );
 
   const transition = useCallback<OrdersBoard['transition']>(

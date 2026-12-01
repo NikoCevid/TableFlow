@@ -2229,3 +2229,90 @@ fieldset.row-actions {
   margin: 0 0 var(--tf-space-1);
   font-size: var(--tf-text-md);
 }
+
+/* ---- The kitchen screen (A-205 phase 2d): a tablet, 1024x768 and up ---- */
+.kitchen-page {
+  padding: var(--tf-space-6);
+  display: grid;
+  gap: var(--tf-space-4);
+}
+.kitchen {
+  display: grid;
+  align-content: start;
+  gap: var(--tf-space-3);
+  padding: var(--tf-space-4);
+}
+.kitchen-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--tf-space-4);
+  align-items: start;
+}
+@media (max-width: 60rem) {
+  .kitchen-columns {
+    grid-template-columns: 1fr;
+  }
+}
+.kitchen-column h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.25rem;
+  margin: 0 0 0.75rem;
+}
+.kitchen-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--tf-space-3);
+}
+.kitchen-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: var(--tf-radius-lg);
+  border: 1px solid var(--tf-border);
+  background: var(--tf-surface);
+}
+.kitchen-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 0.75rem;
+}
+.kitchen-card__number {
+  font-size: 1.5rem;
+}
+.kitchen-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  font-size: 1.25rem;
+}
+.kitchen-lines li {
+  display: grid;
+  gap: 0.25rem;
+}
+.kitchen-line__mods {
+  font-size: 1rem;
+  color: var(--tf-text-muted);
+}
+.kitchen-line__note {
+  font-size: 1.05rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--tf-radius);
+  border-left: 4px solid var(--tf-warning-line);
+  background: var(--tf-warning-soft);
+  color: var(--tf-warning);
+}
+.kitchen-note {
+  font-size: 1.05rem;
+}
+.kitchen-card__step {
+  min-height: 3.5rem;
+  font-size: 1.25rem;
+  width: 100%;
+}

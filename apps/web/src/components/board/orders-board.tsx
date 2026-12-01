@@ -165,6 +165,12 @@ export function OrdersBoardView({
     };
   }, [venueId]);
 
+  // A-205 phase 2d: the kitchen works on its own screen.
+  const kitchenScreen = isKitchen && venue?.features.includes('kitchen_flow') === true;
+  useEffect(() => {
+    if (kitchenScreen) router.replace(ROUTES.kitchen(venueId));
+  }, [kitchenScreen, router, venueId]);
+
   const alertSeconds = venue?.unacknowledgedAlertSeconds ?? 60;
   const timeZone = venue?.timezone ?? DEFAULT_TIME_ZONE;
   const state = useMemo(
