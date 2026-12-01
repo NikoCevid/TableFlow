@@ -1,5 +1,5 @@
 import { IMAGE_UPLOAD, MENU_TEXT_LIMITS, SORT_ORDER_LIMITS } from '@tableflow/shared';
-import { MEDIA_STATUSES, SUPPORTED_LOCALES } from '@tableflow/types';
+import { MEDIA_STATUSES, STATIONS, SUPPORTED_LOCALES } from '@tableflow/types';
 import { z } from 'zod';
 import { i18nTextSchema, singleLineText, typeError, uuidSchema } from './primitives.ts';
 
@@ -25,12 +25,15 @@ export const rightsNoteSchema = singleLineText(3, 500);
 // ---- requests -------------------------------------------------------------------
 
 /** A create names its own id: the same id and body again is the same row (A-194). */
+/** The station suggested to a venue that imports the category (A-205 phase 2c). */
+const station = z.enum(STATIONS, { error: 'invalid_station' });
+
 export const createCatalogCategorySchema = z
-  .object({ id: uuidSchema, name, sortOrder: sortOrder.optional() })
+  .object({ id: uuidSchema, name, sortOrder: sortOrder.optional(), station: station.optional() })
   .strict();
 
 export const updateCatalogCategorySchema = z
-  .object({ name, sortOrder })
+  .object({ name, sortOrder, station })
   .partial()
   .strict()
   .refine(hasAnyField, 'nothing_to_update');
@@ -121,6 +124,7 @@ export const catalogCategoryViewSchema = z
     id: uuidSchema,
     name: i18nText,
     sortOrder: z.number().int(),
+    station: z.enum(STATIONS),
     version: z.number().int(),
     createdAt: isoDateTime,
     updatedAt: isoDateTime,

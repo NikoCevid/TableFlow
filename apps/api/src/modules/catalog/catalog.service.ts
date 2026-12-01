@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DB_ERROR_CODES, Prisma, type TransactionClient, sqlStateOf } from '@tableflow/database';
-import type { I18nText } from '@tableflow/types';
+import type { I18nText, Station } from '@tableflow/types';
 import type {
   CreateCatalogCategoryInput,
   CreateCatalogItemInput,
@@ -27,6 +27,8 @@ export interface CatalogCategoryView {
   readonly id: string;
   readonly name: I18nText;
   readonly sortOrder: number;
+  /** Suggested to a venue that imports the category (A-205 phase 2c). */
+  readonly station: Station;
   readonly version: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -53,6 +55,7 @@ const CATEGORY_SELECT = {
   id: true,
   nameI18n: true,
   sortOrder: true,
+  station: true,
   version: true,
   createdAt: true,
   updatedAt: true,
@@ -73,6 +76,7 @@ interface CategoryRow {
   readonly id: string;
   readonly nameI18n: unknown;
   readonly sortOrder: number;
+  readonly station: Station;
   readonly version: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -98,6 +102,7 @@ export function toCatalogCategoryView(row: CategoryRow): CatalogCategoryView {
     id: row.id,
     name: i18n(row.nameI18n),
     sortOrder: row.sortOrder,
+    station: row.station,
     version: row.version,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -186,7 +191,8 @@ export class CatalogService {
           const same =
             existing.deletedAt === null &&
             sameI18n(i18n(existing.nameI18n), input.name) &&
-            (input.sortOrder === undefined || input.sortOrder === existing.sortOrder);
+            (input.sortOrder === undefined || input.sortOrder === existing.sortOrder) &&
+            (input.station === undefined || input.station === existing.station);
           if (!same) throw idTaken();
           return toCatalogCategoryView(existing);
         }
@@ -198,6 +204,7 @@ export class CatalogService {
               // Kept by the database from the Croatian name.
               nameNorm: '',
               sortOrder: input.sortOrder ?? 0,
+              ...(input.station === undefined ? {} : { station: input.station }),
               createdByUserId: session.userId,
             },
           ],
@@ -208,7 +215,7 @@ export class CatalogService {
           action: 'catalog.category_created',
           entityType: 'catalog_category',
           entityId: input.id,
-          after: { name: input.name, sort_order: created.sortOrder },
+          after: { name: input.name, sort_order: created.sortOrder, station: created.station },
         });
         return created;
       });
@@ -234,12 +241,17 @@ export class CatalogService {
           input.sortOrder !== undefined && input.sortOrder !== current.sortOrder
             ? input.sortOrder
             : undefined;
-        if (name === undefined && sortOrder === undefined) return current;
+        const station =
+          input.station !== undefined && input.station !== current.station
+            ? input.station
+            : undefined;
+        if (name === undefined && sortOrder === undefined && station === undefined) return current;
         await tx.catalogCategory.updateMany({
           where: { id: categoryId, deletedAt: null },
           data: {
             ...(name === undefined ? {} : { nameI18n: name }),
             ...(sortOrder === undefined ? {} : { sortOrder }),
+            ...(station === undefined ? {} : { station }),
             version: { increment: 1 },
           },
         });
@@ -251,10 +263,12 @@ export class CatalogService {
           before: {
             ...(name === undefined ? {} : { name: current.name }),
             ...(sortOrder === undefined ? {} : { sort_order: current.sortOrder }),
+            ...(station === undefined ? {} : { station: current.station }),
           },
           after: {
             ...(name === undefined ? {} : { name }),
             ...(sortOrder === undefined ? {} : { sort_order: sortOrder }),
+            ...(station === undefined ? {} : { station }),
           },
         });
         return this.category(tx, categoryId);

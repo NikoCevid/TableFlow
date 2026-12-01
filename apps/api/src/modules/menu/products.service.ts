@@ -18,6 +18,7 @@ import {
   DISPLAY_ORDER,
   PRODUCT_SELECT,
   type ProductView,
+  assertStationsOn,
   changesOf,
   context,
   invalidField,
@@ -42,6 +43,7 @@ type EditableProduct = Pick<
   | 'available'
   | 'sortOrder'
   | 'modifierGroupIds'
+  | 'station'
 >;
 
 /**
@@ -209,6 +211,7 @@ export class ProductsService {
           await this.assertImage(tx, principal, input.imageId);
         }
         await this.assertGroups(tx, principal, groupIds);
+        if (input.station !== undefined) await assertStationsOn(tx, principal.venueId);
 
         await tx.product.createMany({
           data: [
@@ -225,6 +228,7 @@ export class ProductsService {
               active: input.active ?? true,
               available: input.available ?? true,
               sortOrder: input.sortOrder ?? 0,
+              station: input.station ?? null,
               createdAt: now,
             },
           ],
@@ -248,6 +252,7 @@ export class ProductsService {
             sortOrder: view.sortOrder,
             imageId: view.imageId,
             modifierGroupIds: [...view.modifierGroupIds],
+            ...(input.station === undefined ? {} : { station: view.station }),
           },
         });
         return view;
@@ -347,6 +352,7 @@ export class ProductsService {
         if (changed.modifierGroupIds !== undefined) {
           await this.assertGroups(tx, principal, changed.modifierGroupIds);
         }
+        if (changed.station !== undefined) await assertStationsOn(tx, principal.venueId);
 
         await tx.product.updateMany({
           where: { id: productId, venueId: principal.venueId, deletedAt: null },
@@ -362,6 +368,7 @@ export class ProductsService {
             ...(changed.active === undefined ? {} : { active: changed.active }),
             ...(changed.available === undefined ? {} : { available: changed.available }),
             ...(changed.sortOrder === undefined ? {} : { sortOrder: changed.sortOrder }),
+            ...(changed.station === undefined ? {} : { station: changed.station }),
             version: { increment: 1 },
           },
         });

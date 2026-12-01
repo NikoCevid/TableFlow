@@ -12,6 +12,7 @@ import {
   CATEGORY_SELECT,
   type CategoryView,
   DISPLAY_ORDER,
+  assertStationsOn,
   changesOf,
   context,
   limitReached,
@@ -70,6 +71,7 @@ export class CategoriesService {
       if (count >= MENU_LIMITS.categoriesPerVenue) {
         throw limitReached('too_many_categories', MENU_LIMITS.categoriesPerVenue);
       }
+      if (input.station !== undefined) await assertStationsOn(tx, principal.venueId);
       await tx.category.createMany({
         data: [
           {
@@ -78,6 +80,7 @@ export class CategoriesService {
             nameI18n: input.name,
             sortOrder: input.sortOrder ?? 0,
             active: input.active ?? true,
+            ...(input.station === undefined ? {} : { station: input.station }),
             createdAt: now,
           },
         ],
@@ -93,7 +96,12 @@ export class CategoriesService {
         action: 'category.created',
         entityType: 'category',
         entityId: id,
-        after: { name: view.name, sortOrder: view.sortOrder, active: view.active },
+        after: {
+          name: view.name,
+          sortOrder: view.sortOrder,
+          active: view.active,
+          ...(input.station === undefined ? {} : { station: view.station }),
+        },
       });
       return view;
     });
@@ -117,13 +125,14 @@ export class CategoriesService {
       if (row.version !== expectedVersion) throw versionConflict(row.version);
 
       const current = toCategoryView(row);
-      const changed = changesOf<Pick<CategoryView, 'name' | 'sortOrder' | 'active'>>(
+      const changed = changesOf<Pick<CategoryView, 'name' | 'sortOrder' | 'active' | 'station'>>(
         current,
         input,
         { name: sameI18n },
       );
       const fields = Object.keys(changed) as (keyof typeof changed)[];
       if (fields.length === 0) return current;
+      if (changed.station !== undefined) await assertStationsOn(tx, principal.venueId);
 
       await tx.category.updateMany({
         where: { id: categoryId, venueId: principal.venueId, deletedAt: null },
@@ -131,6 +140,7 @@ export class CategoriesService {
           ...(changed.name === undefined ? {} : { nameI18n: changed.name }),
           ...(changed.sortOrder === undefined ? {} : { sortOrder: changed.sortOrder }),
           ...(changed.active === undefined ? {} : { active: changed.active }),
+          ...(changed.station === undefined ? {} : { station: changed.station }),
           version: { increment: 1 },
         },
       });

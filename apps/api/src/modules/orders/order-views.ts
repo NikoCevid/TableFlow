@@ -8,6 +8,7 @@ import {
   type NoteRedactionReason,
   type OrderStatus,
   type Role,
+  type Station,
 } from '@tableflow/types';
 
 /**
@@ -65,6 +66,8 @@ export interface StaffOrderLineModifierView extends OrderLineModifierView {
 export interface StaffOrderLineView extends Omit<OrderLineView, 'modifiers'> {
   readonly id: string;
   readonly productId: string;
+  /** Where it is prepared (A-205 phase 2c): on a kitchen order only, so a café's view is A-182's. */
+  readonly station?: Station;
   readonly modifiers: readonly StaffOrderLineModifierView[];
 }
 
@@ -129,6 +132,7 @@ const ITEMS = {
     quantity: true,
     modifiersTotalGross: true,
     lineTotalGross: true,
+    station: true,
     note: { select: { note: true } },
     modifiers: {
       orderBy: { id: 'asc' },
@@ -216,10 +220,11 @@ function redactionReasonOf(value: string | null): NoteRedactionReason | null {
     : null;
 }
 
-function lines(row: Pick<OrderRow, 'items'>): StaffOrderLineView[] {
+function lines(row: Pick<OrderRow, 'items' | 'kitchenFlow'>): StaffOrderLineView[] {
   return row.items.map((item) => ({
     id: item.id,
     productId: item.productId,
+    ...(row.kitchenFlow ? { station: item.station } : {}),
     productName: item.productNameSnapshot,
     quantity: item.quantity,
     unitPriceGross: item.unitPriceGross,

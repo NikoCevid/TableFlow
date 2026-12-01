@@ -11,6 +11,7 @@ import {
   ORDER_STATUSES,
   QR_STATUSES,
   ROLES,
+  STATIONS,
   SUPPORTED_LOCALES,
   VENUE_STATUSES,
 } from '@tableflow/types';
@@ -143,6 +144,8 @@ export const staffOrderViewSchema = z
           lineTotalGross: money,
           /** The guest's note on this line; null when none, or removed. */
           note: z.string().nullable(),
+          /** Where it is prepared (A-205 phase 2c): on a kitchen order only. */
+          station: z.enum(STATIONS).optional(),
           modifiers: z.array(
             z
               .object({
@@ -456,6 +459,8 @@ export const categoryViewSchema = z
     name: i18nText,
     sortOrder: z.number().int(),
     active: z.boolean(),
+    /** Where its products are prepared (A-205 phase 2c). */
+    station: z.enum(STATIONS),
     ...audited,
   })
   .strict();
@@ -473,6 +478,8 @@ export const productViewSchema = z
     available: z.boolean(),
     sortOrder: z.number().int(),
     modifierGroupIds: z.array(uuid),
+    /** Overrides the category's station; null: the category's. */
+    station: z.enum(STATIONS).nullable(),
     ...audited,
   })
   .strict();

@@ -7,9 +7,10 @@ import {
   businessDate,
   isQrCodeUsable,
   priceOrder,
+  routeOrder,
   uuidv7,
 } from '@tableflow/shared';
-import type { AcceptanceMode, I18nText, QrStatus, VenueStatus } from '@tableflow/types';
+import type { AcceptanceMode, I18nText, QrStatus, Station, VenueStatus } from '@tableflow/types';
 import type { CreateOrderInput } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
@@ -201,18 +202,16 @@ export class GuestOrdersService {
         const number = numbers[0]?.number;
         if (number === undefined) throw new Error('next_order_number returned no row');
 
-        // A-205 phase 2: the order keeps the venue's flow of this moment. The
-        // venue row is held (FOR SHARE, above), so turning the feature off
-        // (which locks it exclusively) cannot slip in between.
-        const kitchenFlow =
-          (await tx.venueFeature.findFirst({
-            where: { venueId: guest.venueId, feature: 'kitchen_flow' },
-            select: { feature: true },
-          })) !== null;
+        // A-205 phase 2: the order keeps the venue's flow of this moment, and
+        // each line the station it is prepared at (2c). The venue row is held
+        // (FOR SHARE, above), so turning a feature off (which locks it
+        // exclusively) cannot slip in between; a menu change waits too.
+        const route = await this.route(tx, guest.venueId, priced.lines);
         await this.insertOrder(tx, guest, {
           orderId,
           number,
-          kitchenFlow,
+          kitchenFlow: route.kitchenFlow,
+          stations: route.stations,
           businessDate: day,
           currency: venue.currency,
           totalGross: priced.totalGross,
@@ -370,6 +369,42 @@ export class GuestOrdersService {
     }
   }
 
+  /** The order's flow and each line's station (routeOrder). A café reads no station. */
+  private async route(
+    tx: TransactionClient,
+    venueId: string,
+    lines: readonly PricedLine[],
+  ): Promise<ReturnType<typeof routeOrder>> {
+    const features = new Set(
+      (
+        await tx.venueFeature.findMany({
+          where: { venueId, feature: { in: ['kitchen_flow', 'stations'] } },
+          select: { feature: true },
+        })
+      ).map((row) => row.feature),
+    );
+    const on = { kitchenFlow: features.has('kitchen_flow'), stations: features.has('stations') };
+    if (!on.kitchenFlow || !on.stations) {
+      return routeOrder(
+        on,
+        lines.map(() => ({ productStation: null, categoryStation: 'BAR' })),
+      );
+    }
+    const products = await tx.product.findMany({
+      where: { venueId, id: { in: [...new Set(lines.map((line) => line.productId))] } },
+      select: { id: true, station: true, category: { select: { station: true } } },
+    });
+    const byId = new Map(products.map((product) => [product.id, product]));
+    return routeOrder(
+      on,
+      lines.map((line) => {
+        const product = byId.get(line.productId);
+        if (product === undefined) throw new Error('A priced product is not visible');
+        return { productStation: product.station, categoryStation: product.category.station };
+      }),
+    );
+  }
+
   /** The requested products as they are now, with what decides whether they can be ordered. */
   private async loadCatalogue(
     tx: TransactionClient,
@@ -449,6 +484,8 @@ export class GuestOrdersService {
       readonly orderId: string;
       readonly number: number;
       readonly kitchenFlow: boolean;
+      /** Where each line is prepared, by position (routeOrder). */
+      readonly stations: readonly Station[];
       readonly businessDate: string;
       readonly currency: string;
       readonly totalGross: number;
@@ -490,6 +527,7 @@ export class GuestOrdersService {
         modifiersTotalGross: line.modifiersTotalGross,
         lineTotalGross: line.lineTotalGross,
         position,
+        station: order.stations[position] ?? 'BAR',
         createdAt: order.now,
       })),
     });

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma, TransactionClient } from '@tableflow/database';
 import { uuidv7 } from '@tableflow/shared';
+import type { Station } from '@tableflow/types';
 import type { CopyMenuInput } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
@@ -33,6 +34,7 @@ interface SourceMenu {
     nameI18n: Prisma.JsonValue;
     sortOrder: number;
     active: boolean;
+    station: Station;
   }[];
   readonly groups: readonly {
     id: string;
@@ -62,6 +64,7 @@ interface SourceMenu {
     available: boolean;
     sortOrder: number;
     catalogItemId: string | null;
+    station: Station | null;
   }[];
   readonly links: readonly { productId: string; modifierGroupId: string; sortOrder: number }[];
   readonly images: readonly {
@@ -138,7 +141,7 @@ export class MenuCopyService {
       const live = { venueId, deletedAt: null };
       const categories = await tx.category.findMany({
         where: live,
-        select: { id: true, nameI18n: true, sortOrder: true, active: true },
+        select: { id: true, nameI18n: true, sortOrder: true, active: true, station: true },
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       });
       const groups = await tx.modifierGroup.findMany({
@@ -179,6 +182,7 @@ export class MenuCopyService {
           available: true,
           sortOrder: true,
           catalogItemId: true,
+          station: true,
         },
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       });
@@ -275,6 +279,8 @@ export class MenuCopyService {
           nameI18n: json(category.nameI18n),
           sortOrder: category.sortOrder,
           active: category.active,
+          // Where it is prepared is part of the menu (A-205 phase 2c).
+          station: category.station,
           createdAt: now,
         })),
       });
@@ -323,6 +329,7 @@ export class MenuCopyService {
           sortOrder: product.sortOrder,
           // Still where it came from (A-194): the catalogue belongs to no venue.
           catalogItemId: product.catalogItemId,
+          station: product.station,
           createdAt: now,
         })),
       });

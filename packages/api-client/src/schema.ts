@@ -3938,6 +3938,8 @@ export interface operations {
                 it?: string;
               };
               sortOrder: number;
+              /** @enum {string} */
+              station: 'BAR' | 'KITCHEN';
               version: number;
               /** Format: date-time */
               createdAt: string;
@@ -4204,6 +4206,8 @@ export interface operations {
                 it?: string;
               };
               sortOrder: number;
+              /** @enum {string} */
+              station: 'BAR' | 'KITCHEN';
               version: number;
               /** Format: date-time */
               createdAt: string;
@@ -4276,6 +4280,8 @@ export interface operations {
             it?: string;
           };
           sortOrder?: number;
+          /** @enum {string} */
+          station?: 'BAR' | 'KITCHEN';
         };
       };
     };
@@ -4295,6 +4301,8 @@ export interface operations {
               it?: string;
             };
             sortOrder: number;
+            /** @enum {string} */
+            station: 'BAR' | 'KITCHEN';
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -4530,6 +4538,8 @@ export interface operations {
             it?: string;
           };
           sortOrder?: number;
+          /** @enum {string} */
+          station?: 'BAR' | 'KITCHEN';
         };
       };
     };
@@ -4549,6 +4559,8 @@ export interface operations {
               it?: string;
             };
             sortOrder: number;
+            /** @enum {string} */
+            station: 'BAR' | 'KITCHEN';
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -9725,6 +9737,8 @@ export interface operations {
               };
               sortOrder: number;
               active: boolean;
+              /** @enum {string} */
+              station: 'BAR' | 'KITCHEN';
               version: number;
               /** Format: date-time */
               createdAt: string;
@@ -9753,6 +9767,8 @@ export interface operations {
               available: boolean;
               sortOrder: number;
               modifierGroupIds: string[];
+              /** @enum {string|null} */
+              station: 'BAR' | 'KITCHEN' | null;
               version: number;
               /** Format: date-time */
               createdAt: string;
@@ -9868,6 +9884,8 @@ export interface operations {
             };
             sortOrder: number;
             active: boolean;
+            /** @enum {string} */
+            station: 'BAR' | 'KITCHEN';
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -9938,6 +9956,8 @@ export interface operations {
           };
           sortOrder?: number;
           active?: boolean;
+          /** @enum {string} */
+          station?: 'BAR' | 'KITCHEN';
         };
       };
     };
@@ -9958,6 +9978,8 @@ export interface operations {
             };
             sortOrder: number;
             active: boolean;
+            /** @enum {string} */
+            station: 'BAR' | 'KITCHEN';
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -10096,6 +10118,8 @@ export interface operations {
             };
             sortOrder: number;
             active: boolean;
+            /** @enum {string} */
+            station: 'BAR' | 'KITCHEN';
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -10294,6 +10318,8 @@ export interface operations {
           };
           sortOrder?: number;
           active?: boolean;
+          /** @enum {string} */
+          station?: 'BAR' | 'KITCHEN';
         };
       };
     };
@@ -10314,6 +10340,8 @@ export interface operations {
             };
             sortOrder: number;
             active: boolean;
+            /** @enum {string} */
+            station: 'BAR' | 'KITCHEN';
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -10465,6 +10493,8 @@ export interface operations {
             available: boolean;
             sortOrder: number;
             modifierGroupIds: string[];
+            /** @enum {string|null} */
+            station: 'BAR' | 'KITCHEN' | null;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -10566,6 +10596,8 @@ export interface operations {
           available?: boolean;
           sortOrder?: number;
           modifierGroupIds?: string[];
+          /** @enum {string|null} */
+          station?: 'BAR' | 'KITCHEN' | null;
         };
       };
     };
@@ -10598,6 +10630,8 @@ export interface operations {
             available: boolean;
             sortOrder: number;
             modifierGroupIds: string[];
+            /** @enum {string|null} */
+            station: 'BAR' | 'KITCHEN' | null;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -10748,6 +10782,8 @@ export interface operations {
             available: boolean;
             sortOrder: number;
             modifierGroupIds: string[];
+            /** @enum {string|null} */
+            station: 'BAR' | 'KITCHEN' | null;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -10957,6 +10993,8 @@ export interface operations {
           available?: boolean;
           sortOrder?: number;
           modifierGroupIds?: string[];
+          /** @enum {string|null} */
+          station?: 'BAR' | 'KITCHEN' | null;
         };
       };
     };
@@ -10989,6 +11027,8 @@ export interface operations {
             available: boolean;
             sortOrder: number;
             modifierGroupIds: string[];
+            /** @enum {string|null} */
+            station: 'BAR' | 'KITCHEN' | null;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -12478,6 +12518,8 @@ export interface operations {
                 modifiersTotalGross: number;
                 lineTotalGross: number;
                 note: string | null;
+                /** @enum {string} */
+                station?: 'BAR' | 'KITCHEN';
                 modifiers: {
                   modifierId: string;
                   name: string;
@@ -12647,6 +12689,8 @@ export interface operations {
               modifiersTotalGross: number;
               lineTotalGross: number;
               note: string | null;
+              /** @enum {string} */
+              station?: 'BAR' | 'KITCHEN';
               modifiers: {
                 modifierId: string;
                 name: string;
@@ -12809,6 +12853,8 @@ export interface operations {
                 modifiersTotalGross: number;
                 lineTotalGross: number;
                 note: string | null;
+                /** @enum {string} */
+                station?: 'BAR' | 'KITCHEN';
                 modifiers: {
                   modifierId: string;
                   name: string;
@@ -13019,6 +13065,8 @@ export interface operations {
                 modifiersTotalGross: number;
                 lineTotalGross: number;
                 note: string | null;
+                /** @enum {string} */
+                station?: 'BAR' | 'KITCHEN';
                 modifiers: {
                   modifierId: string;
                   name: string;
@@ -13192,6 +13240,8 @@ export interface operations {
                 modifiersTotalGross: number;
                 lineTotalGross: number;
                 note: string | null;
+                /** @enum {string} */
+                station?: 'BAR' | 'KITCHEN';
                 modifiers: {
                   modifierId: string;
                   name: string;

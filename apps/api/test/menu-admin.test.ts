@@ -164,9 +164,12 @@ describe('categories', () => {
       'id',
       'name',
       'sortOrder',
+      // A-205 phase 2c: BAR unless the venue has `stations` and says otherwise.
+      'station',
       'updatedAt',
       'version',
     ]);
+    expect((response.body as { station: string }).station).toBe('BAR');
     const id = (response.body as { id: string }).id;
     expect(await auditOf(id)).toEqual([
       {

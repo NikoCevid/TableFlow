@@ -5,6 +5,7 @@ import {
   MODIFIER_SELECTION_LIMITS,
   SORT_ORDER_LIMITS,
 } from '@tableflow/shared';
+import { STATIONS } from '@tableflow/types';
 import { z } from 'zod';
 import { i18nTextSchema, minorUnitsSchema, uuidSchema, typeError } from './primitives.ts';
 
@@ -34,13 +35,17 @@ const hasAnyField = (value: Record<string, unknown>) =>
 
 // ---- categories -------------------------------------------------------------
 
-const categoryFields = { name, sortOrder, active: flag };
+/** Where it is prepared (A-205 phase 2c); only with the venue's `stations` feature on. */
+const station = z.enum(STATIONS, { error: 'invalid_station' });
+
+const categoryFields = { name, sortOrder, active: flag, station };
 
 export const createCategorySchema = z
   .object({
     name: categoryFields.name,
     sortOrder: categoryFields.sortOrder.optional(),
     active: categoryFields.active.optional(),
+    station: categoryFields.station.optional(),
   })
   .strict();
 
@@ -72,6 +77,8 @@ const productFields = {
   available: flag,
   sortOrder,
   modifierGroupIds,
+  /** Overrides the category's station; null: the category's. */
+  station: station.nullable(),
 };
 
 export const createProductSchema = z
@@ -85,6 +92,7 @@ export const createProductSchema = z
     available: productFields.available.optional(),
     sortOrder: productFields.sortOrder.optional(),
     modifierGroupIds: productFields.modifierGroupIds.optional(),
+    station: productFields.station.optional(),
   })
   .strict();
 

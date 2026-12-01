@@ -5955,6 +5955,13 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "station": {
+                            "type": "string",
+                            "enum": [
+                              "BAR",
+                              "KITCHEN"
+                            ]
+                          },
                           "version": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -5975,6 +5982,7 @@
                           "id",
                           "name",
                           "sortOrder",
+                          "station",
                           "version",
                           "createdAt",
                           "updatedAt"
@@ -6661,6 +6669,13 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "station": {
+                            "type": "string",
+                            "enum": [
+                              "BAR",
+                              "KITCHEN"
+                            ]
+                          },
                           "version": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -6681,6 +6696,7 @@
                           "id",
                           "name",
                           "sortOrder",
+                          "station",
                           "version",
                           "createdAt",
                           "updatedAt"
@@ -6895,6 +6911,13 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 100000
+                  },
+                  "station": {
+                    "type": "string",
+                    "enum": [
+                      "BAR",
+                      "KITCHEN"
+                    ]
                   }
                 },
                 "required": [
@@ -6944,6 +6967,13 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "station": {
+                      "type": "string",
+                      "enum": [
+                        "BAR",
+                        "KITCHEN"
+                      ]
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -6964,6 +6994,7 @@
                     "id",
                     "name",
                     "sortOrder",
+                    "station",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -7213,6 +7244,13 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 100000
+                  },
+                  "station": {
+                    "type": "string",
+                    "enum": [
+                      "BAR",
+                      "KITCHEN"
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -7258,6 +7296,13 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "station": {
+                      "type": "string",
+                      "enum": [
+                        "BAR",
+                        "KITCHEN"
+                      ]
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -7278,6 +7323,7 @@
                     "id",
                     "name",
                     "sortOrder",
+                    "station",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -21296,6 +21342,13 @@
                           "active": {
                             "type": "boolean"
                           },
+                          "station": {
+                            "type": "string",
+                            "enum": [
+                              "BAR",
+                              "KITCHEN"
+                            ]
+                          },
                           "version": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -21317,6 +21370,7 @@
                           "name",
                           "sortOrder",
                           "active",
+                          "station",
                           "version",
                           "createdAt",
                           "updatedAt"
@@ -21412,6 +21466,14 @@
                               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                             }
                           },
+                          "station": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "BAR",
+                              "KITCHEN"
+                            ]
+                          },
                           "version": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -21440,6 +21502,7 @@
                           "available",
                           "sortOrder",
                           "modifierGroupIds",
+                          "station",
                           "version",
                           "createdAt",
                           "updatedAt"
@@ -21771,6 +21834,13 @@
                       "active": {
                         "type": "boolean"
                       },
+                      "station": {
+                        "type": "string",
+                        "enum": [
+                          "BAR",
+                          "KITCHEN"
+                        ]
+                      },
                       "version": {
                         "type": "integer",
                         "minimum": -9007199254740991,
@@ -21792,6 +21862,7 @@
                       "name",
                       "sortOrder",
                       "active",
+                      "station",
                       "version",
                       "createdAt",
                       "updatedAt"
@@ -21952,6 +22023,13 @@
                   },
                   "active": {
                     "type": "boolean"
+                  },
+                  "station": {
+                    "type": "string",
+                    "enum": [
+                      "BAR",
+                      "KITCHEN"
+                    ]
                   }
                 },
                 "required": [
@@ -22003,6 +22081,13 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "station": {
+                      "type": "string",
+                      "enum": [
+                        "BAR",
+                        "KITCHEN"
+                      ]
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -22024,6 +22109,7 @@
                     "name",
                     "sortOrder",
                     "active",
+                    "station",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -22315,6 +22401,13 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "station": {
+                      "type": "string",
+                      "enum": [
+                        "BAR",
+                        "KITCHEN"
+                      ]
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -22336,6 +22429,7 @@
                     "name",
                     "sortOrder",
                     "active",
+                    "station",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -22513,6 +22607,13 @@
                   },
                   "active": {
                     "type": "boolean"
+                  },
+                  "station": {
+                    "type": "string",
+                    "enum": [
+                      "BAR",
+                      "KITCHEN"
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -22561,6 +22662,13 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "station": {
+                      "type": "string",
+                      "enum": [
+                        "BAR",
+                        "KITCHEN"
+                      ]
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -22582,6 +22690,7 @@
                     "name",
                     "sortOrder",
                     "active",
+                    "station",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -23177,6 +23286,14 @@
                           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                         }
                       },
+                      "station": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                          "BAR",
+                          "KITCHEN"
+                        ]
+                      },
                       "version": {
                         "type": "integer",
                         "minimum": -9007199254740991,
@@ -23205,6 +23322,7 @@
                       "available",
                       "sortOrder",
                       "modifierGroupIds",
+                      "station",
                       "version",
                       "createdAt",
                       "updatedAt"
@@ -23461,6 +23579,14 @@
                       "type": "string",
                       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                     }
+                  },
+                  "station": {
+                    "nullable": true,
+                    "type": "string",
+                    "enum": [
+                      "BAR",
+                      "KITCHEN"
+                    ]
                   }
                 },
                 "required": [
@@ -23564,6 +23690,14 @@
                         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                       }
                     },
+                    "station": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "BAR",
+                        "KITCHEN"
+                      ]
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -23592,6 +23726,7 @@
                     "available",
                     "sortOrder",
                     "modifierGroupIds",
+                    "station",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -23933,6 +24068,14 @@
                         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                       }
                     },
+                    "station": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "BAR",
+                        "KITCHEN"
+                      ]
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -23961,6 +24104,7 @@
                     "available",
                     "sortOrder",
                     "modifierGroupIds",
+                    "station",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -24193,6 +24337,14 @@
                       "type": "string",
                       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                     }
+                  },
+                  "station": {
+                    "nullable": true,
+                    "type": "string",
+                    "enum": [
+                      "BAR",
+                      "KITCHEN"
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -24291,6 +24443,14 @@
                         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                       }
                     },
+                    "station": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "BAR",
+                        "KITCHEN"
+                      ]
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -24319,6 +24479,7 @@
                     "available",
                     "sortOrder",
                     "modifierGroupIds",
+                    "station",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -28326,6 +28487,13 @@
                                   "nullable": true,
                                   "type": "string"
                                 },
+                                "station": {
+                                  "type": "string",
+                                  "enum": [
+                                    "BAR",
+                                    "KITCHEN"
+                                  ]
+                                },
                                 "modifiers": {
                                   "type": "array",
                                   "items": {
@@ -28865,6 +29033,13 @@
                           "note": {
                             "nullable": true,
                             "type": "string"
+                          },
+                          "station": {
+                            "type": "string",
+                            "enum": [
+                              "BAR",
+                              "KITCHEN"
+                            ]
                           },
                           "modifiers": {
                             "type": "array",
@@ -29407,6 +29582,13 @@
                               "note": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "station": {
+                                "type": "string",
+                                "enum": [
+                                  "BAR",
+                                  "KITCHEN"
+                                ]
                               },
                               "modifiers": {
                                 "type": "array",
@@ -30032,6 +30214,13 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "station": {
+                                "type": "string",
+                                "enum": [
+                                  "BAR",
+                                  "KITCHEN"
+                                ]
+                              },
                               "modifiers": {
                                 "type": "array",
                                 "items": {
@@ -30580,6 +30769,13 @@
                               "note": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "station": {
+                                "type": "string",
+                                "enum": [
+                                  "BAR",
+                                  "KITCHEN"
+                                ]
                               },
                               "modifiers": {
                                 "type": "array",

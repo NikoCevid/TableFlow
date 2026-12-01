@@ -1,5 +1,5 @@
 import type { Prisma, TransactionClient } from '@tableflow/database';
-import type { I18nText } from '@tableflow/types';
+import type { I18nText, Station } from '@tableflow/types';
 import { AppError } from '../../common/errors/app-error.ts';
 import { apiPath } from '../../common/http/api-paths.ts';
 import type { RequestMeta } from '../../common/http/request-context.ts';
@@ -56,6 +56,22 @@ export function invalidField(path: string, message: string, cause?: unknown): Ap
 
 export function versionConflict(currentVersion: number): AppError {
   return new AppError('VERSION_CONFLICT', { details: { current_version: currentVersion } });
+}
+
+/**
+ * A-205 phase 2c: a station is set only while the venue has `stations` on.
+ * A café never sees or sets one (its orders are prepared at the bar).
+ */
+export async function assertStationsOn(tx: TransactionClient, venueId: string): Promise<void> {
+  const on = await tx.venueFeature.findFirst({
+    where: { venueId, feature: 'stations' },
+    select: { feature: true },
+  });
+  if (on === null) {
+    throw new AppError('CONFLICT', {
+      details: { reason: 'feature_disabled', feature: 'stations' },
+    });
+  }
 }
 
 export function limitReached(reason: string, limit: number): AppError {
@@ -119,6 +135,8 @@ export interface CategoryView {
   readonly sortOrder: number;
   /** Shown to guests at all. An inactive category hides its products too. */
   readonly active: boolean;
+  /** Where its products are prepared (A-205 phase 2c); read only with `stations` on. */
+  readonly station: Station;
   readonly version: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -141,6 +159,8 @@ export interface ProductView {
   readonly sortOrder: number;
   /** The modifier groups this product offers, in display order. */
   readonly modifierGroupIds: readonly string[];
+  /** Overrides the category's station; null: the category's (A-205 phase 2c). */
+  readonly station: Station | null;
   readonly version: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -179,6 +199,7 @@ export const CATEGORY_SELECT = {
   nameI18n: true,
   sortOrder: true,
   active: true,
+  station: true,
   version: true,
   createdAt: true,
   updatedAt: true,
@@ -189,6 +210,7 @@ export interface CategoryRow {
   readonly nameI18n: unknown;
   readonly sortOrder: number;
   readonly active: boolean;
+  readonly station: Station;
   readonly version: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -200,6 +222,7 @@ export function toCategoryView(row: CategoryRow): CategoryView {
     name: i18n(row.nameI18n),
     sortOrder: row.sortOrder,
     active: row.active,
+    station: row.station,
     version: row.version,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -223,6 +246,7 @@ export const PRODUCT_SELECT = {
   active: true,
   available: true,
   sortOrder: true,
+  station: true,
   version: true,
   createdAt: true,
   updatedAt: true,
@@ -239,6 +263,7 @@ export interface ProductRow {
   readonly active: boolean;
   readonly available: boolean;
   readonly sortOrder: number;
+  readonly station: Station | null;
   readonly version: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -262,6 +287,7 @@ export function toProductView(venueId: string, row: ProductRow): ProductView {
     available: row.available,
     sortOrder: row.sortOrder,
     modifierGroupIds: row.modifierGroups.map((link) => link.modifierGroupId),
+    station: row.station,
     version: row.version,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

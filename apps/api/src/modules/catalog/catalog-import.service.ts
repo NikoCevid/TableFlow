@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Env } from '@tableflow/config';
 import type { Prisma, TransactionClient } from '@tableflow/database';
 import { MENU_LIMITS, uuidv7 } from '@tableflow/shared';
-import type { I18nText } from '@tableflow/types';
+import type { I18nText, Station } from '@tableflow/types';
 import type { CatalogImportInput } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import type { RequestMeta } from '../../common/http/request-context.ts';
@@ -128,6 +128,7 @@ export class CatalogImportService {
           nameI18n: true,
           nameNorm: true,
           sortOrder: true,
+          station: true,
           version: true,
           createdAt: true,
           updatedAt: true,
@@ -252,7 +253,7 @@ export class CatalogImportService {
         nameI18n: true,
         descriptionI18n: true,
         imageId: true,
-        category: { select: { id: true, nameI18n: true, nameNorm: true } },
+        category: { select: { id: true, nameI18n: true, nameNorm: true, station: true } },
         image: { select: { status: true, contentType: true, width: true, height: true } },
       },
     });
@@ -288,7 +289,13 @@ export class CatalogImportService {
     // The category of each item: an existing one by key, or one new per key.
     const created = new Map<string, string>();
     const categoryOf = new Map<string, string>();
-    const newCategories: { id: string; nameI18n: unknown; sortOrder: number }[] = [];
+    // A new category takes the station the catalogue suggests (A-205 phase 2c).
+    const newCategories: {
+      id: string;
+      nameI18n: unknown;
+      sortOrder: number;
+      station: Station;
+    }[] = [];
     for (const entry of toAdd) {
       const item = byId.get(entry.catalogItemId);
       if (item === undefined) continue;
@@ -301,7 +308,12 @@ export class CatalogImportService {
       const id = uuidv7();
       created.set(key, id);
       categoryOf.set(item.id, id);
-      newCategories.push({ id, nameI18n: item.category.nameI18n, sortOrder: nextCategorySort });
+      newCategories.push({
+        id,
+        nameI18n: item.category.nameI18n,
+        sortOrder: nextCategorySort,
+        station: item.category.station,
+      });
       nextCategorySort += 1;
     }
     if (venueCategories.length + newCategories.length > MENU_LIMITS.categoriesPerVenue) {
@@ -318,6 +330,7 @@ export class CatalogImportService {
           nameI18n: category.nameI18n as Prisma.InputJsonValue,
           sortOrder: category.sortOrder,
           active: true,
+          station: category.station,
           createdAt: now,
         })),
       });
