@@ -23,6 +23,10 @@ const shot = (name: string) => new URL(name, SCREENS).pathname.replace(/^\/([A-Z
 test.describe('waiter board', () => {
   test('a guest order appears live; the waiter accepts it; the guest sees it', async ({ page }) => {
     await openBoardAsWaiter(page);
+    // Until the sound is on, the board says so, permanently (one tap turns it on).
+    await expect(page.getByTestId('sound-off')).toHaveText(
+      'Zvuk isključen — dodirnite za uključivanje',
+    );
     await expectAccessible(page);
     const guest = await Guest.seat(0);
     try {

@@ -23,6 +23,7 @@ import { useOrdersBoard } from '../../lib/use-orders-board.ts';
 import type { RealtimeEndCode } from '../../lib/use-realtime-socket.ts';
 import { useWakeLock } from '../../lib/use-wake-lock.ts';
 import { useErrorText } from '../error-text.tsx';
+import { SoundOffBanner } from '../sound-off-banner.tsx';
 import { StaffAccount } from '../staff-shell.tsx';
 
 /**
@@ -225,6 +226,7 @@ function KitchenBoard({
       }
     >
       <div className="kitchen">
+        <SoundOffBanner soundOn={soundOn} onTurnOn={() => void toggleSound()} />
         {board.connection === 'connected' ? null : (
           <Alert tone="warning" live="status" className="board-notice">
             <span data-testid="kitchen-offline">{t('offline')}</span>

@@ -134,6 +134,10 @@ second phone as the guest. Note the device, OS and browser version.
   operator watches the dashboards during opening hours.
 - Weeks 2–4: the whole venue, normal hours.
 - Weekly call with the owner: problems, wishes, what staff do differently.
+- **After every start or refresh of a tablet** (the waiters' board, the
+  kitchen screen): tap the banner "Zvuk isključen — dodirnite za
+  uključivanje". Browsers block sound until a tap; the banner stays until the
+  sound really runs, and a new order would otherwise come in silently.
 
 Watch (from metrics, no personal data):
 

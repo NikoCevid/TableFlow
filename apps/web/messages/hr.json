@@ -225,7 +225,8 @@
     },
     "home": "Moji lokali",
     "stale": "Zastarjelo",
-    "barLine": "šank"
+    "barLine": "šank",
+    "soundOffBanner": "Zvuk isključen — dodirnite za uključivanje"
   },
   "guest": {
     "landing": {

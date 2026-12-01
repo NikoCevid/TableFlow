@@ -88,6 +88,14 @@ test.describe('the kitchen screen (A-205 phase 2d)', () => {
       await expect(kitchen).toHaveURL(new RegExp(`/venues/${venueId}/kitchen$`));
       await expect(kitchen.getByTestId('connection')).toHaveAttribute('data-state', 'connected');
 
+      // Until the sound is on, a conspicuous banner says so; one tap turns it on and it goes.
+      const soundOff = kitchen.getByTestId('sound-off');
+      await expect(soundOff).toHaveText('Zvuk isključen — dodirnite za uključivanje');
+      await expectAccessible(kitchen);
+      await kitchen.screenshot({ path: shot('33-kitchen-sound-off.png') });
+      await soundOff.click();
+      await expect(soundOff).toHaveCount(0);
+
       // A drink and the dish, with an allergy on the dish and a note on the order.
       await openBoardAsWaiter(page);
       const placed = await guest.orderProducts(
