@@ -107,6 +107,12 @@ export function OrderCard({
             >
               <strong>{line.quantity}×</strong> {line.productName}
             </button>
+            {/* A-205 phase 2c: on a kitchen order, a bar line is poured once accepted. */}
+            {line.station === 'BAR' ? (
+              <Badge>
+                <span data-testid="line-bar">{t('barLine')}</span>
+              </Badge>
+            ) : null}
             {line.modifiers.length === 0 ? null : (
               <div className="mods">{line.modifiers.map((m) => m.name).join(', ')}</div>
             )}

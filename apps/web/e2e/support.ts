@@ -118,6 +118,50 @@ export class Guest {
     return (await response.json()) as { id: string; number: number; status: string };
   }
 
+  /** Orders one of each of these products (no modifiers), at their menu prices. */
+  async orderProducts(
+    productIds: readonly string[],
+  ): Promise<{ id: string; number: number; status: string }> {
+    const menu = (await (await this.api.get(`${API}/guest/menu`)).json()) as {
+      categories: { products: { id: string; priceGross: number }[] }[];
+    };
+    const prices = new Map(
+      menu.categories.flatMap((c) => c.products).map((p) => [p.id, p.priceGross] as const),
+    );
+    const response = await this.api.post(`${API}/guest/orders`, {
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      data: {
+        items: productIds.map((productId) => ({ productId, quantity: 1 })),
+        expectedTotal: productIds.reduce((sum, id) => sum + (prices.get(id) ?? 0), 0),
+      },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+    return (await response.json()) as { id: string; number: number; status: string };
+  }
+
+  /** Per category of the guest's menu: its name and its first orderable product without required modifiers. */
+  async categories(): Promise<{ name: string; productId: string; productName: string }[]> {
+    const menu = (await (await this.api.get(`${API}/guest/menu`)).json()) as {
+      categories: {
+        name: { hr: string };
+        products: {
+          id: string;
+          name: { hr: string };
+          available: boolean;
+          modifierGroups: { minSelect: number }[];
+        }[];
+      }[];
+    };
+    return menu.categories.flatMap((category) => {
+      const product = category.products.find(
+        (p) => p.available && p.modifierGroups.every((g) => g.minSelect === 0),
+      );
+      return product === undefined
+        ? []
+        : [{ name: category.name.hr, productId: product.id, productName: product.name.hr }];
+    });
+  }
+
   async status(orderId: string): Promise<string> {
     const response = await this.api.get(`${API}/guest/orders/${orderId}`);
     return ((await response.json()) as { status: string }).status;

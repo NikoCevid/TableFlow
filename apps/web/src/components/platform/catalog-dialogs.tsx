@@ -182,14 +182,16 @@ function CategoryForm({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const name = textsFrom(data, 'name-', ['hr', 'en', 'de', 'it']);
+    // A-205 phase 2c: the station a venue's imported category starts with.
+    const station = data.get('station') === 'KITCHEN' ? 'KITCHEN' : 'BAR';
     if (existing === null) {
-      void form.submit(check(createCatalogCategorySchema, { id, name }), (body) =>
+      void form.submit(check(createCatalogCategorySchema, { id, name, station }), (body) =>
         call(api().POST('/api/v1/platform/catalog/categories', { body })),
       );
       return;
     }
     void form.submit(
-      check(updateCatalogCategorySchema, changedFields(existing, { name })),
+      check(updateCatalogCategorySchema, changedFields(existing, { name, station })),
       (body) =>
         call(
           api().PATCH('/api/v1/platform/catalog/categories/{categoryId}', {
@@ -214,6 +216,14 @@ function CategoryForm({
       onSubmit={submit}
     >
       <NameFields existing={existing?.name ?? null} fieldError={fieldError} />
+      <label className="tf-field">
+        <span className="tf-field__label">{t('station')}</span>
+        <select className="tf-select" name="station" defaultValue={existing?.station ?? 'BAR'}>
+          <option value="BAR">{t('stationBar')}</option>
+          <option value="KITCHEN">{t('stationKitchen')}</option>
+        </select>
+        <span className="tf-field__hint">{t('stationHint')}</span>
+      </label>
     </CatalogFormDialog>
   );
 }

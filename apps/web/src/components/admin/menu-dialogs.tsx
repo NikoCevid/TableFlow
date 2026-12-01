@@ -120,14 +120,56 @@ function Checkbox({
 
 const checked = (form: FormData, name: string) => form.get(name) === 'on';
 
+/**
+ * Where it is prepared (A-205 phase 2c), shown only while the venue has
+ * `stations` on. `inherit` adds "as its category" (a product's choice).
+ */
+function StationField({
+  defaultValue,
+  inherit,
+  error,
+}: {
+  readonly defaultValue: 'BAR' | 'KITCHEN' | null;
+  readonly inherit: boolean;
+  readonly error: string | undefined;
+}) {
+  const t = useTranslations('admin.menu');
+  return (
+    <label className="tf-field">
+      <span className="tf-field__label">{t('station')}</span>
+      <select
+        className="tf-select"
+        name="station"
+        defaultValue={defaultValue ?? ''}
+        aria-invalid={error === undefined ? undefined : true}
+      >
+        {inherit ? <option value="">{t('stationOfCategory')}</option> : null}
+        <option value="BAR">{t('stationBar')}</option>
+        <option value="KITCHEN">{t('stationKitchen')}</option>
+      </select>
+      {error === undefined ? null : <span className="tf-field__error">{error}</span>}
+    </label>
+  );
+}
+
+const stationOf = (form: FormData): 'BAR' | 'KITCHEN' | null => {
+  const value = form.get('station');
+  return value === 'BAR' || value === 'KITCHEN' ? value : null;
+};
+
 // ---- categories --------------------------------------------------------------
 
 export function CategoryDialog({
   category,
+  stations,
   onClose,
   onSaved,
   onConflict,
-}: Callbacks & { readonly category: CategoryView | 'new' | null }) {
+}: Callbacks & {
+  readonly category: CategoryView | 'new' | null;
+  /** The venue has `stations` on: the category's station can be set. */
+  readonly stations: boolean;
+}) {
   const t = useTranslations('admin.menu');
   const { venueId } = useAdmin();
   const form = useSubmit(onSaved, onConflict);
@@ -150,6 +192,7 @@ export function CategoryDialog({
       ),
       sortOrder: integerOrNull(formText(data, 'sortOrder')) ?? 0,
       active: checked(data, 'active'),
+      ...(stations ? { station: stationOf(data) ?? 'BAR' } : {}),
     };
     if (existing === null) {
       void form.submit(check(createCategorySchema, value), (body) =>
@@ -208,6 +251,13 @@ export function CategoryDialog({
           error={fieldError('sortOrder')}
         />
         <Checkbox name="active" label={t('visible')} defaultChecked={existing?.active ?? true} />
+        {stations ? (
+          <StationField
+            defaultValue={existing?.station ?? 'BAR'}
+            inherit={false}
+            error={fieldError('station')}
+          />
+        ) : null}
       </div>
     </FormDialog>
   );
@@ -228,12 +278,15 @@ function imageOf(product: ProductView | null): ProductImage | null {
 export function ProductDialog({
   target,
   menu,
+  stations,
   onClose,
   onSaved,
   onConflict,
 }: Callbacks & {
   readonly target: { readonly product: ProductView | null; readonly categoryId: string } | null;
   readonly menu: StaffMenu;
+  /** The venue has `stations` on: a product can override its category's station. */
+  readonly stations: boolean;
 }) {
   const existing = target?.product ?? null;
   // Remounted per product, so that its image and groups start from the product.
@@ -244,6 +297,7 @@ export function ProductDialog({
       existing={existing}
       categoryId={target?.categoryId ?? ''}
       menu={menu}
+      stations={stations}
       onClose={onClose}
       onSaved={onSaved}
       onConflict={onConflict}
@@ -256,6 +310,7 @@ function ProductForm({
   existing,
   categoryId,
   menu,
+  stations,
   onClose,
   onSaved,
   onConflict,
@@ -264,6 +319,7 @@ function ProductForm({
   readonly existing: ProductView | null;
   readonly categoryId: string;
   readonly menu: StaffMenu;
+  readonly stations: boolean;
 }) {
   const t = useTranslations('admin.menu');
   const errorText = useErrorText();
@@ -329,6 +385,7 @@ function ProductForm({
       available: checked(data, 'available'),
       sortOrder: integerOrNull(formText(data, 'sortOrder')) ?? 0,
       modifierGroupIds: [...groupIds],
+      ...(stations ? { station: stationOf(data) } : {}),
     };
     if (existing === null) {
       void form.submit(check(createProductSchema, value), (body) =>
@@ -417,6 +474,13 @@ function ProductForm({
         label={t('available')}
         defaultChecked={existing?.available ?? true}
       />
+      {stations ? (
+        <StationField
+          defaultValue={existing?.station ?? null}
+          inherit
+          error={fieldError('station')}
+        />
+      ) : null}
       <fieldset className="tf-stack">
         <legend>{t('image')}</legend>
         {image === null ? (

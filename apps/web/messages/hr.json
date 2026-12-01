@@ -224,7 +224,8 @@
       "tablesHint": "na tlocrtu sada"
     },
     "home": "Moji lokali",
-    "stale": "Zastarjelo"
+    "stale": "Zastarjelo",
+    "barLine": "šank"
   },
   "guest": {
     "landing": {
@@ -571,7 +572,11 @@
       "importNoneFound": "Nijedan proizvod ne odgovara pretrazi.",
       "noPrice": "Bez cijene",
       "filterUnpriced": "Prikazani su samo proizvodi bez cijene.",
-      "filterAll": "Prikaži sve"
+      "filterAll": "Prikaži sve",
+      "station": "Gdje se priprema",
+      "stationBar": "Šank",
+      "stationKitchen": "Kuhinja",
+      "stationOfCategory": "Kao kategorija"
     },
     "tables": {
       "title": "Stolovi i QR kodovi",
@@ -1058,7 +1063,11 @@
       "empty": "Katalog je prazan.",
       "noneFound": "Nijedan proizvod ne odgovara pretrazi.",
       "count": "{count, plural, one {# proizvod} few {# proizvoda} other {# proizvoda}}",
-      "saved": "Spremljeno."
+      "saved": "Spremljeno.",
+      "station": "Gdje se priprema",
+      "stationBar": "Šank",
+      "stationKitchen": "Kuhinja",
+      "stationHint": "Prijedlog za lokal koji uveze ovu kategoriju; lokal ga može promijeniti."
     },
     "venueType": {
       "title": "Tip lokala i značajke",

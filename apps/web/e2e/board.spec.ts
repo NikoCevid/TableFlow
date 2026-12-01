@@ -315,3 +315,108 @@ test.describe('the kitchen flow (A-205 phase 2a)', () => {
     }
   });
 });
+
+test.describe('stations (A-205 phase 2c)', () => {
+  test('the owner sends a category to the kitchen; on the board its line follows the order, a bar line is marked', async ({
+    page,
+    browser,
+  }) => {
+    const venueId = await demoVenueId();
+    // Planned features: turned on in the database, for this test only.
+    await sql(
+      `INSERT INTO venue_features (venue_id, feature) VALUES ($1, 'kitchen_flow'), ($1, 'stations')
+       ON CONFLICT DO NOTHING`,
+      [venueId],
+    );
+    const guest = await Guest.seat(3);
+    const ownerContext = await browser.newContext({
+      baseURL: WEB_ORIGIN,
+      viewport: { width: 1280, height: 900 },
+      locale: 'hr-HR',
+      timezoneId: 'Europe/Zagreb',
+    });
+    // The demo café serves no food: a dish for this test only.
+    const dishCategory = crypto.randomUUID();
+    const dish = crypto.randomUUID();
+    await sql(
+      `INSERT INTO categories (id, venue_id, name_i18n, sort_order) VALUES ($1, $2, '{"hr":"Jela"}', 9)`,
+      [dishCategory, venueId],
+    );
+    await sql(
+      `INSERT INTO products (id, venue_id, category_id, name_i18n, price_gross)
+       VALUES ($1, $2, $3, '{"hr":"Tost sa šunkom"}', 450)`,
+      [dish, venueId, dishCategory],
+    );
+    const food = { name: 'Jela', productId: dish, productName: 'Tost sa šunkom' };
+    const [drink] = await guest.categories();
+    if (drink === undefined) throw new Error('the demo menu has nothing to drink');
+    try {
+      // The owner: "Gdje se priprema" on the category.
+      const owner = await ownerContext.newPage();
+      await signIn(owner, seed.owner);
+      await expect(owner).not.toHaveURL(/\/login/);
+      await owner.goto(`/venues/${venueId}/admin/menu`);
+      // The category's own head: its name (with its station) and its buttons.
+      const head = owner
+        .locator('.admin-section__head')
+        .filter({ has: owner.locator('h4', { hasText: food.name }) })
+        .first();
+      await expect(head.getByRole('heading', { level: 4 })).toContainText('Šank');
+      await head.getByRole('button', { name: 'Uredi' }).click();
+      const dialog = owner.getByRole('dialog');
+      await dialog.getByLabel('Gdje se priprema').selectOption('KITCHEN');
+      await expectAccessible(owner);
+      await dialog.screenshot({ path: shot('30-menu-category-station.png') });
+      await dialog.getByRole('button', { name: 'Spremi' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(head.getByRole('heading', { level: 4 })).toContainText('Kuhinja');
+
+      // A drink and a dish: a kitchen order, the drink marked "šank".
+      await openBoardAsWaiter(page);
+      const placed = await guest.orderProducts([drink.productId, food.productId]);
+      const order = card(page, placed.number);
+      await order.getByRole('button', { name: 'Prihvati' }).click();
+      await expect(order).toContainText('Prihvaćena');
+      const lines = order.locator('.order-lines > li');
+      await expect(lines.filter({ hasText: drink.productName }).getByTestId('line-bar')).toHaveText(
+        'šank',
+      );
+      await expect(lines.filter({ hasText: food.productName }).getByTestId('line-bar')).toHaveCount(
+        0,
+      );
+      await expectAccessible(page);
+      await order.screenshot({ path: shot('31-board-bar-line.png') });
+      const stored = await query<{ station: string }>(
+        'SELECT station FROM order_items WHERE order_id = $1 ORDER BY position',
+        [placed.id],
+      );
+      expect(stored.map((row) => row.station)).toEqual(['BAR', 'KITCHEN']);
+
+      // A drink alone is a café order: no kitchen step, no mark.
+      const drinks = await guest.orderProducts([drink.productId]);
+      const drinkOrder = card(page, drinks.number);
+      await drinkOrder.getByRole('button', { name: 'Prihvati' }).click();
+      await expect(drinkOrder).toContainText('Prihvaćena');
+      await expect(drinkOrder.getByTestId('line-bar')).toHaveCount(0);
+      await expect(drinkOrder.locator('.order-actions').getByRole('button')).toHaveText(['Otkaži']);
+    } finally {
+      await sql(
+        `UPDATE categories SET station = 'BAR', version = version + 1
+          WHERE venue_id = $1 AND station <> 'BAR'`,
+        [venueId],
+      );
+      await sql(`UPDATE products SET deleted_at = now(), version = version + 1 WHERE id = $1`, [
+        dish,
+      ]);
+      await sql(`UPDATE categories SET deleted_at = now(), version = version + 1 WHERE id = $1`, [
+        dishCategory,
+      ]);
+      await sql(
+        `DELETE FROM venue_features WHERE venue_id = $1 AND feature IN ('kitchen_flow', 'stations')`,
+        [venueId],
+      );
+      await guest.dispose();
+      await ownerContext.close();
+    }
+  });
+});

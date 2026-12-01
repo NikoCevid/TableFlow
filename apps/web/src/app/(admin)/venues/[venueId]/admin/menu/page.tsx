@@ -53,6 +53,13 @@ export default function MenuPage() {
     () => call(api().GET('/api/v1/venues/{venueId}/menu', { params: { path: { venueId } } })),
     [venueId],
   );
+  // A-205 phase 2c: stations are shown and set only while the venue has them on.
+  const venue = useResource(
+    () => call(api().GET('/api/v1/venues/{venueId}', { params: { path: { venueId } } })),
+    [venueId],
+  );
+  const stations =
+    venue.state.status === 'ready' && venue.state.value.features.includes('stations');
   const [category, setCategory] = useState<CategoryView | 'new' | null>(null);
   const [product, setProduct] = useState<{
     product: ProductView | null;
@@ -195,7 +202,12 @@ export default function MenuPage() {
                   <div className="admin-section__head">
                     <h4 id={`category-${cat.id}`}>
                       {cat.name.hr}{' '}
-                      {cat.active ? null : <Badge tone="warning">{tm('hidden')}</Badge>}
+                      {cat.active ? null : <Badge tone="warning">{tm('hidden')}</Badge>}{' '}
+                      {stations ? (
+                        <Badge>
+                          {cat.station === 'KITCHEN' ? tm('stationKitchen') : tm('stationBar')}
+                        </Badge>
+                      ) : null}
                     </h4>
                     <div className="row-actions">
                       <Button
@@ -257,6 +269,13 @@ export default function MenuPage() {
                               )}{' '}
                               {item.priceGross === 0 ? (
                                 <Badge tone="warning">{tm('noPrice')}</Badge>
+                              ) : null}{' '}
+                              {stations && item.station !== null ? (
+                                <Badge>
+                                  {item.station === 'KITCHEN'
+                                    ? tm('stationKitchen')
+                                    : tm('stationBar')}
+                                </Badge>
                               ) : null}
                             </th>
                             <td>
@@ -461,6 +480,7 @@ export default function MenuPage() {
           ) : null}
           <CategoryDialog
             category={category}
+            stations={stations}
             onClose={() => {
               setCategory(null);
             }}
@@ -470,6 +490,7 @@ export default function MenuPage() {
           <ProductDialog
             target={product}
             menu={menu}
+            stations={stations}
             onClose={() => {
               setProduct(null);
             }}
