@@ -2,6 +2,7 @@
 
 import {
   FEATURE_STATUS,
+  FEATURES_TURNED_ON_BY_PLATFORM,
   VENUE_PROFILES,
   VENUE_TYPES,
   type VenueType,
@@ -234,6 +235,8 @@ function TypeStep({
                           {tv(`features.${feature}.name`)}{' '}
                           {FEATURE_STATUS[feature] === 'planned' ? (
                             <Badge tone="info">{tv('soon')}</Badge>
+                          ) : FEATURES_TURNED_ON_BY_PLATFORM.includes(feature) ? (
+                            <Badge tone="info">{tv('byPlatform')}</Badge>
                           ) : null}
                         </li>
                       ))}

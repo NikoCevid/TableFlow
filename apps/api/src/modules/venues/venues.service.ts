@@ -3,6 +3,7 @@ import {
   FEATURES_WITH_ORDER_STATE,
   FEATURE_REQUIRES,
   FEATURE_STATUS,
+  appliedByProfile,
   PLATFORM_LINK_TTL_HOURS,
   type VenueFeature,
   type VenueType,
@@ -268,9 +269,10 @@ export class VenuesService {
       const all = applyProfile
         ? profileChanges(before.features, venueType)
         : { enable: [], disable: [] };
-      // Only what is available is turned on (A-205 phase 2).
+      // Only what is available is turned on (A-205 phase 2), and never the
+      // kitchen's features: the platform turns those on itself (phase 2e).
       const changes = {
-        enable: all.enable.filter((feature) => FEATURE_STATUS[feature] === 'available'),
+        enable: all.enable.filter(appliedByProfile),
         disable: all.disable,
       };
       if (
@@ -438,10 +440,9 @@ export class VenuesService {
         await this.db.platformCreateVenue(tx, { id: venueId, ...venue });
         // A-205: the type's profile, applied once: its features and defaults.
         const profile = profileOf(venueType);
-        // Only what is available (A-205 phase 2): a planned feature waits.
-        const features = profile.features.filter(
-          (feature) => FEATURE_STATUS[feature] === 'available',
-        );
+        // Only what is available (A-205 phase 2): a planned feature waits, and
+        // the kitchen's features are the platform's own call (phase 2e).
+        const features = profile.features.filter(appliedByProfile);
         await this.db.platformSetVenueType(tx, venueId, venueType);
         for (const feature of features) {
           await this.db.platformSetVenueFeature(tx, venueId, feature, true);

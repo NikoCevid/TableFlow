@@ -138,7 +138,7 @@ describe('adding a venue applies its type once', () => {
     expect(created[0]?.after).toMatchObject({ venue_type: 'CAFE_BAR', features: [] });
   });
 
-  it('a restaurant: its defaults, and no feature while they are planned (A-205 phase 2)', async () => {
+  it("a restaurant: its defaults, and no feature yet: the kitchen's are the platform's call, the rest planned (A-205 phase 2e)", async () => {
     const added = await addVenue('RESTAURANT');
     const venue = (await read(added.url)).body;
     expect(venue).toMatchObject({
@@ -220,13 +220,31 @@ describe('the platform turns a feature on or off', () => {
   it('a planned feature is never turned on: 409 feature_planned, nothing changes (A-205 phase 2)', async () => {
     const v = await venue();
     const version = (await read(v.url)).body.version as number;
-    for (const feature of ['kitchen_flow', 'stations', 'allergens', 'time_availability']) {
+    for (const feature of ['allergens', 'time_availability']) {
       const refused = await setFeature(v.url, feature, true);
       expect(refused.status, feature).toBe(409);
       expect(refused.body.error.details, feature).toEqual({ reason: 'feature_planned' });
     }
     expect((await read(v.url)).body).toMatchObject({ features: [], version });
     expect(await auditOf(v.venueId, 'venue.feature_enabled')).toEqual([]);
+  });
+
+  it("the kitchen's features are available: the platform turns them on, stations only after the kitchen flow (A-205 phase 2e)", async () => {
+    const v = await venue();
+    const early = await setFeature(v.url, 'stations', true);
+    expect([early.status, early.body.error?.details]).toEqual([
+      409,
+      { reason: 'feature_requires', requires: ['kitchen_flow'] },
+    ]);
+    const kitchen = await setFeature(v.url, 'kitchen_flow', true);
+    expect([kitchen.status, kitchen.body.features]).toEqual([200, ['kitchen_flow']]);
+    const stations = await setFeature(v.url, 'stations', true);
+    expect([stations.status, stations.body.features]).toEqual([200, ['kitchen_flow', 'stations']]);
+    const audits = await auditOf(v.venueId, 'venue.feature_enabled');
+    expect(audits.map((entry) => (entry.after as { feature: string }).feature)).toEqual([
+      'kitchen_flow',
+      'stations',
+    ]);
   });
 
   it('off, audited as PLATFORM with the features before and after; the version rises', async () => {
@@ -324,7 +342,7 @@ describe('the platform changes the type', () => {
     ]);
   });
 
-  it('with its profile: planned features are not turned on (A-205 phase 2)', async () => {
+  it("with its profile: no planned feature and none of the kitchen's (the platform's call, A-205 phase 2e)", async () => {
     const v = await venue();
     const up = await setType(v.url, 'RESTAURANT', true);
     expect(up.status).toBe(200);
@@ -358,7 +376,7 @@ describe('the platform changes the type', () => {
   });
 });
 
-describe('a restaurant whose features are all planned works exactly like a café', () => {
+describe("a restaurant without the kitchen's features works exactly like a café", () => {
   it('what each role may do with an order is the café flow (A-182)', async () => {
     const added = await addVenue('RESTAURANT');
     expect((await read(added.url)).body.features).toEqual([]);

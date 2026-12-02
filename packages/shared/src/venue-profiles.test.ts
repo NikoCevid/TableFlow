@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FEATURES_TURNED_ON_BY_PLATFORM,
   FEATURE_REQUIRES,
   FEATURE_STATUS,
   FEATURES_WITH_ORDER_STATE,
   VENUE_FEATURES,
   VENUE_PROFILES,
   VENUE_TYPES,
+  appliedByProfile,
   isVenueFeature,
   isVenueType,
   missingRequirements,
@@ -55,37 +57,37 @@ describe('venue profiles (A-205)', () => {
       FEATURE_STATUS,
       FEATURES_WITH_ORDER_STATE,
     }).toMatchInlineSnapshot(`
-        {
-          "FEATURES_WITH_ORDER_STATE": [
+      {
+        "FEATURES_WITH_ORDER_STATE": [
+          "kitchen_flow",
+          "stations",
+        ],
+        "FEATURE_REQUIRES": {
+          "allergens": [],
+          "kitchen_flow": [],
+          "stations": [
             "kitchen_flow",
-            "stations",
           ],
-          "FEATURE_REQUIRES": {
-            "allergens": [],
-            "kitchen_flow": [],
-            "stations": [
-              "kitchen_flow",
-            ],
-            "time_availability": [],
-          },
-          "FEATURE_STATUS": {
-            "allergens": "planned",
-            "kitchen_flow": "planned",
-            "stations": "planned",
-            "time_availability": "planned",
-          },
-          "VENUE_FEATURES": [
-            "kitchen_flow",
-            "stations",
-            "allergens",
-            "time_availability",
-          ],
-          "VENUE_TYPES": [
-            "CAFE_BAR",
-            "RESTAURANT",
-          ],
-        }
-      `);
+          "time_availability": [],
+        },
+        "FEATURE_STATUS": {
+          "allergens": "planned",
+          "kitchen_flow": "available",
+          "stations": "available",
+          "time_availability": "planned",
+        },
+        "VENUE_FEATURES": [
+          "kitchen_flow",
+          "stations",
+          "allergens",
+          "time_availability",
+        ],
+        "VENUE_TYPES": [
+          "CAFE_BAR",
+          "RESTAURANT",
+        ],
+      }
+    `);
   });
 
   it("a café is exactly today's venue: no feature", () => {
@@ -125,5 +127,13 @@ describe('venue profiles (A-205)', () => {
     expect(isVenueFeature('stations')).toBe(true);
     expect(isVenueFeature('printer')).toBe(false);
     expect(isVenueFeature(undefined)).toBe(false);
+  });
+});
+
+describe("the kitchen's features (A-205 phase 2e)", () => {
+  it('are available, and only the platform turns them on: never a profile', () => {
+    expect(FEATURES_TURNED_ON_BY_PLATFORM).toEqual(['kitchen_flow', 'stations']);
+    expect(VENUE_PROFILES.RESTAURANT.features.filter(appliedByProfile)).toEqual([]);
+    expect(appliedByProfile('kitchen_flow')).toBe(false);
   });
 });

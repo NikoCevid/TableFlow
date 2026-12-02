@@ -33,11 +33,26 @@ export type VenueFeature = (typeof VENUE_FEATURES)[number];
  * the venues that already have it on (A-205, "Phase 1 as built").
  */
 export const FEATURE_STATUS: Readonly<Record<VenueFeature, 'planned' | 'available'>> = {
-  kitchen_flow: 'planned',
-  stations: 'planned',
+  // A-205 phase 2 (2a to 2e built): the platform turns them on per restaurant.
+  kitchen_flow: 'available',
+  stations: 'available',
   allergens: 'planned',
   time_availability: 'planned',
 };
+
+/**
+ * Available features that only the PLATFORM turns on, per venue (A-205 phase
+ * 2e): never a profile, at creation or later. A kitchen works once its tablet
+ * is paired; nothing starts working silently.
+ */
+export const FEATURES_TURNED_ON_BY_PLATFORM: readonly VenueFeature[] = ['kitchen_flow', 'stations'];
+
+/** Whether applying a profile turns this feature on: available, and not the platform's own call. */
+export function appliedByProfile(feature: VenueFeature): boolean {
+  return (
+    FEATURE_STATUS[feature] === 'available' && !FEATURES_TURNED_ON_BY_PLATFORM.includes(feature)
+  );
+}
 
 /** A feature needs these on: turning it on needs them, turning them off needs it off. */
 export const FEATURE_REQUIRES: Readonly<Record<VenueFeature, readonly VenueFeature[]>> = {
