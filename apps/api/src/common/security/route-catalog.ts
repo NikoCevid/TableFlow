@@ -2,7 +2,7 @@ import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
-import { ALLOW_PENDING_MFA_KEY, POLICY_KEY, type Policy } from './policies.ts';
+import { ALLOW_DEVICE_KEY, ALLOW_PENDING_MFA_KEY, POLICY_KEY, type Policy } from './policies.ts';
 import { RATE_LIMIT_KEY, type RateLimitSpec } from './rate-limit.decorator.ts';
 
 export interface RouteInfo {
@@ -13,6 +13,8 @@ export interface RouteInfo {
   readonly handler: string;
   readonly policy: Policy | undefined;
   readonly allowPendingMfa: boolean;
+  /** A paired kitchen device may use it too (@AllowDevice, A-205 phase 2e). */
+  readonly allowDevice: boolean;
   readonly rateLimits: readonly RateLimitSpec[];
 }
 
@@ -63,6 +65,7 @@ export function listRoutes(app: INestApplication): RouteInfo[] {
             policy: reflector.get<Policy | undefined>(POLICY_KEY, handler),
             allowPendingMfa:
               reflector.get<boolean | undefined>(ALLOW_PENDING_MFA_KEY, handler) === true,
+            allowDevice: reflector.get<boolean | undefined>(ALLOW_DEVICE_KEY, handler) === true,
             rateLimits: reflector.get<RateLimitSpec[] | undefined>(RATE_LIMIT_KEY, handler) ?? [],
           });
         }

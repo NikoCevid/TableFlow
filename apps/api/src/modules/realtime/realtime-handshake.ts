@@ -3,10 +3,15 @@ import type { Env } from '@tableflow/config';
 import { hasPermission } from '@tableflow/shared';
 import type { ErrorCode, Role } from '@tableflow/types';
 import { parse as parseCookies } from 'cookie';
-import { guestCookieName, sessionCookieName } from '../../common/http/session-cookie.ts';
+import {
+  deviceCookieName,
+  guestCookieName,
+  sessionCookieName,
+} from '../../common/http/session-cookie.ts';
 import { isOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
 import type { Db } from '../../infra/db/db.service.ts';
 import type { SessionService } from '../auth/session.service.ts';
+import type { DeviceSessionService } from '../devices/device-session.service.ts';
 import type { GuestSessionService } from '../guest/guest-session.service.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -34,6 +39,14 @@ export interface StaffConnection {
   readonly venueId: string;
   readonly memberId: string;
   readonly role: Role;
+}
+
+/** A paired kitchen device in its venue's staff room (A-205 phase 2e). */
+export interface DeviceConnection {
+  readonly kind: 'device';
+  readonly tokenHash: string;
+  readonly deviceId: string;
+  readonly venueId: string;
 }
 
 export interface GuestConnection {
@@ -184,5 +197,59 @@ export async function checkGuest(
       venueId: guest.venueId,
       tableId: guest.tableId,
     },
+  };
+}
+
+export interface DeviceDeps {
+  readonly devices: DeviceSessionService;
+  readonly env: Env;
+}
+
+/** Whether the handshake carries a staff session cookie (which wins over a device's). */
+export function hasStaffCookie(req: IncomingMessage, env: Env): boolean {
+  return isOpaqueToken(cookiesOf(req)[sessionCookieName(env)]);
+}
+
+/**
+ * A kitchen device's socket (A-205 phase 2e): a valid device session, and the
+ * requested venue is the device's own (another one is NOT_FOUND). It joins the
+ * venue's staff room (minimal events) and its own room, ended on revocation.
+ */
+export async function authenticateDevice(
+  req: IncomingMessage,
+  requestedVenueId: unknown,
+  deps: DeviceDeps,
+): Promise<HandshakeResult<DeviceConnection>> {
+  const token = cookiesOf(req)[deviceCookieName(deps.env)];
+  if (!isOpaqueToken(token)) return { ok: false, code: 'UNAUTHENTICATED' };
+  if (typeof requestedVenueId !== 'string' || !UUID.test(requestedVenueId)) {
+    return { ok: false, code: 'NOT_FOUND' };
+  }
+  return checkDevice(sha256Hex(token), requestedVenueId, deps);
+}
+
+export async function checkDevice(
+  tokenHash: string,
+  venueId: string,
+  deps: DeviceDeps,
+  expectedDeviceId?: string,
+): Promise<HandshakeResult<DeviceConnection>> {
+  const resolution = await deps.devices.resolveTokenHash(tokenHash, {
+    touch: expectedDeviceId === undefined,
+  });
+  if (!resolution.ok) {
+    return {
+      ok: false,
+      code: resolution.problem === 'expired' ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED',
+    };
+  }
+  const device = resolution.device;
+  if (device.venueId !== venueId) return { ok: false, code: 'NOT_FOUND' };
+  if (expectedDeviceId !== undefined && expectedDeviceId !== device.deviceId) {
+    return { ok: false, code: 'UNAUTHENTICATED' };
+  }
+  return {
+    ok: true,
+    connection: { kind: 'device', tokenHash, deviceId: device.deviceId, venueId },
   };
 }

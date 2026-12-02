@@ -1,5 +1,10 @@
 import type { Env } from '@tableflow/config';
-import { GUEST_COOKIE_NAME, HOST_COOKIE_PREFIX, SESSION_COOKIE_NAME } from '@tableflow/shared';
+import {
+  DEVICE_COOKIE_NAME,
+  GUEST_COOKIE_NAME,
+  HOST_COOKIE_PREFIX,
+  SESSION_COOKIE_NAME,
+} from '@tableflow/shared';
 import type { CookieOptions, Response } from 'express';
 
 function baseOptions(env: Env): CookieOptions {
@@ -62,4 +67,25 @@ export function setGuestCookie(res: Response, env: Env, token: string, expiresAt
 
 export function clearGuestCookie(res: Response, env: Env): void {
   res.clearCookie(guestCookieName(env), baseOptions(env));
+}
+
+/**
+ * The kitchen device's cookie (A-205 phase 2e): `__Host-tf_device` wherever
+ * the browser can enforce the prefix, `tf_device` otherwise. HttpOnly,
+ * Secure in staging and production, SameSite=Lax, never the staff or guest
+ * cookie. Only this one name is read.
+ */
+export function deviceCookieName(env: Env): string {
+  return env.secureCookies && env.cookieDomain === undefined
+    ? `${HOST_COOKIE_PREFIX}${DEVICE_COOKIE_NAME}`
+    : DEVICE_COOKIE_NAME;
+}
+
+/** Sets the device's cookie; it expires with the session's 90-day limit. */
+export function setDeviceCookie(res: Response, env: Env, token: string, expiresAt: Date): void {
+  res.cookie(deviceCookieName(env), token, { ...baseOptions(env), expires: expiresAt });
+}
+
+export function clearDeviceCookie(res: Response, env: Env): void {
+  res.clearCookie(deviceCookieName(env), baseOptions(env));
 }

@@ -1,14 +1,19 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Env } from '@tableflow/config';
-import { hasPermission, platformMayUse } from '@tableflow/shared';
+import { deviceMayUse, hasPermission, platformMayUse } from '@tableflow/shared';
 import type { Request, Response } from 'express';
 import { Db } from '../../infra/db/db.service.ts';
 import type { AppLogger } from '../../infra/logging/logger.ts';
 import { AppError } from '../errors/app-error.ts';
 import { type SessionContext, requestState } from '../http/request-context.ts';
-import { clearGuestCookie, clearSessionCookie } from '../http/session-cookie.ts';
-import { ALLOW_PENDING_MFA_KEY, POLICY_KEY, type Policy } from '../security/policies.ts';
+import { clearDeviceCookie, clearGuestCookie, clearSessionCookie } from '../http/session-cookie.ts';
+import {
+  ALLOW_DEVICE_KEY,
+  ALLOW_PENDING_MFA_KEY,
+  POLICY_KEY,
+  type Policy,
+} from '../security/policies.ts';
 import { ENV, LOGGER } from '../tokens.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -31,6 +36,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  *       - member, venue not ACTIVE        -> 403;
  *       - member without the permission   -> 403.
  *     The principal is built from the membership row.
+ *  9. A paired kitchen device (A-205 phase 2e) has no staff session. It gets
+ *     into a @DeviceOnly route, and into a @RequirePermission route marked
+ *     @AllowDevice() when :venueId is ITS venue (404 otherwise) and the
+ *     permission is one of DEVICE_PERMISSIONS (403 otherwise). Every other
+ *     route answers it 401, as it answers no session. A staff session, when
+ *     present, always wins.
  *  8. A platform administrator who is NOT a member gets in only for a
  *     permission of PLATFORM_SETUP_PERMISSIONS (A-188), as a PlatformVenueActor
  *     (never a member); for anything else (orders, guests, events, analytics,
@@ -70,7 +81,36 @@ export class PolicyGuard implements CanActivate {
       throw new AppError(state.guestProblem === 'expired' ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED');
     }
 
+    if (policy.kind === 'device') {
+      if (state.device !== undefined) {
+        state.deviceActor = state.device;
+        return true;
+      }
+      if (state.deviceProblem !== undefined)
+        clearDeviceCookie(http.getResponse<Response>(), this.env);
+      throw new AppError(state.deviceProblem === 'expired' ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED');
+    }
+
     const session = state.session;
+    if (
+      session === undefined &&
+      policy.kind === 'permission' &&
+      this.reflector.get<boolean | undefined>(ALLOW_DEVICE_KEY, context.getHandler()) === true &&
+      (state.device !== undefined || state.deviceProblem !== undefined)
+    ) {
+      const device = state.device;
+      if (device === undefined) {
+        clearDeviceCookie(http.getResponse<Response>(), this.env);
+        throw new AppError(
+          state.deviceProblem === 'expired' ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED',
+        );
+      }
+      // The device's venue comes from its session; another one is NOT_FOUND, like for anyone outside it.
+      if (req.params.venueId !== device.venueId) throw new AppError('NOT_FOUND');
+      if (!deviceMayUse(policy.permission)) throw new AppError('FORBIDDEN');
+      state.deviceActor = device;
+      return true;
+    }
     if (session === undefined) {
       if (state.sessionProblem !== undefined)
         clearSessionCookie(http.getResponse<Response>(), this.env);

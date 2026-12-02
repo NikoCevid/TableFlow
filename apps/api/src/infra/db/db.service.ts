@@ -68,6 +68,19 @@ export interface QrTokenRow {
 }
 
 /** Row returned by resolve_guest_session(). */
+/** A paired kitchen device's session (A-205 phase 2e); a revoked device has none. */
+export interface DeviceSessionRow {
+  readonly device_id: string;
+  readonly venue_id: string;
+  readonly name: string;
+  readonly station: 'BAR' | 'KITCHEN';
+  readonly session_expires_at: Date;
+  readonly last_seen_at: Date | null;
+  readonly venue_status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+  readonly venue_name: string;
+  readonly venue_timezone: string;
+}
+
 export interface GuestSessionRow {
   readonly guest_session_id: string;
   readonly venue_id: string;
@@ -216,6 +229,31 @@ export class Db {
     const rows = await this.prisma.$queryRaw<
       GuestSessionRow[]
     >`SELECT * FROM resolve_guest_session(${tokenHash})`;
+    return rows[0];
+  }
+
+  /** By the SHA-256 of a kitchen device's cookie (A-205 phase 2e). */
+  async resolveDeviceSession(tokenHash: string): Promise<DeviceSessionRow | undefined> {
+    const rows = await this.prisma.$queryRaw<
+      DeviceSessionRow[]
+    >`SELECT * FROM device_resolve_session(${tokenHash})`;
+    return rows[0];
+  }
+
+  /**
+   * Consumes a pairing link once and gives its device the session
+   * `sessionHash`, atomically (of two scans exactly one gets a row). No row:
+   * unknown, used, expired, a revoked device or an inactive venue.
+   */
+  async consumeDevicePairing(
+    tx: TransactionClient,
+    tokenHash: string,
+    sessionHash: string,
+    now: Date,
+    sessionExpiresAt: Date,
+  ): Promise<{ readonly device_id: string; readonly venue_id: string } | undefined> {
+    const rows = await tx.$queryRaw<{ device_id: string; venue_id: string }[]>`
+      SELECT * FROM device_consume_pairing(${tokenHash}, ${sessionHash}, ${now}::timestamptz, ${sessionExpiresAt}::timestamptz)`;
     return rows[0];
   }
 

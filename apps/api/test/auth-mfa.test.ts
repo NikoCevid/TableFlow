@@ -175,12 +175,14 @@ describe('a pending second factor blocks every route except the reviewed few (ge
     // anyone who turned a factor on (here a manager, for whom it is optional).
     const user = state === 'ENROLLMENT_REQUIRED' ? await newAdmin() : await newManager();
     if (state === 'VERIFICATION_REQUIRED') await enrol(user);
-    // Staff routes only: guest routes do not look at a staff session at all (see rbac.test.ts).
+    // Staff routes only: guest routes and a kitchen device's own routes (A-205 phase 2e) do not
+    // look at a staff session at all (see rbac.test.ts).
     const routes = listRoutes(t.app).filter(
       (route) =>
         route.policy !== undefined &&
         route.policy.kind !== 'public' &&
-        route.policy.kind !== 'guest',
+        route.policy.kind !== 'guest' &&
+        route.policy.kind !== 'device',
     );
     const blocked = routes.filter((route) => !route.allowPendingMfa);
     const open = routes.filter((route) => route.allowPendingMfa && route.path !== '/auth/logout');

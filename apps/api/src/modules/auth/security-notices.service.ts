@@ -9,7 +9,14 @@ import { Mailer } from '../../infra/email/mailer.service.ts';
 import type { AppLogger } from '../../infra/logging/logger.ts';
 import { deviceOf } from './device.ts';
 
-export type SecurityNoticeKind = 'NEW_DEVICE' | 'PASSWORD_CHANGED' | 'MFA_ENABLED' | 'MFA_DISABLED';
+export type SecurityNoticeKind =
+  | 'NEW_DEVICE'
+  | 'PASSWORD_CHANGED'
+  | 'MFA_ENABLED'
+  | 'MFA_DISABLED'
+  /** A-205 phase 2e: to every OWNER and MANAGER of the venue (notify_venue_managers). */
+  | 'DEVICE_PAIRED'
+  | 'DEVICE_REVOKED';
 
 /** A device seen with the same IP (its HMAC) within this many days is known. */
 export const KNOWN_DEVICE_DAYS = 30;

@@ -38,6 +38,14 @@ export const PERMISSIONS = [
   'order.notes.redact',
   'audit.read',
   'analytics.read',
+  /**
+   * Pair a kitchen tablet (A-205 phase 2e): the venue's OWNER and MANAGER
+   * only. NEVER the platform: a paired device would hand it the venue's
+   * orders and guests' notes (A-188 to A-190, A-195).
+   */
+  'device.pair',
+  /** See the paired devices and revoke one: OWNER, MANAGER and the platform (audited as PLATFORM). */
+  'device.manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -63,6 +71,8 @@ const MANAGEMENT: readonly Permission[] = [
   'order.notes.redact',
   'audit.read',
   'analytics.read',
+  'device.pair',
+  'device.manage',
 ];
 
 const OWNER_ONLY: readonly Permission[] = ['venue.update_legal', 'member.change_role'];
@@ -114,6 +124,8 @@ export const PLATFORM_SETUP_PERMISSIONS: readonly Permission[] = [
   'menu.read',
   'menu.write',
   'menu.availability',
+  // A-205 phase 2e: list and revoke kitchen devices; never pair one (`device.pair`).
+  'device.manage',
 ];
 
 export function platformMayUse(permission: Permission): boolean {

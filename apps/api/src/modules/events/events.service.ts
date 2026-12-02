@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DOMAIN_EVENT_TYPES, type DomainEventType, type RealtimeEvent } from '@tableflow/types';
 import type { ListEventsQuery } from '@tableflow/validation';
-import type { StaffPrincipal } from '../../common/http/request-context.ts';
 import { Db } from '../../infra/db/db.service.ts';
 
 export interface EventPage {
@@ -34,9 +33,13 @@ function isDomainEventType(value: string): value is DomainEventType {
 export class EventsService {
   constructor(@Inject(Db) private readonly db: Db) {}
 
-  list(principal: StaffPrincipal, query: ListEventsQuery): Promise<EventPage> {
+  /** `reader`: a member (venue and user) or a kitchen device (its venue only). */
+  list(
+    principal: { readonly venueId: string; readonly userId?: string },
+    query: ListEventsQuery,
+  ): Promise<EventPage> {
     return this.db.snapshot(
-      { venueId: principal.venueId, userId: principal.userId },
+      { venueId: principal.venueId, userId: principal.userId ?? null },
       async (tx) => {
         const counter = await tx.venueEventCounter.findUnique({
           where: { venueId: principal.venueId },

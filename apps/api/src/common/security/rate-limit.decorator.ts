@@ -11,12 +11,13 @@ import type { RateLimits } from '../../infra/rate-limit/rate-limiter.ts';
  *  - qrToken: the `token` field of the JSON body when it has the shape of a QR
  *             token (creating a guest session), i.e. per scanned code;
  *  - qrTokenAndIp: one client address at one code.
+ *  - device:  the paired kitchen device (A-205 phase 2e).
  * A rule whose subject is absent from the request is skipped.
  *
  * Rules run in the order given and stop at the first refusal (see RateLimitGuard).
  */
 export type RateLimitSubject =
-  'ip' | 'session' | 'user' | 'email' | 'guest' | 'qrToken' | 'qrTokenAndIp';
+  'ip' | 'session' | 'user' | 'email' | 'guest' | 'qrToken' | 'qrTokenAndIp' | 'device';
 
 export interface RateLimitSpec {
   /** Which entry of the injected RateLimits table applies. */

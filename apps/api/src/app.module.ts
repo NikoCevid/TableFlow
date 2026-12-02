@@ -98,6 +98,9 @@ import { EventsController } from './modules/events/events.controller.ts';
 import { EventsService } from './modules/events/events.service.ts';
 import { OrdersController } from './modules/orders/orders.controller.ts';
 import { KitchenController } from './modules/kitchen/kitchen.controller.ts';
+import { DeviceAuthController, DevicesController } from './modules/devices/devices.controller.ts';
+import { DeviceSessionService } from './modules/devices/device-session.service.ts';
+import { DevicesService } from './modules/devices/devices.service.ts';
 import { KitchenService } from './modules/kitchen/kitchen.service.ts';
 import { OrdersService } from './modules/orders/orders.service.ts';
 import { RealtimeService } from './modules/realtime/realtime.service.ts';
@@ -329,6 +332,8 @@ export class AppModule {
         ModifierGroupsController,
         OrdersController,
         KitchenController,
+        DevicesController,
+        DeviceAuthController,
         EventsController,
         AnalyticsController,
         AuditLogController,
@@ -357,6 +362,8 @@ export class AppModule {
         GuestOrdersService,
         OrdersService,
         KitchenService,
+        DevicesService,
+        DeviceSessionService,
         EventsService,
         AnalyticsService,
         AuditLogService,

@@ -30,6 +30,8 @@ describe('RBAC matrix', () => {
       {
         "analytics.read": "OWNER MANAGER - -",
         "audit.read": "OWNER MANAGER - -",
+        "device.manage": "OWNER MANAGER - -",
+        "device.pair": "OWNER MANAGER - -",
         "member.change_role": "OWNER - - -",
         "member.disable": "OWNER MANAGER - -",
         "member.invite": "OWNER MANAGER - -",

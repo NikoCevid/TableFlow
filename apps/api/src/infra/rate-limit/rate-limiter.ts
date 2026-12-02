@@ -80,6 +80,11 @@ export interface RateLimits {
    * a venue's Wi-Fi). Fails OPEN for staff sockets, CLOSED for guest sockets.
    */
   readonly realtimeConnectPerIp: RateLimitRule;
+  /** A-205 phase 2e: creating pairing links, per user; consuming one, per address (fails closed). */
+  readonly devicePairingCreatePerUser: RateLimitRule;
+  readonly devicePairPerIp: RateLimitRule;
+  /** A device's kitchen steps. */
+  readonly deviceWritePerDevice: RateLimitRule;
 }
 
 const MINUTE = 60;
@@ -115,4 +120,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   guestOrderCreatePerSession: { limit: 10, windowSeconds: 10 * MINUTE },
   guestOrderCreatePerIp: { limit: 600, windowSeconds: 10 * MINUTE },
   realtimeConnectPerIp: { limit: 600, windowSeconds: MINUTE },
+  devicePairingCreatePerUser: { limit: 30, windowSeconds: 60 * MINUTE },
+  devicePairPerIp: { limit: 20, windowSeconds: 15 * MINUTE },
+  deviceWritePerDevice: { limit: 1200, windowSeconds: 10 * MINUTE },
 };

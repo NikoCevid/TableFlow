@@ -26,6 +26,8 @@ export const realtimeRooms = {
   tableGuests: (tableId: string) => `table:${tableId}:guests`,
   /** Every guest socket of a venue: what changes the menu they are looking at. */
   venueGuests: (venueId: string) => `venue:${venueId}:guests`,
+  /** The sockets of one paired kitchen device (A-205 phase 2e): ended at once on revocation. */
+  device: (deviceId: string) => `device:${deviceId}`,
 } as const;
 
 /** An outbox row as the worker reads it. */

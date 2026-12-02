@@ -14,20 +14,25 @@ import { Db } from '../../infra/db/db.service.ts';
 import type { AppLogger } from '../../infra/logging/logger.ts';
 import type { RateLimiter, RateLimits } from '../../infra/rate-limit/rate-limiter.ts';
 import { SessionService } from '../auth/session.service.ts';
+import { DeviceSessionService } from '../devices/device-session.service.ts';
 import { GuestSessionService } from '../guest/guest-session.service.ts';
 import { clientIp } from './client-ip.ts';
 import {
+  type DeviceConnection,
   type GuestConnection,
   type RealtimeRefusal,
   type StaffConnection,
+  authenticateDevice,
   authenticateGuest,
   authenticateStaff,
+  checkDevice,
   checkGuest,
   checkStaff,
+  hasStaffCookie,
   isOriginAllowed,
 } from './realtime-handshake.ts';
 
-type Connection = StaffConnection | GuestConnection;
+type Connection = StaffConnection | GuestConnection | DeviceConnection;
 
 interface SocketData {
   connection?: Connection;
@@ -92,6 +97,7 @@ export class RealtimeService implements BeforeApplicationShutdown {
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(GuestSessionService) private readonly guests: GuestSessionService,
     @Inject(Db) private readonly db: Db,
+    @Inject(DeviceSessionService) private readonly devices: DeviceSessionService,
   ) {}
 
   /** The Socket.IO server, once attached (tests use it to emit and inspect). */
@@ -197,6 +203,23 @@ export class RealtimeService implements BeforeApplicationShutdown {
   private async admitStaff(socket: AppSocket): Promise<void> {
     await this.checkRate(socket, 'open');
     const auth = socket.handshake.auth as { venueId?: unknown } | undefined;
+    // A-205 phase 2e: a kitchen device without a staff session.
+    if (!hasStaffCookie(socket.request, this.env)) {
+      const device = await authenticateDevice(socket.request, auth?.venueId, {
+        devices: this.devices,
+        env: this.env,
+      });
+      if (device.ok) {
+        socket.data.connection = device.connection;
+        await socket.join([
+          realtimeRooms.venueStaff(device.connection.venueId),
+          realtimeRooms.device(device.connection.deviceId),
+        ]);
+        return;
+      }
+      // A device cookie that is no longer valid says so; no cookie at all is the staff check's answer.
+      if (device.code !== 'UNAUTHENTICATED') throw new RefusedError(device.code);
+    }
     const result = await authenticateStaff(socket.request, auth?.venueId, {
       sessions: this.sessions,
       db: this.db,
@@ -263,7 +286,9 @@ export class RealtimeService implements BeforeApplicationShutdown {
     this.logger.debug(
       connection?.kind === 'staff'
         ? { realtime: 'staff', userId: connection.userId, venueId: connection.venueId }
-        : { realtime: 'guest', venueId: connection?.venueId },
+        : connection?.kind === 'device'
+          ? { realtime: 'device', deviceId: connection.deviceId, venueId: connection.venueId }
+          : { realtime: 'guest', venueId: connection?.venueId },
       'realtime connection opened',
     );
   }
@@ -322,11 +347,18 @@ export class RealtimeService implements BeforeApplicationShutdown {
               { sessions: this.sessions, db: this.db, env: this.env },
               connection,
             )
-          : await checkGuest(
-              connection.tokenHash,
-              { guests: this.guests, env: this.env },
-              connection.guestSessionId,
-            );
+          : connection.kind === 'device'
+            ? await checkDevice(
+                connection.tokenHash,
+                connection.venueId,
+                { devices: this.devices, env: this.env },
+                connection.deviceId,
+              )
+            : await checkGuest(
+                connection.tokenHash,
+                { guests: this.guests, env: this.env },
+                connection.guestSessionId,
+              );
       if (!result.ok) code = result.code;
     } catch (error) {
       // The database is unreachable: keep the socket. It carries no data, and
@@ -362,6 +394,11 @@ export class RealtimeService implements BeforeApplicationShutdown {
   /** A membership changed (role, status) or was removed: its sockets start over. */
   endMember(memberId: string): void {
     this.endRoom(REALTIME.staffNamespace, realtimeRooms.member(memberId), 'FORBIDDEN');
+  }
+
+  /** A kitchen device was revoked (A-205 phase 2e): its sockets end now. */
+  endDevice(deviceId: string): void {
+    this.endRoom(REALTIME.staffNamespace, realtimeRooms.device(deviceId), 'UNAUTHENTICATED');
   }
 
   /** A table's code was rotated or revoked, or the table switched off: its guests reconnect. */

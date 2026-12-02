@@ -4,9 +4,14 @@ import {
   type ListEventsQuery,
   listEventsQuerySchema,
 } from '@tableflow/validation';
-import type { StaffPrincipal } from '../../common/http/request-context.ts';
+
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
-import { CurrentPrincipal, RequirePermission } from '../../common/security/policies.ts';
+import {
+  AllowDevice,
+  CurrentKitchenActor,
+  type KitchenActor,
+  RequirePermission,
+} from '../../common/security/policies.ts';
 import { ApiDoc } from '../../openapi/api-doc.decorator.ts';
 import { type EventPage, EventsService } from './events.service.ts';
 
@@ -17,6 +22,8 @@ export class EventsController {
 
   @Get()
   @RequirePermission('order.read')
+  // A-205 phase 2e: the kitchen device catches up like any screen of its venue.
+  @AllowDevice()
   @ApiDoc({
     tag: 'realtime',
     summary:
@@ -26,9 +33,14 @@ export class EventsController {
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED'],
   })
   list(
-    @CurrentPrincipal() principal: StaffPrincipal,
+    @CurrentKitchenActor() actor: KitchenActor,
     @Query(new ZodPipe(listEventsQuerySchema)) query: ListEventsQuery,
   ): Promise<EventPage> {
-    return this.events.list(principal, query);
+    return this.events.list(
+      actor.kind === 'staff'
+        ? { venueId: actor.principal.venueId, userId: actor.principal.userId }
+        : { venueId: actor.device.venueId },
+      query,
+    );
   }
 }

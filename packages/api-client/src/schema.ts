@@ -1275,6 +1275,108 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/kitchen/orders/{orderId}/transitions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The kitchen's step from the kitchen screen: IN_PREPARATION or READY, on a kitchen order of the station. Requires If-Match. Already there: changed=false. */
+    post: operations['KitchenController_transition'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/venues/{venueId}/devices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The venue's paired kitchen devices (not revoked): name, station, who, when, last seen */
+    get: operations['DevicesController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/venues/{venueId}/devices/pairings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** A one-time pairing link for a new kitchen device (10 minutes). The link is answered once and never stored; 409 feature_disabled without the kitchen flow. */
+    post: operations['DevicesController_createPairing'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/venues/{venueId}/devices/{deviceId}/revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Revoke a kitchen device at once and for good: its next request is refused and its live connection ends. Repeated: nothing changes. */
+    post: operations['DevicesController_revoke'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/devices/pair': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Consume a pairing link's token once (from the tablet's page, which read it behind #). Sets the device cookie. Unknown, used or expired: 404. */
+    post: operations['DeviceAuthController_pair'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/devices/me': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The paired device about itself: its venue and station (from its session) */
+    get: operations['DeviceAuthController_me'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/events': {
     parameters: {
       query?: never;
@@ -1541,6 +1643,8 @@ export interface operations {
                 | 'order.notes.redact'
                 | 'audit.read'
                 | 'analytics.read'
+                | 'device.pair'
+                | 'device.manage'
               )[];
             }[];
           };
@@ -1663,6 +1767,8 @@ export interface operations {
                 | 'order.notes.redact'
                 | 'audit.read'
                 | 'analytics.read'
+                | 'device.pair'
+                | 'device.manage'
               )[];
             }[];
           };
@@ -2205,6 +2311,8 @@ export interface operations {
                 | 'order.notes.redact'
                 | 'audit.read'
                 | 'analytics.read'
+                | 'device.pair'
+                | 'device.manage'
               )[];
             }[];
           };
@@ -2335,6 +2443,8 @@ export interface operations {
                 | 'order.notes.redact'
                 | 'audit.read'
                 | 'analytics.read'
+                | 'device.pair'
+                | 'device.manage'
               )[];
             }[];
           };
@@ -2426,6 +2536,8 @@ export interface operations {
               | 'order.notes.redact'
               | 'audit.read'
               | 'analytics.read'
+              | 'device.pair'
+              | 'device.manage'
             )[];
           }[];
         };
@@ -12580,7 +12692,7 @@ export interface operations {
                 toStatus:
                   'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
                 /** @enum {string} */
-                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM' | 'DEVICE';
                 actor: {
                   id: string;
                   name: string;
@@ -12751,7 +12863,7 @@ export interface operations {
               toStatus:
                 'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
               /** @enum {string} */
-              actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+              actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM' | 'DEVICE';
               actor: {
                 id: string;
                 name: string;
@@ -12915,7 +13027,7 @@ export interface operations {
                 toStatus:
                   'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
                 /** @enum {string} */
-                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM' | 'DEVICE';
                 actor: {
                   id: string;
                   name: string;
@@ -13127,7 +13239,7 @@ export interface operations {
                 toStatus:
                   'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
                 /** @enum {string} */
-                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM' | 'DEVICE';
                 actor: {
                   id: string;
                   name: string;
@@ -13302,7 +13414,7 @@ export interface operations {
                 toStatus:
                   'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
                 /** @enum {string} */
-                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM' | 'DEVICE';
                 actor: {
                   id: string;
                   name: string;
@@ -13512,7 +13624,7 @@ export interface operations {
                 toStatus:
                   'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
                 /** @enum {string} */
-                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM' | 'DEVICE';
                 actor: {
                   id: string;
                   name: string;
@@ -13684,7 +13796,7 @@ export interface operations {
               toStatus:
                 'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
               /** @enum {string} */
-              actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+              actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM' | 'DEVICE';
               actor: {
                 id: string;
                 name: string;
@@ -13744,6 +13856,670 @@ export interface operations {
       };
       /** @description CONFLICT */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  KitchenController_transition: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        orderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          to: 'IN_PREPARATION' | 'READY';
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            changed: boolean;
+            order: {
+              id: string;
+              number: number;
+              businessDate: string;
+              /** @enum {string} */
+              status:
+                'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+              version: number;
+              table: {
+                id: string;
+                number: string;
+                name: string | null;
+              };
+              currency: string;
+              totalGross: number;
+              guestNote: string | null;
+              /** Format: date-time */
+              notesRedactedAt: string | null;
+              /** @enum {string|null} */
+              notesRedactionReason: 'RETENTION' | 'GUEST_REQUEST' | null;
+              cancelReason: string | null;
+              /** @enum {string|null} */
+              cancelReasonCode:
+                'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
+              /** Format: date-time */
+              acknowledgedAt: string | null;
+              acknowledgedBy: {
+                id: string;
+                name: string;
+              } | null;
+              /** Format: date-time */
+              escalatedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              items: {
+                id: string;
+                productId: string;
+                productName: string;
+                quantity: number;
+                unitPriceGross: number;
+                modifiersTotalGross: number;
+                lineTotalGross: number;
+                note: string | null;
+                /** @enum {string} */
+                station?: 'BAR' | 'KITCHEN';
+                modifiers: {
+                  modifierId: string;
+                  name: string;
+                  groupName: string | null;
+                  priceDeltaGross: number;
+                }[];
+              }[];
+              allowedTransitions: (
+                'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED'
+              )[];
+              /** @enum {string} */
+              flow: 'simple' | 'kitchen';
+              history?: {
+                /** @enum {string|null} */
+                fromStatus:
+                  | 'PENDING'
+                  | 'CONFIRMED'
+                  | 'IN_PREPARATION'
+                  | 'READY'
+                  | 'DELIVERED'
+                  | 'CANCELLED'
+                  | null;
+                /** @enum {string} */
+                toStatus:
+                  'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+                /** @enum {string} */
+                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM' | 'DEVICE';
+                actor: {
+                  id: string;
+                  name: string;
+                } | null;
+                reason: string | null;
+                /** @enum {string|null} */
+                reasonCode:
+                  'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'OTHER' | null;
+                /** Format: date-time */
+                createdAt: string;
+                outsideKitchen: boolean;
+              }[];
+              /** Format: date-time */
+              acceptedAt: string | null;
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT | INVALID_TRANSITION | CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  DevicesController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              id: string;
+              name: string;
+              /** @enum {string} */
+              station: 'BAR' | 'KITCHEN';
+              /** Format: date-time */
+              createdAt: string;
+              createdBy: {
+                id: string;
+                name: string;
+              } | null;
+              /** Format: date-time */
+              pairedAt: string | null;
+              /** Format: date-time */
+              lastSeenAt: string | null;
+            }[];
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  DevicesController_createPairing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            device: {
+              id: string;
+              name: string;
+              /** @enum {string} */
+              station: 'BAR' | 'KITCHEN';
+              /** Format: date-time */
+              createdAt: string;
+              createdBy: {
+                id: string;
+                name: string;
+              } | null;
+              /** Format: date-time */
+              pairedAt: string | null;
+              /** Format: date-time */
+              lastSeenAt: string | null;
+            };
+            url: string;
+            /** Format: date-time */
+            expiresAt: string;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  DevicesController_revoke: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+        deviceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  DeviceAuthController_pair: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          token: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  DeviceAuthController_me: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            deviceId: string;
+            name: string;
+            /** @enum {string} */
+            station: 'BAR' | 'KITCHEN';
+            venueId: string;
+            venueName: string;
+            venueTimezone: string;
+          };
+        };
+      };
+      /** @description UNAUTHENTICATED | SESSION_EXPIRED */
+      401: {
         headers: {
           [name: string]: unknown;
         };
@@ -14017,7 +14793,7 @@ export interface operations {
               entityType: string;
               entityId: string | null;
               /** @enum {string} */
-              actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+              actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM' | 'DEVICE';
               actor: {
                 id: string;
                 name: string;

@@ -9,3 +9,4 @@ export * from './table.ts';
 export * from './venue.ts';
 export * from './reports.ts';
 export * from './catalog.ts';
+export * from './devices.ts';

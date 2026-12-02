@@ -14,6 +14,8 @@ const SECURITY_SUBJECT = {
   PASSWORD_CHANGED: 'TableFlow: lozinka je promijenjena',
   MFA_ENABLED: 'TableFlow: drugi faktor je uključen',
   MFA_DISABLED: 'TableFlow: drugi faktor je isključen',
+  DEVICE_PAIRED: 'TableFlow: uparen je kuhinjski uređaj',
+  DEVICE_REVOKED: 'TableFlow: kuhinjski uređaj je opozvan',
 } as const;
 
 const SECURITY_EVENT = {
@@ -21,6 +23,8 @@ const SECURITY_EVENT = {
   PASSWORD_CHANGED: 'lozinka je promijenjena',
   MFA_ENABLED: 'uključen je drugi faktor prijave',
   MFA_DISABLED: 'isključen je drugi faktor prijave',
+  DEVICE_PAIRED: 'uparen je kuhinjski uređaj u lokalu kojim upravljate',
+  DEVICE_REVOKED: 'opozvan je kuhinjski uređaj u lokalu kojim upravljate',
 } as const;
 
 /** "24. 11. 2026. 14:05", in the venues' time zone. */
@@ -127,11 +131,20 @@ export class Mailer {
         `Vrijeme: ${ZAGREB_TIME.format(occurredAt)} (po hrvatskom vremenu)`,
         `Uređaj: ${deviceLabel(device)}`,
         '',
-        'Ako ste to bili vi, ne trebate ništa učiniti.',
-        '',
-        'Nisam to bio ja: zatražite novu lozinku ovdje, odmah:',
-        this.notMeLink(),
-        'Nova lozinka odjavljuje sve dosadašnje prijave. Javite se i vlasniku lokala.',
+        ...(kind === 'DEVICE_PAIRED' || kind === 'DEVICE_REVOKED'
+          ? [
+              'Ako ste to bili vi ili vaš tim, ne trebate ništa učiniti.',
+              '',
+              'Niste znali za to: u administraciji lokala, pod "Kuhinjski uređaji", opozovite',
+              'uređaj koji ne prepoznajete. Opoziv odmah prekida njegov pristup.',
+            ]
+          : [
+              'Ako ste to bili vi, ne trebate ništa učiniti.',
+              '',
+              'Nisam to bio ja: zatražite novu lozinku ovdje, odmah:',
+              this.notMeLink(),
+              'Nova lozinka odjavljuje sve dosadašnje prijave. Javite se i vlasniku lokala.',
+            ]),
       ].join('\n'),
     });
   }

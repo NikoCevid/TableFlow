@@ -88,6 +88,8 @@ export class RateLimitGuard implements CanActivate {
         return state.session?.userId;
       case 'guest':
         return state.guest?.guestSessionId;
+      case 'device':
+        return state.device?.deviceId;
       case 'qrToken':
         return this.qrToken(req);
       case 'qrTokenAndIp': {

@@ -1,8 +1,11 @@
+import { createHash, randomBytes } from 'node:crypto';
 import {
+  DEVICE_PERMISSIONS,
   PERMISSIONS,
   PLATFORM_SETUP_PERMISSIONS,
   hasPermission,
   platformMayUse,
+  uuidv7,
 } from '@tableflow/shared';
 import { ROLES, type Role } from '@tableflow/types';
 import type supertest from 'supertest';
@@ -99,6 +102,7 @@ describe('policy coverage (deny by default)', () => {
             : policy.kind;
       const extras = [
         route.allowPendingMfa ? 'pending-mfa-ok' : '',
+        route.allowDevice ? 'device-ok' : '',
         route.rateLimits.length > 0
           ? // "!" marks a limit that FAILS CLOSED when the limiter is unavailable.
             `limits[${route.rateLimits.map((limit) => `${limit.rule}/${limit.by}${limit.onLimiterFailure === 'closed' ? '!' : ''}`).join(',')}]`
@@ -123,6 +127,7 @@ describe('policy coverage (deny by default)', () => {
           "DELETE /venues/:venueId/tables/:tableId": "permission(table.write) limits[staffWritePerUser/user]",
           "DELETE /venues/:venueId/tables/:tableId/qr": "permission(qr.manage) limits[staffWritePerUser/user]",
           "GET /auth/me": "authenticated pending-mfa-ok",
+          "GET /devices/me": "device",
           "GET /guest/media/:mediaId": "guest limits[guestMediaPerSession/guest!,guestMediaPerIp/ip!]",
           "GET /guest/menu": "guest limits[guestReadPerSession/guest!,guestReadPerIp/ip!]",
           "GET /guest/orders": "guest limits[guestReadPerSession/guest!,guestReadPerIp/ip!]",
@@ -144,11 +149,12 @@ describe('policy coverage (deny by default)', () => {
           "GET /venues/:venueId/audit": "permission(audit.read) limits[reportReadPerUser/user]",
           "GET /venues/:venueId/categories": "permission(menu.read)",
           "GET /venues/:venueId/categories/:categoryId": "permission(menu.read)",
-          "GET /venues/:venueId/events": "permission(order.read)",
+          "GET /venues/:venueId/devices": "permission(device.manage)",
+          "GET /venues/:venueId/events": "permission(order.read) device-ok",
           "GET /venues/:venueId/floor-plans": "permission(table.read)",
           "GET /venues/:venueId/invitations": "permission(member.invite)",
-          "GET /venues/:venueId/kitchen/orders": "permission(order.read)",
-          "GET /venues/:venueId/kitchen/orders/:orderId": "permission(order.read)",
+          "GET /venues/:venueId/kitchen/orders": "permission(order.read) device-ok",
+          "GET /venues/:venueId/kitchen/orders/:orderId": "permission(order.read) device-ok",
           "GET /venues/:venueId/media": "permission(menu.read)",
           "GET /venues/:venueId/media/:mediaId": "permission(menu.read)",
           "GET /venues/:venueId/media/:mediaId/content": "permission(menu.read)",
@@ -190,6 +196,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /auth/password/change": "authenticated limits[changePasswordPerUser/user]",
           "POST /auth/password/forgot": "public limits[forgotPasswordPerIp/ip,forgotPasswordPerEmail/email]",
           "POST /auth/password/reset": "public limits[resetPasswordPerIp/ip]",
+          "POST /devices/pair": "public limits[devicePairPerIp/ip!]",
           "POST /guest/orders": "guest limits[guestOrderCreatePerSession/guest!,guestOrderCreatePerIp/ip!]",
           "POST /guest/sessions": "public limits[guestSessionCreatePerCodeAndIp/qrTokenAndIp!,guestSessionCreatePerIp/ip!,guestSessionCreatePerCode/qrToken!]",
           "POST /platform/catalog/categories": "platform_admin limits[catalogWritePerUser/user]",
@@ -206,7 +213,10 @@ describe('policy coverage (deny by default)', () => {
           "POST /platform/venues/:venueId/menu/catalog-import": "platform_admin limits[catalogWritePerUser/user]",
           "POST /platform/venues/:venueId/menu/copy": "platform_admin limits[platformWritePerUser/user]",
           "POST /venues/:venueId/categories": "permission(menu.write) limits[menuWritePerUser/user]",
+          "POST /venues/:venueId/devices/:deviceId/revoke": "permission(device.manage) limits[staffWritePerUser/user]",
+          "POST /venues/:venueId/devices/pairings": "permission(device.pair) limits[devicePairingCreatePerUser/user]",
           "POST /venues/:venueId/invitations": "permission(member.invite) limits[invitePerUser/user]",
+          "POST /venues/:venueId/kitchen/orders/:orderId/transitions": "permission(order.transition) device-ok limits[orderWritePerUser/user,deviceWritePerDevice/device]",
           "POST /venues/:venueId/media": "permission(menu.write) limits[mediaWritePerUser/user]",
           "POST /venues/:venueId/media/:mediaId/complete": "permission(menu.write) limits[mediaWritePerUser/user]",
           "POST /venues/:venueId/modifier-groups": "permission(menu.write) limits[menuWritePerUser/user]",
@@ -484,7 +494,10 @@ describe('tenant isolation on every venue route', () => {
       'menu.read',
       'menu.write',
       'menu.availability',
+      // A-205 phase 2e: list and revoke kitchen devices; pairing (device.pair) is never the platform's.
+      'device.manage',
     ]);
+    expect(PLATFORM_SETUP_PERMISSIONS).not.toContain('device.pair');
     for (const permission of PLATFORM_SETUP_PERMISSIONS) {
       expect(permission).not.toMatch(/^(order|audit|analytics)./);
     }
@@ -627,5 +640,99 @@ describe('CSRF: every state-changing route checks the origin before anything els
     expect(response.status).toBe(200);
     // ...but the browser would not let that page read the answer:
     expect(response.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
+
+describe('a paired kitchen device (A-205 phase 2e)', () => {
+  /** A device of venue A, paired the way a tablet does: its cookie in the agent. */
+  async function deviceAgent(): Promise<supertest.Agent> {
+    const deviceId = uuidv7();
+    const token = randomBytes(32).toString('base64url');
+    await t.db.owner.query(
+      `INSERT INTO venue_devices (id, venue_id, name, created_by_user_id) VALUES ($1, $2, 'Kuhinja', $3)`,
+      [deviceId, a.venueId, a.ownerUserId],
+    );
+    await t.db.owner.query(
+      `INSERT INTO device_pairings (id, venue_id, device_id, token_hash, expires_at, created_by_user_id)
+       VALUES ($1, $2, $3, $4, now() + interval '5 minutes', $5)`,
+      [
+        uuidv7(),
+        a.venueId,
+        deviceId,
+        createHash('sha256').update(token).digest('hex'),
+        a.ownerUserId,
+      ],
+    );
+    const agent = t.request();
+    const paired = await agent.post(`${API}/devices/pair`).set(browser).send({ token });
+    expect(paired.status).toBe(204);
+    expect((await agent.get(`${API}/devices/me`)).status).toBe(200);
+    return agent;
+  }
+
+  it('the routes a device may use are exactly the reviewed ones, each within DEVICE_PERMISSIONS', () => {
+    const open = routes.filter((route) => route.allowDevice);
+    expect(open.map(label)).toEqual([
+      'GET /venues/:venueId/events',
+      'GET /venues/:venueId/kitchen/orders',
+      'GET /venues/:venueId/kitchen/orders/:orderId',
+      'POST /venues/:venueId/kitchen/orders/:orderId/transitions',
+    ]);
+    for (const route of open) {
+      expect(route.policy?.kind, label(route)).toBe('permission');
+      if (route.policy?.kind === 'permission') {
+        expect(DEVICE_PERMISSIONS, label(route)).toContain(route.policy.permission);
+      }
+    }
+  });
+
+  it('every other route answers a device 401, as no session: administration, board, platform, audit, analytics, orders', async () => {
+    const device = await deviceAgent();
+    const closed = routes.filter(
+      (route) =>
+        !route.allowDevice && route.policy?.kind !== 'public' && route.policy?.kind !== 'device',
+    );
+    expect(closed.length).toBeGreaterThan(100);
+    for (const route of closed) {
+      const response = await send(device, route, a.venueId);
+      expect(response.status, label(route)).toBe(401);
+      expect(response.body.error.code, label(route)).toBe('UNAUTHENTICATED');
+    }
+  });
+
+  it("its own venue's kitchen routes let it in; another venue's are 404", async () => {
+    const device = await deviceAgent();
+    for (const route of routes.filter((candidate) => candidate.allowDevice)) {
+      const own = await send(device, route, a.venueId);
+      expect([401, 403], label(route)).not.toContain(own.status);
+      const other = await send(device, route, b.venueId);
+      expect(other.status, label(route)).toBe(404);
+      expect(other.body.error.code, label(route)).toBe('NOT_FOUND');
+    }
+  });
+
+  it("a staff session or a guest session never opens the device's own routes", async () => {
+    const own = routes.filter((route) => route.policy?.kind === 'device');
+    expect(own.map(label)).toEqual(['GET /devices/me']);
+    for (const agent of [agents.OWNER, agents.KITCHEN, platformAdmin]) {
+      for (const route of own) {
+        expect((await send(agent, route, a.venueId)).status, label(route)).toBe(401);
+      }
+    }
+  });
+
+  it("pairing is the venue OWNER's and MANAGER's only; the platform lists and revokes, never pairs", async () => {
+    const pair = routes.find((route) => label(route) === 'POST /venues/:venueId/devices/pairings');
+    expect(pair?.policy).toEqual({ kind: 'permission', permission: 'device.pair' });
+    if (pair === undefined) return;
+    expect((await send(platformAdmin, pair, a.venueId)).status).toBe(404);
+    expect((await send(agents.WAITER, pair, a.venueId)).status).toBe(403);
+    expect((await send(agents.KITCHEN, pair, a.venueId)).status).toBe(403);
+    // Past the guards (an empty body is 422) for the owner and the manager.
+    expect((await send(agents.OWNER, pair, a.venueId)).status).toBe(422);
+    expect((await send(agents.MANAGER, pair, a.venueId)).status).toBe(422);
+    const list = routes.find((route) => label(route) === 'GET /venues/:venueId/devices');
+    if (list === undefined) throw new Error('no device list route');
+    expect((await send(platformAdmin, list, a.venueId)).status).toBe(200);
   });
 });

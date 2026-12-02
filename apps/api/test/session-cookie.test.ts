@@ -157,3 +157,49 @@ describe('the staff session cookie where the browser can protect it', () => {
     }
   });
 });
+
+describe('the kitchen device cookie where the browser can protect it (A-205 phase 2e)', () => {
+  it('is __Host-tf_device over HTTPS: Secure, HttpOnly, SameSite=Lax, Path=/; only that name is read', async () => {
+    await t.db.owner.query(
+      `INSERT INTO venue_features (venue_id, feature) VALUES ($1, 'kitchen_flow') ON CONFLICT DO NOTHING`,
+      [a.venueId],
+    );
+    const app = await httpsApp();
+    try {
+      const url = await app.getUrl();
+      const owner = supertest.agent(url);
+      const signedIn = await login(owner, a.owner.email);
+      const session = /^(__Host-tf_session=[^;]+)/.exec(setCookieHeader(signedIn))?.[1] ?? '';
+      const created = await supertest(url)
+        .post(`${API}/venues/${a.venueId}/devices/pairings`)
+        .set({ Origin: ORIGIN, Cookie: session })
+        .send({ name: 'Kuhinja' });
+      expect(created.status).toBe(201);
+      expect(created.body.url as string).toMatch(new RegExp(`^${ORIGIN}/pair#token=`));
+      const token = (created.body.url as string).split('#token=')[1];
+      const paired = await supertest(url)
+        .post(`${API}/devices/pair`)
+        .set({ Origin: ORIGIN })
+        .send({ token });
+      expect(paired.status).toBe(204);
+      const header = setCookieHeader(paired);
+      expect(header).toMatch(/^__Host-tf_device=[A-Za-z0-9_-]{43};/);
+      expect(header).toContain('Secure');
+      expect(header).toContain('HttpOnly');
+      expect(header).toContain('SameSite=Lax');
+      expect(header).toContain('Path=/');
+      expect(header).not.toContain('Domain=');
+      const value = /^__Host-tf_device=([^;]+)/.exec(header)?.[1] ?? '';
+      const me = (cookie: string) => supertest(url).get(`${API}/devices/me`).set('Cookie', cookie);
+      expect((await me(`__Host-tf_device=${value}`)).status).toBe(200);
+      expect((await me(`tf_device=${value}`)).status).toBe(401);
+      // Never a staff session: the device's cookie opens no staff route.
+      const staff = await supertest(url)
+        .get(`${API}/auth/me`)
+        .set('Cookie', `__Host-tf_device=${value}`);
+      expect(staff.status).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+});

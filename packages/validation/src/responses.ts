@@ -204,6 +204,11 @@ export const kitchenOrderViewSchema = staffOrderViewSchema
   .extend({ acceptedAt: isoDateTime.nullable() })
   .strict();
 
+/** The kitchen screen's step (A-205 phase 2e): the order as the screen shows it. */
+export const kitchenOrderChangeSchema = z
+  .object({ changed: z.boolean(), order: kitchenOrderViewSchema })
+  .strict();
+
 /** The kitchen screen: every unfinished kitchen order, the oldest acceptance first. */
 export const kitchenOrderListSchema = z.object({ items: z.array(kitchenOrderViewSchema) }).strict();
 

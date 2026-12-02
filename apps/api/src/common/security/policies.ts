@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { AppError } from '../errors/app-error.ts';
 import type { VenueActor } from './staff-access.ts';
 import {
+  type DevicePrincipal,
   type GuestPrincipal,
   type RequestMeta,
   type SessionContext,
@@ -19,6 +20,12 @@ import {
  *   @PlatformAdminOnly()       signed-in platform administrator
  *   @RequirePermission(p)      active member of :venueId holding permission p
  *   @GuestOnly()               anonymous guest with a valid guest session cookie
+ *   @DeviceOnly()              a paired kitchen device (A-205 phase 2e)
+ *
+ * and a @RequirePermission route may add @AllowDevice(): a paired device of
+ * :venueId gets in too, for a permission of DEVICE_PERMISSIONS only. A device
+ * reaches no other route: it has no staff session, so everything else answers
+ * it as it answers no session (401).
  *
  * A route without a policy answers 403 and logs an error, and the test suite
  * fails for it (test/rbac.test.ts).
@@ -28,12 +35,14 @@ export type Policy =
   | { readonly kind: 'authenticated' }
   | { readonly kind: 'platform_admin' }
   | { readonly kind: 'permission'; readonly permission: Permission }
-  | { readonly kind: 'guest' };
+  | { readonly kind: 'guest' }
+  | { readonly kind: 'device' };
 
 export const POLICY_KEY = 'tableflow:policy';
 export const ALLOW_PENDING_MFA_KEY = 'tableflow:allowPendingMfa';
 export const SKIP_ORIGIN_CHECK_KEY = 'tableflow:skipOriginCheck';
 export const OPTIONAL_GUEST_KEY = 'tableflow:optionalGuest';
+export const ALLOW_DEVICE_KEY = 'tableflow:allowDevice';
 
 export const Public = () => SetMetadata(POLICY_KEY, { kind: 'public' } satisfies Policy);
 export const Authenticated = () =>
@@ -49,6 +58,16 @@ export const RequirePermission = (permission: Permission) =>
  * and a guest cookie opens no staff route.
  */
 export const GuestOnly = () => SetMetadata(POLICY_KEY, { kind: 'guest' } satisfies Policy);
+
+/** The device's own routes (who am I): a paired device's cookie, nothing else. */
+export const DeviceOnly = () => SetMetadata(POLICY_KEY, { kind: 'device' } satisfies Policy);
+
+/**
+ * A @RequirePermission route that a paired kitchen device of :venueId may use
+ * too (A-205 phase 2e): the kitchen screen, its steps and the catch-up.
+ * Deny by default: a route without it answers a device 401.
+ */
+export const AllowDevice = () => SetMetadata(ALLOW_DEVICE_KEY, true);
 
 /**
  * For a @Public route that wants to know about an existing guest session
@@ -133,5 +152,29 @@ export const Meta = createParamDecorator(
     const meta = requestState(request(context)).meta;
     if (meta === undefined) throw new Error('Request meta is missing: SessionGuard did not run');
     return meta;
+  },
+);
+
+/** The device. Only on @DeviceOnly routes, or @AllowDevice routes the device was let into. */
+export const CurrentDevice = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): DevicePrincipal => {
+    const state = requestState(request(context));
+    const device = state.deviceActor ?? state.device;
+    if (device === undefined) throw new AppError('UNAUTHENTICATED');
+    return device;
+  },
+);
+
+/** Who reads or works the kitchen screen: a member, or a paired device (A-205 phase 2e). */
+export type KitchenActor =
+  | { readonly kind: 'staff'; readonly principal: StaffPrincipal }
+  | { readonly kind: 'device'; readonly device: DevicePrincipal };
+
+export const CurrentKitchenActor = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): KitchenActor => {
+    const state = requestState(request(context));
+    if (state.principal !== undefined) return { kind: 'staff', principal: state.principal };
+    if (state.deviceActor !== undefined) return { kind: 'device', device: state.deviceActor };
+    throw new AppError('FORBIDDEN');
   },
 );
