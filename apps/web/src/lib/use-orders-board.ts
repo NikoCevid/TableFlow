@@ -251,9 +251,8 @@ export function useOrdersBoard(
     async (request: Promise<TransitionResult>, order: StaffOrder) => {
       try {
         const result = await request;
-        // The answer is the whole order; the kitchen shows its own view of it.
-        if (screen === 'kitchen') await syncRef.current?.refetch(order.id);
-        else store.upsert(result.order);
+        // On the kitchen screen the answer is already the kitchen's view of it.
+        store.upsert(result.order);
         return result;
       } catch (error) {
         // Whatever happened, show the order as the server has it now.
@@ -261,24 +260,38 @@ export function useOrdersBoard(
         throw error;
       }
     },
-    [store, screen],
+    [store],
   );
 
   const transition = useCallback<OrdersBoard['transition']>(
     (order, to, cancel) =>
-      afterChange(
-        call(
-          api().POST('/api/v1/venues/{venueId}/orders/{orderId}/transitions', {
-            params: {
-              path: { venueId, orderId: order.id },
-              header: { 'If-Match': ifMatch(order.version) },
-            },
-            body: cancel === undefined ? { to } : { ...cancelTransitionBody(cancel), to },
-          }),
-        ),
-        order,
-      ),
-    [venueId, afterChange],
+      screen === 'kitchen'
+        ? afterChange(
+            call(
+              api().POST('/api/v1/venues/{venueId}/kitchen/orders/{orderId}/transitions', {
+                params: {
+                  path: { venueId, orderId: order.id },
+                  header: { 'If-Match': ifMatch(order.version) },
+                },
+                // The kitchen screen offers only its two steps.
+                body: { to: to as 'IN_PREPARATION' | 'READY' },
+              }),
+            ),
+            order,
+          )
+        : afterChange(
+            call(
+              api().POST('/api/v1/venues/{venueId}/orders/{orderId}/transitions', {
+                params: {
+                  path: { venueId, orderId: order.id },
+                  header: { 'If-Match': ifMatch(order.version) },
+                },
+                body: cancel === undefined ? { to } : { ...cancelTransitionBody(cancel), to },
+              }),
+            ),
+            order,
+          ),
+    [venueId, afterChange, screen],
   );
 
   const acknowledge = useCallback<OrdersBoard['acknowledge']>(

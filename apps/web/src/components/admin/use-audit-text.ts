@@ -10,7 +10,7 @@ import { actionParts } from '../../lib/admin/analytics.ts';
 export function useAuditText(): {
   readonly label: (action: string) => string;
   readonly who: (entry: {
-    readonly actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+    readonly actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM' | 'DEVICE';
     readonly actor: { readonly name: string } | null;
   }) => string;
 } {

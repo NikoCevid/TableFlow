@@ -2339,3 +2339,14 @@ fieldset.row-actions {
   outline: 3px solid var(--tf-warning-line);
   outline-offset: 2px;
 }
+
+/* A paired kitchen device (A-205 phase 2e). */
+.device-page {
+  max-width: 40rem;
+  margin: 0 auto;
+  display: grid;
+  gap: var(--tf-space-4);
+}
+.kitchen-device {
+  font-weight: 600;
+}

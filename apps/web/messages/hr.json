@@ -721,7 +721,8 @@
       "notesRedactTitle": "Obrisati napomene narudžbe #{number}?",
       "notesRedactBody": "Napomena gosta i napomene uz stavke trajno se brišu, na gostov zahtjev. To se ne može poništiti. Sve ostalo u narudžbi ostaje kako jest.",
       "notesRedactConfirm": "Obriši napomenu",
-      "notesRedactDone": "Napomene su obrisane."
+      "notesRedactDone": "Napomene su obrisane.",
+      "device": "kuhinjski uređaj"
     },
     "analytics": {
       "title": "Analitika",
@@ -783,7 +784,8 @@
         "STAFF": "zaposlenik",
         "GUEST": "gost",
         "SYSTEM": "sustav",
-        "PLATFORM": "platforma"
+        "PLATFORM": "platforma",
+        "DEVICE": "kuhinjski uređaj"
       },
       "formerMember": "bivši član",
       "families": {
@@ -801,7 +803,8 @@
         "auth": "Prijava",
         "floor_plan": "Tlocrt",
         "menu": "Meni",
-        "catalog": "Katalog"
+        "catalog": "Katalog",
+        "device": "Kuhinjski uređaji"
       },
       "verbs": {
         "created": "dodano",
@@ -856,9 +859,42 @@
         "feature_enabled": "uključena značajka",
         "feature_disabled": "isključena značajka",
         "type_changed": "promijenjen tip lokala",
-        "kitchen_step_outside": "kuhinjski korak mimo kuhinje"
+        "kitchen_step_outside": "kuhinjski korak mimo kuhinje",
+        "pairing_created": "izrađen link za uparivanje",
+        "paired": "uparen"
       },
       "platformActor": "Platforma ({name})"
+    },
+    "devices": {
+      "title": "Kuhinjski uređaji",
+      "intro": "Tablet u kuhinji radi bez osobnog računa: uparite ga jednokratnim linkom i vidjet će samo kuhinjski ekran ovog lokala. Izgubljeni ili zamijenjeni tablet odmah opozovite.",
+      "pair": "Upari kuhinjski tablet",
+      "pairTitle": "Upari kuhinjski tablet",
+      "pairIntro": "Dajte tabletu naziv po kojem ćete ga prepoznati na popisu. Dobit ćete jednokratni link i QR kod koji vrijede 10 minuta.",
+      "name": "Naziv",
+      "defaultName": "Kuhinja 1",
+      "nameRequired": "Upišite naziv tableta.",
+      "createLink": "Izradi link",
+      "none": "Nijedan tablet nije uparen.",
+      "station": "Stanica",
+      "stationKitchen": "Kuhinja",
+      "pairedBy": "Uparuje",
+      "someone": "Netko iz tima",
+      "lastSeen": "Zadnje viđen",
+      "notPaired": "Čeka uparivanje",
+      "actions": "Radnje",
+      "revoke": "Opozovi",
+      "revokeTitle": "Opozvati „{name}”?",
+      "revokeBody": "Tablet odmah gubi pristup kuhinjskom ekranu, i otvoren ekran se zatvara. Vlasnici i voditelji dobivaju sigurnosni e-mail. Za ponovno korištenje treba novo uparivanje.",
+      "revoked": "„{name}” je opozvan.",
+      "linkTitle": "Uparivanje: {name}",
+      "once": "Link i QR kod prikazuju se samo sada i vrijede jednom. Nakon zatvaranja ne mogu se ponovno vidjeti; po potrebi izradite novi.",
+      "linkIntro": "Na kuhinjskom tabletu skenirajte QR kod ili otvorite link. Tablet se upari i otvori kuhinjski ekran.",
+      "qrAlt": "QR kod za uparivanje tableta {name}",
+      "linkLabel": "Link",
+      "valid": "Vrijedi do {time}, može se iskoristiti jednom.",
+      "close": "Zatvori",
+      "done": "Gotovo"
     }
   },
   "account": {
@@ -1117,7 +1153,8 @@
         "feature_required_by": "Najprije isključite: {features}.",
         "open_orders": "Lokal sada ima narudžbe u tijeku. Ova se značajka može isključiti kad ih ne bude.",
         "feature_planned": "Ova značajka još nije gotova i ne može se uključiti."
-      }
+      },
+      "byPlatform": "uključujete ručno, nakon uparivanja kuhinjskog tableta"
     }
   },
   "floorPlan": {
@@ -1302,5 +1339,15 @@
     "noKitchen": "Ovaj lokal ne radi s kuhinjskim tokom. Narudžbe su na ploči.",
     "toBoard": "Na ploču",
     "done": "Narudžba #{number}: {status}"
+  },
+  "device": {
+    "pairTitle": "Uparivanje kuhinjskog tableta",
+    "pairing": "Uparujem tablet…",
+    "pairFailed": "Ovaj link nije valjan, već je iskorišten ili je istekao. Zatražite novi od vlasnika ili voditelja lokala.",
+    "noToken": "Otvorite link za uparivanje koji ste dobili u administraciji lokala.",
+    "notPairedTitle": "Tablet nije uparen",
+    "notPaired": "Ovaj tablet nije (više) uparen s lokalom. Vlasnik ili voditelj ga može ponovno upariti u administraciji, pod „Kuhinjski uređaji”.",
+    "ended": "Pristup ovog tableta je opozvan ili je istekao.",
+    "title": "{venue} · {name}"
   }
 }

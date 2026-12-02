@@ -82,18 +82,29 @@ export function KitchenScreenView({
       </main>
     );
   }
-  return <KitchenBoard venueId={venueId} venue={venue} me={me} title={title} />;
+  return (
+    <KitchenBoard
+      venueId={venueId}
+      timeZone={venue.timezone}
+      viewer={{ kind: 'staff', me }}
+      title={title}
+    />
+  );
 }
 
-function KitchenBoard({
+/** Who looks at the kitchen screen: a member, or a paired kitchen device (A-205 phase 2e). */
+export type KitchenViewer =
+  { readonly kind: 'staff'; readonly me: Me } | { readonly kind: 'device'; readonly name: string };
+
+export function KitchenBoard({
   venueId,
-  venue,
-  me,
+  timeZone: venueTimeZone,
+  viewer,
   title,
 }: {
   readonly venueId: string;
-  readonly venue: Venue;
-  readonly me: Me;
+  readonly timeZone: string;
+  readonly viewer: KitchenViewer;
   readonly title: string;
 }) {
   const t = useTranslations('kitchen');
@@ -101,18 +112,26 @@ function KitchenBoard({
   const errorText = useErrorText();
   const router = useRouter();
   const now = useNow(30_000);
-  const timeZone = venue.timezone || DEFAULT_TIME_ZONE;
+  const timeZone = venueTimeZone || DEFAULT_TIME_ZONE;
   // Anyone else who takes a kitchen step (OWNER, MANAGER) is marked outside the kitchen.
+  // A paired device IS the kitchen.
   const isKitchen =
-    me.memberships.find((membership) => membership.venueId === venueId)?.role === 'KITCHEN';
+    viewer.kind === 'device' ||
+    viewer.me.memberships.find((membership) => membership.venueId === venueId)?.role === 'KITCHEN';
   const wakeLock = useWakeLock(true);
   const sound = useRef<AlarmSound | null>(null);
   const [soundOn, setSoundOn] = useState(false);
   const [busyOrder, setBusyOrder] = useState<string | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
 
+  const device = viewer.kind === 'device';
   const onEnded = useCallback(
     (code: RealtimeEndCode) => {
+      // A device that was revoked or timed out: its own page says so.
+      if (device) {
+        router.replace(`${ROUTES.deviceKitchen}?ended=1`);
+        return;
+      }
       const here = ROUTES.kitchen(venueId);
       if (code === 'UNAUTHENTICATED' || code === 'SESSION_EXPIRED') {
         router.replace(withNext(ROUTES.login, here));
@@ -122,7 +141,7 @@ function KitchenBoard({
         router.replace(ROUTES.venuesAccessEnded);
       }
     },
-    [router, venueId],
+    [router, venueId, device],
   );
   const board = useOrdersBoard(venueId, onEnded, undefined, 'kitchen');
   const orders = board.orders as ReadonlyMap<string, KitchenOrder>;
@@ -221,7 +240,13 @@ function KitchenBoard({
             variant="ghost"
             onClick={board.refresh}
           />
-          <StaffAccount me={me} />
+          {viewer.kind === 'staff' ? (
+            <StaffAccount me={viewer.me} />
+          ) : (
+            <span className="kitchen-device" data-testid="kitchen-device">
+              {viewer.name}
+            </span>
+          )}
         </>
       }
     >

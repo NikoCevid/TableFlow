@@ -32,6 +32,9 @@ export const ROUTES = {
   platformVenue: (venueId: string) => `/platform/venues/${encodeURIComponent(venueId)}`,
   forgotPassword: '/forgot-password',
   orders: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/orders`,
+  /** A paired kitchen device's pages (A-205 phase 2e): consuming its link, and its screen. */
+  devicePair: '/pair',
+  deviceKitchen: '/kitchen',
   /** The kitchen screen (A-205 phase 2d). */
   kitchen: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/kitchen`,
   floorPlan: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/floor-plan`,

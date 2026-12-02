@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
 import { mayManageRole, useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { ConfirmDialog } from '../../../../../../components/admin/confirm-dialog.tsx';
+import { KitchenDevicesSection } from '../../../../../../components/admin/kitchen-devices-section.tsx';
 import {
   type ShownSetupLink,
   SetupLinkDialog,
@@ -254,6 +255,9 @@ export default function StaffPage() {
           </table>
         ) : null}
       </section>
+
+      {/* A-205 phase 2e: only where the venue works with a kitchen. */}
+      <KitchenDevicesSection />
 
       <StaffAction
         pending={pending}

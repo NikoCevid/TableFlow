@@ -337,6 +337,8 @@ function OrderDetail({
   const actorName = (entry: NonNullable<StaffOrder['history']>[number]) => {
     if (entry.actorType === 'GUEST') return to('guest');
     if (entry.actorType === 'SYSTEM') return to('system');
+    // A-205 phase 2e: a paired kitchen tablet.
+    if (entry.actorType === 'DEVICE') return to('device');
     return entry.actor?.name ?? to('system');
   };
 
