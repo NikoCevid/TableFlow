@@ -30,7 +30,11 @@ is GDPR-compliant because it is built this way.
 
 A note is free text: a guest can write anything into it, including personal
 data and health data (an allergy, GDPR Art. 9). It is shown only to staff of
-that venue and to the guest who wrote it. Under each note field the guest
+that venue (and, A-205 phase 2e, to the venue's paired kitchen tablet, for the
+orders with a line of its station: it shows those lines' notes and the
+order's note, where allergies are written) and to the guest who wrote it.
+A paired tablet is not a person: it has no e-mail, sees nothing else, and is
+revoked at once by the owner, a manager or the platform. Under each note field the guest
 reads "Za alergije se slobodno obratite i konobaru." (informs, does not
 forbid). Erasure on request: an owner or manager opens the order in the
 administration and chooses "Obriši napomenu" (API

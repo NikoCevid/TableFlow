@@ -167,8 +167,16 @@ or without network, and orders wait in "Prihvaćena" or "U pripremi".
 3. Every such step is marked in the order's history as **outside the
    kitchen** and audited (`order.kitchen_step_outside`, with who did it).
    The owner can read them all in "Zapisnik promjena".
-4. **Fix the tablet:** restart it, check the network, sign in again. Once it
-   works, the kitchen takes its steps again; nothing needs undoing.
+4. **Fix the tablet:** restart it, check the network. A paired kitchen
+   tablet (A-205 phase 2e) needs no sign-in: it opens the kitchen screen by
+   itself. Tap "Zvuk isključen — dodirnite za uključivanje". Once it works,
+   the kitchen takes its steps again; nothing needs undoing.
+   - **Lost, stolen or replaced:** the owner or a manager opens
+     "Zaposlenici" → "Kuhinjski uređaji" and chooses "Opozovi" at once
+     (the tablet loses access immediately; the managers get a security
+     e-mail). Then "Upari kuhinjski tablet" for the new one.
+   - Not used for 14 days, or 90 days after pairing, a tablet is signed out
+     by itself: pair it again.
 5. If it lasts more than one service, write it in the incident log (as the
    fallback above): when, how long, how many orders went outside the
    kitchen.
@@ -176,6 +184,18 @@ or without network, and orders wait in "Prihvaćena" or "U pripremi".
 An order not served two hours after it was made is marked **"Zastarjelo"**
 on the board. The manager serves it ("Posluženo") or cancels it with a
 reason, so that it does not hold its table.
+
+### A restaurant: setting up the kitchen (A-205 phase 2e)
+
+1. The platform turns on "Kuhinjski tok" and, if drinks are served from the
+   bar, "Stanice" for the restaurant (they are never on by themselves).
+2. The owner or a manager sets "Gdje se priprema" on the menu's categories
+   (Šank, Kuhinja), and on a product where it differs.
+3. In "Zaposlenici" → "Kuhinjski uređaji": "Upari kuhinjski tablet", with a
+   name ("Kuhinja 1"). On the kitchen tablet, scan the QR code (or open the
+   link) within 10 minutes: it opens the kitchen screen. The link works once.
+4. Tap the sound banner, place a test order with a dish, and take it through
+   "Počni" and "Spremno" while a waiter serves it.
 
 ## Stop criteria
 
