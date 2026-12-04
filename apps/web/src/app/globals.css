@@ -2186,3 +2186,25 @@ fieldset.row-actions {
   margin: 0 0 var(--tf-space-1);
   font-size: var(--tf-text-md);
 }
+/* While the sound is off: conspicuous and permanent, and the button that turns it on. */
+.sound-off-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-3);
+  width: 100%;
+  min-height: 3.25rem;
+  padding: var(--tf-space-3) var(--tf-space-4);
+  border: 2px solid var(--tf-warning-line);
+  border-radius: var(--tf-radius-lg);
+  background: var(--tf-warning-soft);
+  color: var(--tf-warning);
+  font: inherit;
+  font-size: var(--tf-text-lg);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.sound-off-banner:focus-visible {
+  outline: 3px solid var(--tf-warning-line);
+  outline-offset: 2px;
+}

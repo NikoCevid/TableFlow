@@ -219,7 +219,8 @@
       "tables": "Stolovi s narudžbom",
       "tablesHint": "na tlocrtu sada"
     },
-    "home": "Moji lokali"
+    "home": "Moji lokali",
+    "soundOffBanner": "Zvuk isključen — dodirnite za uključivanje"
   },
   "guest": {
     "landing": {

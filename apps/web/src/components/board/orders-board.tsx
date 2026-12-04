@@ -35,6 +35,7 @@ import { usePublishedPlans } from '../../lib/use-published-plans.ts';
 import type { RealtimeEndCode } from '../../lib/use-realtime-socket.ts';
 import { useWakeLock } from '../../lib/use-wake-lock.ts';
 import { useErrorText } from '../error-text.tsx';
+import { SoundOffBanner } from '../sound-off-banner.tsx';
 import { StaffAccount } from '../staff-shell.tsx';
 import { BoardPlan } from './board-plan.tsx';
 import { type CancelChoice, CancelDialog } from './cancel-dialog.tsx';
@@ -442,6 +443,7 @@ export function OrdersBoardView({
             {t('orderingPaused')}
           </Alert>
         ) : null}
+        <SoundOffBanner soundOn={soundOn} onTurnOn={() => void toggleSound()} />
         {board.connection === 'connected' ? null : (
           <Alert tone="warning" className="board-notice">
             {t(`connection.${board.connection}`)}
