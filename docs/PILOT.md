@@ -55,7 +55,7 @@ Every item is a yes, or the pilot does not start.
 The platform administrator does it in the **platform console** (README, "Adding
 a new venue"), with the owner present. Nobody types a password for anyone else.
 
-1. **Venue and owner**: "Dodaj lokal" → the type (Kafić/bar or Restoran) → the venue's data → the owner's e-mail.
+1. **Venue and owner**: "Dodaj kafić" → the venue's data → the owner's e-mail.
    The owner scans the QR code shown once (24 hours) on their phone and sets a
    password; a second factor is optional ("Moj račun"). Legal data (legal name,
    OIB) in the wizard or later in "Postavke".
@@ -134,6 +134,10 @@ second phone as the guest. Note the device, OS and browser version.
   operator watches the dashboards during opening hours.
 - Weeks 2–4: the whole venue, normal hours.
 - Weekly call with the owner: problems, wishes, what staff do differently.
+- **After every start or refresh of the waiters' board** on a tablet or a
+  phone: tap the banner "Zvuk isključen — dodirnite za uključivanje".
+  Browsers block sound until a tap; the banner stays until the sound really
+  runs, and a new order would otherwise come in silently.
 
 Watch (from metrics, no personal data):
 
@@ -144,34 +148,6 @@ Watch (from metrics, no personal data):
 | board disconnected (staff report, realtime refused) | rare and short; polling covers it                            |
 | fallback used                                       | count and reason every time (incident log)                   |
 | guest complaints about totals vs receipt            | zero; any one is investigated (menu price out of date?)      |
-
-### A restaurant: "kuhinjski tablet je pao" (A-205 phase 2)
-
-For a venue with the kitchen flow. The kitchen's tablet is off, frozen, lost
-or without network, and orders wait in "Prihvaćena" or "U pripremi".
-
-1. **Tell the kitchen by voice**; the kitchen keeps cooking from what the
-   waiters tell it.
-2. **The owner or the manager** (never a waiter: the board does not offer it
-   to them) opens the waiters' board on their own device. On a kitchen
-   order they take the kitchen's steps:
-   - "Počni pripremu (mimo kuhinje)" when the kitchen starts;
-   - "Spremno (mimo kuhinje)" when the dish is ready.
-
-   The waiter then serves it ("Posluženo") as usual.
-
-3. Every such step is marked in the order's history as **outside the
-   kitchen** and audited (`order.kitchen_step_outside`, with who did it).
-   The owner can read them all in "Zapisnik promjena".
-4. **Fix the tablet:** restart it, check the network, sign in again. Once it
-   works, the kitchen takes its steps again; nothing needs undoing.
-5. If it lasts more than one service, write it in the incident log (as the
-   fallback above): when, how long, how many orders went outside the
-   kitchen.
-
-An order not served two hours after it was made is marked **"Zastarjelo"**
-on the board. The manager serves it ("Posluženo") or cancels it with a
-reason, so that it does not hold its table.
 
 ## Stop criteria
 

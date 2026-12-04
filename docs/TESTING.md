@@ -101,11 +101,9 @@ These inline snapshots are **reviewed specifications**, not conveniences.
 Never update them with `-u` without a deliberate review:
 
 - the RBAC matrix (`packages/shared/src/permissions.test.ts`);
-- the venue profiles and features (A-205,
-  `packages/shared/src/venue-profiles.test.ts`);
-- one order through a café, A-182's flow as it was before venue types
-  (`apps/api/test/venue-type-regression.test.ts`; a restaurant must answer
-  the same while its features are planned);
+- one order through a café, A-182's flow
+  (`apps/api/test/order-flow-regression.test.ts`; the same snapshot passes
+  on 3ffcd9b, the last commit before A-205: A-208);
 - the order transition table (`packages/shared/src/order-state.test.ts`);
 - the runtime role's privilege matrix (`packages/database/test/rls.test.ts`);
 - the route table with each route's policy and rate limits
@@ -538,7 +536,7 @@ no mark on status change) are all caught.
   says. The first was checked against a mutant (the venue left out of the tag).
 - `apps/api/test/platform-admin-membership.test.ts` (A-195): a platform
   administrator becomes a member by no path (the owner's invitation, the staff
-  link, the first owner of "Dodaj lokal", accepting as a new or as the signed-in
+  link, the first owner of "Dodaj kafić", accepting as a new or as the signed-in
   account, "Nova prijava"); the refused acceptance leaves the invitation unused
   and one audit entry with no venue; the database refuses it from both sides
   (TF017), for the runtime role and the owner role, and never revives a

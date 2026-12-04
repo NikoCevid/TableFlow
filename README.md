@@ -154,27 +154,24 @@ Everything happens in the platform console; nobody types a password for anyone
 else, and the platform never sees the venue's orders (A-188 to A-190).
 
 1. Sign in as a **platform administrator** (with your second factor) and open
-   **Platforma → Dodaj lokal**.
-2. **Tip lokala** (A-205): Kafić/bar or Restoran. The type is a profile applied
-   once: its features and default settings. Restaurant features are "Uskoro"
-   (planned): until they are built a restaurant works like a café.
-3. **Podaci lokala**: name, city, address, legal name and OIB (only the name is
+   **Platforma → Dodaj kafić**.
+2. **Podaci lokala**: name, city, address, legal name and OIB (only the name is
    required; the rest can wait for the settings).
-4. **Prvi vlasnik**: the owner's e-mail, then "Dodaj lokal i prikaži link". The
+3. **Prvi vlasnik**: the owner's e-mail, then "Dodaj kafić i prikaži link". The
    venue now exists. A link and its QR code show **once** and last 24 hours:
    the owner scans it on their phone (or you send the link), sets a password and
    the second factor. With mail set up, tick "Pošalji i e-mailom" to mail it too.
-5. **Meni**: empty, or "Kopiraj iz drugog lokala" with or without prices and
+4. **Meni**: empty, or "Kopiraj iz drugog kafića" with or without prices and
    images. A copy is independent of its source; without prices everything is
    hidden at 0 until priced; nothing starts sold out.
-6. **Gotovo** → "Otvori radni prostor". Stopped half way? The venue is on the
+5. **Gotovo** → "Otvori radni prostor". Stopped half way? The venue is on the
    list; its overview says what is left.
-7. In the workspace: **Meni i cijene** (prices are edited right in the list),
+6. In the workspace: **Meni i cijene** (prices are edited right in the list),
    **Stolovi i QR**, **Tlocrt** (lay the room out, add its tables, "Zaključaj i
    objavi": tables made on the plan go live only now), **Osoblje i prijave** (add
    each waiter: their link and QR code show once; "Nova prijava" gives someone a
    new one and signs them out everywhere), **Postavke**.
-8. Print and place the QR codes, scan each one once, and do a round with real
+7. Print and place the QR codes, scan each one once, and do a round with real
    phones (docs/PILOT.md).
 
 `apps/web/e2e/onboarding-journey.spec.ts` runs exactly this, through to the first

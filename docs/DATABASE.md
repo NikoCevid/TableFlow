@@ -300,21 +300,6 @@ venue's version in the same transaction as the change. The migration gives every
 existing venue version 1; a venue opened later has no row (version 0) until its
 menu first changes.
 
-### Venue types and features (A-205 phase 1)
-
-`20261130120000_venue_types`:
-
-- `venues.venue_type` is `CAFE_BAR` | `RESTAURANT` (CHECK, default
-  `CAFE_BAR`, so every existing venue is a café).
-- `venue_features (venue_id, feature, enabled_at, enabled_by_user_id)` holds
-  one row per enabled feature; no row means off. `feature` is a CHECK
-  mirroring `VENUE_FEATURES` in `packages/shared`.
-- The runtime role only reads its venue's rows (RLS); the worker has
-  nothing. `platform_set_venue_type()` and `platform_set_venue_feature()`
-  (SECURITY DEFINER, platform administrators only, and only for the venue of
-  the transaction's context) are the only writers. No UPDATE privilege on
-  `venue_type`, so a venue's own staff cannot change it, even past the API.
-
 ### Security notifications (A-204)
 
 `20261124140000_security_notifications`: `security_notifications` (per user,
@@ -341,6 +326,20 @@ Only `redact_order_notes(order)` (runtime role, current venue) and
 `worker_redact_order_notes(days, batch)` (worker role) redact; both also take
 the notes out of the stored answer of the order's idempotency key.
 `20261124130000_cancel_reason_code_required` adds TF018.
+
+### Café only (A-208)
+
+`20261130120000_venue_types` and `20261201120000_kitchen_flow` (A-205,
+restaurants) stay as they were applied; `20261204120000_cafe_only` undoes
+them: it drops `venue_features`, `venues.venue_type`,
+`platform_set_venue_type()`, `platform_set_venue_feature()`,
+`orders.kitchen_flow` with its trigger, function and board index, and
+`order_status_history.outside_kitchen`. It refuses a database that has a
+kitchen order or a kitchen step outside the kitchen (TF002). The schema is
+then that of `20261125120000_security_notifications_cleanup`:
+`packages/database/test/cafe-only-drift.test.ts` compares the two, object by
+object (tables, columns, constraints, indexes, triggers, functions, types,
+policies, grants).
 
 ## Row Level Security
 

@@ -170,30 +170,6 @@ this venue's empty one as new rows (images as new files; without prices every
 price is 0 and every product hidden), in one transaction; the source never
 changes. 409 `menu_not_empty` or `same_venue`; 404 for an unknown source.
 
-**Type and features (A-205 phase 1).** `GET /venues/:venueId` also answers
-`venueType` (`CAFE_BAR` | `RESTAURANT`) and `features` (the enabled ones, in
-catalogue order). `POST /platform/venues` takes an optional `venueType` (a café
-when absent) and applies its profile once: features and default settings. Two
-routes under `venue.features`, a permission no role holds, so only the platform
-uses them (every role gets 403):
-
-- `PUT /venues/:venueId/features/:feature { enabled }` with **`If-Match`**:
-  200 venue, new `ETag`. An unknown feature is 404. 409 `CONFLICT` with
-  `reason`:
-  - `feature_requires` (`requires`): turning on a feature without one it
-    needs;
-  - `feature_required_by` (`required_by`): turning off one another needs;
-  - `open_orders`: turning off `kitchen_flow` or `stations` while the venue
-    has an order in play. No number is given.
-- `PUT /venues/:venueId/type { venueType, applyProfile? }` with **`If-Match`**:
-  the type alone changes the name only. With `applyProfile: true` the
-  features become the type's profile, all or nothing, under the rules above.
-  Settings are never rewritten.
-
-Each change is audited as `PLATFORM` (`venue.feature_enabled`,
-`venue.feature_disabled`, `venue.type_changed`) with the features before and
-after. Nothing reads a feature yet: every feature is planned.
-
 A platform administrator who is not a member may use the `/venues/:venueId`
 routes that set a venue up (A-188): those whose permission is in
 `PLATFORM_SETUP_PERMISSIONS` (venue data and settings, legal ones too; members
@@ -756,20 +732,6 @@ accepted in the last 15 minutes (A-182).
   (also for a step outside the flow);
   403 `FORBIDDEN` when the role may not do it. Asking for the state the order
   is already in is a no-op: 200 `changed: false`.
-- **The kitchen flow (A-205 phase 2).** Every order (staff and guest views)
-  carries `flow`, fixed when the order is made:
-  - `simple`: A-182, accept or cancel. Every order of a café is one.
-  - `kitchen`: the venue had `kitchen_flow`. The order goes Prihvaćeno → U
-    pripremi → Spremno → Posluženo.
-    - KITCHEN starts and finishes preparation.
-    - WAITER accepts, serves and cancels an order not started; never the
-      kitchen's steps (403).
-    - OWNER and MANAGER may take every step. A kitchen step taken by them
-      (the kitchen tablet is down) has `outsideKitchen: true` in the history
-      and an audit entry `order.kitchen_step_outside`.
-    - A kitchen order stays on the board (`board=true`) and in play until
-      served or cancelled.
-  - `allowedTransitions` follows the order's flow.
 - The first staff transition also records who saw the order first
   (`acknowledgedAt/By`).
 - **acknowledge** = "I have seen it" for an order the venue accepted by itself
