@@ -3161,6 +3161,30 @@ false`, set when the order is created and never changed (trigger, like
     - At one push per sub-phase, the month is a small fraction of today's
       45 pushes.
 
+  - **Correction (2026-12-04, A-210).** The per-push figures above are too
+    low. Measured over the green pushes to main since 2026-11-20:
+    - e2e takes **19–25 min** (the 15.1 median is older). That is the normal
+      state, not a cold cache: `9e0a4fd` 15.6, `3ffcd9b` 19.8, `c9f2cfd`
+      24.1, `7363474` 24.0.
+    - verify takes 8–11.5 min, Images about 9 (build) and about 7 (publish).
+    - **A push to main costs about 50–55 billed minutes** (CI about 37,
+      Images about 16, secret scan 1).
+    - **Dependabot was the largest consumer.** From 1 to 4 December it used
+      about 430 of about 484 minutes: 10 pull requests, each running the
+      full CI and Images (about 35 minutes a round), and every one red.
+    - **With A-210's settings, per month:**
+      - npm: one grouped pull request, with 1–3 rounds (a round again after
+        each rebase), so 35–105;
+      - github-actions: one grouped pull request, 35–55;
+      - docker (weekly, one at a time): 0–2 pull requests, 0–110;
+      - update jobs: about 10.
+      - So about **80–280 a month**, against about 2,900 at December's
+        first pace. Security updates, if enabled, come on top: about 35
+        per pull request.
+    - **The month at one push per sub-phase:** 10–15 pushes (550–800),
+      Monday scheduled Images and Load (about 56) and Dependabot (80–280),
+      so about **700–1,150**, under the Free plan's 2,000.
+
 - **A-207 engine.io and cross-spawn: two advisories, overrides and security
   floors** (2026-12-01, approved by the product owner).
   - **Found by:** Trivy (as in CI) on the images built for 2c, and
@@ -3395,6 +3419,40 @@ false`, set when the order is created and never changed (trigger, like
     (worker, web and ops passed before the change).
   - Remove the override once `socket.io` and `socket.io-client` require a
     fixed `ws` themselves. The floor stays.
+
+- **A-210 Dependabot: monthly, grouped, one pull request at a time**
+  (2026-12-04, decided by the product owner).
+  - **Why:** from 1 to 4 December Dependabot's pull requests used about 430
+    of about 484 Actions minutes (A-206, correction). Each pull request runs
+    the full CI and Images, and all 10 npm pull requests were red.
+  - **Done:**
+    - the 10 open npm pull requests (#9–#18) were closed unmerged, with a
+      note pointing here;
+    - `.github/dependabot.yml`:
+      - npm: monthly, every dependency in one group, at most one open pull
+        request;
+      - github-actions: monthly, one group;
+      - docker: still weekly (A-180), at most one open pull request.
+  - **Security updates** do not follow this file. They come from
+    Dependabot alerts, and only when the repository setting "Dependabot
+    security updates" is on (Settings > Advanced Security). On 2026-12-04
+    both Dependabot alerts and security updates were **off**.
+  - **ESLint out of memory on the lint group (#10).** On the CI runner, Node
+    runs out of heap at about 2 GB (log of run 47379633597, the same in
+    46833260958).
+    - `eslint .` on main needs about 1.8 GB of that 2 GB, so it is close to
+      the limit.
+    - The PR crosses the limit because of `typescript-eslint`. With 8.71.1
+      it passes under a 2 GB cap; with 8.72.2, 8.73.0 or 8.74.0 it runs out
+      of memory. 8.74 also fails with its new rule turned off.
+    - No upstream issue or release note mentions this.
+    - The PR would also fail lint without the memory problem: 13 errors from
+      `no-unsafe-class-instance-assignment`, new in `strictTypeChecked`
+      (8.73), and from `no-deprecated` on zod's `message`.
+    - Proposed (waiting for a decision): set
+      `NODE_OPTIONS=--max-old-space-size=3072` on the Lint step only. Locally
+      the PR then peaks at about 2.6 GB. Then fix the 13 errors in the next
+      grouped npm update.
 
 ### Configuration
 

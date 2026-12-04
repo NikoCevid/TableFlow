@@ -1,25 +1,31 @@
 version: 2
+# A-210: every Dependabot pull request runs the full CI and Images (about 35
+# billed minutes), so version updates come once a month, all in one group,
+# one pull request at a time. Security updates do not follow this schedule:
+# they come from Dependabot alerts and the repository setting "Dependabot
+# security updates" (Settings > Advanced Security), not from this file.
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 10
+      interval: monthly
+    open-pull-requests-limit: 1
     groups:
-      prisma:
-        patterns: ['prisma', '@prisma/*']
-      lint:
-        patterns: ['eslint', '@eslint/*', 'typescript-eslint', 'eslint-*', 'prettier']
-      test:
-        patterns: ['vitest', 'vite', 'fast-check']
+      npm:
+        patterns: ['*']
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ['*']
   - package-ecosystem: docker
     directory: /
     schedule:
+      # Weekly: a new Node base image carries Debian fixes (A-180).
       interval: weekly
+    open-pull-requests-limit: 1
     ignore:
       # The project pins Node 22 (engines); major upgrades are planned separately.
       - dependency-name: node
