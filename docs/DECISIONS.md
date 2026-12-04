@@ -3360,8 +3360,8 @@ false`, set when the order is created and never changed (trigger, like
     same inline snapshot on `3ffcd9b` (a worktree, the test copied in) and
     on the new `HEAD`; the run left the file unchanged.
   - `cafe-only-drift.test.ts` (no difference in any kind of object, and the
-    guard refuses a kitchen order), `schema-drift.test.ts`, and `prisma
-migrate diff --exit-code` ("No difference detected").
+    guard refuses a kitchen order), `schema-drift.test.ts`, and
+    `prisma migrate diff --exit-code` ("No difference detected").
   - `corepack pnpm check`: 127 files, 2,893 tests passed (2 skipped).
   - e2e, production build: 77 passed, 7 skipped (the opt-in redesign
     shots), the same at `3ffcd9b`. e2e, `next dev` (StrictMode): 77
