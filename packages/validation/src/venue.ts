@@ -1,4 +1,3 @@
-import { VENUE_FEATURES, VENUE_TYPES } from '@tableflow/shared';
 import { ACCEPTANCE_MODES } from '@tableflow/types';
 import { z } from 'zod';
 import {
@@ -89,32 +88,8 @@ export const createVenueSchema = z
     id: uuidSchema.optional(),
     /** Mail the owner's invitation too, when the e-mail is set up (A-189). */
     sendEmail: z.boolean().optional(),
-    /** The venue's type (A-205): its profile is applied once. A café when absent. */
-    venueType: z.enum(VENUE_TYPES).optional(),
   })
   .strict();
-
-/** A feature in a path (A-205): one of VENUE_FEATURES. */
-export const venueFeatureParamSchema = z.enum(VENUE_FEATURES);
-
-/** PUT /venues/:venueId/features/:feature, the platform only (A-205). */
-export const setVenueFeatureSchema = z
-  .object({ enabled: z.boolean(typeError('must_be_boolean')) })
-  .strict();
-export type SetVenueFeatureInput = z.infer<typeof setVenueFeatureSchema>;
-
-/**
- * PUT /venues/:venueId/type, the platform only (A-205). The type alone changes
- * its name and texts; `applyProfile` also makes the features the new type's
- * profile, under the same rules as turning each one on or off.
- */
-export const setVenueTypeSchema = z
-  .object({
-    venueType: z.enum(VENUE_TYPES),
-    applyProfile: z.boolean(typeError('must_be_boolean')).default(false),
-  })
-  .strict();
-export type SetVenueTypeInput = z.infer<typeof setVenueTypeSchema>;
 
 /** Copying another venue's menu into this one (A-190). */
 export const copyMenuSchema = z

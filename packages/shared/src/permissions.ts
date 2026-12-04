@@ -15,11 +15,6 @@ export const PERMISSIONS = [
   'venue.read',
   'venue.update',
   'venue.update_legal',
-  /**
-   * The venue's type and features (A-205). NO role holds it: only the platform
-   * (PLATFORM_SETUP_PERMISSIONS). The owner sees them, never changes them.
-   */
-  'venue.features',
   'member.read',
   'member.invite',
   'member.disable',
@@ -102,8 +97,6 @@ export const PLATFORM_SETUP_PERMISSIONS: readonly Permission[] = [
   'venue.read',
   'venue.update',
   'venue.update_legal',
-  // A-205: the platform's own; no role of a venue holds it.
-  'venue.features',
   'member.read',
   'member.invite',
   'member.disable',
@@ -150,29 +143,22 @@ export function canManageRole(actor: Role, target: Role): boolean {
 
 /**
  * May a staff member with `role` move an order from `from` to `to`?
- *   KITCHEN: only the kitchen's steps, CONFIRMED -> IN_PREPARATION and
- *            IN_PREPARATION -> READY;
- *   WAITER:  accepting, serving and cancelling an order not started; never
- *            the kitchen's steps (A-205 phase 2);
- *   MANAGER, OWNER: every valid transition (the kitchen's steps too, when the
- *            kitchen tablet is down: marked as outside the kitchen).
+ *   KITCHEN: only CONFIRMED -> IN_PREPARATION and IN_PREPARATION -> READY;
+ *   WAITER:  every valid transition except cancelling a started order;
+ *   MANAGER, OWNER: every valid transition.
  * Always false for transitions the state machine does not allow.
  */
 export function canRoleTransition(role: Role, from: OrderStatus, to: OrderStatus): boolean {
   if (!canTransition(from, to)) return false;
   if (!hasPermission(role, 'order.transition')) return false;
   if (requiresManagerApproval(from, to)) return hasPermission(role, 'order.cancel_started');
-  if (role === 'KITCHEN') return isKitchenStep(from, to);
-  if (role === 'WAITER') return !isKitchenStep(from, to);
+  if (role === 'KITCHEN') {
+    return (
+      (from === 'CONFIRMED' && to === 'IN_PREPARATION') ||
+      (from === 'IN_PREPARATION' && to === 'READY')
+    );
+  }
   return true;
-}
-
-/** The kitchen's own steps: starting and finishing preparation. */
-export function isKitchenStep(from: OrderStatus, to: OrderStatus): boolean {
-  return (
-    (from === 'CONFIRMED' && to === 'IN_PREPARATION') ||
-    (from === 'IN_PREPARATION' && to === 'READY')
-  );
 }
 
 /** Transitions `role` may perform from `from`. This is what the API returns to the client. */

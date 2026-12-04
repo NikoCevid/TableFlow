@@ -1,4 +1,4 @@
-import { PERMISSIONS, VENUE_FEATURES, VENUE_TYPES } from '@tableflow/shared';
+import { PERMISSIONS } from '@tableflow/shared';
 import {
   ACCEPTANCE_MODES,
   ACTOR_TYPES,
@@ -96,10 +96,6 @@ export const venueViewSchema = z
     guestSessionTtlMinutes: z.number().int(),
     unacknowledgedAlertSeconds: z.number().int(),
     orderingEnabled: z.boolean(),
-    /** A-205: the type names the venue; what it can do is `features`. */
-    venueType: z.enum(VENUE_TYPES),
-    /** Enabled features, in catalogue order. Planned ones have no effect yet. */
-    features: z.array(z.enum(VENUE_FEATURES)),
     version: z.number().int(),
     createdAt: isoDateTime,
     updatedAt: isoDateTime,
@@ -158,8 +154,6 @@ export const staffOrderViewSchema = z
     ),
     /** What the CURRENT user may do now. The server checks again on every change. */
     allowedTransitions: z.array(z.enum(ORDER_STATUSES)),
-    /** A-205 phase 2: the flow it was created with; `simple` is A-182. */
-    flow: z.enum(['simple', 'kitchen']),
     history: z
       .array(
         z
@@ -171,8 +165,6 @@ export const staffOrderViewSchema = z
             reason: z.string().nullable(),
             reasonCode: z.enum(CANCEL_REASON_CODES).nullable(),
             createdAt: isoDateTime,
-            /** A kitchen step taken from the board by an OWNER or MANAGER. */
-            outsideKitchen: z.boolean(),
           })
           .strict(),
       )
@@ -309,8 +301,6 @@ export const guestOrderViewSchema = z
         })
         .strict(),
     ),
-    /** A-205 phase 2: `kitchen` shows the kitchen's steps; `simple` is A-182. */
-    flow: z.enum(['simple', 'kitchen']),
   })
   .strict();
 

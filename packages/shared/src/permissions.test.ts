@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { canTransition } from './order-state.ts';
 import {
   PERMISSIONS,
-  PLATFORM_SETUP_PERMISSIONS,
   allowedTransitionsForRole,
   canManageRole,
   canRoleTransition,
@@ -44,7 +43,6 @@ describe('RBAC matrix', () => {
         "qr.manage": "OWNER MANAGER - -",
         "table.read": "OWNER MANAGER WAITER KITCHEN",
         "table.write": "OWNER MANAGER - -",
-        "venue.features": "- - - -",
         "venue.read": "OWNER MANAGER WAITER KITCHEN",
         "venue.update": "OWNER MANAGER - -",
         "venue.update_legal": "OWNER - - -",
@@ -56,13 +54,8 @@ describe('RBAC matrix', () => {
     expect(new Set(PERMISSIONS).size).toBe(PERMISSIONS.length);
   });
 
-  it("OWNER holds every permission but the platform's own (A-205)", () => {
-    expect(permissionsFor('OWNER')).toEqual(PERMISSIONS.filter((p) => p !== 'venue.features'));
-  });
-
-  it('venue.features: no role holds it, only the platform (A-205)', () => {
-    expect(ROLES.filter((role) => hasPermission(role, 'venue.features'))).toEqual([]);
-    expect(PLATFORM_SETUP_PERMISSIONS).toContain('venue.features');
+  it('OWNER holds every permission', () => {
+    expect(permissionsFor('OWNER')).toEqual(PERMISSIONS);
   });
 
   it('roles are strictly nested: KITCHEN = WAITER < MANAGER < OWNER', () => {
@@ -170,7 +163,9 @@ describe('canRoleTransition()', () => {
         "WAITER": [
           "PENDING->CONFIRMED",
           "PENDING->CANCELLED",
+          "CONFIRMED->IN_PREPARATION",
           "CONFIRMED->CANCELLED",
+          "IN_PREPARATION->READY",
           "READY->DELIVERED",
         ],
       }

@@ -2,16 +2,10 @@ import { ORDER_STATUSES, ROLES } from '@tableflow/types';
 import { describe, expect, it } from 'vitest';
 import {
   ACCEPTED_VISIBLE_MINUTES,
-  KITCHEN_STALE_MINUTES,
   acceptedVisibleSince,
-  flowOf,
   flowTransitionsForRole,
   isFlowTransition,
   isOnBoard,
-  isOutsideKitchen,
-  isStaleKitchenOrder,
-  isTransitionOfFlow,
-  transitionsForRole,
 } from './order-flow.ts';
 import { canTransition } from './order-state.ts';
 import { canRoleTransition } from './permissions.ts';
@@ -107,112 +101,5 @@ describe('the board', () => {
         now,
       ),
     ).toBe(true);
-  });
-});
-
-describe('the kitchen flow (A-205 phase 2)', () => {
-  it('a café order is A-182 exactly, whatever the helper', () => {
-    for (const role of ROLES) {
-      for (const from of ORDER_STATUSES) {
-        expect(transitionsForRole(role, 'simple', from)).toEqual(
-          flowTransitionsForRole(role, from),
-        );
-        for (const to of ORDER_STATUSES) {
-          expect(isTransitionOfFlow('simple', from, to)).toBe(isFlowTransition(from, to));
-        }
-      }
-    }
-  });
-
-  it('a kitchen order has every step; who takes which', () => {
-    const table = Object.fromEntries(
-      ROLES.map((role) => [
-        role,
-        Object.fromEntries(
-          (['PENDING', 'CONFIRMED', 'IN_PREPARATION', 'READY'] as const).map((from) => [
-            from,
-            transitionsForRole(role, 'kitchen', from),
-          ]),
-        ),
-      ]),
-    );
-    expect(table).toEqual({
-      OWNER: {
-        PENDING: ['CONFIRMED', 'CANCELLED'],
-        CONFIRMED: ['IN_PREPARATION', 'CANCELLED'],
-        IN_PREPARATION: ['READY', 'CANCELLED'],
-        READY: ['DELIVERED', 'CANCELLED'],
-      },
-      MANAGER: {
-        PENDING: ['CONFIRMED', 'CANCELLED'],
-        CONFIRMED: ['IN_PREPARATION', 'CANCELLED'],
-        IN_PREPARATION: ['READY', 'CANCELLED'],
-        READY: ['DELIVERED', 'CANCELLED'],
-      },
-      WAITER: {
-        PENDING: ['CONFIRMED', 'CANCELLED'],
-        CONFIRMED: ['CANCELLED'],
-        IN_PREPARATION: [],
-        READY: ['DELIVERED'],
-      },
-      KITCHEN: {
-        PENDING: [],
-        CONFIRMED: ['IN_PREPARATION'],
-        IN_PREPARATION: ['READY'],
-        READY: [],
-      },
-    });
-    for (const from of ORDER_STATUSES) {
-      for (const to of ORDER_STATUSES) {
-        expect(isTransitionOfFlow('kitchen', from, to)).toBe(canTransition(from, to));
-      }
-    }
-  });
-
-  it('a kitchen step by an OWNER or MANAGER is outside the kitchen; by the kitchen it is not', () => {
-    expect(isOutsideKitchen('MANAGER', 'CONFIRMED', 'IN_PREPARATION')).toBe(true);
-    expect(isOutsideKitchen('OWNER', 'IN_PREPARATION', 'READY')).toBe(true);
-    expect(isOutsideKitchen('KITCHEN', 'CONFIRMED', 'IN_PREPARATION')).toBe(false);
-    expect(isOutsideKitchen('MANAGER', 'READY', 'DELIVERED')).toBe(false);
-    expect(isOutsideKitchen('MANAGER', 'PENDING', 'CONFIRMED')).toBe(false);
-  });
-
-  it('flowOf names the snapshot', () => {
-    expect(flowOf({ kitchenFlow: false })).toBe('simple');
-    expect(flowOf({ kitchenFlow: true })).toBe('kitchen');
-  });
-
-  it('a kitchen order stays on the board until served or cancelled', () => {
-    const now = new Date('2026-12-01T20:00:00Z');
-    const old = new Date(now.getTime() - 3 * 60 * 60_000);
-    const order = (status: 'CONFIRMED' | 'READY' | 'DELIVERED', kitchenFlow: boolean) => ({
-      status,
-      acknowledgedAt: old,
-      updatedAt: old,
-      kitchenFlow,
-    });
-    expect(isOnBoard(order('CONFIRMED', true), now)).toBe(true);
-    expect(isOnBoard(order('READY', true), now)).toBe(true);
-    expect(isOnBoard(order('DELIVERED', true), now)).toBe(false);
-    // The café's order, accepted three hours ago: gone, as A-182 says.
-    expect(isOnBoard(order('CONFIRMED', false), now)).toBe(false);
-  });
-
-  it('"zastarjelo": a kitchen order not served after two hours', () => {
-    const now = new Date('2026-12-01T20:00:00Z');
-    const at = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
-    expect(KITCHEN_STALE_MINUTES).toBe(120);
-    const kitchen = (status: 'CONFIRMED' | 'READY' | 'DELIVERED' | 'PENDING', minutes: number) => ({
-      status,
-      kitchenFlow: true,
-      createdAt: at(minutes),
-    });
-    expect(isStaleKitchenOrder(kitchen('READY', 121), now)).toBe(true);
-    expect(isStaleKitchenOrder(kitchen('READY', 119), now)).toBe(false);
-    expect(isStaleKitchenOrder(kitchen('DELIVERED', 300), now)).toBe(false);
-    expect(isStaleKitchenOrder(kitchen('PENDING', 300), now)).toBe(false);
-    expect(
-      isStaleKitchenOrder({ status: 'CONFIRMED', kitchenFlow: false, createdAt: at(300) }, now),
-    ).toBe(false);
   });
 });
