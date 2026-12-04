@@ -3536,6 +3536,25 @@ false`, set when the order is created and never changed (trigger, like
     - `/root.key` and path tricks returned 404.
     - The test on the real tablet and phone is the product owner's
       (docs/PILOT.md, "Test u lokalnoj mreži").
+  - **Addendum (2026-12-04): the home router isolates Wi-Fi clients.** A
+    phone could not reach the computer at all, not even a plain HTTP server
+    with the firewall off. The test therefore moves to the Windows Mobile
+    hotspot, at 192.168.137.1/24 on its Wi-Fi Direct adapter
+    ("Lokalna veza* 2"). That adapter has **no** network profile, so the
+    firewall treats it as Public.
+    - The address rules already accepted it (192.168.0.0/16). Tests now
+      cover the hotspot adapter as a candidate and every private range.
+    - The firewall rule the script prints is now built from the address's
+      real interface, prefix and profile (`Get-NetIPAddress`,
+      `Get-NetConnectionProfile`; Public when there is none). It is limited
+      to that address, that interface and its subnet, and named
+      `TableFlow demo LAN <address>`. It never covers every profile or every
+      address (`firewallCommands`, tested).
+    - **The CA stays the same.** Caddy keeps it in its volume and signs a
+      new certificate for the new address. Checked: the same root
+      (SHA-256 8F:4A:…:45:7A), SAN `IP Address:192.168.137.1`, and the
+      browser smoke test passed on the hotspot address.
+    - docs/PILOT.md, section 2a, has the hotspot steps.
 
 ### Configuration
 

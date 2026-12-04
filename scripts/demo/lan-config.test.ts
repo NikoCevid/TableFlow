@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LAN_PORT,
+  firewallCommands,
+  ipv4Subnet,
   lanCandidates,
   lanConfig,
   lanIpProblem,
@@ -115,6 +117,80 @@ describe('finding the address', () => {
     expect(
       lanCandidates({ en0: [{ address: '192.168.5.5', family: 4, internal: false }] }),
     ).toEqual([{ name: 'en0', address: '192.168.5.5' }]);
+  });
+});
+
+describe('Windows Mobile hotspot (router with client isolation)', () => {
+  /** The hotspot's Wi-Fi Direct adapter next to the home Wi-Fi. */
+  const withHotspot: NetworkInterfaces = {
+    ...laptop,
+    'Lokalna veza* 2': [nic('192.168.137.1')],
+  };
+
+  it('accepts the hotspot address and every private range', () => {
+    for (const ip of ['192.168.137.1', '192.168.0.1', '10.20.30.40', '172.16.5.1', '172.31.0.1']) {
+      expect(lanIpProblem(ip), ip).toBeUndefined();
+    }
+    expect(lanConfig('192.168.137.1').origin).toBe('https://192.168.137.1:8443');
+  });
+
+  it('the hotspot adapter is a real candidate; with the home Wi-Fi too, the person chooses', () => {
+    expect(lanCandidates(withHotspot)).toEqual([
+      { name: 'Wi-Fi', address: '192.168.1.11' },
+      { name: 'Lokalna veza* 2', address: '192.168.137.1' },
+    ]);
+    expect(() => pickLanIp(withHotspot, undefined)).toThrow(/192.168.137.1/);
+    expect(pickLanIp(withHotspot, '192.168.137.1')).toBe('192.168.137.1');
+  });
+
+  it('subnets', () => {
+    expect(ipv4Subnet('192.168.137.1', 24)).toBe('192.168.137.0/24');
+    expect(ipv4Subnet('10.1.2.3', 8)).toBe('10.0.0.0/8');
+    expect(ipv4Subnet('172.20.5.9', 20)).toBe('172.20.0.0/20');
+    expect(() => ipv4Subnet('192.168.1.1', 0)).toThrow(/prefix length/);
+    expect(() => ipv4Subnet('192.168.1.1', 32)).toThrow(/prefix length/);
+  });
+
+  it('firewall: the adapter without a profile gets Public, limited to its address, interface and subnet', () => {
+    const fw = firewallCommands({
+      ip: '192.168.137.1',
+      port: 8443,
+      interfaceAlias: 'Lokalna veza* 2',
+      prefixLength: 24,
+      category: undefined,
+    });
+    expect(fw.profile).toBe('Public');
+    expect(fw.add).toBe(
+      'New-NetFirewallRule -DisplayName "TableFlow demo LAN 192.168.137.1" -Direction Inbound -Action Allow ' +
+        '-Protocol TCP -LocalPort 8443 -LocalAddress 192.168.137.1 -RemoteAddress 192.168.137.0/24 ' +
+        '-InterfaceAlias "Lokalna veza* 2" -Profile Public',
+    );
+    expect(fw.remove).toBe(
+      'Remove-NetFirewallRule -DisplayName "TableFlow demo LAN 192.168.137.1"',
+    );
+    // Never every profile nor every address.
+    expect(fw.add).not.toMatch(/-Profile (Any|Domain,Private,Public)|RemoteAddress Any|0.0.0.0/);
+  });
+
+  it('firewall: the home Wi-Fi keeps its Private profile', () => {
+    const fw = firewallCommands({
+      ip: '192.168.1.11',
+      port: 8443,
+      interfaceAlias: 'Wi-Fi',
+      prefixLength: 24,
+      category: 'Private',
+    });
+    expect(fw.add).toContain('-Profile Private');
+    expect(fw.add).toContain('-RemoteAddress 192.168.1.0/24');
+    expect(() =>
+      firewallCommands({
+        ip: '0.0.0.0',
+        port: 8443,
+        interfaceAlias: 'x',
+        prefixLength: 24,
+        category: 'Private',
+      }),
+    ).toThrow(/every network interface/);
   });
 });
 

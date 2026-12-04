@@ -185,22 +185,25 @@ Ako se LAN adresa promijeni (drugi Wi-Fi, DHCP), ponovno pokrenite
 
 ### 2. Windows vatrozid (PowerShell kao administrator)
 
-Port se otvara samo za **privatnu** mrežu, samo na LAN adresi računala i samo
-za uređaje iz iste podmreže.
+Skripta na kraju ispisuje **točno** pravilo za adresu koju koristi:
+
+- samo dolazni TCP na port 8443;
+- samo na toj adresi i tom mrežnom sučelju;
+- samo s uređaja iz iste podmreže;
+- samo za profil koji Windows stvarno primjenjuje na to sučelje.
+
+Pravilo se zove `TableFlow demo LAN <adresa>`. Kopirajte ga iz ispisa. Primjer
+za kućni Wi-Fi s profilom Private:
 
 ```powershell
-# Mreža mora biti "Private". Ako piše "Public", promijenite je (zapamtite to za kraj):
-Get-NetConnectionProfile
-Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Private
-
-# Otvori port 8443 (adresu uzmite iz ispisa skripte):
-New-NetFirewallRule -DisplayName "TableFlow demo LAN" -Direction Inbound -Protocol TCP `
-  -LocalPort 8443 -LocalAddress 192.168.1.11 -RemoteAddress LocalSubnet `
-  -Profile Private -Action Allow
-
-# Provjera:
-Get-NetFirewallRule -DisplayName "TableFlow demo LAN" | Get-NetFirewallPortFilter
+New-NetFirewallRule -DisplayName "TableFlow demo LAN 192.168.1.11" -Direction Inbound -Action Allow `
+  -Protocol TCP -LocalPort 8443 -LocalAddress 192.168.1.11 -RemoteAddress 192.168.1.0/24 `
+  -InterfaceAlias "Wi-Fi" -Profile Private
+Get-NetFirewallRule -DisplayName "TableFlow demo LAN 192.168.1.11" | Format-List DisplayName, Enabled, Profile, Direction, Action
 ```
+
+Nikad ne isključujte vatrozid i ne dodajte pravilo za sve profile i sve
+adrese.
 
 Docker Desktop pri instalaciji ponekad doda vlastita pravila. Pogledajte ih:
 
@@ -209,15 +212,65 @@ Get-NetFirewallRule -DisplayName "*Docker*" | Format-Table DisplayName, Enabled,
 ```
 
 Ako neko od njih dopušta ulaz i na profilu **Public**, demo bi bio dostupan i
-na javnoj mreži (kafić, hotel). Za vrijeme testa budite samo na kućnoj mreži.
+na javnoj mreži (kafić, hotel). Za vrijeme testa budite samo na kućnoj mreži
+ili na vlastitom hotspotu.
 
-**Poslije testa** zatvorite port:
+**Poslije testa** zatvorite port. Naredbu ispisuje i skripta:
 
 ```powershell
-Remove-NetFirewallRule -DisplayName "TableFlow demo LAN"
-# Samo ako ste mrežu mijenjali iz Public:
-Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Public
+Remove-NetFirewallRule -DisplayName "TableFlow demo LAN 192.168.1.11"
 ```
+
+### 2a. Ako kućni router izolira uređaje: Windows Mobile hotspot
+
+Neki routeri ne puštaju Wi-Fi uređaje da se vide međusobno (izolacija
+klijenata, "AP isolation"). Primjer su neki HT routeri. Znak je ovaj: s
+mobitela se ne otvara **ništa** na računalu, čak ni `python -m http.server` s
+isključenim vatrozidom. Tada se tablet i mobitel spajaju na **hotspot
+računala**, a ne na router. Internet nije potreban.
+
+1. Na računalu otvorite **Postavke → Mreža i internet → Mobilna pristupna
+   točka**. Uključite je, a pod "Svojstva" zapišite naziv mreže i lozinku.
+2. Na tabletu i mobitelu spojite se na tu mrežu.
+3. Na računalu, u PowerShellu, pronađite adresu hotspota. Obično je
+   `192.168.137.1`, na sučelju "Lokalna veza* N" (Microsoft Wi-Fi Direct
+   Virtual Adapter):
+
+   ```powershell
+   Get-NetIPAddress -AddressFamily IPv4 | Where-Object IPAddress -like '192.168.137.*'
+   Get-NetConnectionProfile
+   ```
+
+   Hotspot sučelje obično **nema** mrežni profil, pa se ne pojavljuje u
+   `Get-NetConnectionProfile`. Windows vatrozid na takvo sučelje primjenjuje
+   profil **Public**. Pravilo se zato ograničava na to sučelje, tu adresu i
+   podmrežu `192.168.137.0/24`.
+
+4. Pokrenite demo za tu adresu: `pnpm demo:down:lan`, zatim
+   `pnpm demo:up:lan --ip 192.168.137.1` (ili `start-lan.bat 192.168.137.1`).
+   Web se gradi za novu adresu.
+5. Pravilo vatrozida kopirajte iz ispisa skripte. Za hotspot ono izgleda
+   ovako:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "TableFlow demo LAN 192.168.137.1" -Direction Inbound -Action Allow `
+     -Protocol TCP -LocalPort 8443 -LocalAddress 192.168.137.1 -RemoteAddress 192.168.137.0/24 `
+     -InterfaceAlias "Lokalna veza* 2" -Profile Public
+   ```
+
+6. **CA certifikat ostaje isti.** Caddy ga čuva u volumenu i njime potpisuje
+   certifikat za novu adresu. Certifikat koji je već na uređajima vrijedi i
+   dalje; otisak u ispisu je isti.
+7. Prijava je na `https://192.168.137.1:8443/login`, a QR kodovi i poveznice
+   gostiju koriste tu adresu.
+
+Ako se hotspot ugasi i ponovno upali, adresa ili naziv sučelja mogu se
+promijeniti. Tada ponovite korake 3–5.
+
+Poslije testa:
+
+- ugasite hotspot;
+- uklonite pravilo: `Remove-NetFirewallRule -DisplayName "TableFlow demo LAN 192.168.137.1"`.
 
 ### 3. CA certifikat na tabletu i mobitelu
 
@@ -312,7 +365,8 @@ svaki korak ispunite stupce "Stvarno" i "Prošlo/palo".
 **Kraj testa:**
 
 1. `pnpm demo:down:lan`, ili dvoklik na `scripts/demo/stop-lan.bat`.
-2. Uklonite pravilo vatrozida (odjeljak 2).
+2. Uklonite pravila vatrozida (odjeljak 2, za hotspot 2a) i ugasite hotspot
+   ako ste ga koristili.
 3. Uklonite CA s tableta i mobitela (odjeljak 3).
 4. Upišite rezultate i otvorite zadatak za svaki korak koji je pao.
 

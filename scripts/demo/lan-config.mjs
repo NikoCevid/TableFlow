@@ -155,3 +155,53 @@ export function parseLanArgs(argv) {
   }
   return result;
 }
+
+/**
+ * The network of an address: `192.168.137.1` with prefix 24 is `192.168.137.0/24`.
+ * @param {string} ip
+ * @param {number} prefixLength
+ * @returns {string}
+ */
+export function ipv4Subnet(ip, prefixLength) {
+  const parts = octets(ip);
+  if (parts === undefined) throw new Error(`"${ip}" is not an IPv4 address`);
+  if (!Number.isInteger(prefixLength) || prefixLength < 8 || prefixLength > 30) {
+    throw new Error(`prefix length ${String(prefixLength)} must be from 8 to 30`);
+  }
+  const value = parts.reduce((acc, part) => acc * 256 + part, 0);
+  const size = 2 ** (32 - prefixLength);
+  const network = Math.floor(value / size) * size;
+  const bytes = [24, 16, 8, 0].map((shift) => Math.floor(network / 2 ** shift) % 256);
+  return `${bytes.join('.')}/${String(prefixLength)}`;
+}
+
+/**
+ * Windows firewall commands for the LAN demo: inbound TCP on the demo port,
+ * on this address and interface only, from its own subnet only, for the
+ * profile Windows really applies to that interface. An interface without a
+ * network profile (the Mobile hotspot's Wi-Fi Direct adapter) gets the Public
+ * profile. Never every profile, never every address.
+ * @param {{ ip: string; port: number; interfaceAlias: string; prefixLength: number; category: string | undefined }} options
+ *   category: NetworkCategory from Get-NetConnectionProfile (Private, Public,
+ *   DomainAuthenticated), or undefined when the interface has none
+ */
+export function firewallCommands(options) {
+  const { ip, port, interfaceAlias, prefixLength, category } = options;
+  const problem = lanIpProblem(ip);
+  if (problem !== undefined) throw new Error(problem);
+  const profile =
+    category === 'Private' ? 'Private' : category === 'DomainAuthenticated' ? 'Domain' : 'Public';
+  const name = `TableFlow demo LAN ${ip}`;
+  const quoted = (value) => `"${value.replaceAll('"', '')}"`;
+  return {
+    name,
+    profile,
+    add:
+      `New-NetFirewallRule -DisplayName ${quoted(name)} -Direction Inbound -Action Allow ` +
+      `-Protocol TCP -LocalPort ${String(lanPort(port))} -LocalAddress ${ip} ` +
+      `-RemoteAddress ${ipv4Subnet(ip, prefixLength)} -InterfaceAlias ${quoted(interfaceAlias)} ` +
+      `-Profile ${profile}`,
+    check: `Get-NetFirewallRule -DisplayName ${quoted(name)} | Format-List DisplayName, Enabled, Profile, Direction, Action`,
+    remove: `Remove-NetFirewallRule -DisplayName ${quoted(name)}`,
+  };
+}

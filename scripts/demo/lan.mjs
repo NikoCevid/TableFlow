@@ -16,7 +16,7 @@ import { request } from 'node:https';
 import { createRequire } from 'node:module';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { lanConfig, lanPort, parseLanArgs, pickLanIp } from './lan-config.mjs';
+import { firewallCommands, lanConfig, lanPort, parseLanArgs, pickLanIp } from './lan-config.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const composeScript = fileURLToPath(new URL('compose.mjs', import.meta.url));
@@ -119,6 +119,56 @@ function terminalQr(url) {
   }
 }
 
+/**
+ * On Windows: the interface, prefix and network profile of the address
+ * (Get-NetIPAddress, Get-NetConnectionProfile), for the firewall rule.
+ * @param {string} ip
+ * @returns {{ interfaceAlias: string; prefixLength: number; category: string | undefined } | undefined}
+ */
+function windowsInterface(ip) {
+  if (process.platform !== 'win32') return undefined;
+  const script =
+    `$a = Get-NetIPAddress -IPAddress '${ip}' -AddressFamily IPv4 -ErrorAction Stop; ` +
+    '$p = Get-NetConnectionProfile -InterfaceIndex $a.InterfaceIndex -ErrorAction SilentlyContinue; ' +
+    '"$($a.InterfaceAlias)|$($a.PrefixLength)|$($p.NetworkCategory)"';
+  const result = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', script],
+    {
+      encoding: 'utf8',
+    },
+  );
+  const [interfaceAlias, prefix, category] = (result.stdout ?? '').trim().split('|');
+  if (result.status !== 0 || !interfaceAlias || !prefix) return undefined;
+  return { interfaceAlias, prefixLength: Number(prefix), category: category || undefined };
+}
+
+/** @param {ReturnType<typeof lanConfig>} config */
+function firewallText(config) {
+  const nic = windowsInterface(config.ip);
+  if (nic === undefined) {
+    return [
+      ' 2. Firewall: allow inbound TCP ' +
+        String(config.port) +
+        ' on ' +
+        config.ip +
+        ' from its own subnet only (docs/PILOT.md).',
+    ];
+  }
+  const fw = firewallCommands({ ip: config.ip, port: config.port, ...nic });
+  return [
+    ` 2. Windows firewall (PowerShell as administrator). Interface "${nic.interfaceAlias}", ` +
+      (nic.category === undefined
+        ? 'no network profile: Windows applies Public'
+        : `profile ${nic.category}`) +
+      ', this address and its subnet only:',
+    `      ${fw.add}`,
+    `      ${fw.check}`,
+    '    and after the test:',
+    `      ${fw.remove}`,
+  ];
+}
+
 /** @param {ReturnType<typeof lanConfig>} config @param {X509Certificate} cert */
 async function printInfo(config, cert) {
   const { origin, ip, port } = config;
@@ -145,10 +195,7 @@ async function printInfo(config, cert) {
       `    SHA-256: ${cert.fingerprint256}`,
       `    Valid until: ${cert.validTo}`,
       '',
-      ' 2. Windows firewall (PowerShell as administrator, private network only):',
-      `      New-NetFirewallRule -DisplayName "TableFlow demo LAN" -Direction Inbound -Protocol TCP -LocalPort ${port} -LocalAddress ${ip} -RemoteAddress LocalSubnet -Profile Private -Action Allow`,
-      '    and after the test:',
-      '      Remove-NetFirewallRule -DisplayName "TableFlow demo LAN"',
+      ...firewallText(config),
       '',
       info,
       '',

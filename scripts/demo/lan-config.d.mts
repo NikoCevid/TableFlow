@@ -36,3 +36,13 @@ export declare function parseLanArgs(argv: readonly string[]): {
   ip: string | undefined;
   port: string | undefined;
 };
+
+export declare function ipv4Subnet(ip: string, prefixLength: number): string;
+
+export declare function firewallCommands(options: {
+  ip: string;
+  port: number;
+  interfaceAlias: string;
+  prefixLength: number;
+  category: string | undefined;
+}): { name: string; profile: string; add: string; check: string; remove: string };
