@@ -61,8 +61,6 @@ const TENANT_TABLES = [
   'floor_plan_revisions',
   'floor_plan_revision_tables',
   'menu_versions',
-  // A-205: the features a venue has (read only; written by the platform's functions).
-  'venue_features',
 ] as const;
 
 /** Belong to a user, not to a venue: scoped with user_id = app_user_id(). */
@@ -166,9 +164,6 @@ async function populate(f: VenueFixture): Promise<string> {
        VALUES ($1, $2, $3, $4)`,
       [f.venueId, revisionId, f.tableId, uuidv7()],
     );
-    await client.query(`INSERT INTO venue_features (venue_id, feature) VALUES ($1, 'allergens')`, [
-      f.venueId,
-    ]);
     await client.query('COMMIT');
     return orderId;
   } catch (error) {
@@ -808,7 +803,6 @@ describe('least privilege of the runtime role', () => {
           "user_sessions": "INSERT SELECT UPDATE",
           "users": "SELECT",
           "venue_event_counters": "INSERT SELECT UPDATE",
-          "venue_features": "SELECT",
           "venue_invitations": "INSERT SELECT UPDATE",
           "venue_members": "INSERT SELECT UPDATE",
           "venues": "SELECT",
@@ -876,9 +870,6 @@ describe('least privilege of the runtime role', () => {
       // A-189: a new login link for a member, with its fence.
       { name: 'platform_issue_login_link', ...A },
       { name: 'platform_list_venues', ...A },
-      // A-205: the venue's type and features, platform administrators only.
-      { name: 'platform_set_venue_feature', ...A },
-      { name: 'platform_set_venue_type', ...A },
       // A-188: the console's list, with table counts and whether a plan is published.
       { name: 'platform_venue_directory', ...A },
       // A-201 part 4: removes the notes of one order of the current venue, on request.
@@ -960,7 +951,6 @@ describe('least privilege of the runtime role', () => {
     'analytics_products',
     'floor_plans',
     'menu_versions',
-    'venue_features',
     ...AUTH_TABLES,
   ])('cannot DELETE from %s', async (table) => {
     expect(await asA(`DELETE FROM ${table}`)).toBe(PERMISSION_DENIED);
@@ -1154,7 +1144,6 @@ describe('least privilege of the runtime role', () => {
       'tf_order_item_notes_guard',
       'tf_order_transition_allowed',
       'tf_orders_before_update',
-      'tf_orders_kitchen_flow_fixed',
       'tf_prevent_group_change',
       'tf_prevent_mutation',
       'tf_prevent_unconsume',

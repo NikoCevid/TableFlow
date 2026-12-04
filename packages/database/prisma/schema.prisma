@@ -169,7 +169,6 @@ model User {
   mfaRecoveryCodes    MfaRecoveryCode[]
   passwordResetTokens PasswordResetToken[] @relation("ResetTokenUser")
   securityNotifications SecurityNotification[]
-  venueFeaturesEnabled VenueFeature[]
   floorPlanRevisions  FloorPlanRevision[]
   catalogCategories   CatalogCategory[]
   catalogImages       CatalogImage[]
@@ -208,9 +207,6 @@ model Venue {
   /// Stops QR ordering for the whole venue (operational fallback); tables have their own switch.
   /// Last column: added by migration 20261025130000 (column order follows the migrations).
   orderingEnabled            Boolean        @default(true) @map("ordering_enabled")
-  /// CAFE_BAR or RESTAURANT (A-205): the profile applied once at creation. Code checks
-  /// features (venue_features), never the type.
-  venueType                  String         @default("CAFE_BAR") @map("venue_type")
 
   members             VenueMember[]
   invitations         VenueInvitation[]
@@ -229,7 +225,6 @@ model Venue {
   analyticsHourly     AnalyticsHourly[]
   floorPlans          FloorPlan[]
   menuVersion         MenuVersion?
-  features            VenueFeature[]
 
   @@map("venues")
 }
@@ -700,8 +695,6 @@ model Order {
   notesRedactedAt      DateTime?   @map("notes_redacted_at") @db.Timestamptz(3)
   /// RETENTION or GUEST_REQUEST.
   notesRedactionReason String?     @map("notes_redaction_reason")
-  /// A-205 phase 2: the flow it was created with (the venue had `kitchen_flow`). Never changes.
-  kitchenFlow          Boolean     @default(false) @map("kitchen_flow")
 
   venue          Venue                @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   table          Table                @relation(fields: [venueId, tableId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -726,8 +719,6 @@ model Order {
   @@index([venueId, updatedAt], map: "orders_board_accepted_idx", where: raw("status = ANY (ARRAY['CONFIRMED'::order_status, 'IN_PREPARATION'::order_status, 'READY'::order_status])"))
   /// The note retention scan: orders that still have a note of their own.
   @@index([createdAt], map: "orders_guest_note_created_at_idx", where: raw("guest_note IS NOT NULL"))
-  /// The board's list: kitchen orders until served or cancelled (A-205 phase 2).
-  @@index([venueId, id], map: "orders_board_kitchen_idx", where: raw("kitchen_flow AND (status = ANY (ARRAY['CONFIRMED'::order_status, 'IN_PREPARATION'::order_status, 'READY'::order_status]))"))
   @@map("orders")
 }
 
@@ -826,8 +817,6 @@ model OrderStatusHistory {
   reason              String?
   createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   reasonCode          String?      @map("reason_code")
-  /// A kitchen step done by an OWNER or MANAGER from the board (A-205 phase 2).
-  outsideKitchen      Boolean      @default(false) @map("outside_kitchen")
 
   order             Order         @relation(fields: [venueId, orderId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   actorUser         User?         @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -1142,21 +1131,4 @@ model SecurityNotification {
   @@index([userId])
   @@index([occurredAt], map: "security_notifications_pending_idx", where: raw("sent_at IS NULL"))
   @@map("security_notifications")
-}
-
-/// One row per ENABLED feature of a venue (A-205); no row means off. Written
-/// only by the platform's functions.
-model VenueFeature {
-  venueId         String   @map("venue_id") @db.Uuid
-  /// kitchen_flow, stations, allergens or time_availability (VENUE_FEATURES).
-  feature         String
-  enabledAt       DateTime @default(now()) @map("enabled_at") @db.Timestamptz(3)
-  enabledByUserId String?  @map("enabled_by_user_id") @db.Uuid
-
-  venue     Venue @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  enabledBy User? @relation(fields: [enabledByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-
-  @@id([venueId, feature])
-  @@index([enabledByUserId])
-  @@map("venue_features")
 }

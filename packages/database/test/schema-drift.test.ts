@@ -108,7 +108,6 @@ describe('parser sanity', () => {
       'user_sessions',
       'users',
       'venue_event_counters',
-      'venue_features',
       'venue_invitations',
       'venue_members',
       'venues',
@@ -442,7 +441,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.indexes.map((index) => `${table.name}: ${describeIndex(index)}`))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(101);
+    expect(actual.length).toBe(99);
   });
 
   it('has exactly the modelled foreign keys: name, columns, target, actions', async () => {
@@ -508,7 +507,7 @@ describe('the migrated database matches schema.prisma', () => {
       .flatMap((table) => table.foreignKeys.map((key) => format(table.name, key)))
       .sort();
     expect(actual).toEqual(wanted);
-    expect(actual.length).toBe(62);
+    expect(actual.length).toBe(60);
   });
 
   it('there are no sequences: numbering uses counter tables, ids come from the application', async () => {
@@ -523,7 +522,7 @@ describe('the migrated database matches schema.prisma', () => {
     const tenantTables = expected.tables
       .filter((table) => table.columns.some((column) => column.name === 'venue_id'))
       .map((table) => table.name);
-    expect(tenantTables).toHaveLength(31);
+    expect(tenantTables).toHaveLength(30);
     const result = await db.owner.query<{ name: string }>(
       `SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity

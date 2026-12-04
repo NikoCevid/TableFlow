@@ -85,11 +85,22 @@ async function dropDatabase(admin: pg.Client, database: string): Promise<void> {
   await admin.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
 }
 
+export interface CreateTestDatabaseOptions {
+  /**
+   * Apply the migrations only up to this one (inclusive), by directory name:
+   * the schema as it was at that point (A-208's drift test).
+   */
+  readonly upTo?: string;
+}
+
 /**
  * Drops (if present) and creates `tableflow_test_<name>`, then applies every
- * migration. `name` must be unique per test file.
+ * migration (or those up to `options.upTo`). `name` must be unique per test file.
  */
-export async function createTestDatabase(name: string): Promise<TestDatabase> {
+export async function createTestDatabase(
+  name: string,
+  options: CreateTestDatabaseOptions = {},
+): Promise<TestDatabase> {
   if (!/^[a-z][a-z0-9_]{0,40}$/.test(name)) {
     throw new Error('Test database name must match /^[a-z][a-z0-9_]{0,40}$/');
   }
@@ -110,7 +121,13 @@ export async function createTestDatabase(name: string): Promise<TestDatabase> {
   const migrator = new pg.Client({ connectionString: ownerUrl });
   await migrator.connect();
   try {
-    for (const migration of readMigrations()) {
+    const all = readMigrations();
+    const { upTo } = options;
+    if (upTo !== undefined && !all.some((migration) => migration.name === upTo)) {
+      throw new Error(`No migration named ${upTo}`);
+    }
+    const migrations = upTo === undefined ? all : all.filter((migration) => migration.name <= upTo);
+    for (const migration of migrations) {
       try {
         await migrator.query('BEGIN');
         await migrator.query(migration.sql);
