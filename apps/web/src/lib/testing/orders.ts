@@ -27,7 +27,6 @@ export function order(overrides: Partial<StaffOrder> = {}): StaffOrder {
     updatedAt: '2026-10-10T18:00:00.000Z',
     items: [],
     allowedTransitions: ['CONFIRMED', 'CANCELLED'],
-    flow: 'simple',
     ...overrides,
   };
 }

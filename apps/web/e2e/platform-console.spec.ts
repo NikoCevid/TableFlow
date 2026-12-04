@@ -55,7 +55,7 @@ test('the console lists venues with tables and plans, and searches them by name'
 
   await page.getByLabel('Traži po nazivu').fill('nema-takvog');
   await page.getByRole('button', { name: 'Traži' }).click();
-  await expect(page.getByText('Nema lokala s tim nazivom.')).toBeVisible();
+  await expect(page.getByText('Nema kafića s tim nazivom.')).toBeVisible();
   await page.getByLabel('Traži po nazivu').fill('demo');
   await page.getByRole('button', { name: 'Traži' }).click();
   await expect(page.getByTestId('platform-venue')).toHaveCount(1);

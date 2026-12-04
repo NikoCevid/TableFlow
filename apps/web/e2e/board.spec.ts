@@ -1,24 +1,15 @@
-import { mkdirSync } from 'node:fs';
-import { type Page, expect, test } from '@playwright/test';
-import { WEB_ORIGIN } from './env.ts';
+import { expect, test } from '@playwright/test';
 import {
   Guest,
   alert,
   card,
   column,
   cuttableNetwork,
-  demoVenueId,
   expectAccessible,
   openBoardAsWaiter,
   query,
-  seed,
-  signIn,
   sql,
 } from './support.ts';
-
-const SCREENS = new URL('../../../docs/design/screens/', import.meta.url);
-mkdirSync(SCREENS, { recursive: true });
-const shot = (name: string) => new URL(name, SCREENS).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 
 test.describe('waiter board', () => {
   test('a guest order appears live; the waiter accepts it; the guest sees it', async ({ page }) => {
@@ -212,106 +203,6 @@ test.describe('waiter board', () => {
     } finally {
       await guest.dispose();
       await otherContext.close();
-    }
-  });
-});
-
-/** The demo venue's board as the signed-in member sees it, in the list view. */
-async function boardList(page: Page, venueId: string): Promise<void> {
-  await page.goto(`/venues/${venueId}/orders`);
-  await expect(page.getByRole('heading', { name: 'Narudžbe', level: 1 })).toBeVisible();
-  await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'connected');
-  const views = page.getByRole('group', { name: 'Prikaz' });
-  await expect(page.locator('[data-column="PENDING"]').or(views)).toBeVisible();
-  if ((await views.count()) > 0) await views.getByRole('button', { name: 'Popis' }).click();
-  await expect(page.locator('[data-column="PENDING"]')).toBeVisible();
-}
-
-test.describe('the kitchen flow (A-205 phase 2a)', () => {
-  test('the waiter accepts and serves; with the kitchen tablet down the manager takes the kitchen steps, marked', async ({
-    page,
-    browser,
-  }) => {
-    const venueId = await demoVenueId();
-    // The feature is planned: turned on in the database, for this test only.
-    await sql(
-      `INSERT INTO venue_features (venue_id, feature) VALUES ($1, 'kitchen_flow') ON CONFLICT DO NOTHING`,
-      [venueId],
-    );
-    const guest = await Guest.seat(2);
-    const managerContext = await browser.newContext({
-      baseURL: WEB_ORIGIN,
-      viewport: { width: 1280, height: 900 },
-      locale: 'hr-HR',
-      timezoneId: 'Europe/Zagreb',
-    });
-    const guestContext = await browser.newContext({
-      baseURL: WEB_ORIGIN,
-      viewport: { width: 390, height: 844 },
-      locale: 'hr-HR',
-      timezoneId: 'Europe/Zagreb',
-      storageState: await guest.api.storageState(),
-    });
-    try {
-      await openBoardAsWaiter(page);
-      const placed = await guest.order();
-      const order = card(page, placed.number);
-      await order.getByRole('button', { name: 'Prihvati' }).click();
-      await expect(order).toContainText('Prihvaćena');
-      // The waiter never takes the kitchen's steps.
-      await expect(order.locator('.order-actions').getByRole('button')).toHaveText(['Otkaži']);
-
-      // The kitchen tablet is down: the manager, from the board.
-      const manager = await managerContext.newPage();
-      await signIn(manager, seed.manager);
-      await expect(manager).not.toHaveURL(/\/login/);
-      await boardList(manager, venueId);
-      const managed = card(manager, placed.number);
-      await managed.getByRole('button', { name: 'Počni pripremu (mimo kuhinje)' }).click();
-      await expect(managed).toContainText('U pripremi');
-      await expect(managed.getByRole('button', { name: 'Spremno (mimo kuhinje)' })).toBeVisible();
-      await expectAccessible(manager);
-      await managed.screenshot({ path: shot('28-board-kitchen-order.png') });
-      await managed.getByRole('button', { name: 'Spremno (mimo kuhinje)' }).click();
-      await expect.poll(() => guest.status(placed.id)).toBe('READY');
-
-      // The guest sees where it is.
-      const guestPage = await guestContext.newPage();
-      await guestPage.goto(`/orders/${placed.id}`);
-      await expect(guestPage.getByTestId('guest-order-status')).toHaveText('Narudžba je spremna');
-      await expect(guestPage.getByTestId('guest-step-READY')).toHaveAttribute(
-        'aria-current',
-        'step',
-      );
-      await expect(guestPage.getByTestId('guest-step-DELIVERED')).toHaveAttribute(
-        'data-state',
-        'waiting',
-      );
-      await expectAccessible(guestPage);
-      await guestPage.screenshot({ path: shot('29-guest-kitchen-order.png'), fullPage: true });
-
-      // The waiter serves; live on their board.
-      await order.getByRole('button', { name: 'Posluženo' }).click();
-      await expect.poll(() => guest.status(placed.id)).toBe('DELIVERED');
-      const history = await query<{ to_status: string; outside_kitchen: boolean }>(
-        `SELECT to_status, outside_kitchen FROM order_status_history WHERE order_id = $1
-          ORDER BY created_at, id`,
-        [placed.id],
-      );
-      expect(history.map((row) => [row.to_status, row.outside_kitchen])).toEqual([
-        ['PENDING', false],
-        ['CONFIRMED', false],
-        ['IN_PREPARATION', true],
-        ['READY', true],
-        ['DELIVERED', false],
-      ]);
-    } finally {
-      await sql(`DELETE FROM venue_features WHERE venue_id = $1 AND feature = 'kitchen_flow'`, [
-        venueId,
-      ]);
-      await guest.dispose();
-      await managerContext.close();
-      await guestContext.close();
     }
   });
 });

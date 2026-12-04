@@ -5,7 +5,6 @@ import { Alert, Button, TextField } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
-import { VenueProfileSection } from '../../../../../../components/platform/venue-profile-section.tsx';
 import { useFieldError } from '../../../../../../components/admin/use-field-error.ts';
 import { useErrorText } from '../../../../../../components/error-text.tsx';
 import { type Venue, api, call, ifMatch } from '../../../../../../lib/api.ts';
@@ -24,7 +23,7 @@ import { ApiError } from '@tableflow/api-client';
 export default function SettingsPage() {
   const t = useTranslations();
   const errorText = useErrorText();
-  const { access, venueId } = useAdmin();
+  const { venueId } = useAdmin();
   const { state, reloaded } = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}', { params: { path: { venueId } } })),
     [venueId],
@@ -52,10 +51,6 @@ export default function SettingsPage() {
           reloaded={reloaded}
           onResult={setResult}
         />
-      ) : null}
-      {/* A-205: only the platform holds `venue.features`; a venue's own staff never see this. */}
-      {state.status === 'ready' && can(access, 'venue.features') ? (
-        <VenueProfileSection venue={state.value} reloaded={reloaded} />
       ) : null}
     </section>
   );

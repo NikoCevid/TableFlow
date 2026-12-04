@@ -17,7 +17,7 @@ export interface MenuCopyResult {
 }
 
 /**
- * "Kopiraj meni iz drugog lokala" (A-190): the source venue, with prices or
+ * "Kopiraj meni iz drugog kafića" (A-190): the source venue, with prices or
  * without (then every product starts hidden at 0), with images or without.
  * Only into an empty menu; the source never changes.
  */

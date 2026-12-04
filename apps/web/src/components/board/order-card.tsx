@@ -1,6 +1,6 @@
 'use client';
 
-import { isKitchenStep, isStaleKitchenOrder, isTerminal } from '@tableflow/shared';
+import { isTerminal } from '@tableflow/shared';
 import { Badge, Button, Icon } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -21,7 +21,6 @@ export function OrderCard({
   onAcknowledge,
   onSoldOut,
   compact = false,
-  kitchen = false,
 }: {
   readonly order: StaffOrder;
   readonly now: number;
@@ -35,12 +34,6 @@ export function OrderCard({
   readonly onSoldOut: (productId: string, name: string) => void;
   /** In a table's panel: the table is the panel's, the card is tighter. */
   readonly compact?: boolean;
-  /**
-   * The viewer is the kitchen (A-205 phase 2). Anyone else who may take a
-   * kitchen step (OWNER, MANAGER: the tablet is down) sees it marked as
-   * outside the kitchen.
-   */
-  readonly kitchen?: boolean;
 }) {
   const t = useTranslations('board');
   const tc = useTranslations('cancelReason');
@@ -55,10 +48,6 @@ export function OrderCard({
   const canAcknowledge =
     order.acknowledgedAt === null && order.status !== 'PENDING' && !isTerminal(order.status);
   const titleId = `order-${order.id}`;
-  const stale = isStaleKitchenOrder(
-    { status: order.status, kitchenFlow: order.flow === 'kitchen', createdAt: order.createdAt },
-    now,
-  );
 
   return (
     <article
@@ -80,17 +69,12 @@ export function OrderCard({
       <p className="meta">
         {displayTime(order.createdAt, timeZone)} ·{' '}
         {t('minutesAgo', { minutes: minutesSince(order.createdAt, now) })} ·{' '}
-        {t(`status.${boardStatus(order.status, order.flow)}`)}
+        {t(`status.${boardStatus(order.status)}`)}
       </p>
-      {unseen || order.escalatedAt !== null || stale ? (
+      {unseen || order.escalatedAt !== null ? (
         <p>
           {unseen ? <Badge tone="warning">{t('unseen')}</Badge> : null}{' '}
           {order.escalatedAt === null ? null : <Badge tone="danger">{t('escalated')}</Badge>}
-          {stale ? (
-            <Badge tone="warning">
-              <span data-testid="order-stale">{t('stale')}</span>
-            </Badge>
-          ) : null}
         </p>
       ) : null}
       {alarming ? <span className="tf-visually-hidden">{t('alarmCard')}</span> : null}
@@ -169,9 +153,7 @@ export function OrderCard({
               }}
             >
               {to === 'CONFIRMED' ? <Icon name="check" /> : null}
-              {!kitchen && isKitchenStep(order.status, to)
-                ? t('action.outsideKitchen', { action: t(`action.${to}`) })
-                : t(`action.${to}`)}
+              {t(`action.${to}`)}
             </Button>
           ))}
           {canAcknowledge ? (

@@ -2138,49 +2138,6 @@ fieldset.row-actions {
 .wizard {
   max-width: 48rem;
 }
-/* A-205: a venue's type (the wizard, the platform's settings) and its features. */
-.venue-type-choice {
-  align-items: flex-start;
-  padding-block: var(--tf-space-3);
-}
-.venue-type-choice input {
-  margin-top: 0.15rem;
-}
-.venue-type-choice__text {
-  display: grid;
-  gap: var(--tf-space-1);
-}
-.venue-type-choice__includes {
-  margin: 0;
-  padding-left: 1.1rem;
-  font-size: var(--tf-text-sm);
-  color: var(--tf-text-muted);
-}
-.venue-features {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.venue-feature {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--tf-space-3);
-  padding-block: var(--tf-space-2);
-  border-bottom: 1px solid var(--tf-border);
-}
-.venue-feature:last-child {
-  border-bottom: 0;
-}
-.venue-feature__text p {
-  margin: var(--tf-space-1) 0 0;
-}
-@media (max-width: 30rem) {
-  .venue-feature {
-    flex-direction: column;
-    align-items: stretch;
-  }
-}
 .wizard-steps {
   display: flex;
   flex-wrap: wrap;

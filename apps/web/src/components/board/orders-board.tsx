@@ -67,9 +67,6 @@ export function OrdersBoardView({
   const t = useTranslations('board');
   const errorText = useErrorText();
   const router = useRouter();
-  // A-205 phase 2: the kitchen's own steps are "outside the kitchen" for anyone else.
-  const isKitchen =
-    me.memberships.find((membership) => membership.venueId === venueId)?.role === 'KITCHEN';
   const now = useNow(1000);
   const [venue, setVenue] = useState<Venue | null>(null);
   const [venueError, setVenueError] = useState<unknown>(null);
@@ -266,7 +263,6 @@ export function OrdersBoardView({
         onCancel={setCancelling}
         onAcknowledge={acknowledge}
         onSoldOut={markSoldOut}
-        kitchen={isKitchen}
       />
     </li>
   );
