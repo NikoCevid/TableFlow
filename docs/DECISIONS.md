@@ -3377,6 +3377,25 @@ migrate diff --exit-code` ("No difference detected").
     invitation tokens, and the columns that move with their width). None
     shows a change of the café itself.
 
+- **A-209 ws: an advisory, an override and a security floor** (2026-12-04,
+  **approved by the product owner** before the push of A-208; found while A-208
+  was checked, not caused by it).
+  - **Found by:** Trivy (as in CI) on the api image, and
+    `pnpm audit --audit-level high`. Both refused; neither was bypassed.
+    - `ws` 8.21.3, **CVE-2026-140009** / GHSA-37g9-w4hg-h9qr (HIGH),
+      fixed in 8.23.0. It comes in through `socket.io-adapter`,
+      `@socket.io/redis-adapter`, `engine.io-client` and `socket.io-client`:
+      the realtime server and its client.
+  - **Change:** the pnpm override `ws@>=8.0.0 <8.23.0 → ^8.23.0`
+    (installed: 8.23.1, every copy) and `ws` in `deps:floors` (A-196) at
+    8.23.0, the pattern of A-207.
+  - **Checked:** `pnpm audit --audit-level high` finds nothing;
+    `deps:floors` passes; the realtime suites (`realtime`, `events`,
+    `realtime-e2e`, 32 tests) pass; Trivy passes on the rebuilt api image
+    (worker, web and ops passed before the change).
+  - Remove the override once `socket.io` and `socket.io-client` require a
+    fixed `ws` themselves. The floor stays.
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP

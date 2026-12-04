@@ -43,6 +43,11 @@ const FLOORS: readonly { name: string; floor: string; why: string }[] = [
     floor: '7.1.0',
     why: 'CVE-2026-137199 / GHSA-ghv9-86vm-4v8m, command injection (via eslint, prisma, A-207)',
   },
+  {
+    name: 'ws',
+    floor: '8.23.0',
+    why: 'CVE-2026-140009 / GHSA-37g9-w4hg-h9qr (via socket.io and socket.io-client, A-209)',
+  },
 ];
 
 const root = fileURLToPath(new URL('../', import.meta.url));
