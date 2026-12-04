@@ -20,7 +20,7 @@
 # The tag says what it is, the digest exactly which build of it. Every stage
 # starts from this one. It is a FROM line, not an ARG, so that Dependabot (docker,
 # weekly) can propose the next digest in a reviewed PR (A-168).
-FROM node:22.23.3-bookworm-slim@sha256:3ed98443660ff48413b5af19ecefce3b9d50845a901a43420d47cc63a9fddbe9 AS node-base
+FROM node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS node-base
 
 # ---- build: the whole workspace, installed from the lockfile -------------------
 FROM node-base AS build

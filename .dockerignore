@@ -31,3 +31,4 @@ docs/**
 apps/api/test/**
 apps/worker/test/**
 packages/*/test/**
+.github/dependabot.yml

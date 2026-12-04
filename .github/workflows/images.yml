@@ -20,6 +20,7 @@ on:
       - 'apps/api/test/**'
       - 'apps/worker/test/**'
       - 'packages/*/test/**'
+      - '.github/dependabot.yml'
   pull_request:
     paths-ignore:
       - 'docs/**'
@@ -27,6 +28,7 @@ on:
       - 'apps/api/test/**'
       - 'apps/worker/test/**'
       - 'packages/*/test/**'
+      - '.github/dependabot.yml'
   workflow_dispatch:
   # A-180 addendum: every Monday, the images are built and scanned again from
   # main WITHOUT pushing (the publish job runs on a push only). A new Debian or
@@ -166,10 +168,10 @@ jobs:
           done
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm

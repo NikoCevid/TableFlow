@@ -33,14 +33,15 @@ corepack pnpm check                      # floors, exceptions, lint, format, typ
 corepack pnpm --filter @tableflow/web e2e # production build
 ```
 
-Every push costs about 25 to 37 GitHub Actions minutes (A-206); CI is the
+Every push costs about 50 to 55 GitHub Actions minutes (A-206); CI is the
 second check, not the first. What a push runs:
 
-| Workflow                          | Runs on                             | Skipped when the push changes only                                                                                                           |
-| --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| CI: verify, e2e (all three modes) | push to main, pull request          | `docs/**`, `**/*.md`                                                                                                                         |
-| Secret scan                       | every push and pull request         | never                                                                                                                                        |
-| Images                            | push to main, pull request; Mondays | `docs/**`, `**/*.md`, `apps/{api,worker}/test/**`, `packages/*/test/**` (all in `.dockerignore`, checked by `scripts/images-filter.test.ts`) |
+| Workflow              | Runs on                             | Skipped when the push changes only                                                                                                                                     |
+| --------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI: verify            | push to main, pull request          | `docs/**`, `**/*.md`                                                                                                                                                   |
+| E2E (all three modes) | push to main, pull request          | `docs/**`, `**/*.md`, `.github/dependabot.yml` (A-210)                                                                                                                 |
+| Secret scan           | every push and pull request         | never                                                                                                                                                                  |
+| Images                | push to main, pull request; Mondays | `docs/**`, `**/*.md`, `apps/{api,worker}/test/**`, `packages/*/test/**`, `.github/dependabot.yml` (all in `.dockerignore`, checked by `scripts/images-filter.test.ts`) |
 
 **Never, without the product owner's explicit approval:**
 

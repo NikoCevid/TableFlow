@@ -3449,10 +3449,41 @@ false`, set when the order is created and never changed (trigger, like
     - The PR would also fail lint without the memory problem: 13 errors from
       `no-unsafe-class-instance-assignment`, new in `strictTypeChecked`
       (8.73), and from `no-deprecated` on zod's `message`.
-    - Proposed (waiting for a decision): set
-      `NODE_OPTIONS=--max-old-space-size=3072` on the Lint step only. Locally
-      the PR then peaks at about 2.6 GB. Then fix the 13 errors in the next
-      grouped npm update.
+    - Locally, with a 3 GB cap, the PR peaks at about 2.6 GB.
+  - **Decisions (product owner, 2026-12-04; approved and built):**
+    - **#19 and #8 applied by hand** in the next push, not merged on GitHub
+      (they close themselves once main has the changes). Each pin was
+      checked against its tag:
+      - `pnpm/action-setup` v6.1.1 `73e4699`;
+      - `actions/setup-node` v7.1.0 `949feb2`;
+      - `actions/upload-artifact` v7.0.2 `cf430e0`;
+      - `gitleaks/gitleaks-action` v3.0.0 `e0c47f4`;
+      - `node:22.23.5-bookworm-slim` digest `be979e5…` (registry index).
+      - The release notes between the old and new majors list Node 24
+        runtimes, automatic package-manager caching (the workflows already set
+        `cache: pnpm`), pnpm 11 support and an ESM rebuild. No input we use changed,
+        and the PR's CI was green.
+    - **#2 closed:** `actions/checkout` v7 is already on main.
+    - **Dependabot alerts:** the product owner turns them on. Security
+      updates stay **off** (minutes); `pnpm audit` and Trivy catch
+      vulnerabilities in CI.
+    - **ESLint:** `NODE_OPTIONS=--max-old-space-size=3072` on the Lint step
+      of `ci.yml` only. The 13 errors from `typescript-eslint` >= 8.73 are
+      fixed with the next grouped npm update. The local branch
+      `dependabot-lint-repro` was deleted.
+    - **`.github/dependabot.yml` runs verify only.** e2e moved from
+      `ci.yml` to its own workflow, `e2e.yml` (the same job), because a path
+      filter applies to a whole workflow. `e2e.yml` and `images.yml` ignore
+      `.github/dependabot.yml`, and `.dockerignore` lists it too, as
+      `scripts/images-filter.test.ts` requires.
+      - **Why this is safe:** only the Dependabot service reads that file.
+        No build, test, script or image reads it (`grep`), and `.github` is
+        already outside the Docker build context.
+      - The verify job still runs on that change and checks the file's
+        format.
+      - A push that changes that file together with anything else runs
+        everything, because `paths-ignore` skips only when every changed
+        file matches.
 
 ### Configuration
 

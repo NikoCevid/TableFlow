@@ -30,6 +30,7 @@ packages/
 infrastructure/postgres/init/   cluster roles for local development EXISTS
 docs/
 .github/workflows/ci.yml                                            EXISTS
+.github/workflows/e2e.yml                                           EXISTS
 ```
 
 Workspace packages export TypeScript sources (`main: ./src/index.ts`) and run
