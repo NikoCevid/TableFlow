@@ -75,7 +75,7 @@ interface SourceMenu {
 const json = (value: Prisma.JsonValue) => value as Prisma.InputJsonValue;
 
 /**
- * "Kopiraj meni iz drugog lokala" (A-190): a platform administrator copies
+ * "Kopiraj meni iz drugog kafića" (A-190): a platform administrator copies
  * another venue's categories, products, modifier groups and modifiers (and,
  * if asked, their prices and images) into a venue whose menu is empty.
  *

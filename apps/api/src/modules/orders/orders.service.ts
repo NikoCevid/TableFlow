@@ -5,10 +5,8 @@ import {
   allowedTransitions,
   canRoleTransition,
   canTransition,
-  flowOf,
-  isOutsideKitchen,
-  isTransitionOfFlow,
-  transitionsForRole,
+  flowTransitionsForRole,
+  isFlowTransition,
   requiresReasonText,
   uuidv7,
 } from '@tableflow/shared';
@@ -151,13 +149,6 @@ export class OrdersService {
               AND updated_at >= ${since}::timestamptz
               AND status IN ('CONFIRMED', 'IN_PREPARATION', 'READY')
             ORDER BY id DESC LIMIT ${take})
-          UNION
-          -- A-205 phase 2: kitchen orders until served or cancelled.
-          (SELECT id FROM orders
-            WHERE venue_id = ${venueId}::uuid AND id < ${cursor}::uuid
-              AND kitchen_flow
-              AND status IN ('CONFIRMED', 'IN_PREPARATION', 'READY')
-            ORDER BY id DESC LIMIT ${take})
         ) AS board
         ORDER BY id DESC LIMIT ${take}`;
       return tx.order.findMany({
@@ -202,11 +193,8 @@ export class OrdersService {
    *
    *  - already there: nothing happens (`changed: false`), whatever version was sent;
    *  - the version the editor saw is stale: 409 VERSION_CONFLICT;
-   *  - not a transition the state machine has, or not one of the order's
-   *    flow (A-182: accept or cancel; a kitchen order: every step):
-   *    409 INVALID_TRANSITION;
-   *  - a kitchen step by an OWNER or MANAGER (the kitchen tablet is down):
-   *    allowed, marked in the history as outside the kitchen and audited;
+   *  - not a transition the state machine has, or not one of the order flow
+   *    (accept or cancel): 409 INVALID_TRANSITION;
    *  - not one this member's CURRENT role may make: 403 FORBIDDEN;
    *  - cancelling without a reason code: 422 (A-201 contract);
    *  - cancelling an accepted order, or using the code OTHER, without the
@@ -229,17 +217,10 @@ export class OrdersService {
         const actor = { ...principal, role };
         const current = await tx.order.findFirst({
           where: { id: orderId, venueId: principal.venueId },
-          select: {
-            status: true,
-            version: true,
-            acknowledgedAt: true,
-            guestSessionId: true,
-            kitchenFlow: true,
-          },
+          select: { status: true, version: true, acknowledgedAt: true, guestSessionId: true },
         });
         if (current === null) throw new AppError('NOT_FOUND');
         const to = input.to;
-        const flow = flowOf(current);
         // A role that can never move an order there is refused even when the
         // order is already there (no "success" for a kitchen cancelling).
         if (!ORDER_STATUSES.some((from) => canRoleTransition(role, from, to))) {
@@ -254,9 +235,9 @@ export class OrdersService {
           throw new AppError('VERSION_CONFLICT', { details: { current_version: current.version } });
         }
         const from = current.status;
-        if (!canTransition(from, to) || !isTransitionOfFlow(flow, from, to)) {
+        if (!canTransition(from, to) || !isFlowTransition(from, to)) {
           throw new AppError('INVALID_TRANSITION', {
-            details: { from, to, allowed: transitionsForRole(role, flow, from) },
+            details: { from, to, allowed: flowTransitionsForRole(role, from) },
           });
         }
         if (!canRoleTransition(role, from, to)) {
@@ -330,26 +311,10 @@ export class OrdersService {
               actorUserId: principal.userId,
               reason,
               reasonCode,
-              outsideKitchen: isOutsideKitchen(role, from, to),
               createdAt: now,
             },
           ],
         });
-        if (isOutsideKitchen(role, from, to)) {
-          // A-205 phase 2: the kitchen tablet is down; the owner or manager
-          // took the kitchen's step from the board.
-          await this.audit.record(tx, {
-            venueId: principal.venueId,
-            actorType: 'STAFF',
-            actorUserId: principal.userId,
-            action: 'order.kitchen_step_outside',
-            entityType: 'order',
-            entityId: orderId,
-            before: { status: from },
-            after: { status: to },
-            meta,
-          });
-        }
         if (to === 'CANCELLED') {
           await this.audit.record(tx, {
             venueId: principal.venueId,

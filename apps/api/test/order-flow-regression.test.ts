@@ -6,7 +6,6 @@ import {
   type VenueWithUsers,
   browser,
   createTestApp,
-  createUser,
   createVenue,
   placeOrder,
   seatGuest,
@@ -14,45 +13,22 @@ import {
 } from './support/harness.ts';
 
 /**
- * A-205 phase 1, the regression: a café behaves exactly as before the venue
- * types (A-182's order flow), and a restaurant, whose features are all
- * planned, behaves exactly like the café. One order goes through both venues
- * and every answer that is not an id or a time must be the same.
+ * The regression of A-182's order flow, the café's: one order from a guest to
+ * accepted, as every role, the guest, the board, the status history and the
+ * outbox see it; ids and times left out. Written for A-205 (a café stays
+ * exactly as it was), kept by A-208 (TableFlow is for cafés only): the same
+ * reviewed snapshot passes on 3ffcd9b, the last commit before A-205.
  */
 
 let t: TestApp;
-let admin: supertest.Agent;
 
 beforeAll(async () => {
-  t = await createTestApp({ database: 'venue_type_regression' });
-  const user = await createUser(t, 'platform@example.test', 'Platform', { platformAdmin: true });
-  admin = await signIn(t, user.email);
+  t = await createTestApp({ database: 'order_flow_regression' });
 });
 
 afterAll(async () => {
   await t.close();
 });
-
-/** Makes the venue a restaurant with its profile, as the platform does, and the planned features of phase 1 on. */
-async function makeRestaurant(venue: VenueWithUsers): Promise<void> {
-  const url = `${API}/venues/${venue.venueId}`;
-  const version = (await admin.get(url)).body.version as number;
-  const changed = await admin
-    .put(`${url}/type`)
-    .set(browser)
-    .set('If-Match', `"${String(version)}"`)
-    .send({ venueType: 'RESTAURANT', applyProfile: true });
-  expect(changed.status).toBe(200);
-  // A-205 phase 2: planned features are not turned on by a profile. A phase 1
-  // restaurant may still have these two on: they change nothing.
-  for (const feature of ['allergens', 'time_availability']) {
-    await t.db.owner.query('INSERT INTO venue_features (venue_id, feature) VALUES ($1, $2)', [
-      venue.venueId,
-      feature,
-    ]);
-  }
-  expect((await admin.get(url)).body.features).toEqual(['allergens', 'time_availability']);
-}
 
 /** One order from a guest to accepted, as everyone sees it; ids and times left out. */
 async function journey(venue: VenueWithUsers) {
@@ -132,15 +108,12 @@ async function journey(venue: VenueWithUsers) {
   };
 }
 
-describe('a café and a restaurant in phase 1 (A-205)', () => {
-  it('one order: the café is A-182 exactly, and the restaurant is the café', async () => {
+describe("a café's order flow (A-182)", () => {
+  it('one order, from the guest to accepted', async () => {
     const cafe = await createVenue(t, 'Cafe');
-    const restaurant = await createVenue(t, 'Restaurant');
-    await makeRestaurant(restaurant);
 
-    const inCafe = await journey(cafe);
-    // REVIEWED: A-182, the café's order flow, as it was before venue types.
-    expect(inCafe).toMatchInlineSnapshot(`
+    // REVIEWED: A-182, the café's order flow, as it was before A-205 (ef28dcd).
+    expect(await journey(cafe)).toMatchInlineSnapshot(`
       {
         "accept": {
           "code": null,
@@ -210,6 +183,5 @@ describe('a café and a restaurant in phase 1 (A-205)', () => {
         },
       }
     `);
-    expect(await journey(restaurant)).toEqual(inCafe);
   });
 });

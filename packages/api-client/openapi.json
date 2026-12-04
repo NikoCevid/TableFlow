@@ -174,7 +174,6 @@
                                 "venue.read",
                                 "venue.update",
                                 "venue.update_legal",
-                                "venue.features",
                                 "member.read",
                                 "member.invite",
                                 "member.disable",
@@ -437,7 +436,6 @@
                                 "venue.read",
                                 "venue.update",
                                 "venue.update_legal",
-                                "venue.features",
                                 "member.read",
                                 "member.invite",
                                 "member.disable",
@@ -1579,7 +1577,6 @@
                                 "venue.read",
                                 "venue.update",
                                 "venue.update_legal",
-                                "venue.features",
                                 "member.read",
                                 "member.invite",
                                 "member.disable",
@@ -1882,7 +1879,6 @@
                                 "venue.read",
                                 "venue.update",
                                 "venue.update_legal",
-                                "venue.features",
                                 "member.read",
                                 "member.invite",
                                 "member.disable",
@@ -2070,7 +2066,6 @@
                             "venue.read",
                             "venue.update",
                             "venue.update_legal",
-                            "venue.features",
                             "member.read",
                             "member.invite",
                             "member.disable",
@@ -2217,25 +2212,6 @@
                     "orderingEnabled": {
                       "type": "boolean"
                     },
-                    "venueType": {
-                      "type": "string",
-                      "enum": [
-                        "CAFE_BAR",
-                        "RESTAURANT"
-                      ]
-                    },
-                    "features": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "enum": [
-                          "kitchen_flow",
-                          "stations",
-                          "allergens",
-                          "time_availability"
-                        ]
-                      }
-                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -2271,8 +2247,6 @@
                     "guestSessionTtlMinutes",
                     "unacknowledgedAlertSeconds",
                     "orderingEnabled",
-                    "venueType",
-                    "features",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -2569,25 +2543,6 @@
                     "orderingEnabled": {
                       "type": "boolean"
                     },
-                    "venueType": {
-                      "type": "string",
-                      "enum": [
-                        "CAFE_BAR",
-                        "RESTAURANT"
-                      ]
-                    },
-                    "features": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "enum": [
-                          "kitchen_flow",
-                          "stations",
-                          "allergens",
-                          "time_availability"
-                        ]
-                      }
-                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -2623,8 +2578,6 @@
                     "guestSessionTtlMinutes",
                     "unacknowledgedAlertSeconds",
                     "orderingEnabled",
-                    "venueType",
-                    "features",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -3091,761 +3044,6 @@
         ]
       }
     },
-    "/api/v1/venues/{venueId}/features/{feature}": {
-      "put": {
-        "operationId": "VenuesController_setFeature",
-        "parameters": [
-          {
-            "name": "venueId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "feature",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "description": "The ETag (version) of the resource as last read, e.g. \"3\".",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "enabled"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "legalName": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "oib": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "address": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "city": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "postalCode": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "country": {
-                      "type": "string"
-                    },
-                    "timezone": {
-                      "type": "string"
-                    },
-                    "currency": {
-                      "type": "string"
-                    },
-                    "contactEmail": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "contactPhone": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "ACTIVE",
-                        "SUSPENDED",
-                        "ARCHIVED"
-                      ]
-                    },
-                    "acceptanceMode": {
-                      "type": "string",
-                      "enum": [
-                        "AUTO",
-                        "MANUAL"
-                      ]
-                    },
-                    "businessDayCutoffMinutes": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    "guestSessionTtlMinutes": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    "unacknowledgedAlertSeconds": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    "orderingEnabled": {
-                      "type": "boolean"
-                    },
-                    "venueType": {
-                      "type": "string",
-                      "enum": [
-                        "CAFE_BAR",
-                        "RESTAURANT"
-                      ]
-                    },
-                    "features": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "enum": [
-                          "kitchen_flow",
-                          "stations",
-                          "allergens",
-                          "time_availability"
-                        ]
-                      }
-                    },
-                    "version": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    "createdAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                    },
-                    "updatedAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "name",
-                    "legalName",
-                    "oib",
-                    "address",
-                    "city",
-                    "postalCode",
-                    "country",
-                    "timezone",
-                    "currency",
-                    "contactEmail",
-                    "contactPhone",
-                    "status",
-                    "acceptanceMode",
-                    "businessDayCutoffMinutes",
-                    "guestSessionTtlMinutes",
-                    "unacknowledgedAlertSeconds",
-                    "orderingEnabled",
-                    "venueType",
-                    "features",
-                    "version",
-                    "createdAt",
-                    "updatedAt"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "FORBIDDEN",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message",
-                        "details",
-                        "request_id"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "description": "Stable machine-readable code. Translate this, not the message."
-                        },
-                        "message": {
-                          "type": "string",
-                          "description": "English text for developers and logs."
-                        },
-                        "details": {
-                          "type": "object",
-                          "additionalProperties": true
-                        },
-                        "request_id": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "NOT_FOUND",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message",
-                        "details",
-                        "request_id"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "description": "Stable machine-readable code. Translate this, not the message."
-                        },
-                        "message": {
-                          "type": "string",
-                          "description": "English text for developers and logs."
-                        },
-                        "details": {
-                          "type": "object",
-                          "additionalProperties": true
-                        },
-                        "request_id": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "VERSION_CONFLICT | CONFLICT",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message",
-                        "details",
-                        "request_id"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "description": "Stable machine-readable code. Translate this, not the message."
-                        },
-                        "message": {
-                          "type": "string",
-                          "description": "English text for developers and logs."
-                        },
-                        "details": {
-                          "type": "object",
-                          "additionalProperties": true
-                        },
-                        "request_id": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "VALIDATION_FAILED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message",
-                        "details",
-                        "request_id"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "description": "Stable machine-readable code. Translate this, not the message."
-                        },
-                        "message": {
-                          "type": "string",
-                          "description": "English text for developers and logs."
-                        },
-                        "details": {
-                          "type": "object",
-                          "additionalProperties": true
-                        },
-                        "request_id": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Turn a feature of the venue on or off (A-205): platform administrators only. Requires If-Match.",
-        "tags": [
-          "Venues",
-          "venues"
-        ]
-      }
-    },
-    "/api/v1/venues/{venueId}/type": {
-      "put": {
-        "operationId": "VenuesController_setType",
-        "parameters": [
-          {
-            "name": "venueId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "description": "The ETag (version) of the resource as last read, e.g. \"3\".",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "venueType": {
-                    "type": "string",
-                    "enum": [
-                      "CAFE_BAR",
-                      "RESTAURANT"
-                    ]
-                  },
-                  "applyProfile": {
-                    "default": false,
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "venueType"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "legalName": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "oib": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "address": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "city": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "postalCode": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "country": {
-                      "type": "string"
-                    },
-                    "timezone": {
-                      "type": "string"
-                    },
-                    "currency": {
-                      "type": "string"
-                    },
-                    "contactEmail": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "contactPhone": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "ACTIVE",
-                        "SUSPENDED",
-                        "ARCHIVED"
-                      ]
-                    },
-                    "acceptanceMode": {
-                      "type": "string",
-                      "enum": [
-                        "AUTO",
-                        "MANUAL"
-                      ]
-                    },
-                    "businessDayCutoffMinutes": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    "guestSessionTtlMinutes": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    "unacknowledgedAlertSeconds": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    "orderingEnabled": {
-                      "type": "boolean"
-                    },
-                    "venueType": {
-                      "type": "string",
-                      "enum": [
-                        "CAFE_BAR",
-                        "RESTAURANT"
-                      ]
-                    },
-                    "features": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "enum": [
-                          "kitchen_flow",
-                          "stations",
-                          "allergens",
-                          "time_availability"
-                        ]
-                      }
-                    },
-                    "version": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    "createdAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                    },
-                    "updatedAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "name",
-                    "legalName",
-                    "oib",
-                    "address",
-                    "city",
-                    "postalCode",
-                    "country",
-                    "timezone",
-                    "currency",
-                    "contactEmail",
-                    "contactPhone",
-                    "status",
-                    "acceptanceMode",
-                    "businessDayCutoffMinutes",
-                    "guestSessionTtlMinutes",
-                    "unacknowledgedAlertSeconds",
-                    "orderingEnabled",
-                    "venueType",
-                    "features",
-                    "version",
-                    "createdAt",
-                    "updatedAt"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "FORBIDDEN",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message",
-                        "details",
-                        "request_id"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "description": "Stable machine-readable code. Translate this, not the message."
-                        },
-                        "message": {
-                          "type": "string",
-                          "description": "English text for developers and logs."
-                        },
-                        "details": {
-                          "type": "object",
-                          "additionalProperties": true
-                        },
-                        "request_id": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "NOT_FOUND",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message",
-                        "details",
-                        "request_id"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "description": "Stable machine-readable code. Translate this, not the message."
-                        },
-                        "message": {
-                          "type": "string",
-                          "description": "English text for developers and logs."
-                        },
-                        "details": {
-                          "type": "object",
-                          "additionalProperties": true
-                        },
-                        "request_id": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "VERSION_CONFLICT | CONFLICT",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message",
-                        "details",
-                        "request_id"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "description": "Stable machine-readable code. Translate this, not the message."
-                        },
-                        "message": {
-                          "type": "string",
-                          "description": "English text for developers and logs."
-                        },
-                        "details": {
-                          "type": "object",
-                          "additionalProperties": true
-                        },
-                        "request_id": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "VALIDATION_FAILED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message",
-                        "details",
-                        "request_id"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "description": "Stable machine-readable code. Translate this, not the message."
-                        },
-                        "message": {
-                          "type": "string",
-                          "description": "English text for developers and logs."
-                        },
-                        "details": {
-                          "type": "object",
-                          "additionalProperties": true
-                        },
-                        "request_id": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Change the venue's type, optionally applying its profile's features (A-205): platform administrators only. Requires If-Match.",
-        "tags": [
-          "Venues",
-          "venues"
-        ]
-      }
-    },
     "/api/v1/platform/venues": {
       "post": {
         "operationId": "PlatformVenuesController_create",
@@ -3906,13 +3104,6 @@
                   },
                   "sendEmail": {
                     "type": "boolean"
-                  },
-                  "venueType": {
-                    "type": "string",
-                    "enum": [
-                      "CAFE_BAR",
-                      "RESTAURANT"
-                    ]
                   }
                 },
                 "required": [
@@ -28386,13 +27577,6 @@
                               ]
                             }
                           },
-                          "flow": {
-                            "type": "string",
-                            "enum": [
-                              "simple",
-                              "kitchen"
-                            ]
-                          },
                           "history": {
                             "type": "array",
                             "items": {
@@ -28467,9 +27651,6 @@
                                   "type": "string",
                                   "format": "date-time",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                                },
-                                "outsideKitchen": {
-                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -28479,8 +27660,7 @@
                                 "actor",
                                 "reason",
                                 "reasonCode",
-                                "createdAt",
-                                "outsideKitchen"
+                                "createdAt"
                               ],
                               "additionalProperties": false
                             }
@@ -28506,8 +27686,7 @@
                           "createdAt",
                           "updatedAt",
                           "items",
-                          "allowedTransitions",
-                          "flow"
+                          "allowedTransitions"
                         ],
                         "additionalProperties": false
                       }
@@ -28926,13 +28105,6 @@
                         ]
                       }
                     },
-                    "flow": {
-                      "type": "string",
-                      "enum": [
-                        "simple",
-                        "kitchen"
-                      ]
-                    },
                     "history": {
                       "type": "array",
                       "items": {
@@ -29007,9 +28179,6 @@
                             "type": "string",
                             "format": "date-time",
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                          },
-                          "outsideKitchen": {
-                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -29019,8 +28188,7 @@
                           "actor",
                           "reason",
                           "reasonCode",
-                          "createdAt",
-                          "outsideKitchen"
+                          "createdAt"
                         ],
                         "additionalProperties": false
                       }
@@ -29046,8 +28214,7 @@
                     "createdAt",
                     "updatedAt",
                     "items",
-                    "allowedTransitions",
-                    "flow"
+                    "allowedTransitions"
                   ],
                   "additionalProperties": false
                 }
@@ -29468,13 +28635,6 @@
                             ]
                           }
                         },
-                        "flow": {
-                          "type": "string",
-                          "enum": [
-                            "simple",
-                            "kitchen"
-                          ]
-                        },
                         "history": {
                           "type": "array",
                           "items": {
@@ -29549,9 +28709,6 @@
                                 "type": "string",
                                 "format": "date-time",
                                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "outsideKitchen": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -29561,8 +28718,7 @@
                               "actor",
                               "reason",
                               "reasonCode",
-                              "createdAt",
-                              "outsideKitchen"
+                              "createdAt"
                             ],
                             "additionalProperties": false
                           }
@@ -29588,8 +28744,7 @@
                         "createdAt",
                         "updatedAt",
                         "items",
-                        "allowedTransitions",
-                        "flow"
+                        "allowedTransitions"
                       ],
                       "additionalProperties": false
                     }
@@ -30092,13 +29247,6 @@
                             ]
                           }
                         },
-                        "flow": {
-                          "type": "string",
-                          "enum": [
-                            "simple",
-                            "kitchen"
-                          ]
-                        },
                         "history": {
                           "type": "array",
                           "items": {
@@ -30173,9 +29321,6 @@
                                 "type": "string",
                                 "format": "date-time",
                                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "outsideKitchen": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -30185,8 +29330,7 @@
                               "actor",
                               "reason",
                               "reasonCode",
-                              "createdAt",
-                              "outsideKitchen"
+                              "createdAt"
                             ],
                             "additionalProperties": false
                           }
@@ -30212,8 +29356,7 @@
                         "createdAt",
                         "updatedAt",
                         "items",
-                        "allowedTransitions",
-                        "flow"
+                        "allowedTransitions"
                       ],
                       "additionalProperties": false
                     }
@@ -30641,13 +29784,6 @@
                             ]
                           }
                         },
-                        "flow": {
-                          "type": "string",
-                          "enum": [
-                            "simple",
-                            "kitchen"
-                          ]
-                        },
                         "history": {
                           "type": "array",
                           "items": {
@@ -30722,9 +29858,6 @@
                                 "type": "string",
                                 "format": "date-time",
                                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "outsideKitchen": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -30734,8 +29867,7 @@
                               "actor",
                               "reason",
                               "reasonCode",
-                              "createdAt",
-                              "outsideKitchen"
+                              "createdAt"
                             ],
                             "additionalProperties": false
                           }
@@ -30761,8 +29893,7 @@
                         "createdAt",
                         "updatedAt",
                         "items",
-                        "allowedTransitions",
-                        "flow"
+                        "allowedTransitions"
                       ],
                       "additionalProperties": false
                     }
@@ -32965,13 +32096,6 @@
                         ],
                         "additionalProperties": false
                       }
-                    },
-                    "flow": {
-                      "type": "string",
-                      "enum": [
-                        "simple",
-                        "kitchen"
-                      ]
                     }
                   },
                   "required": [
@@ -32984,8 +32108,7 @@
                     "guestNote",
                     "cancelReasonCode",
                     "createdAt",
-                    "items",
-                    "flow"
+                    "items"
                   ],
                   "additionalProperties": false
                 }
@@ -33304,13 +32427,6 @@
                           ],
                           "additionalProperties": false
                         }
-                      },
-                      "flow": {
-                        "type": "string",
-                        "enum": [
-                          "simple",
-                          "kitchen"
-                        ]
                       }
                     },
                     "required": [
@@ -33323,8 +32439,7 @@
                       "guestNote",
                       "cancelReasonCode",
                       "createdAt",
-                      "items",
-                      "flow"
+                      "items"
                     ],
                     "additionalProperties": false
                   }
@@ -33572,13 +32687,6 @@
                         ],
                         "additionalProperties": false
                       }
-                    },
-                    "flow": {
-                      "type": "string",
-                      "enum": [
-                        "simple",
-                        "kitchen"
-                      ]
                     }
                   },
                   "required": [
@@ -33591,8 +32699,7 @@
                     "guestNote",
                     "cancelReasonCode",
                     "createdAt",
-                    "items",
-                    "flow"
+                    "items"
                   ],
                   "additionalProperties": false
                 }

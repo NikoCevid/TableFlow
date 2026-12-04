@@ -17,7 +17,7 @@ import {
  * A-195: a platform administrator never becomes a member of a venue, by any
  * path that makes a member: an invitation from the venue's owner, the
  * platform's own staff link (A-189), the first owner's invitation of
- * "Dodaj lokal" (A-190), accepting as a new account, accepting as the
+ * "Dodaj kafić" (A-190), accepting as a new account, accepting as the
  * signed-in existing account, and "Nova prijava". Behind the application, the
  * database refuses it from both sides (TF017), also for the runtime role.
  */
@@ -139,7 +139,7 @@ describe('a platform administrator never becomes a member of a venue', () => {
     await expectRefused(tokenOf(invited.body.setupLink.url as string), v.venueId);
   });
 
-  it('as the first owner of "Dodaj lokal" (A-190): refused at once, at the field, nothing made', async () => {
+  it('as the first owner of "Dodaj kafić" (A-190): refused at once, at the field, nothing made', async () => {
     counter += 1;
     const id = uuidv7();
     const created = await admin

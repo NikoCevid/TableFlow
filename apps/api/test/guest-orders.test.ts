@@ -82,7 +82,6 @@ describe('placing an order', () => {
       'cancelReasonCode',
       'createdAt',
       'currency',
-      'flow',
       'guestNote',
       'id',
       'items',
@@ -95,8 +94,6 @@ describe('placing an order', () => {
       number: 1,
       status: 'PENDING',
       version: 0,
-      // A café order (A-182): the venue has no kitchen flow.
-      flow: 'simple',
       currency: 'EUR',
       totalGross: 880,
       guestNote: 'Bez šećera',

@@ -217,9 +217,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /venues/:venueId/tables/:tableId/qr/rotate": "permission(qr.manage) limits[qrGeneratePerUser/user]",
           "PUT /platform/catalog/images/:imageId/content": "platform_admin limits[catalogWritePerUser/user]",
           "PUT /platform/venues/:venueId/floor-plans/:planId/draft": "platform_admin limits[floorPlanWritePerUser/user]",
-          "PUT /venues/:venueId/features/:feature": "permission(venue.features) limits[staffWritePerUser/user]",
           "PUT /venues/:venueId/media/:mediaId/content": "permission(menu.write) limits[mediaWritePerUser/user]",
-          "PUT /venues/:venueId/type": "permission(venue.features) limits[staffWritePerUser/user]",
         }
       `);
   });
@@ -420,10 +418,7 @@ describe('tenant isolation on every venue route', () => {
 
   it('setting a venue up, a platform administrator gets exactly what its owner gets (A-188)', async () => {
     const open = venueRoutes().filter(
-      (route) =>
-        route.policy?.kind === 'permission' &&
-        platformMayUse(route.policy.permission) &&
-        hasPermission('OWNER', route.policy.permission),
+      (route) => route.policy?.kind === 'permission' && platformMayUse(route.policy.permission),
     );
     expect(open.length).toBeGreaterThan(30);
     for (const route of open) {
@@ -433,45 +428,11 @@ describe('tenant isolation on every venue route', () => {
     }
   });
 
-  it("the platform's own routes (A-205): the platform passes, every role of the venue gets 403", async () => {
-    const own = venueRoutes().filter(
-      (route) =>
-        route.policy?.kind === 'permission' &&
-        platformMayUse(route.policy.permission) &&
-        !ROLES.some(
-          (role) =>
-            route.policy?.kind === 'permission' && hasPermission(role, route.policy.permission),
-        ),
-    );
-    expect(own.map(label).sort()).toEqual([
-      'PUT /venues/:venueId/features/:feature',
-      'PUT /venues/:venueId/type',
-    ]);
-    for (const route of own) {
-      for (const role of ROLES) {
-        expect((await send(agents[role], route, a.venueId)).status, `${role} ${label(route)}`).toBe(
-          403,
-        );
-      }
-      // Past the guard: an empty body or an unknown feature, never an auth refusal.
-      expect([401, 403, 404]).not.toContain(
-        (
-          await send(
-            platformAdmin,
-            { ...route, path: route.path.replace(':feature', 'allergens') },
-            a.venueId,
-          )
-        ).status,
-      );
-    }
-  });
-
   it('the setup permissions are the reviewed ones: nothing about orders, guests or reports', () => {
     expect(PLATFORM_SETUP_PERMISSIONS).toEqual([
       'venue.read',
       'venue.update',
       'venue.update_legal',
-      'venue.features',
       'member.read',
       'member.invite',
       'member.disable',

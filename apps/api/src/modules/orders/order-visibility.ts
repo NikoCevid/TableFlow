@@ -16,8 +16,6 @@ export function stillInPlay(now: Date): Prisma.OrderWhereInput {
         status: { in: [...ACCEPTED_ORDER_STATUSES] },
         updatedAt: { gte: acceptedVisibleSince(now) },
       },
-      // A-205 phase 2: a kitchen order is in play until served or cancelled.
-      { kitchenFlow: true, status: { in: [...ACCEPTED_ORDER_STATUSES] } },
     ],
   };
 }

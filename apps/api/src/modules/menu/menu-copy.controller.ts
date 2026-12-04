@@ -23,7 +23,7 @@ import { CatalogImportService, type VenueCatalogView } from '../catalog/catalog-
 import { type MenuCopied, MenuCopyService } from './menu-copy.service.ts';
 
 /**
- * "Kopiraj meni iz drugog lokala" (A-190). A platform route: the only one that
+ * "Kopiraj meni iz drugog kafića" (A-190). A platform route: the only one that
  * touches two venues, which no member of either may do.
  */
 @Controller('platform/venues/:venueId/menu')
