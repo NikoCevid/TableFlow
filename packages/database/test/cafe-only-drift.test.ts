@@ -29,7 +29,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await Promise.all([before?.drop(), after?.drop()]);
+  await Promise.all([before.drop(), after.drop()]);
 });
 
 /** Every catalogue query: one sorted list of plain rows per kind of object. */
