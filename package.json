@@ -41,6 +41,8 @@
     "package": "bash scripts/package-service.sh",
     "demo:up": "node scripts/demo/compose.mjs up -d --build --wait && node scripts/demo/print-info.mjs",
     "demo:down": "node scripts/demo/compose.mjs down",
+    "demo:up:lan": "node scripts/demo/lan.mjs up",
+    "demo:down:lan": "node scripts/demo/lan.mjs down",
     "demo:reset": "node scripts/demo/compose.mjs down -v --remove-orphans && pnpm demo:up",
     "demo:unlock": "node scripts/demo/compose.mjs exec -T postgres psql -U postgres -d tableflow -v ON_ERROR_STOP=1 -c \"UPDATE user_credentials SET failed_attempts = 0, locked_until = NULL WHERE failed_attempts > 0 OR locked_until IS NOT NULL\" -c \"UPDATE mfa_factors SET failed_attempts = 0, locked_until = NULL WHERE failed_attempts > 0 OR locked_until IS NOT NULL\"",
     "demo:logs": "node scripts/demo/compose.mjs logs -f --tail 200"

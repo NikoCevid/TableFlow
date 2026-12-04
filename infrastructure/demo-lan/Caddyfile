@@ -1,0 +1,36 @@
+# A-211: HTTPS for the LAN demo (docker-compose.demo-lan.yml). Demo only.
+#
+# Caddy's own local CA (`tls internal`) signs a certificate for the LAN IP.
+# Its root certificate is installed by hand on the test tablet and phone
+# (docs/PILOT.md, "Test u lokalnoj mreži") and removed after the test. The
+# root key never leaves the volume demo-lan-caddy.
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+	# A browser sends no SNI for an IP address: answer with this site's certificate.
+	default_sni {$TF_LAN_IP}
+}
+
+https://{$TF_LAN_IP}:{$TF_LAN_PORT} {
+	tls internal
+
+	# The PUBLIC root certificate, to install on the test devices. Only this one
+	# file: the rewrite cannot reach the keys next to it.
+	handle /tableflow-demo-ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=tableflow-demo-ca.crt"
+		file_server
+	}
+
+	# The API (REST and the realtime socket, /api/v1/realtime).
+	handle /api/* {
+		reverse_proxy api:3001
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

@@ -3485,6 +3485,58 @@ false`, set when the order is created and never changed (trigger, like
         everything, because `paths-ignore` skips only when every changed
         file matches.
 
+- **A-211 The demo in the local Wi-Fi, over HTTPS, for a test on real
+  devices** (2026-12-04, asked for by the product owner). Demo and dev
+  set-up only; the application's behaviour does not change.
+  - **`pnpm demo:up:lan`** (and `scripts/demo/start-lan.bat` /
+    `.command`), implemented in `scripts/demo/lan.mjs`:
+    - finds the computer's private LAN address, or takes `--ip`;
+    - refuses `0.0.0.0`, loopback, link-local and public addresses, and
+      asks when there is more than one (`lan-config.mjs`, tested);
+    - starts the demo with `docker-compose.demo-lan.yml` on top.
+    - `pnpm demo:up` and `docker-compose.demo.yml` are unchanged
+      (`lan-config.test.ts` checks it).
+  - **One origin, `https://<LAN IP>:8443`.** Caddy is the only published
+    port, bound to that address only. `/api/*` (REST and the realtime
+    socket) goes to the api, everything else to the web app. That origin is
+    used as:
+    - `WEB_ORIGIN`: CORS, the origin check, the socket handshake and the
+      QR URLs;
+    - `NEXT_PUBLIC_API_ORIGIN`: CSP `connect-src`, built into a separate
+      image, `tableflow-demo-web-lan`.
+    - api and web are not published, not even on 127.0.0.1. PostgreSQL
+      stays on 127.0.0.1:5434, and Redis is not published.
+    - `TRUST_PROXY_HOPS=1`: the guest's address comes from Caddy.
+  - **Cookies** stay as in development (`APP_ENV=development`): not
+    `Secure`, no `__Host-` prefix, host-only on the IP. Over HTTPS they are
+    still sent only to that origin. Making them `Secure` would take
+    `APP_ENV=staging`, which demands production secrets and a TLS database.
+  - **HTTPS without mkcert:** Caddy's own local CA (`tls internal`, root
+    "Caddy Local Authority – ECC Root", 10 years).
+    - Its keys stay in the volume `demo-lan-caddy`.
+    - The public root is served at `/tableflow-demo-ca.crt`, that file
+      only, for installing on the devices. It is also copied to
+      `.demo-lan/`, which is git-ignored together with `*.key`, `*.pem`,
+      `*.crt`, `*.p12` and `*.pfx`.
+    - The web app's HSTS header has no effect on an IP address: browsers do
+      not record IP addresses as HSTS hosts.
+    - No public tunnel is used.
+  - **Windows firewall:** port 8443 is opened only on the Private profile,
+    the LAN address and `LocalSubnet`, and removed after the test.
+  - **Checked on 2026-12-04**, on this computer (192.168.1.11), with a
+    browser trusting the demo CA only:
+    - only `192.168.1.11:8443` and `127.0.0.1:5434` were bound, and
+      localhost:3000 and 3001 were closed;
+    - the CSP named `https://` and `wss://192.168.1.11:8443`;
+    - the page was a secure context, with Wake Lock available;
+    - the waiter's board was live over `wss`;
+    - a guest order with a note appeared live and was accepted, and the
+      guest saw it;
+    - a new table's QR URL was `https://192.168.1.11:8443/t/…`;
+    - `/root.key` and path tricks returned 404.
+    - The test on the real tablet and phone is the product owner's
+      (docs/PILOT.md, "Test u lokalnoj mreži").
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP

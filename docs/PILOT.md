@@ -128,6 +128,197 @@ second phone as the guest. Note the device, OS and browser version.
       (sun on or near the screen, as where the tablet stands) and once in the
       venue's evening light (dimmed lamps, as in service).
 
+## Test u lokalnoj mreži
+
+A-211. Ovo je ručni test demoa na pravom tabletu (konobar) i mobitelu (gost) u
+vlastitoj Wi-Fi mreži, prije prvog pravog lokala. Ponašanje aplikacije isto je
+kao u običnom demou. Razlika je samo u tome kako je demo izložen:
+
+- izložen je preko **HTTPS-a**, na **jednoj** LAN adresi računala;
+- certifikat potpisuje lokalni CA koji Caddy stvara sam (`tls internal`);
+- Postgres i Redis ostaju samo na računalu.
+
+Nikad ne koristite javne tunele (ngrok, Cloudflare Tunnel) ni
+`0.0.0.0`. Skripta odbija i `0.0.0.0` i javne adrese.
+
+HTTPS je nužan. Zaključavanje ekrana (Wake Lock) i zvuk alarma rade samo na
+sigurnom ishodištu (secure context). Obični `http://192.168.x.x` to nije.
+
+**Što treba:**
+
+- računalo s Docker Desktopom i Node.js-om;
+- tablet (Xiaomi Redmi Pad 2, Chrome) i mobitel, oba na **istoj** Wi-Fi mreži
+  kao računalo;
+- na tabletu i mobitelu zaključavanje zaslona s PIN-om ili uzorkom. Android
+  bez njega ne dopušta instalaciju CA certifikata. To nije isto što i
+  automatsko zaključavanje, koje za test isključujete.
+
+### 1. Pokretanje (računalo)
+
+```
+pnpm demo:up:lan
+```
+
+Isto radi dvoklik na `scripts/demo/start-lan.bat` (Windows) ili
+`start-lan.command` (macOS).
+
+- Skripta pronalazi privatnu LAN adresu računala (Wi-Fi) i ispisuje je.
+- Ako računalo ima više adresa, ispiše ih i traži da odaberete:
+  `pnpm demo:up:lan --ip 192.168.1.11` ili `start-lan.bat 192.168.1.11`.
+- Port je 8443 (`--port` ga mijenja).
+- Prvo pokretanje gradi web aplikaciju za tu adresu i traje nekoliko minuta.
+
+Na kraju skripta ispisuje:
+
+- adresu, npr. `https://192.168.1.11:8443/login`;
+- poveznicu na CA certifikat i njegov SHA-256 otisak;
+- naredbe za vatrozid;
+- korisnike i poveznice gostiju;
+- QR kod stola 1 u terminalu.
+
+Javni dio CA-a skripta sprema u `.demo-lan/tableflow-demo-ca.crt`. Ključevi
+ostaju u Docker volumenu `tableflow-demo_demo-lan-caddy`. Ni jedno ni drugo
+nikad nije u repozitoriju (`.gitignore`).
+
+Ako se LAN adresa promijeni (drugi Wi-Fi, DHCP), ponovno pokrenite
+`pnpm demo:up:lan`. Web se tada ponovno gradi za novu adresu.
+
+### 2. Windows vatrozid (PowerShell kao administrator)
+
+Port se otvara samo za **privatnu** mrežu, samo na LAN adresi računala i samo
+za uređaje iz iste podmreže.
+
+```powershell
+# Mreža mora biti "Private". Ako piše "Public", promijenite je (zapamtite to za kraj):
+Get-NetConnectionProfile
+Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Private
+
+# Otvori port 8443 (adresu uzmite iz ispisa skripte):
+New-NetFirewallRule -DisplayName "TableFlow demo LAN" -Direction Inbound -Protocol TCP `
+  -LocalPort 8443 -LocalAddress 192.168.1.11 -RemoteAddress LocalSubnet `
+  -Profile Private -Action Allow
+
+# Provjera:
+Get-NetFirewallRule -DisplayName "TableFlow demo LAN" | Get-NetFirewallPortFilter
+```
+
+Docker Desktop pri instalaciji ponekad doda vlastita pravila. Pogledajte ih:
+
+```powershell
+Get-NetFirewallRule -DisplayName "*Docker*" | Format-Table DisplayName, Enabled, Profile, Direction, Action
+```
+
+Ako neko od njih dopušta ulaz i na profilu **Public**, demo bi bio dostupan i
+na javnoj mreži (kafić, hotel). Za vrijeme testa budite samo na kućnoj mreži.
+
+**Poslije testa** zatvorite port:
+
+```powershell
+Remove-NetFirewallRule -DisplayName "TableFlow demo LAN"
+# Samo ako ste mrežu mijenjali iz Public:
+Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Public
+```
+
+### 3. CA certifikat na tabletu i mobitelu
+
+Certifikat se instalira **samo za ovaj test**. Uklonite ga čim završite.
+Sve dok je instaliran, uređaj vjeruje svemu što ovaj CA potpiše.
+
+**Android (Redmi Pad 2 i Android mobitel, Chrome).** Nazivi izbornika
+razlikuju se po verziji HyperOS-a ili MIUI-ja. Ako ne nađete stavku, u
+Postavkama potražite "certifikat".
+
+1. U Chromeu otvorite `https://192.168.1.11:8443/tableflow-demo-ca.crt`.
+2. Chrome upozorava da veza nije privatna, jer certifikat još nije
+   instaliran. Dodirnite **Napredno → Nastavi na 192.168.1.11**. To je
+   potrebno samo za ovo jedno preuzimanje.
+3. Datoteka `tableflow-demo-ca.crt` sprema se u Preuzimanja.
+4. Otvorite **Postavke → Lozinke i sigurnost** (ili **Sigurnost**) →
+   **Privatnost / Više sigurnosnih postavki** → **Šifriranje i vjerodajnice**.
+5. Dodirnite **Instaliraj certifikat → CA certifikat → Svejedno instaliraj**.
+   Potvrdite PIN-om i odaberite `tableflow-demo-ca.crt` iz Preuzimanja.
+6. Provjerite instalaciju u **Šifriranje i vjerodajnice → Pouzdane
+   vjerodajnice → Korisnik**. Treba postojati **"Caddy Local Authority – …
+   ECC Root"**. Dodirnite ga: SHA-256 otisak mora biti jednak ispisu
+   skripte.
+7. Potpuno zatvorite Chrome (iz popisa nedavnih aplikacija) i ponovno ga
+   otvorite. `https://192.168.1.11:8443/login` sada se otvara bez
+   upozorenja, s lokotom.
+
+**iPhone (Safari), ako je mobitel gosta iPhone:**
+
+1. U Safariju otvorite istu poveznicu. Nakon upozorenja dodirnite **Prikaži
+   detalje → posjeti web-mjesto**, pa **Dopusti** preuzimanje profila.
+2. **Postavke → Općenito → VPN i upravljanje uređajem** → profil →
+   **Instaliraj**.
+3. **Postavke → Općenito → Informacije → Postavke povjerenja certifikata** →
+   uključite potpuno povjerenje za "Caddy Local Authority".
+
+**Uklanjanje poslije testa:**
+
+- Android: **Pouzdane vjerodajnice → Korisnik → Caddy Local Authority →
+  Ukloni**. Nemojte koristiti "Izbriši vjerodajnice", jer briše **sve**
+  korisničke certifikate.
+- iPhone: **VPN i upravljanje uređajem →** profil → **Ukloni profil**.
+- Računalo:
+  - `pnpm demo:down:lan`;
+  - ako CA više ne treba ni za sljedeći test,
+    `docker volume rm tableflow-demo_demo-lan-caddy` i brisanje mape
+    `.demo-lan`. Sljedeći `demo:up:lan` tada stvara **novi** CA, koji
+    treba ponovno instalirati.
+
+Web aplikacija šalje HSTS zaglavlje, ali preglednici HSTS ne pamte za IP
+adrese. Zato na uređajima ne ostaje ništa osim certifikata koji ste sami
+instalirali.
+
+### 4. Test, korak po korak
+
+**Priprema:**
+
+- Za korak 13 (tlocrt) tlocrt mora postojati. Demo ga nema, a slaže ga samo
+  platforma. Na računalu se prijavite kao `admin@tableflow.test`, otvorite
+  **Kafić Demo → Tlocrt**, postavite stolove 1–3 i odaberite **Zaključaj i
+  objavi**.
+- QR listovi za ispis (korak 16) imaju sliku samo za kodove izdane
+  **nakon** pokretanja `demo:up:lan`. Seed ne sprema slike. Zato prije
+  koraka 16 kao voditelj (`manager@kafic-demo.test`), u **Stolovi i QR →
+  QR**, za stolove 1–3 odaberite **Zamijeni QR kod**. Novi kod sadrži LAN adresu.
+  Stari kod još kratko vrijedi (prijelazno razdoblje), zatim prestaje.
+- Lozinka za sve korisnike je `tableflow-dev-password`. MFA je u demou
+  isključen.
+
+Upišite uređaj, verziju Androida ili HyperOS-a, verziju Chromea i datum. Za
+svaki korak ispunite stupce "Stvarno" i "Prošlo/palo".
+
+| #   | Korak                                                                                                                                                      | Očekivano                                                                                                                              | Stvarno | Prošlo/palo | Napomena |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------- | ----------- | -------- |
+| 1   | Pokretanje: `pnpm demo:up:lan` (ili `start-lan.bat`), pravilo vatrozida dodano                                                                             | Ispis adrese `https://<LAN IP>:8443`, otiska CA-a, korisnika i QR koda; `docker ps` pokazuje samo `<LAN IP>:8443` i `127.0.0.1:5434`   |         |             |          |
+| 2   | Instalacija CA na tablet i mobitel (odjeljak 3)                                                                                                            | Otisak jednak ispisu; `https://<LAN IP>:8443/login` se otvara bez upozorenja, s lokotom                                                |         |             |          |
+| 3   | Ploča na tabletu: prijava kao `waiter@kafic-demo.test`, **Otvori narudžbe**                                                                                | Ploča "Narudžbe", stanje veze **Uživo**                                                                                                |         |             |          |
+| 4   | Postavke tableta: na punjaču, automatsko zaključavanje (vrijeme isključivanja zaslona) **isključeno**, glasnoća medija visoka, način "Ne ometaj" isključen | Zaslon ne gasne; "Zaslon ostaje upaljen" se prikazuje                                                                                  |         |             |          |
+| 5   | Dodir na oznaku "Zvuk isključen — dodirnite za uključivanje"                                                                                               | Oznaka nestaje, zvono pokazuje da je zvuk uključen                                                                                     |         |             |          |
+| 6   | Gost skenira QR kod stola 1 mobitelom (s terminala ili ispisa)                                                                                             | Otvara se meni stola 1 na `https://<LAN IP>:8443/…/menu`, bez upozorenja                                                               |         |             |          |
+| 7   | Gost naruči proizvod s napomenom ("Bez šećera") i pošalje                                                                                                  | Gost: "Narudžba je poslana" i broj; tablet: kartica se pojavi **bez osvježavanja** u stupcu novih, s napomenom                         |         |             |          |
+| 8   | Alarm: narudžbu ne dirajte dulje od praga lokala (60 s)                                                                                                    | Kartica postaje alarmna (narančasta, pulsira), čuje se zvučni signal koji se ponavlja; nakon nekog vremena oznaka "Eskalirano"         |         |             |          |
+| 9   | Prihvat: **Prihvati** na kartici                                                                                                                           | Alarm i zvuk prestaju; kartica u stupcu prihvaćenih                                                                                    |         |             |          |
+| 10  | Gost vidi uživo                                                                                                                                            | Na mobitelu, bez osvježavanja, "Narudžba je prihvaćena"                                                                                |         |             |          |
+| 11  | Odbijanje s razlogom: gost pošalje novu narudžbu; **Odbij → Artikl je upravo rasprodan. → Da, odbij**                                                      | Bez razloga ništa se ne šalje; s razlogom kartica je otkazana; gost vidi "otkazana" i razlog                                           |         |             |          |
+| 12  | Rasprodano jednim dodirom: iz ploče stola ili **Ponuda**, jedan proizvod označite rasprodanim                                                              | Nema skočne tipkovnice; na mobitelu gosta proizvod je rasprodan u nekoliko sekundi i ne može se naručiti; **Poništi** ga vraća         |         |             |          |
+| 13  | Tlocrt (A-199): na ploči **Tlocrt**; dodir na stol, dva prsta (pinch), jedan prst (pomicanje)                                                              | Dodir otvara ploču stola odmah; pinch glatko zumira oko prstiju, stranica se ne zumira; **Cijeli tlocrt** vraća cijeli plan            |         |             |          |
+| 14  | Prekid Wi-Fi-ja na tabletu 1 min; za to vrijeme gost naruči; Wi-Fi natrag                                                                                  | Ploča kaže da je izvan mreže; nakon povratka u 30 s **Uživo** i nova narudžba, bez osvježavanja                                        |         |             |          |
+| 15  | Zaključavanje zaslona tableta (tipka), 1 min, otključavanje                                                                                                | Ploča se oporavi (**Uživo**, narudžbe ažurne). Ako je zvono isključeno ili se vrati oznaka zvuka: jedan dodir. Upišite što se dogodilo |         |             |          |
+| 16  | Ispis QR lista: kao voditelj **Stolovi i QR → Ispiši QR kodove** (nakon "Zamijeni QR kod", vidi pripremu)                                                  | Na listu su QR kodovi stolova; skeniran mobitelom svaki otvara pravi stol na `https://<LAN IP>:8443`                                   |         |             |          |
+
+**Kraj testa:**
+
+1. `pnpm demo:down:lan`, ili dvoklik na `scripts/demo/stop-lan.bat`.
+2. Uklonite pravilo vatrozida (odjeljak 2).
+3. Uklonite CA s tableta i mobitela (odjeljak 3).
+4. Upišite rezultate i otvorite zadatak za svaki korak koji je pao.
+
+Obični `pnpm demo:up` (localhost) nakon toga radi kao i prije. Ne pokrećite
+ga dok LAN demo radi: oba koriste iste spremnike.
+
 ## Running the pilot
 
 - Week 1: one area of the venue (a few tables) or quiet hours only; the

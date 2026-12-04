@@ -89,13 +89,15 @@ http://localhost:3000/login, opens it and prints the demo users, the password
 (`tableflow-dev-password`) and guest QR links. After that the stack starts by
 itself whenever Docker Desktop runs, until it is stopped.
 
-| Script             | What it does                                                                      |
-| ------------------ | --------------------------------------------------------------------------------- |
-| `pnpm demo:up`     | build and start the demo stack (migrations; the seed only into an empty database) |
-| `pnpm demo:down`   | stop it and remove the containers; data is kept                                   |
-| `pnpm demo:reset`  | delete the demo database, Redis and images volumes, then start fresh              |
-| `pnpm demo:unlock` | unlock accounts locked by wrong passwords or codes; nothing else changes          |
-| `pnpm demo:logs`   | follow the logs of every demo service                                             |
+| Script               | What it does                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm demo:up`       | build and start the demo stack (migrations; the seed only into an empty database)                                               |
+| `pnpm demo:down`     | stop it and remove the containers; data is kept                                                                                 |
+| `pnpm demo:reset`    | delete the demo database, Redis and images volumes, then start fresh                                                            |
+| `pnpm demo:unlock`   | unlock accounts locked by wrong passwords or codes; nothing else changes                                                        |
+| `pnpm demo:logs`     | follow the logs of every demo service                                                                                           |
+| `pnpm demo:up:lan`   | the demo on this computer's LAN address over HTTPS, for a real tablet and phone (A-211; docs/PILOT.md, "Test u lokalnoj mreži") |
+| `pnpm demo:down:lan` | stop the LAN demo; data and its CA are kept                                                                                     |
 
 Open the demo at **http://localhost:3000**, not `127.0.0.1` or the machine's
 network address: the API accepts requests only from `WEB_ORIGIN`

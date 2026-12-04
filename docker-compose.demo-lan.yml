@@ -1,0 +1,65 @@
+# A-211: the DEMO stack in the local Wi-Fi, for a manual test on a real tablet
+# and phone. Only through `pnpm demo:up:lan` (scripts/demo/lan.mjs), which
+# finds this computer's private LAN address, refuses 0.0.0.0 and public
+# addresses, and sets TF_LAN_IP, TF_LAN_PORT and TF_LAN_ORIGIN:
+#
+#   docker compose -p tableflow-demo -f docker-compose.yml \
+#     -f docker-compose.demo.yml -f docker-compose.demo-lan.yml up -d --build --wait
+#
+# On top of docker-compose.demo.yml (which stays as it is for `pnpm demo:up`):
+#  - Caddy is the ONLY published port, on TF_LAN_IP only (never 0.0.0.0), over
+#    HTTPS with a local CA of its own (`tls internal`). /api/* goes to the api,
+#    everything else to the web app: ONE origin, https://<LAN IP>:<port>, which
+#    is WEB_ORIGIN (CORS, origin check, QR URLs) and NEXT_PUBLIC_API_ORIGIN
+#    (CSP connect-src) at once.
+#  - api and web are no longer published (not even on 127.0.0.1); PostgreSQL
+#    stays on 127.0.0.1:5434 as in the demo, Redis unpublished.
+#  - The web image is built for this origin under its own name, so the plain
+#    demo's image (http://localhost:3001) is not overwritten.
+#  - The CA's private key stays in the volume demo-lan-caddy. It is never in the
+#    repository; the public certificate is copied to .demo-lan/ (git-ignored).
+# Nothing here changes how the application behaves: APP_ENV stays development.
+services:
+  setup:
+    environment:
+      WEB_ORIGIN: ${TF_LAN_ORIGIN:?run pnpm demo:up:lan}
+
+  api:
+    environment:
+      WEB_ORIGIN: ${TF_LAN_ORIGIN:?run pnpm demo:up:lan}
+      # Caddy is one proxy in front: the guest's address comes from X-Forwarded-For.
+      TRUST_PROXY_HOPS: '1'
+    ports: !reset []
+
+  worker:
+    environment:
+      WEB_ORIGIN: ${TF_LAN_ORIGIN:?run pnpm demo:up:lan}
+
+  web:
+    build:
+      args:
+        NEXT_PUBLIC_API_ORIGIN: ${TF_LAN_ORIGIN:?run pnpm demo:up:lan}
+    image: tableflow-demo-web-lan
+    ports: !reset []
+
+  caddy:
+    # Pinned by digest, like the Dockerfile's base image.
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    environment:
+      TF_LAN_IP: ${TF_LAN_IP:?run pnpm demo:up:lan}
+      TF_LAN_PORT: ${TF_LAN_PORT:?run pnpm demo:up:lan}
+    ports:
+      - '${TF_LAN_IP:?run pnpm demo:up:lan}:${TF_LAN_PORT:?run pnpm demo:up:lan}:${TF_LAN_PORT:?run pnpm demo:up:lan}'
+    volumes:
+      - ./infrastructure/demo-lan/Caddyfile:/etc/caddy/Caddyfile:ro
+      - demo-lan-caddy:/data
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+
+volumes:
+  # Caddy's local CA (root and intermediate keys) and its certificates.
+  demo-lan-caddy:

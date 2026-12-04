@@ -26,6 +26,15 @@ Thumbs.db
 # Local object storage (STORAGE_PROVIDER=local)
 .data/
 
+# LAN demo (A-211): the demo CA's public certificate, copied out of Caddy's
+# volume. Keys and certificates never go into the repository.
+.demo-lan/
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+
 # Test artefacts
 playwright-report/
 test-results/

@@ -11,6 +11,7 @@
 **/*.tsbuildinfo
 .artifacts
 .data
+.demo-lan
 .git
 .github
 load/results
