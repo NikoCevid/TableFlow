@@ -27,6 +27,8 @@ test.describe('the kitchen tablet (A-205 phase 2e)', () => {
     page,
     browser,
   }) => {
+    // Three people and a tablet, through pairing, service and revocation; next dev compiles each page first.
+    test.setTimeout(180_000);
     const venueId = await demoVenueId();
     await sql(
       `INSERT INTO venue_features (venue_id, feature) VALUES ($1, 'kitchen_flow'), ($1, 'stations')
@@ -133,6 +135,11 @@ test.describe('the kitchen tablet (A-205 phase 2e)', () => {
         .click();
       await expect(kitchenCard(tablet, 'READY', placed.number)).toContainText('Čeka konobara');
       await expect.poll(() => guest.status(placed.id)).toBe('READY');
+      // The waiter serves it, live on the board; it leaves the tablet's screen.
+      const served = card(page, placed.number);
+      await served.getByRole('button', { name: 'Posluženo' }).click();
+      await expect.poll(() => guest.status(placed.id)).toBe('DELIVERED');
+      await expect(kitchenCard(tablet, 'READY', placed.number)).toHaveCount(0);
       const history = await query<{ to_status: string; actor_type: string }>(
         `SELECT to_status, actor_type FROM order_status_history WHERE order_id = $1
           ORDER BY created_at, id`,
@@ -143,6 +150,7 @@ test.describe('the kitchen tablet (A-205 phase 2e)', () => {
         ['CONFIRMED', 'STAFF'],
         ['IN_PREPARATION', 'DEVICE'],
         ['READY', 'DEVICE'],
+        ['DELIVERED', 'STAFF'],
       ]);
 
       // The owner revokes it: the tablet loses access at once, without a reload.
