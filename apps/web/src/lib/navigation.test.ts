@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { ROUTES, routeForStep, safeNextPath, stepFor, withNext } from './navigation.ts';
+import { ROUTES, homeFor, routeForStep, safeNextPath, stepFor, withNext } from './navigation.ts';
 
 describe('safeNextPath', () => {
   it.each([
@@ -62,5 +62,27 @@ describe('where a user goes', () => {
       '/login/mfa?next=%2Fvenues%2Fx%2Forders',
     );
     expect(withNext(ROUTES.login, 'https://evil')).toBe(ROUTES.login);
+  });
+});
+
+describe('the home of a signed-in user (A-212)', () => {
+  const admin = { user: { isPlatformAdmin: true } };
+  const staff = { user: { isPlatformAdmin: false } };
+
+  it('is the platform list for a platform administrator, never the empty /venues', () => {
+    expect(homeFor(admin)).toBe(ROUTES.platform);
+    expect(routeForStep('ready', null, homeFor(admin))).toBe(ROUTES.platform);
+  });
+
+  it('is the venues of a member for everyone else', () => {
+    expect(homeFor(staff)).toBe(ROUTES.venues);
+    expect(routeForStep('ready', null, homeFor(staff))).toBe(ROUTES.venues);
+    expect(routeForStep('ready', null)).toBe(ROUTES.venues);
+  });
+
+  it('still follows a safe ?next= first, and the second factor before any home', () => {
+    expect(routeForStep('ready', '/platform/catalog', homeFor(admin))).toBe('/platform/catalog');
+    expect(routeForStep('ready', '//evil', homeFor(admin))).toBe(ROUTES.platform);
+    expect(routeForStep('mfa-verify', null, homeFor(admin))).toBe(ROUTES.mfaVerify);
   });
 });

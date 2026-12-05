@@ -352,13 +352,13 @@ describe('platform administration', () => {
         email: 'novi.vlasnik@example.test',
         expiresAt: expect.any(String),
       },
-      // A-189: the owner's link, once; 24 hours; not mailed unless asked.
+      // A-189: the owner's link, once; 7 days (A-212); not mailed unless asked.
       setupLink: { url: expect.any(String), expiresAt: expect.any(String), emailed: false },
     });
     const venueId = response.body.id as string;
     const left = Date.parse(response.body.setupLink.expiresAt as string) - t.clock.now().getTime();
-    expect(left).toBeLessThanOrEqual(24 * 3_600_000);
-    expect(left).toBeGreaterThan(24 * 3_600_000 - 5000);
+    expect(left).toBeLessThanOrEqual(7 * 24 * 3_600_000);
+    expect(left).toBeGreaterThan(7 * 24 * 3_600_000 - 5000);
 
     const row = await t.db.owner.query(
       `SELECT name, legal_name, oib, city, status, currency, country, timezone, acceptance_mode FROM venues WHERE id = $1`,

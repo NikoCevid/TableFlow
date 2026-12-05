@@ -28,6 +28,10 @@ export const VALIDATION_CODES = [
   'equals_email',
   'platform_admin_email',
   'invalid',
+  'range_format',
+  'range_order',
+  'range_too_many',
+  'range_too_long',
 ] as const;
 export type ValidationCode = (typeof VALIDATION_CODES)[number];
 

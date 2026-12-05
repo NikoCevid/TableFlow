@@ -382,6 +382,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/invitations/{invitationId}/reissue': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** "Pošalji novi link" (A-212): a new link for a pending invitation; the old link stops at once */
+    post: operations['MembersController_reissueInvitation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/invitations/{invitationId}': {
     parameters: {
       query?: never;
@@ -408,7 +425,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** A new single-use link (24 h) for a member to set their password; older links stop, sessions end */
+    /** A new single-use link (7 days) for a member to set their password; older links stop, sessions end */
     post: operations['PlatformMembersController_loginLink'];
     delete?: never;
     options?: never;
@@ -618,6 +635,23 @@ export interface paths {
     put?: never;
     /** Create a table together with its QR code (the QR URL is returned once) */
     post: operations['TablesController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/venues/{venueId}/tables/batch': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** "Dodaj još jedan" (a copy of the last table, the next number) or "Dodaj više" (a range; existing numbers skipped), with their QR codes; requires Idempotency-Key (A-212) */
+    post: operations['TablesController_createBatch'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3268,6 +3302,131 @@ export interface operations {
       };
     };
   };
+  MembersController_reissueInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+        invitationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          sendEmail?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            email: string;
+            /** @enum {string} */
+            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            expired: boolean;
+            setupLink: {
+              url: string;
+              /** Format: date-time */
+              expiresAt: string;
+              emailed: boolean;
+            } | null;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
   MembersController_revokeInvitation: {
     parameters: {
       query?: never;
@@ -5389,6 +5548,165 @@ export interface operations {
       };
       /** @description CONFLICT */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  TablesController_createBatch: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description A UUID per checkout, reused for retries of the same request. */
+        'Idempotency-Key': string;
+      };
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json':
+          | {
+              /** @enum {string} */
+              kind: 'next';
+            }
+          | {
+              /** @enum {string} */
+              kind: 'range';
+              from: string;
+              to: string;
+              capacity?: number | null;
+              area?: string | null;
+            };
+      };
+    };
+    responses: {
+      /** @description Success */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            tables: {
+              id: string;
+              number: string;
+              name: string | null;
+              capacity: number | null;
+              area: string | null;
+              active: boolean;
+              orderingEnabled: boolean;
+              awaitingFloorPlan: boolean;
+              version: number;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              hasActiveQrCode: boolean;
+            }[];
+            skipped: string[];
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
         headers: {
           [name: string]: unknown;
         };

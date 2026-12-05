@@ -381,6 +381,15 @@ export const tableViewSchema = z
   })
   .strict();
 
+/** What "Dodaj još jedan" / "Dodaj više" made (A-212); never a QR URL (images only). */
+export const createdTablesSchema = z
+  .object({
+    tables: z.array(tableViewSchema),
+    /** Numbers of the range that already existed and were left alone. */
+    skipped: z.array(z.string()),
+  })
+  .strict();
+
 export const qrCodeViewSchema = z
   .object({
     id: uuid,

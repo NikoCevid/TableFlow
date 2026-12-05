@@ -1465,12 +1465,12 @@ describe('platform functions require a platform administrator', () => {
         ),
       ).toBe(E.INSUFFICIENT_PRIVILEGE);
     }
-    // A link longer than a day is refused, even for the platform.
+    // A link longer than seven days is refused, even for the platform (A-212).
     expect(
       await sqlStateOfRejection(
         inRolledBackContext(db.app, { userId: platformAdminId }, (client) =>
           client.query(
-            `SELECT platform_issue_login_link($1, $2, $3, now(), now() + interval '25 hours')`,
+            `SELECT platform_issue_login_link($1, $2, $3, now(), now() + interval '7 days 1 minute')`,
             [a.venueId, uuidv7(), 'a'.repeat(64)],
           ),
         ),

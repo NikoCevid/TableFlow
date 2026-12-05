@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { ROUTES } from '../../lib/navigation.ts';
+import { ROUTES, homeFor } from '../../lib/navigation.ts';
 import { can, canAdminister } from '../../lib/admin/permissions.ts';
 import { useStaffSession } from '../../lib/use-staff-session.ts';
 import { StaffAccount } from '../staff-shell.tsx';
@@ -56,7 +56,7 @@ export function AdminShell({
       <main id="content" className="shell-main tf-stack">
         <Alert tone="warning">{t('admin.noAccess')}</Alert>
         <p>
-          <Link href={ROUTES.venues}>{t('nav.venues')}</Link>
+          <Link href={homeFor(me)}>{t('nav.venues')}</Link>
         </p>
       </main>
     );

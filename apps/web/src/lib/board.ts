@@ -125,6 +125,27 @@ export function isUnattended(order: Pick<StaffOrder, 'status' | 'acknowledgedAt'
   return order.status === 'PENDING' || order.acknowledgedAt === null;
 }
 
+/**
+ * Orders that have just arrived (A-212): unattended ones the board did not
+ * know before. `seen` holds every id the board has had; null until the first
+ * complete load, which only fills it (what is already there when the board
+ * opens is not "new"). Returns the ids to chime for and what is seen now.
+ */
+export function arrivals(
+  seen: ReadonlySet<string> | null,
+  state: BoardState,
+): { readonly fresh: readonly string[]; readonly seen: ReadonlySet<string> | null } {
+  if (!state.loaded) return { fresh: [], seen };
+  const ids = new Set(seen ?? []);
+  const fresh: string[] = [];
+  for (const order of state.orders.values()) {
+    if (ids.has(order.id)) continue;
+    ids.add(order.id);
+    if (seen !== null && isUnattended(order)) fresh.push(order.id);
+  }
+  return { fresh, seen: ids };
+}
+
 /** Unattended for at least the venue's alarm threshold: the alarm sounds. */
 export function isAlarming(
   order: Pick<StaffOrder, 'status' | 'acknowledgedAt' | 'createdAt'>,

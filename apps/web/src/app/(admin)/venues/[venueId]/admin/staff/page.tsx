@@ -26,6 +26,8 @@ type Pending =
   | { readonly kind: 'remove'; readonly member: MemberView }
   | { readonly kind: 'role'; readonly member: MemberView; readonly role: Role }
   | { readonly kind: 'revoke'; readonly invitation: InvitationView }
+  /** "Pošalji novi link" (A-212): the old link stops, a new one is issued. */
+  | { readonly kind: 'reissue'; readonly invitation: InvitationView }
   /** "Nova prijava": a platform administrator only (A-189). */
   | { readonly kind: 'loginLink'; readonly member: MemberView };
 
@@ -238,14 +240,24 @@ export default function StaffPage() {
                   </td>
                   <td>
                     {mayManageRole(access, invitation.role) ? (
-                      <Button
-                        variant="ghost"
-                        onClick={() => {
-                          setPending({ kind: 'revoke', invitation });
-                        }}
-                      >
-                        {ts('revoke')}
-                      </Button>
+                      <div className="row-actions">
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setPending({ kind: 'reissue', invitation });
+                          }}
+                        >
+                          {ts('reissue')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          onClick={() => {
+                            setPending({ kind: 'revoke', invitation });
+                          }}
+                        >
+                          {ts('revoke')}
+                        </Button>
+                      </div>
                     ) : null}
                   </td>
                 </tr>
@@ -259,6 +271,9 @@ export default function StaffPage() {
         pending={pending}
         onClose={() => {
           setPending(null);
+        }}
+        onNotice={(text) => {
+          setNotice({ ok: true, text });
         }}
         onDone={(link) => {
           if (link !== null) setShown(link);
@@ -380,10 +395,12 @@ function InviteForm({
 function StaffAction({
   pending,
   onClose,
+  onNotice,
   onDone,
 }: {
   readonly pending: Pending | null;
   readonly onClose: () => void;
+  readonly onNotice: (text: string) => void;
   readonly onDone: (link: ShownSetupLink | null) => void;
 }) {
   const t = useTranslations();
@@ -410,6 +427,21 @@ function StaffAction({
           }),
         );
         onDone({ who: pending.member.name, kind: 'login', ...link });
+        return;
+      }
+      if (pending.kind === 'reissue') {
+        const created = await call(
+          api().POST('/api/v1/venues/{venueId}/invitations/{invitationId}/reissue', {
+            params: { path: { venueId, invitationId: pending.invitation.id } },
+            body: {},
+          }),
+        );
+        if (created.setupLink === null) {
+          onNotice(ts('reissued', { email: created.email }));
+          onDone(null);
+        } else {
+          onDone({ who: created.email, kind: 'invitation', ...created.setupLink });
+        }
         return;
       }
       if (pending.kind === 'revoke') {
@@ -448,32 +480,38 @@ function StaffAction({
             body: ts('loginLinkBody'),
             confirm: ts('loginLink'),
           }
-        : pending.kind === 'revoke'
+        : pending.kind === 'reissue'
           ? {
-              title: ts('revokeTitle', { email: pending.invitation.email }),
-              body: '',
-              confirm: ts('revoke'),
+              title: ts('reissueTitle', { email: pending.invitation.email }),
+              body: ts('reissueBody'),
+              confirm: ts('reissue'),
             }
-          : pending.kind === 'remove'
+          : pending.kind === 'revoke'
             ? {
-                title: ts('removeTitle', { name: pending.member.name }),
-                body: ts('removeBody'),
-                confirm: ts('remove'),
+                title: ts('revokeTitle', { email: pending.invitation.email }),
+                body: '',
+                confirm: ts('revoke'),
               }
-            : pending.kind === 'disable'
+            : pending.kind === 'remove'
               ? {
-                  title: ts('disableTitle', { name: pending.member.name }),
-                  body: ts('disableBody'),
-                  confirm: ts('disable'),
+                  title: ts('removeTitle', { name: pending.member.name }),
+                  body: ts('removeBody'),
+                  confirm: ts('remove'),
                 }
-              : {
-                  title: ts('roleTitle', {
-                    name: pending.member.name,
-                    role: t(`venues.role.${pending.role}`),
-                  }),
-                  body: ts('roleBody'),
-                  confirm: ts('changeRole'),
-                };
+              : pending.kind === 'disable'
+                ? {
+                    title: ts('disableTitle', { name: pending.member.name }),
+                    body: ts('disableBody'),
+                    confirm: ts('disable'),
+                  }
+                : {
+                    title: ts('roleTitle', {
+                      name: pending.member.name,
+                      role: t(`venues.role.${pending.role}`),
+                    }),
+                    body: ts('roleBody'),
+                    confirm: ts('changeRole'),
+                  };
 
   return (
     <ConfirmDialog

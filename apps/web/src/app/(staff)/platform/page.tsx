@@ -81,7 +81,7 @@ function PlatformAdmin() {
           <Link className="tf-button tf-button--ghost" href={ROUTES.platformCatalog}>
             {tp('catalogLink')}
           </Link>
-          <Link className="tf-button tf-button--ghost" href={ROUTES.venues}>
+          <Link className="tf-button tf-button--ghost" href={ROUTES.platform}>
             {t('nav.venues')}
           </Link>
           <Link className="tf-button tf-button--ghost" href={ROUTES.account}>

@@ -420,8 +420,8 @@ test('platform administrator opens a venue and invites its owner from the consol
 }) => {
   await signIn(page, seed.platformAdmin);
   await enrolMfa(page);
-  await expect(page).toHaveURL(/\/venues$/);
-  await page.getByRole('link', { name: 'Platforma' }).click();
+  // A-212: a platform administrator's home is the console, never an empty /venues.
+  await expect(page).toHaveURL(/\/platform$/);
   await expect(page.getByRole('heading', { name: 'Konzola platforme', level: 1 })).toBeVisible();
   await expectAccessible(page);
   // The wizard (A-190): its own spec walks through it; here the checks of step 1.

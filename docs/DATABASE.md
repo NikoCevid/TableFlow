@@ -268,7 +268,8 @@ false.
 (nullable, foreign key to `users`: the platform administrator who issued it;
 null for a self-service reset), and `platform_issue_login_link(venue, member,
 token_hash, now, expires_at)`, SECURITY DEFINER, search_path pinned, EXECUTE for
-the API role: only for a platform administrator, a link of at most 24 hours, an
+the API role: only for a platform administrator, a link of at most 7 days (24
+hours until A-212, migration `20261205120000_login_link_seven_days`), an
 active member of that venue who is not a platform administrator and belongs to
 no other venue (SQLSTATE TF012, TF013, TF014 otherwise); it retires the older
 links, inserts the new one and revokes every session, in one transaction.

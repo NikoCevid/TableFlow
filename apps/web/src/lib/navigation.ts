@@ -37,14 +37,27 @@ export const ROUTES = {
     `/platform/venues/${encodeURIComponent(venueId)}/floor-plans`,
 } as const;
 
-export function routeForStep(step: StaffStep, next: string | null): string {
+/**
+ * Where a signed-in user starts (A-212): a platform administrator is never a
+ * member of a venue (A-195), so "Lokali" means the platform's list of every
+ * venue; everyone else, the venues they are a member of.
+ */
+export function homeFor(me: { readonly user: Pick<Me['user'], 'isPlatformAdmin'> }): string {
+  return me.user.isPlatformAdmin ? ROUTES.platform : ROUTES.venues;
+}
+
+export function routeForStep(
+  step: StaffStep,
+  next: string | null,
+  home: string = ROUTES.venues,
+): string {
   switch (step) {
     case 'mfa-verify':
       return withNext(ROUTES.mfaVerify, next);
     case 'mfa-setup':
       return withNext(ROUTES.mfaSetup, next);
     case 'ready':
-      return safeNextPath(next) ?? ROUTES.venues;
+      return safeNextPath(next) ?? home;
   }
 }
 

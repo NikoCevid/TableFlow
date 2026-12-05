@@ -129,6 +129,28 @@ export class MembersController {
     return this.members.invite(principal, body, meta);
   }
 
+  @Post('invitations/:invitationId/reissue')
+  @HttpCode(201)
+  @RequirePermission('member.invite')
+  @RateLimit({ rule: 'invitePerUser', by: 'user', onLimiterFailure: 'open' })
+  @ApiDoc({
+    tag: 'members',
+    summary:
+      '"Pošalji novi link" (A-212): a new link for a pending invitation; the old link stops at once',
+    body: loginLinkSchema,
+    status: 201,
+    response: createdInvitationSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT', 'RATE_LIMITED'],
+  })
+  reissueInvitation(
+    @CurrentActor() principal: VenueActor,
+    @Param('invitationId', new UuidParamPipe()) invitationId: string,
+    @Body(new ZodPipe(loginLinkSchema)) body: LoginLinkInput,
+    @Meta() meta: RequestMeta,
+  ): Promise<CreatedInvitation> {
+    return this.members.reissueInvitation(principal, invitationId, body, meta);
+  }
+
   @Delete('invitations/:invitationId')
   @HttpCode(204)
   @RequirePermission('member.invite')
@@ -164,7 +186,7 @@ export class PlatformMembersController {
   @ApiDoc({
     tag: 'platform',
     summary:
-      'A new single-use link (24 h) for a member to set their password; older links stop, sessions end',
+      'A new single-use link (7 days) for a member to set their password; older links stop, sessions end',
     body: loginLinkSchema,
     status: 201,
     response: setupLinkSchema,

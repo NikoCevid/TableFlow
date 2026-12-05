@@ -153,7 +153,7 @@ Optimistic concurrency:
 3. A change that changes nothing keeps the version and writes no audit row.
 
 `POST /platform/venues` creates the venue and the first owner's invitation in
-one transaction (A-189, A-190): the invitation lasts 24 hours and its link comes
+one transaction (A-189, A-190): the invitation lasts 7 days (A-212) and its link comes
 back once in `setupLink`; it is mailed only with `sendEmail: true` and real mail
 set up. With `id` the request may be repeated: the same id is the same venue,
 its owner's pending invitation replaced and a new link answered; an id another
@@ -275,26 +275,34 @@ Rules enforced by the server:
 - Removing, disabling or demoting a member revokes the pending invitations that
   member issued and could no longer issue.
 - A staff invitation lasts 7 days and is mailed; `setupLink` is null. A platform
-  administrator's (A-189) lasts 24 hours and answers `setupLink: { url,
+  administrator's (A-189) lasts 7 days (A-212, was 24 hours) and answers `setupLink: { url,
 expiresAt, emailed }` once (the token is in the URL fragment and never shown
   again); it is mailed only with `sendEmail: true` and real mail set up.
+- `POST /venues/:venueId/invitations/:invitationId/reissue` (`member.invite`,
+  `{ sendEmail? }`, limit `invitePerUser`): "Pošalji novi link" (A-212). The
+  pending invitation (waiting or expired) is revoked and a new one for the same
+  address and role is issued, in one transaction; 201 as `POST invitations`
+  (a new id; `setupLink` for the platform, mailed for staff). Audited as
+  `invitation.reissued` with the old id. 404 unknown, 403 a role the caller
+  may not manage, 409 `invitation_not_pending` (accepted or revoked).
 
 `POST /platform/venues/:venueId/members/:memberId/login-link` (platform
 administrator, `{ sendEmail? }`, limit `loginLinkPerUser`): 201 `{ url,
-expiresAt, emailed }`, a single-use `/reset-password#token=` link for 24 hours.
+expiresAt, emailed }`, a single-use `/reset-password#token=` link for 7 days (A-212).
 Older links of the person stop working and all their sessions end. 404 for no
 such active member of this venue; 409 `login_link_other_venues` or
 `login_link_platform_admin` for someone the platform must not reset.
 
 ## Tables (`/venues/:venueId/tables`)
 
-| Method and path         | Permission    | Body / headers                                                   | Success                                        |
-| ----------------------- | ------------- | ---------------------------------------------------------------- | ---------------------------------------------- |
-| `GET .../tables`        | `table.read`  |                                                                  | 200 all live tables of the venue (at most 500) |
-| `POST .../tables`       | `table.write` | `{ number, name?, capacity?, area?, active?, orderingEnabled? }` | 201 `{ table, qrCode }` (see below)            |
-| `GET .../tables/:id`    | `table.read`  |                                                                  | 200 table, `ETag: "<version>"`                 |
-| `PATCH .../tables/:id`  | `table.write` | any subset of the fields, **`If-Match`**                         | 200 table, new `ETag`                          |
-| `DELETE .../tables/:id` | `table.write` | **`If-Match`**                                                   | 204 (soft delete)                              |
+| Method and path         | Permission    | Body / headers                                                                               | Success                                        |
+| ----------------------- | ------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `GET .../tables`        | `table.read`  |                                                                                              | 200 all live tables of the venue (at most 500) |
+| `POST .../tables`       | `table.write` | `{ number, name?, capacity?, area?, active?, orderingEnabled? }`                             | 201 `{ table, qrCode }` (see below)            |
+| `POST .../tables/batch` | `table.write` | `{ kind: 'next' }` or `{ kind: 'range', from, to, capacity?, area? }`, **`Idempotency-Key`** | 201 `{ tables, skipped }` (A-212, see below)   |
+| `GET .../tables/:id`    | `table.read`  |                                                                                              | 200 table, `ETag: "<version>"`                 |
+| `PATCH .../tables/:id`  | `table.write` | any subset of the fields, **`If-Match`**                                                     | 200 table, new `ETag`                          |
+| `DELETE .../tables/:id` | `table.write` | **`If-Match`**                                                                               | 204 (soft delete)                              |
 
 - `number` is the label on the table (1-16 characters, e.g. `7`, `T2`,
   `Šank 1`), unique among the live tables of the venue (409 `CONFLICT`,
@@ -312,6 +320,24 @@ such active member of this venue; 409 `login_link_other_venues` or
   `table_has_open_orders`). It revokes the table's codes and ends its guest
   sessions.
 - A venue has at most 500 live tables (409, `too_many_tables`).
+- `POST .../tables/batch` (A-212, limit `qrGeneratePerUser`), always with an
+  `Idempotency-Key`: the same key and body answer the first answer again
+  (`Idempotent-Replayed: true`) and make nothing; the same key with another
+  body is 422.
+  - `next` ("Dodaj još jedan"): a copy of the table added last (its capacity,
+    area, `active`, `orderingEnabled`; not its name; a table awaiting its
+    floor plan is not a model) under the next number in its format, the first
+    free one: `05` → `06`, `9` → `10`, `A3` → `A4`, `Šank` → `Šank 2`; no
+    table yet: `1`. 409 `no_next_table_number` if no number of that format
+    fits in 16 characters.
+  - `range` ("Dodaj više"): every number from `from` to `to` in `from`'s
+    format (`1`–`10`, `01`–`12`, `A1`–`A5`; the same text before the digits),
+    at most 50; numbers that exist are skipped and listed in `skipped`. 422
+    `range_format`, `range_order`, `range_too_many`, `range_too_long` on `to`.
+  - All tables of one request, with their QR codes, in one transaction; each
+    audited as `table.created` (`batch: true`) and `qr.created`. The answer
+    has **no QR URL** (it is stored for replays and a token is only ever stored
+    as its hash): codes are printed from their images ("Ispiši QR kodove").
 
 ## QR codes (`/venues/:venueId/tables/:tableId/qr`)
 

@@ -4,6 +4,7 @@ import {
   EMPTY_BOARD,
   FINISHED_SHOWN,
   alarmingOrders,
+  arrivals,
   boardReducer,
   columns,
   isAlarming,
@@ -169,5 +170,48 @@ describe('minutesSince', () => {
     expect(minutesSince(at, Date.parse(at) + 125_000)).toBe(2);
     expect(minutesSince(at, Date.parse(at) - 60_000)).toBe(0);
     expect(minutesSince('bad', 0)).toBe(0);
+  });
+});
+
+describe('arrivals: the chime of a new order (A-212)', () => {
+  const loaded = (...orders: ReturnType<typeof order>[]) =>
+    boardReducer(EMPTY_BOARD, { type: 'replace', orders });
+
+  it('nothing before the first complete load, and nothing FOR it', () => {
+    const waiting = order();
+    expect(arrivals(null, EMPTY_BOARD)).toEqual({ fresh: [], seen: null });
+    const first = arrivals(null, loaded(waiting));
+    expect(first.fresh).toEqual([]);
+    expect(first.seen?.has(waiting.id)).toBe(true);
+  });
+
+  it('a new unattended order chimes once; the same order again does not', () => {
+    const old = order();
+    const seen = arrivals(null, loaded(old)).seen;
+    const incoming = order();
+    const state = boardReducer(loaded(old), { type: 'upsert', order: incoming });
+    const next = arrivals(seen, state);
+    expect(next.fresh).toEqual([incoming.id]);
+    const accepted = { ...incoming, version: 1, status: 'CONFIRMED' as const, acknowledgedAt: 'x' };
+    expect(
+      arrivals(next.seen, boardReducer(state, { type: 'upsert', order: accepted })).fresh,
+    ).toEqual([]);
+  });
+
+  it('an order that arrives already dealt with (cancelled, acknowledged) does not chime', () => {
+    const seen = arrivals(null, loaded()).seen;
+    const cancelled = order({ status: 'CANCELLED', allowedTransitions: [] });
+    const seenBySomeone = order({
+      status: 'CONFIRMED',
+      acknowledgedAt: '2026-10-10T18:00:10.000Z',
+    });
+    expect(arrivals(seen, loaded(cancelled, seenBySomeone)).fresh).toEqual([]);
+  });
+
+  it('two new orders in one reload (after a reconnect) are both named', () => {
+    const seen = arrivals(null, loaded()).seen;
+    const a = order();
+    const b = order();
+    expect(arrivals(seen, loaded(a, b)).fresh).toEqual([a.id, b.id]);
   });
 });

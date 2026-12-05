@@ -38,7 +38,7 @@ const venueFields = createVenueSchema.pick({
 
 /**
  * "Dodaj kafić" (A-190): the venue's data, its first owner (an invitation of
- * 24 hours whose link and QR code show once), its menu (empty, or copied from
+ * 7 days (A-212) whose link and QR code show once), its menu (empty, or copied from
  * another venue), done. The venue's id is chosen here once, so sending it
  * again (a lost answer, a second click, going back) makes no second venue and
  * no second invitation. Stopped half way, the venue is on the list and its

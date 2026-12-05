@@ -25,7 +25,7 @@ import {
   call,
 } from '../../lib/api.ts';
 import { newBySpace, tableStates, waitingForAcceptance } from '../../lib/board-tables.ts';
-import { ACTIVE_COLUMNS, alarmingOrders, boardStatus, columns } from '../../lib/board.ts';
+import { ACTIVE_COLUMNS, alarmingOrders, arrivals, boardStatus, columns } from '../../lib/board.ts';
 import { displayTime } from '../../lib/format.ts';
 import { ROUTES, withNext } from '../../lib/navigation.ts';
 import { useNow } from '../../lib/use-now.ts';
@@ -187,6 +187,15 @@ export function OrdersBoardView({
       : spaces.length > 0
         ? 'plan'
         : 'list');
+
+  // A new order chimes at once, on the list and on the plan alike (A-212);
+  // the alarm below is for one that has waited too long.
+  const seen = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    const result = arrivals(seen.current, state);
+    seen.current = result.seen;
+    if (soundOn && result.fresh.length > 0) sound.current?.chime();
+  }, [state, soundOn]);
 
   useEffect(() => {
     if (!soundOn || alarmCount === 0) return;

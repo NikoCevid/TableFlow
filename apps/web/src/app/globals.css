@@ -1584,10 +1584,13 @@ fieldset.row-actions {
   font-size: var(--tf-text-xs);
   color: var(--tf-warning);
 }
+/* Whole, on a neutral surface, like the guest's pictures (A-212). */
 .thumb {
   width: 3rem;
   height: 3rem;
-  object-fit: cover;
+  object-fit: contain;
+  background: var(--tf-surface);
+  border: 1px solid var(--tf-border);
   border-radius: var(--tf-radius);
 }
 

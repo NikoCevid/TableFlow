@@ -3556,6 +3556,198 @@ false`, set when the order is created and never changed (trigger, like
       browser smoke test passed on the hotspot address.
     - docs/PILOT.md, section 2a, has the hotspot steps.
 
+- **A-212 After the manual test on a tablet** (2026-12-05, asked for by the
+  product owner after A-211's test on a real tablet and phone). **Part A is
+  built** (below). **Parts B, C and D are drafts awaiting approval**: nothing of
+  them is built. The café's order flow (A-182) is unchanged by part A: no
+  migration touches orders, the state machine or the board's rules.
+  - **Part A, built.**
+    - **1. The platform's home is its list of venues.** A platform
+      administrator is never a member (A-195), so `/venues` was always empty
+      for them. `homeFor(me)` (`apps/web/src/lib/navigation.ts`) is
+      `/platform` for a platform administrator and `/venues` for everyone
+      else; sign-in, the second factor, "Lokali" in every header and the
+      account page use it, and `/venues` sends a platform administrator on to
+      `/platform` (old bookmarks). A safe `?next=` still wins. The console
+      already searches and pages (25 a page).
+    - **2. Login links last 7 days** (were 24 hours): the owner's link from
+      the wizard, the platform's invitations and "Nova prijava"
+      (`PLATFORM_LINK_TTL_DAYS = INVITATION_TTL_DAYS`). Still single use, only
+      the SHA-256 stored, the token only after `#`. The database cap of
+      `platform_issue_login_link()` moves to 7 days in migration
+      `20261205120000_login_link_seven_days` (CREATE OR REPLACE, grants
+      restated; `cafe-only-drift.test.ts` now compares up to A-208's migration).
+      **"Pošalji novi link"** on a pending invitation (waiting or expired):
+      `POST /venues/:venueId/invitations/:invitationId/reissue`
+      (`member.invite`, the same role rules and rate limit as inviting)
+      revokes it and issues a new one for the same address and role in one
+      transaction, audited as `invitation.reissued` (the old id, role, expiry;
+      no token, no address). An accepted or revoked one is 409
+      `invitation_not_pending`. docs/SECURITY.md has the reasoning.
+    - **3. Tables in bulk.** `POST /venues/:venueId/tables/batch`
+      (`table.write`, `qrGeneratePerUser`, an `Idempotency-Key` required):
+      `next` ("Dodaj još jedan") copies the table added last (capacity, area,
+      active, ordering; not the name; not a table awaiting its floor plan)
+      under the next number in its format, the first free one (05 → 06,
+      9 → 10, A3 → A4, "Šank" → "Šank 2"); `range` ("Dodaj više") makes every
+      number of a range in its format (at most 50), skipping and naming the
+      ones that exist. All in one transaction, each table with its QR code and
+      the same audit as one made alone (`batch: true`). The answer carries no
+      QR URL, because it is stored for replays (codes print from their
+      images). The numbering is `nextTableNumber` / `tableNumberRange`
+      (`packages/shared/src/table-numbers.ts`, property-tested). The web app
+      keeps one key per wanted table (per filled-in form for a range) until it
+      succeeds, so a retry after a lost answer never makes a second table.
+    - **7. Product pictures are shown whole.** They were cut to a square
+      (`object-fit: cover`): an upright bottle lost its neck and base, a wide
+      picture its sides. Now every product picture (guest list, sheet, basket,
+      the admin's and the catalogue's thumbnails) is `object-fit: contain` on a
+      neutral white surface with a hairline border, in boxes of fixed size (so
+      lists stay aligned): list 88 px, basket 72 px, sheet header full width ×
+      200 px, thumbnails 56 px. The placeholder without a picture is
+      unchanged. The server already keeps the aspect ratio (`fit: inside`).
+      Screenshots before and after in the report.
+    - **8. A chime for a new order.** On the board, in both views (Popis and
+      Tlocrt, one component): a short soft chime (sine, two rising notes, C6
+      and G6, 0.45 s) as soon as an order the board did not know arrives
+      unattended (`arrivals()`, `lib/board.ts`: not for what is there when the
+      board opens, once per order, also for orders a reconnect brings). The
+      alarm for an order waiting past the venue's threshold stays as it was
+      (square wave, A5–E5–A5, louder, repeated). Both only while the sound is
+      on. Tested: the sounds differ in waveform, notes, rhythm and loudness
+      (`alarm-sound.test.ts`); e2e records every note the page plays (nothing
+      with the sound off, the chime's two notes with it on).
+  - **Part B (draft, awaiting approval): tables.**
+    - **5. A waiter may pause and resume ordering on a table** from the
+      board's table panel. A new permission `table.ordering` (OWNER, MANAGER,
+      WAITER; not KITCHEN), and a narrow route
+      `PUT /venues/:venueId/tables/:tableId/ordering` `{ orderingEnabled }`
+      with `If-Match`, rate limit `staffWritePerUser`, audited as
+      `table.ordering_changed` (before/after). `PATCH .../tables/:id` stays
+      `table.write` (deactivate, delete, everything else: OWNER, MANAGER). The
+      matrix test (`permissions.test.ts`) and the auto-generated route tests
+      (`rbac.test.ts`) pick the route up; one more row in the reviewed matrix.
+      No migration. Realtime: `table.changed` to staff (the board's panel and
+      other tablets update). Risk: a waiter pausing the wrong table; the
+      panel names the table and the guest sees "Naručivanje je trenutno
+      pauzirano, pozovite konobara".
+    - **6. A table and the floor plan stay in step.**
+      - A table made in "Stolovi i QR" gets a place on the plan of its
+        venue at once: the first free cell of the plan's grid near the other
+        tables of its area, or, when there is none, a zone "Novi stolovi" at
+        the plan's edge (made once, a normal zone the platform can move). Its
+        QR code works at once (it already does: only tables made ON the plan
+        wait, A-186).
+      - If the plan has a draft (A-187), the table goes into the draft too,
+        so publishing the draft does not drop it; if there is no published
+        plan, nothing is placed (the board shows the list).
+      - Deleting a table removes its element from the published plan and the
+        draft in the same transaction.
+      - Written by the system: audit `floor_plan.table_placed` /
+        `floor_plan.table_removed` as SYSTEM with the user who caused it in
+        `after.caused_by`; the plan's version goes up, `floor_plan.changed` is
+        published once per request (also once for a batch of A-212 part A).
+      - Migration: none for the data (elements already reference tables);
+        possibly a unique index (plan, table) on elements to make a double
+        placement impossible.
+      - Risks: a placement where the platform did not want it (mitigation:
+        the zone "Novi stolovi" is clearly separate and moved by hand); a plan
+        locked by an editor at that moment (the placement waits for the lock,
+        or goes only into the published plan and the editor is told).
+  - **Part C (draft, awaiting approval): the board, the plan and the flow of
+    an order.**
+    - **The look of a table** on the plan and of a table's card on the list.
+      Four states, each with a colour AND an icon and a word:
+
+      | State                         | Fill / border                           | Icon and word            | Motion             |
+      | ----------------------------- | --------------------------------------- | ------------------------ | ------------------ |
+      | No order                      | white `#ffffff`, border `#6b6257`       | none, number only        | none               |
+      | New order (not accepted)      | red `#c62828`, white text               | bell, "Nova (2)"         | flashes 1 s on/off |
+      | Accepted, waiting to be taken | yellow `#f5b800`, border `#8a6100` 3 px | check mark, "Prihvaćeno" | none               |
+      | After "Dovršeno"              | white again                             | none                     | none               |
+
+      Contrast: red against white 5.6:1, the yellow's border against white
+      5.5:1, red against yellow 3.1:1, dark text on yellow 9.7:1 (WCAG 1.4.11
+      asks 3:1 for parts of the interface); the icons and words make it
+      readable without colour. With "reduced motion" the red table does not
+      flash: it gets a thick double border and the bell stays, so it is still
+      the most conspicuous thing on the plan. A new order chimes at once (part
+      A, 8); past the threshold the existing alarm sounds and the table gets
+      the alarm's badge as today. Sketch in the report.
+
+    - **9. One ticket per table.** The board groups every not yet accepted
+      order of a table into one ticket (the items of all, each order's note
+      under its number, one total). "Prihvati" accepts every order of the
+      ticket, each one separately (its own CAS transition with its version,
+      its own idempotency, as today); orders stay separate in the database and
+      each guest sees their own. If one fails (a version conflict, it was
+      cancelled meanwhile): the others stay accepted, the ticket shows the
+      failed one by its number with the reason and reloads it; nothing is
+      undone. Rejecting stays per order inside the ticket. An order arriving
+      after the ticket was accepted makes a new ticket and the table red
+      again. API: no new route (the client sends N transitions; a server-side
+      "accept all of table X" is an option if N requests prove slow).
+    - **10. "Dovršeno" per table.** Every accepted order of the table goes
+      to DELIVERED and into a collapsible "Završeno" list (today's); the guest
+      sees "Dostavljeno".
+      - This needs CONFIRMED → DELIVERED: the state machine
+        (`packages/shared/src/order-state.ts`), the trigger
+        `orders_before_update` in a migration, and the test of every (from, to)
+        pair in both.
+      - The 15-minute rule of A-182 (`ACCEPTED_VISIBLE_MINUTES`) ends: an
+        accepted order stays on the board until "Dovršeno" or a cancellation.
+        Its other two uses (which guest sessions are in play, when a table may
+        be deleted) follow "accepted and not delivered".
+      - Analytics: "realised" stays "accepted" (A-181: CONFIRMED and
+        DELIVERED count, CANCELLED never), so the figures do not change
+        meaning; "delivered" becomes a real figure again, and the time from
+        acceptance to "Dovršeno" can be reported later.
+      - "Dovršeno" also ends every active guest session of the table (audited
+        as SYSTEM, reason `table_finished`); a guest still sitting there scans
+        the QR code again.
+      - A not yet accepted order on the table is not touched by "Dovršeno".
+        Proposal: the button is still allowed, but the dialog says "Na stolu
+        je još 1 neprihvaćena narudžba; ona ostaje" and the table stays red;
+        the guest session that sent it is NOT ended (its order would become
+        unreachable for the guest).
+      - Route: `POST /venues/:venueId/tables/:tableId/finish` with an
+        Idempotency-Key (`order.transition`), one transaction, one
+        `order.updated` per order and one `table.finished` event.
+    - Risks of C: the largest change since A-182 (the board, the guest's
+      status, analytics, retention of sessions); it needs the regression test
+      of A-182 rewritten on purpose, and a period with both board versions is
+      not possible. Order: the state machine and the migration first, then
+      the API, then the board.
+  - **Part D (draft, awaiting approval): orders for an empty table.** Simple
+    for the waiter.
+    - **11 a) Sessions end on their own.** A guest session ends after 30
+      minutes without activity (opening the menu, an order, following an
+      order) and after 3 hours in all. Both in the venue's settings: the
+      existing `guest_session_ttl_minutes` (default 180) is the 3 hours; a new
+      `guest_session_idle_minutes` (default 30, 10–180, a CHECK) is the idle
+      limit, with `last_seen_at` already written at most every 5 minutes
+      (`GUEST_SESSION_TOUCH_INTERVAL_SECONDS`; it would become 60 s so the idle
+      limit is exact to a minute). An ended session answers 401
+      `GUEST_SESSION_EXPIRED` and the guest sees "Sesija je istekla,
+      skenirajte QR kod na stolu". An order already sent stays visible to its
+      guest through the order's own link until it is finished.
+    - **b) A new reason "Nema nikoga za stolom"** (`NOBODY_AT_TABLE`, beside
+      A-201's codes; no text needed). Rejecting with it also ends the session
+      that sent the order (audited, reason `nobody_at_table`); the guest sees
+      the rejection with that reason and must scan again. **No IP blocking**:
+      guests on the café's Wi-Fi share an address.
+    - **c) Repeated abuse**: the existing "Zamijeni QR kod" (the photographed
+      code stops) and pausing ordering on the table (part B lets the waiter
+      do it). docs/PILOT.md gets a short procedure "Narudžba za prazan stol"
+      for the waiter and the manager. No new data on the ticket, no new
+      button but the new reason; rate limits stay fail closed.
+    - Migration: the setting's column and CHECK; the enum value of the reason.
+      API: the venue settings schema, the guest session check, the
+      cancellation. Tests: the idle and the absolute limit with the test
+      clock, the reason ending exactly the sending session, the message.
+  - **Order of building B–D, once approved:** D (small, protects the pilot),
+    then B, then C (largest; it changes the order flow of A-182).
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP

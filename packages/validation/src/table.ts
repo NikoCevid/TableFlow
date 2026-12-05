@@ -1,4 +1,4 @@
-import { MAX_QR_GRACE_MINUTES } from '@tableflow/shared';
+import { MAX_QR_GRACE_MINUTES, tableNumberRange } from '@tableflow/shared';
 import { z } from 'zod';
 import { opaqueTokenSchema, singleLineText, typeError } from './primitives.ts';
 
@@ -42,6 +42,31 @@ export const createTableSchema = z
   })
   .strict();
 
+/**
+ * POST /venues/:venueId/tables/batch (A-212), with an Idempotency-Key:
+ *  - `next`: "Dodaj još jedan", a copy of the table added last (capacity,
+ *    area, active, ordering) under the next free number in its format;
+ *  - `range`: "Dodaj više", every number from `from` to `to` (at most
+ *    MAX_TABLES_PER_BATCH) in `from`'s format; numbers that exist are skipped.
+ */
+export const createTablesBatchSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('next') }).strict(),
+  z
+    .object({
+      kind: z.literal('range'),
+      from: tableFields.number,
+      to: tableFields.number,
+      capacity: tableFields.capacity.optional(),
+      area: tableFields.area.optional(),
+    })
+    .strict()
+    .superRefine((value, ctx) => {
+      const range = tableNumberRange(value.from, value.to);
+      if (!range.ok)
+        ctx.addIssue({ code: 'custom', path: ['to'], message: `range_${range.problem}` });
+    }),
+]);
+
 /** PATCH /venues/:venueId/tables/:tableId. Any subset, at least one field. Needs If-Match. */
 export const updateTableSchema = z
   .object(tableFields)
@@ -82,5 +107,6 @@ export const createGuestSessionSchema = z
 
 export type CreateTableInput = z.infer<typeof createTableSchema>;
 export type UpdateTableInput = z.infer<typeof updateTableSchema>;
+export type CreateTablesBatchInput = z.infer<typeof createTablesBatchSchema>;
 export type RotateQrInput = z.infer<typeof rotateQrSchema>;
 export type CreateGuestSessionInput = z.infer<typeof createGuestSessionSchema>;

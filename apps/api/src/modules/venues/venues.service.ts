@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { PLATFORM_LINK_TTL_HOURS, hasPermission, uuidv7 } from '@tableflow/shared';
+import { PLATFORM_LINK_TTL_DAYS, hasPermission, uuidv7 } from '@tableflow/shared';
 import { DB_ERROR_CODES, sqlStateOf } from '@tableflow/database';
 import {
   type CreateVenueInput,
@@ -206,7 +206,7 @@ export class VenuesService {
     const invitationId = uuidv7();
     const token = generateOpaqueToken();
     const now = this.clock.now();
-    const expiresAt = new Date(now.getTime() + PLATFORM_LINK_TTL_HOURS * 3_600_000);
+    const expiresAt = new Date(now.getTime() + PLATFORM_LINK_TTL_DAYS * 86_400_000);
 
     await this.db.run({ venueId, userId: session.userId }, async (tx) => {
       const existing = await tx.venue.findUnique({

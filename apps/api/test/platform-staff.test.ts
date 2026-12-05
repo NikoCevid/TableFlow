@@ -15,7 +15,7 @@ import {
 
 /**
  * A-189: the platform adds staff to a venue with single-use links shown once
- * (24 hours), never a password; nobody joins without accepting; "Nova prijava"
+ * (7 days since A-212), never a password; nobody joins without accepting; "Nova prijava"
  * gives a member a new link, retires the old ones and ends their sessions,
  * within a fence.
  */
@@ -61,7 +61,7 @@ const members = async (venueId: string) =>
   ).rows;
 
 describe("the platform's invitations", () => {
-  it('a new waiter: a link shown once, 24 hours, no mail unless asked; accepting makes the account', async () => {
+  it('a new waiter: a link shown once, 7 days (A-212), no mail unless asked; accepting makes the account', async () => {
     const v = await venue();
     const mailsBefore = t.emails.sent.length;
     const invited = await admin
@@ -71,7 +71,7 @@ describe("the platform's invitations", () => {
     expect(invited.status, JSON.stringify(invited.body)).toBe(201);
     const link = invited.body.setupLink as { url: string; expiresAt: string; emailed: boolean };
     expect(link.url).toMatch(/^http:\/\/localhost:3000\/invitation#token=[A-Za-z0-9_-]{43}$/);
-    lastsAbout(link.expiresAt, 24 * HOUR);
+    lastsAbout(link.expiresAt, 7 * 24 * HOUR);
     expect(link.emailed).toBe(false);
     expect(t.emails.sent.length).toBe(mailsBefore);
     // Shown once: the list never carries it, the database keeps only a hash.
@@ -114,16 +114,16 @@ describe("the platform's invitations", () => {
     await t.drain();
     const mail = t.emails.lastTo('mailom@example.test');
     expect(mail?.text).toContain(tokenOf(invited.body.setupLink.url as string));
-    expect(mail?.text).toContain('vrijedi 24 sata');
+    expect(mail?.text).toContain('vrijedi 7 dana');
   });
 
-  it('an invitation is over after 24 hours', async () => {
+  it('an invitation is over after 7 days (A-212)', async () => {
     const v = await venue();
     const invited = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
       .send({ email: 'kasno@example.test', role: 'WAITER' });
-    t.clock.advance(24 * HOUR + 1000);
+    t.clock.advance(7 * 24 * HOUR + 1000);
     const late = await t
       .request()
       .post(`${API}/auth/invitations/accept`)
@@ -135,7 +135,7 @@ describe("the platform's invitations", () => {
       });
     expect(late.status).toBe(404);
     expect(late.body.error.code).toBe('INVITATION_INVALID');
-    // A day passed for everyone: the administrator signs in again.
+    // A week passed for everyone: the administrator signs in again.
     admin = await signIn(t, 'platform@example.test');
   });
 
@@ -199,7 +199,7 @@ describe('"Nova prijava": a new login link', () => {
       )
     ).rows[0]?.id ?? '';
 
-  it('24 hours, used once; older links stop and every session of the person ends', async () => {
+  it('7 days (A-212), used once; older links stop and every session of the person ends', async () => {
     const v = await venue();
     const waiter = await signIn(t, v.waiter.email);
     expect((await waiter.get(`${API}/auth/me`)).status).toBe(200);
@@ -209,7 +209,7 @@ describe('"Nova prijava": a new login link', () => {
     const first = await admin.post(url).set(browser).send({});
     expect(first.status, JSON.stringify(first.body)).toBe(201);
     expect(first.body.url).toMatch(/^http:\/\/localhost:3000\/reset-password#token=/);
-    lastsAbout(first.body.expiresAt as string, 24 * HOUR);
+    lastsAbout(first.body.expiresAt as string, 7 * 24 * HOUR);
     // Signed out at once.
     expect((await waiter.get(`${API}/auth/me`)).status).toBe(401);
 
@@ -343,5 +343,138 @@ describe('"Nova prijava": a new login link', () => {
       .set(browser)
       .send({});
     expect(refused.status).toBe(403);
+  });
+});
+
+describe('"Pošalji novi link" for a pending invitation (A-212)', () => {
+  it('the old link stops at once, the new one works for 7 days, audited without the token', async () => {
+    const v = await venue();
+    const first = await admin
+      .post(`${v.url}/invitations`)
+      .set(browser)
+      .send({ email: 'ponovno@example.test', role: 'OWNER' });
+    expect(first.status).toBe(201);
+    const oldToken = tokenOf(first.body.setupLink.url as string);
+
+    const again = await admin
+      .post(`${v.url}/invitations/${first.body.id as string}/reissue`)
+      .set(browser)
+      .send({});
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+    expect(again.body).toMatchObject({ email: 'ponovno@example.test', role: 'OWNER' });
+    expect(again.body.id).not.toBe(first.body.id);
+    const link = again.body.setupLink as { url: string; expiresAt: string; emailed: boolean };
+    expect(link.url).toMatch(/^http:\/\/localhost:3000\/invitation#token=[A-Za-z0-9_-]{43}$/);
+    expect(tokenOf(link.url)).not.toBe(oldToken);
+    lastsAbout(link.expiresAt, 7 * 24 * HOUR);
+    expect(link.emailed).toBe(false);
+
+    // One pending invitation remains: the new one.
+    const listed = await admin.get(`${v.url}/invitations`);
+    expect((listed.body as { id: string }[]).map((i) => i.id)).toEqual([again.body.id]);
+
+    const old = await t
+      .request()
+      .post(`${API}/auth/invitations/accept`)
+      .set(browser)
+      .send({ token: oldToken, name: 'Stari Link', password: PASSWORD });
+    expect(old.status).toBe(404);
+    expect(old.body.error.code).toBe('INVITATION_INVALID');
+
+    const audit = await t.db.owner.query<{
+      actor_type: string;
+      entity_id: string;
+      before: unknown;
+      after: unknown;
+    }>(
+      `SELECT actor_type, entity_id, before, after FROM audit_logs
+        WHERE venue_id = $1 AND action = 'invitation.reissued'`,
+      [v.venueId],
+    );
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0]).toMatchObject({
+      actor_type: 'PLATFORM',
+      entity_id: again.body.id,
+      before: { invitation_id: first.body.id },
+      after: { role: 'OWNER' },
+    });
+    const everything = JSON.stringify(audit.rows);
+    expect(everything).not.toContain(oldToken);
+    expect(everything).not.toContain(tokenOf(link.url));
+    expect(everything).not.toContain('ponovno@example.test');
+
+    const accepted = await t
+      .request()
+      .post(`${API}/auth/invitations/accept`)
+      .set(browser)
+      .send({ token: tokenOf(link.url), name: 'Novi Vlasnik', password: PASSWORD });
+    expect(accepted.status).toBe(200);
+
+    // An accepted (or revoked) invitation is never revived.
+    const late = await admin
+      .post(`${v.url}/invitations/${again.body.id as string}/reissue`)
+      .set(browser)
+      .send({});
+    expect(late.status).toBe(409);
+    expect(late.body.error.details).toEqual({ reason: 'invitation_not_pending' });
+  });
+
+  it('an expired invitation can get a new link; mailed when asked', async () => {
+    const v = await venue();
+    const first = await admin
+      .post(`${v.url}/invitations`)
+      .set(browser)
+      .send({ email: 'istekla@example.test', role: 'WAITER' });
+    await t.db.owner.query(
+      `UPDATE venue_invitations SET created_at = now() - interval '8 days', expires_at = now() - interval '1 second' WHERE id = $1`,
+      [first.body.id],
+    );
+    const again = await admin
+      .post(`${v.url}/invitations/${first.body.id as string}/reissue`)
+      .set(browser)
+      .send({ sendEmail: true });
+    expect(again.status).toBe(201);
+    expect(again.body.setupLink.emailed).toBe(true);
+    await t.drain();
+    const mail = t.emails.lastTo('istekla@example.test');
+    expect(mail?.text).toContain(tokenOf(again.body.setupLink.url as string));
+    expect(mail?.text).toContain('vrijedi 7 dana');
+  });
+
+  it("an owner's reissue is mailed as before; a waiter cannot; another venue's is not found", async () => {
+    const v = await venue();
+    const other = await venue();
+    const owner = await signIn(t, v.owner.email);
+    const invited = await owner
+      .post(`${v.url}/invitations`)
+      .set(browser)
+      .send({ email: 'osoblje@example.test', role: 'WAITER' });
+    expect(invited.status).toBe(201);
+    const again = await owner
+      .post(`${v.url}/invitations/${invited.body.id as string}/reissue`)
+      .set(browser)
+      .send({});
+    expect(again.status).toBe(201);
+    expect(again.body.setupLink).toBeNull();
+    await t.drain();
+    expect(t.emails.lastTo('osoblje@example.test')?.text).toContain('vrijedi 7 dana');
+
+    const waiter = await signIn(t, v.waiter.email);
+    const refused = await waiter
+      .post(`${v.url}/invitations/${again.body.id as string}/reissue`)
+      .set(browser)
+      .send({});
+    expect(refused.status).toBe(403);
+
+    const across = await owner
+      .post(`${other.url}/invitations/${again.body.id as string}/reissue`)
+      .set(browser)
+      .send({});
+    expect(across.status).toBe(404);
+    const notHere = await admin
+      .post(`${other.url}/invitations/${again.body.id as string}/reissue`)
+      .set(browser)
+      .send({});
+    expect(notHere.status).toBe(404);
   });
 });

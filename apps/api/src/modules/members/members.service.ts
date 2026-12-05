@@ -3,7 +3,7 @@ import { DB_ERROR_CODES, type TransactionClient, sqlStateOf } from '@tableflow/d
 import {
   INVITATION_TTL_DAYS,
   MAX_PENDING_INVITATIONS_PER_VENUE,
-  PLATFORM_LINK_TTL_HOURS,
+  PLATFORM_LINK_TTL_DAYS,
   canManageRole,
   hasPermission,
   uuidv7,
@@ -165,7 +165,7 @@ export class MembersService {
   /**
    * Invites a person (new, or with an account elsewhere: they accept it signed
    * in, the e-mail must match). Nobody joins without accepting. A platform
-   * administrator's invitation (A-189) lasts 24 hours and comes back as a link,
+   * administrator's invitation (A-189) lasts 7 days (A-212) and comes back as a link,
    * shown once and drawn as a QR code; it is mailed only when asked for and the
    * e-mail is set up. Staff invitations last 7 days and are mailed.
    */
@@ -179,7 +179,7 @@ export class MembersService {
     const platform = 'platform' in principal;
     const expiresAt = new Date(
       now.getTime() +
-        (platform ? PLATFORM_LINK_TTL_HOURS * 3_600_000 : INVITATION_TTL_DAYS * 86_400_000),
+        (platform ? PLATFORM_LINK_TTL_DAYS * 86_400_000 : INVITATION_TTL_DAYS * 86_400_000),
     );
     const invitationId = uuidv7();
 
@@ -275,7 +275,7 @@ export class MembersService {
 
   /**
    * "Nova prijava" (A-189): a new single-use link for a member to set their
-   * password, 24 hours. Only a platform administrator, only for a person who
+   * password, 7 days (A-212). Only a platform administrator, only for a person who
    * belongs to no other venue and is not a platform administrator (the database
    * function holds the fence). Older links stop working and every session of
    * the person ends.
@@ -288,7 +288,7 @@ export class MembersService {
   ): Promise<SetupLink> {
     const token = generateOpaqueToken();
     const now = this.clock.now();
-    const expiresAt = new Date(now.getTime() + PLATFORM_LINK_TTL_HOURS * 3_600_000);
+    const expiresAt = new Date(now.getTime() + PLATFORM_LINK_TTL_DAYS * 86_400_000);
     let issued: { email: string; venueName: string };
     try {
       issued = await this.db.run(this.context(actor), async (tx) => {
@@ -387,6 +387,101 @@ export class MembersService {
         meta,
       });
     });
+  }
+
+  /**
+   * "Pošalji novi link" (A-212): a pending invitation (waiting or expired) is
+   * replaced by a new one for the same address and role. The old link stops at
+   * once (revoked in the same transaction), the new one lasts as long as a new
+   * invitation would and is shown or mailed the same way. One audit entry,
+   * `invitation.reissued`, names the invitation it replaces; never the token.
+   */
+  async reissueInvitation(
+    principal: VenueActor,
+    invitationId: string,
+    input: LoginLinkInput,
+    meta: RequestMeta,
+  ): Promise<CreatedInvitation> {
+    const token = generateOpaqueToken();
+    const now = this.clock.now();
+    const platform = 'platform' in principal;
+    const expiresAt = new Date(
+      now.getTime() + (platform ? PLATFORM_LINK_TTL_DAYS : INVITATION_TTL_DAYS) * 86_400_000,
+    );
+    const newId = uuidv7();
+
+    const issued = await this.db.run(this.context(principal), async (tx) => {
+      await this.lockVenue(tx, principal.venueId);
+      const actorRole = await this.currentRole(tx, principal);
+      const old = await tx.venueInvitation.findFirst({
+        where: { id: invitationId, venueId: principal.venueId },
+        select: { id: true, email: true, role: true },
+      });
+      if (old === null) throw new AppError('NOT_FOUND');
+      if (!mayManage(actorRole, old.role)) {
+        throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
+      }
+      // Only a pending one: an accepted or revoked invitation is never revived.
+      const revoked = await tx.venueInvitation.updateMany({
+        where: { id: invitationId, acceptedAt: null, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      if (revoked.count !== 1)
+        throw new AppError('CONFLICT', { details: { reason: 'invitation_not_pending' } });
+      await tx.venueInvitation.createMany({
+        data: [
+          {
+            id: newId,
+            venueId: principal.venueId,
+            email: old.email,
+            role: old.role,
+            tokenHash: sha256Hex(token),
+            invitedByUserId: principal.userId,
+            createdAt: now,
+            expiresAt,
+          },
+        ],
+      });
+      await this.audit.record(tx, {
+        venueId: principal.venueId,
+        actorType: actorTypeOf(principal),
+        actorUserId: principal.userId,
+        action: 'invitation.reissued',
+        entityType: 'venue_invitation',
+        entityId: newId,
+        before: { invitation_id: invitationId },
+        after: { role: old.role, expires_at: expiresAt.toISOString() },
+        meta,
+      });
+      const venue = await tx.venue.findUnique({
+        where: { id: principal.venueId },
+        select: { name: true },
+      });
+      return { email: old.email, role: old.role, venueName: venue?.name ?? '' };
+    });
+
+    const mail = !platform || (input.sendEmail === true && this.mailer.delivers);
+    if (mail) {
+      this.background.run('invitation_email', () =>
+        this.mailer.sendInvitation(
+          issued.email,
+          token,
+          issued.venueName,
+          platform ? 'platform' : 'days',
+        ),
+      );
+    }
+    return {
+      id: newId,
+      email: issued.email,
+      role: issued.role,
+      createdAt: now,
+      expiresAt,
+      expired: false,
+      setupLink: platform
+        ? { url: this.mailer.invitationLink(token), expiresAt, emailed: mail }
+        : null,
+    };
   }
 
   // ---------------------------------------------------------------------------

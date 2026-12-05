@@ -24,7 +24,7 @@ let after: TestDatabase;
 beforeAll(async () => {
   [before, after] = await Promise.all([
     createTestDatabase('cafe_only_before', { upTo: BEFORE_A205 }),
-    createTestDatabase('cafe_only_after'),
+    createTestDatabase('cafe_only_after', { upTo: CAFE_ONLY }),
   ]);
 }, 120_000);
 

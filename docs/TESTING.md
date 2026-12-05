@@ -488,9 +488,9 @@ no mark on status change) are all caught.
   answering the 404, the owner's audit reading "Platforma (name)". Screenshots
   10-13.
 - `apps/api/test/platform-staff.test.ts` (A-189): the platform's invitation (a
-  link once, 24 hours, mailed only when asked, not a member until accepted, an
+  link once, 7 days since A-212, mailed only when asked, not a member until accepted, an
   existing account accepts as itself), staff invitations unchanged, "Nova
-  prijava" (24 hours, single use, older links and sessions end, audited without
+  prijava" (7 days, single use, older links and sessions end, audited without
   the token), its fence (another venue, a platform administrator, a member of
   another venue: refused, nothing issued) and that only the platform may call it.
   `apps/web/e2e/platform-staff.spec.ts` (project `console`): add a waiter, the
@@ -666,3 +666,37 @@ e2e:artifacts` packages api, worker and web exactly like the images
   credentials, factor, sessions, memberships removed; history kept;
   invitations; idempotent; last owner and last platform administrator
   refused) and the export (no secrets).
+
+## A-212 part A
+
+- `apps/web/e2e/a212.spec.ts` (project `a212`, last, after `console`; alone on
+  a fresh seed with `pnpm exec playwright test --project a212 --no-deps`): a
+  platform administrator lands on `/platform` and `/venues` sends them there;
+  "Dodaj više" and "Dodaj još jedan" (numbers, copied capacity and area, a
+  repeated range only fills the gaps, each table with an active code);
+  pictures of an upright bottle, a wide picture and none in the admin, the
+  guest's list, sheet and basket and the catalogue; every note the board plays
+  is recorded: nothing while the sound is off, the chime's two sine notes for a
+  new order once it is on. Screenshots go to
+  `docs/design/screens/a212/<A212_SHOTS or run>/` (not committed).
+- `packages/shared/src/table-numbers.test.ts`: the next number keeps the format
+  (05 → 06, 9 → 10, A3 → A4, "Šank" → "Šank 2"), skips taken ones (property
+  test), and ranges (format, order, at most 50, length).
+- `apps/api/test/tables.test.ts` ("batch"): the copy, the format, no table
+  yet, idempotency (two identical requests at once make one table; a replay
+  leaves no image behind; the same key with another body is 422), ranges with
+  skipped numbers, refused ranges, the key and the permission.
+- `apps/api/test/platform-staff.test.ts`: links of 7 days (invitation, "Nova
+  prijava"); "Pošalji novi link": the old link stops, the new one works, one
+  audit entry without the token or the address, never for an accepted
+  invitation, an expired one may be renewed, staff reissues are mailed, a
+  waiter is refused, another venue's is not found.
+  `packages/database/test/rls.test.ts`: the database refuses a login link
+  longer than 7 days.
+- `apps/web/src/lib/alarm-sound.test.ts`: both sounds are silent while the
+  sound is off; the chime and the alarm differ in waveform, notes, rhythm and
+  loudness. `apps/web/src/lib/board.test.ts` (`arrivals`): no chime for what
+  is there when the board opens, one per new unattended order, none for an
+  order already dealt with, both of two orders a reconnect brings.
+- `apps/web/src/lib/navigation.test.ts`: the home of a platform administrator
+  and of everyone else, a safe `?next=` first.

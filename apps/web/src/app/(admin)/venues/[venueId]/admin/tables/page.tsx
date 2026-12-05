@@ -1,12 +1,16 @@
 'use client';
 
 import { ApiError } from '@tableflow/api-client';
-import { MAX_QR_GRACE_MINUTES } from '@tableflow/shared';
-import { createTableSchema, updateTableSchema } from '@tableflow/validation';
+import { MAX_QR_GRACE_MINUTES, uuidv7 } from '@tableflow/shared';
+import {
+  createTableSchema,
+  createTablesBatchSchema,
+  updateTableSchema,
+} from '@tableflow/validation';
 import { Alert, Badge, Button, Dialog, TextField } from '@tableflow/ui';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { type SubmitEvent, useState } from 'react';
+import { type SubmitEvent, useRef, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { ConfirmDialog } from '../../../../../../components/admin/confirm-dialog.tsx';
 import { useFieldError } from '../../../../../../components/admin/use-field-error.ts';
@@ -55,6 +59,57 @@ export default function TablesPage() {
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   // A row waits for its change AND the reload: a second click must use the new version.
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [addingNext, setAddingNext] = useState(false);
+  // "Dodaj još jedan" (A-212): one Idempotency-Key per table wanted. A failed
+  // try keeps it, so tapping again repeats THAT request (a lost answer never
+  // makes a second table); a success starts the next one with a new key.
+  const nextKey = useRef<string | null>(null);
+  const tables = state.status === 'ready' ? state.value : [];
+  // The model of a copy: the table added last that does not wait for its floor plan.
+  const lastTable = tables.filter((table) => !table.awaitingFloorPlan).at(-1) ?? null;
+
+  const added = (result: { tables: readonly TableView[]; skipped: readonly string[] }) => {
+    const first = result.tables[0];
+    const last = result.tables.at(-1);
+    const made =
+      first === undefined || last === undefined
+        ? tt('addedNone')
+        : result.tables.length === 1
+          ? tt('addedOne', { number: first.number })
+          : tt('addedMany', {
+              count: result.tables.length,
+              first: first.number,
+              last: last.number,
+            });
+    const skipped =
+      result.skipped.length === 0
+        ? ''
+        : ` ${tt('skipped', { numbers: result.skipped.join(', ') })}`;
+    setIssued(null);
+    setNotice({ ok: true, text: `${made}${skipped}` });
+    reload();
+  };
+
+  const addNext = async () => {
+    setNotice(null);
+    setAddingNext(true);
+    nextKey.current ??= uuidv7();
+    try {
+      const result = await call(
+        api().POST('/api/v1/venues/{venueId}/tables/batch', {
+          params: { path: { venueId }, header: { 'Idempotency-Key': nextKey.current } },
+          body: { kind: 'next' },
+        }),
+      );
+      nextKey.current = null;
+      added(result);
+    } catch (error) {
+      setNotice({ ok: false, text: errorText(error) });
+    } finally {
+      setAddingNext(false);
+    }
+  };
 
   const path = (tableId: string) => ({ path: { venueId, tableId } });
 
@@ -93,6 +148,22 @@ export default function TablesPage() {
           <Link className="tf-button tf-button--secondary" href={routes.printQr(venueId)}>
             {tt('print')}
           </Link>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setRangeOpen(true);
+            }}
+          >
+            {tt('addMany')}
+          </Button>
+          <Button
+            variant="secondary"
+            busy={addingNext}
+            title={tt('addAnotherHint')}
+            onClick={() => void addNext()}
+          >
+            {tt('addAnother')}
+          </Button>
           <Button
             onClick={() => {
               setEditing('new');
@@ -233,6 +304,17 @@ export default function TablesPage() {
           reload();
         }}
       />
+      <RangeDialog
+        open={rangeOpen}
+        model={lastTable}
+        onClose={() => {
+          setRangeOpen(false);
+        }}
+        onAdded={(result) => {
+          setRangeOpen(false);
+          added(result);
+        }}
+      />
       <QrDialog
         table={qrOf}
         onClose={() => {
@@ -260,6 +342,129 @@ export default function TablesPage() {
         }}
       />
     </section>
+  );
+}
+
+/**
+ * "Dodaj više" (A-212): a range of numbers in one go, e.g. 1 to 10. Numbers
+ * that exist are skipped. Capacity and area start as those of the table added
+ * last. One Idempotency-Key per filled-in form: sending the same form again
+ * (a lost answer, a second tap) is the same request.
+ */
+function RangeDialog({
+  open,
+  model,
+  onClose,
+  onAdded,
+}: {
+  readonly open: boolean;
+  readonly model: TableView | null;
+  readonly onClose: () => void;
+  readonly onAdded: (result: { tables: readonly TableView[]; skipped: readonly string[] }) => void;
+}) {
+  const t = useTranslations();
+  const tt = useTranslations('admin.tables');
+  const errorText = useErrorText();
+  const { venueId } = useAdmin();
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const fieldError = useFieldError(errors);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  const sent = useRef<{ body: string; key: string } | null>(null);
+
+  const close = () => {
+    setErrors({});
+    setFailure(null);
+    sent.current = null;
+    onClose();
+  };
+
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const capacity = integerOrNull(formText(form, 'capacity'));
+    const area = textOrNull(formText(form, 'area'));
+    const checked = check(createTablesBatchSchema, {
+      kind: 'range',
+      from: formText(form, 'from').trim(),
+      to: formText(form, 'to').trim(),
+      ...(capacity === null ? {} : { capacity }),
+      ...(area === null ? {} : { area }),
+    });
+    if (!checked.ok) {
+      setErrors(checked.errors);
+      return;
+    }
+    setErrors({});
+    setFailure(null);
+    const body = JSON.stringify(checked.data);
+    if (sent.current?.body !== body) sent.current = { body, key: uuidv7() };
+    setBusy(true);
+    try {
+      const result = await call(
+        api().POST('/api/v1/venues/{venueId}/tables/batch', {
+          params: { path: { venueId }, header: { 'Idempotency-Key': sent.current.key } },
+          body: checked.data,
+        }),
+      );
+      sent.current = null;
+      onAdded(result);
+    } catch (error) {
+      setErrors(apiFieldErrors(error) ?? {});
+      setFailure(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      title={tt('addManyTitle')}
+      onClose={close}
+      actions={
+        <>
+          <Button variant="secondary" onClick={close}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" form="tables-range-form" busy={busy}>
+            {tt('addMany')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="tables-range-form"
+        className="tf-stack"
+        onSubmit={(e) => void submit(e)}
+        noValidate
+        key={open ? (model?.id ?? 'none') : 'closed'}
+      >
+        <p className="muted">{tt('rangeHint')}</p>
+        <div className="form-grid">
+          <TextField label={tt('rangeFrom')} name="from" required error={fieldError('from')} />
+          <TextField label={tt('rangeTo')} name="to" required error={fieldError('to')} />
+        </div>
+        <TextField
+          label={tt('capacity')}
+          name="capacity"
+          inputMode="numeric"
+          defaultValue={model?.capacity?.toString() ?? ''}
+          error={fieldError('capacity')}
+        />
+        <TextField
+          label={tt('area')}
+          name="area"
+          defaultValue={model?.area ?? ''}
+          error={fieldError('area')}
+        />
+        {failure === null ? null : (
+          <Alert tone="danger" live="alert">
+            {errorText(failure)}
+          </Alert>
+        )}
+      </form>
+    </Dialog>
   );
 }
 

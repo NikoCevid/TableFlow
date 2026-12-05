@@ -8,7 +8,7 @@ import { type SubmitEvent, Suspense, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
-import { ROUTES, routeForStep, stepFor } from '../../../lib/navigation.ts';
+import { ROUTES, homeFor, routeForStep, stepFor } from '../../../lib/navigation.ts';
 
 export default function LoginPage() {
   return (
@@ -37,7 +37,7 @@ function LoginForm() {
           body: { email: formText(form, 'email'), password: formText(form, 'password') },
         }),
       );
-      router.replace(routeForStep(stepFor(me), next));
+      router.replace(routeForStep(stepFor(me), next, homeFor(me)));
     } catch (failure) {
       setError(failure);
       setBusy(false);

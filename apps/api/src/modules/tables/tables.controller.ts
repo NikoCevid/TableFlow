@@ -16,8 +16,11 @@ import {
   tableQrViewSchema,
   tableViewSchema,
   createdTableSchema,
+  createdTablesSchema,
   type CreateTableInput,
   createTableSchema,
+  type CreateTablesBatchInput,
+  createTablesBatchSchema,
   newQrCodeViewSchema,
   type RotateQrInput,
   rotateQrSchema,
@@ -31,6 +34,10 @@ import {
   requireIfMatchVersion,
   versionEtag,
 } from '../../common/http/etag.ts';
+import {
+  IDEMPOTENT_REPLAY_HEADER,
+  requireIdempotencyKey,
+} from '../../common/http/idempotency-key.ts';
 import type { RequestMeta } from '../../common/http/request-context.ts';
 import type { VenueActor } from '../../common/security/staff-access.ts';
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
@@ -79,6 +86,33 @@ export class TablesController {
     @Meta() meta: RequestMeta,
   ): Promise<{ table: TableView; qrCode: NewQrCodeView }> {
     return this.tables.create(principal, body, meta);
+  }
+
+  @Post('batch')
+  @HttpCode(201)
+  @RequirePermission('table.write')
+  @RateLimit({ rule: 'qrGeneratePerUser', by: 'user', onLimiterFailure: 'open' })
+  @ApiDoc({
+    idempotencyKey: true,
+    tag: 'tables',
+    summary:
+      '"Dodaj još jedan" (a copy of the last table, the next number) or "Dodaj više" (a range; existing numbers skipped), with their QR codes; requires Idempotency-Key (A-212)',
+    body: createTablesBatchSchema,
+    status: 201,
+    response: createdTablesSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'CONFLICT', 'RATE_LIMITED'],
+  })
+  async createBatch(
+    @CurrentActor() principal: VenueActor,
+    @Headers('idempotency-key') idempotencyKey: unknown,
+    @Body(new ZodPipe(createTablesBatchSchema)) body: CreateTablesBatchInput,
+    @Meta() meta: RequestMeta,
+    @Res() res: Response,
+  ): Promise<void> {
+    const key = requireIdempotencyKey(idempotencyKey);
+    const outcome = await this.tables.createBatch(principal, body, key, meta);
+    if (outcome.replayed) res.setHeader(IDEMPOTENT_REPLAY_HEADER, 'true');
+    res.status(outcome.status).json(outcome.body);
   }
 
   @Get(':tableId')

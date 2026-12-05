@@ -38,7 +38,7 @@ export default defineConfig({
       // Staff: tablet first.
       name: 'tablet',
       testIgnore:
-        /(guest|admin|floor-plan|board-plan|plan-journey|onboarding-journey|redesign-shots|platform-(console|staff|wizard|catalog))\.spec\.ts/,
+        /(a212|guest|admin|floor-plan|board-plan|plan-journey|onboarding-journey|redesign-shots|platform-(console|staff|wizard|catalog))\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1180, height: 820 },
@@ -95,6 +95,19 @@ export default defineConfig({
       name: 'console',
       testMatch: /(platform-(console|staff|wizard|catalog)|onboarding-journey)\.spec\.ts/,
       dependencies: ['board-plan'],
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 800 },
+        ...(executablePath === undefined ? {} : { launchOptions: { executablePath } }),
+      },
+    },
+    {
+      // A-212 part A: the platform's home, tables in bulk, product pictures, the
+      // chime of a new order; last, on what the other specs left. With
+      // --no-deps it runs alone on a fresh seed (its before/after screenshots).
+      name: 'a212',
+      testMatch: /a212\.spec\.ts/,
+      dependencies: ['console'],
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1280, height: 800 },

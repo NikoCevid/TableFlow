@@ -56,7 +56,7 @@ The platform administrator does it in the **platform console** (README, "Adding
 a new venue"), with the owner present. Nobody types a password for anyone else.
 
 1. **Venue and owner**: "Dodaj kafić" → the venue's data → the owner's e-mail.
-   The owner scans the QR code shown once (24 hours) on their phone and sets a
+   The owner scans the QR code shown once (valid 7 days) on their phone and sets a
    password; a second factor is optional ("Moj račun"). Legal data (legal name,
    OIB) in the wizard or later in "Postavke".
 2. **Menu**: copy a similar venue's menu (with or without prices) or start

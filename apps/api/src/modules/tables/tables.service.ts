@@ -1,9 +1,25 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Env } from '@tableflow/config';
-import { DB_ERROR_CODES, type TransactionClient, sqlStateOf } from '@tableflow/database';
-import { MAX_TABLES_PER_VENUE, QR_TOKEN_PREFIX_LENGTH, qrUrl, uuidv7 } from '@tableflow/shared';
+import {
+  DB_ERROR_CODES,
+  type Prisma,
+  type TransactionClient,
+  sqlStateOf,
+} from '@tableflow/database';
+import {
+  MAX_TABLES_PER_VENUE,
+  QR_TOKEN_PREFIX_LENGTH,
+  nextTableNumber,
+  qrUrl,
+  tableNumberRange,
+  uuidv7,
+} from '@tableflow/shared';
 import type { QrStatus } from '@tableflow/types';
-import type { CreateTableInput, UpdateTableInput } from '@tableflow/validation';
+import type {
+  CreateTableInput,
+  CreateTablesBatchInput,
+  UpdateTableInput,
+} from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
 import type { RequestMeta } from '../../common/http/request-context.ts';
@@ -16,6 +32,7 @@ import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts'
 import { CLOCK, ENV, LOGGER, STORAGE_PROVIDER } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
+import { claimIdempotencyKey, rememberResponse } from '../../infra/idempotency/idempotency.ts';
 import type { AppLogger } from '../../infra/logging/logger.ts';
 import {
   type StorageProvider,
@@ -463,6 +480,188 @@ export class TablesService {
       };
     } catch (error) {
       await this.discardUnlessRegistered(principal, code, meta.requestId);
+      if (sqlStateOf(error) === DB_ERROR_CODES.UNIQUE_VIOLATION) {
+        throw new AppError('CONFLICT', { details: { reason: 'table_number_taken' }, cause: error });
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * "Dodaj još jedan" and "Dodaj više" (A-212), with an Idempotency-Key: the
+   * same request again (a lost answer, a second tap) answers what the first
+   * one made and makes nothing.
+   *
+   *  - `next`: a copy of the table added last (capacity, area, active,
+   *    ordering; not its name) under the next number in its format, the first
+   *    free one (05 → 06, 9 → 10, A3 → A4). No table yet: "1".
+   *  - `range`: every number of the range; numbers that exist are skipped and
+   *    named in the answer.
+   *
+   * Each table gets its QR code as `create` does (audited the same way, with
+   * `batch: true`), all in one transaction: all of them or none. The answer
+   * never carries a QR URL: it is stored for replays, and a token is only
+   * ever stored as its hash. The codes are printed from their images.
+   */
+  async createBatch(
+    principal: VenueActor,
+    input: CreateTablesBatchInput,
+    idempotencyKey: string,
+    meta: RequestMeta,
+  ): Promise<{ status: number; body: unknown; replayed: boolean }> {
+    const range = input.kind === 'range' ? tableNumberRange(input.from, input.to) : null;
+    if (range !== null && !range.ok) throw new AppError('VALIDATION_FAILED');
+    const venueId = principal.venueId;
+    // Images first, as in `create`: one per table this request could make.
+    const codes = await Promise.all(
+      Array.from({ length: range?.numbers.length ?? 1 }, () => this.prepareCode(venueId)),
+    );
+    const now = this.clock.now();
+    let used = 0;
+    try {
+      const outcome = await this.db.run(
+        this.context(principal),
+        async (tx) => {
+          // Exclusive: serialises table creation of the venue (the limit, the
+          // numbers), and a second request with the same key waits here and
+          // then finds the first one's answer.
+          await assertActorStillPermitted(tx, principal, 'table.write', 'exclusive');
+          const claim = await claimIdempotencyKey(tx, {
+            scope: `tables_batch:${venueId}:${principal.userId}`,
+            key: idempotencyKey,
+            venueId,
+            request: input,
+            hashSecret: this.env.idempotencyHashSecret,
+            now,
+          });
+          if (claim.kind === 'replay') {
+            return { status: claim.status, body: claim.body as unknown, replayed: true };
+          }
+
+          const live = await tx.table.findMany({
+            where: { venueId, deletedAt: null },
+            select: {
+              number: true,
+              capacity: true,
+              area: true,
+              active: true,
+              orderingEnabled: true,
+              awaitingFloorPlan: true,
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          });
+          const taken = new Set(live.map((table) => table.number));
+          let rows: {
+            number: string;
+            capacity: number | null;
+            area: string | null;
+            active: boolean;
+            orderingEnabled: boolean;
+          }[];
+          let skipped: string[] = [];
+          if (input.kind === 'next') {
+            // A table waiting for its floor plan (A-186) is not a model.
+            const last = live.find((table) => !table.awaitingFloorPlan) ?? null;
+            const number = nextTableNumber(last?.number ?? null, taken);
+            if (number === null) {
+              throw new AppError('CONFLICT', { details: { reason: 'no_next_table_number' } });
+            }
+            rows = [
+              {
+                number,
+                capacity: last?.capacity ?? null,
+                area: last?.area ?? null,
+                active: last?.active ?? true,
+                orderingEnabled: last?.orderingEnabled ?? true,
+              },
+            ];
+          } else {
+            const numbers = range?.ok === true ? range.numbers : [];
+            skipped = numbers.filter((number) => taken.has(number));
+            rows = numbers
+              .filter((number) => !taken.has(number))
+              .map((number) => ({
+                number,
+                capacity: input.capacity ?? null,
+                area: input.area ?? null,
+                active: true,
+                orderingEnabled: true,
+              }));
+          }
+          if (live.length + rows.length > MAX_TABLES_PER_VENUE) {
+            throw new AppError('CONFLICT', {
+              details: { reason: 'too_many_tables', limit: MAX_TABLES_PER_VENUE },
+            });
+          }
+
+          const ids = rows.map(() => uuidv7());
+          if (rows.length > 0) {
+            await tx.table.createMany({
+              data: rows.map((row, index) => ({
+                id: ids[index] ?? '',
+                venueId,
+                ...row,
+                awaitingFloorPlan: false,
+                createdAt: now,
+              })),
+            });
+          }
+          for (const [index, row] of rows.entries()) {
+            const tableId = ids[index] ?? '';
+            const code = codes[index];
+            if (code === undefined) throw new Error('A prepared QR code is missing');
+            await this.insertCode(tx, venueId, tableId, code, now);
+            used = index + 1;
+            await this.audit.record(tx, {
+              venueId,
+              actorType: actorTypeOf(principal),
+              actorUserId: principal.userId,
+              action: 'table.created',
+              entityType: 'table',
+              entityId: tableId,
+              after: { ...row, name: null, batch: true },
+              meta,
+            });
+            await this.audit.record(tx, {
+              venueId,
+              actorType: actorTypeOf(principal),
+              actorUserId: principal.userId,
+              action: 'qr.created',
+              entityType: 'qr_code',
+              entityId: code.id,
+              after: { table_id: tableId, token_prefix: code.tokenPrefix },
+              meta,
+            });
+          }
+          const rowsById = new Map(
+            (
+              await tx.table.findMany({ where: { venueId, id: { in: ids } }, select: TABLE_SELECT })
+            ).map((table) => [table.id, table] as const),
+          );
+          // In the order of the numbers (ids made in one millisecond do not sort).
+          const created = ids.flatMap((id) => {
+            const table = rowsById.get(id);
+            return table === undefined ? [] : [table];
+          });
+          const body = JSON.parse(
+            JSON.stringify({
+              tables: created.map((table) => ({ ...table, hasActiveQrCode: true })),
+              skipped,
+            }),
+          ) as Prisma.InputJsonValue;
+          await rememberResponse(tx, claim.id, { status: 201, body, resourceId: venueId });
+          return { status: 201, body, replayed: false };
+        },
+        { timeoutMs: 30_000 },
+      );
+      // Images prepared for tables that were not made (skipped, or a replay).
+      await this.discardImages(
+        codes.slice(outcome.replayed ? 0 : used).map((code) => code.imageKey),
+        meta.requestId,
+      );
+      return outcome;
+    } catch (error) {
+      for (const code of codes) await this.discardUnlessRegistered(principal, code, meta.requestId);
       if (sqlStateOf(error) === DB_ERROR_CODES.UNIQUE_VIOLATION) {
         throw new AppError('CONFLICT', { details: { reason: 'table_number_taken' }, cause: error });
       }

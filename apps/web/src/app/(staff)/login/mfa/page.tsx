@@ -10,6 +10,7 @@ import { api, call } from '../../../../lib/api.ts';
 import { formText } from '../../../../lib/form.ts';
 import {
   ROUTES,
+  homeFor,
   routeForStep,
   safeNextPath,
   stepFor,
@@ -30,6 +31,8 @@ function MfaVerifyForm() {
   const router = useRouter();
   const next = useSearchParams().get('next');
   const [recovery, setRecovery] = useState(false);
+  // Where the user starts once verified: known from the session read below.
+  const [home, setHome] = useState<string>(ROUTES.venues);
 
   // Only for a session that has a factor to verify: no session goes to sign
   // in, a missing factor to enrolment, a verified one straight on.
@@ -38,8 +41,9 @@ function MfaVerifyForm() {
     call(api().GET('/api/v1/auth/me')).then(
       (me) => {
         if (cancelled) return;
+        setHome(homeFor(me));
         const step = stepFor(me);
-        if (step !== 'mfa-verify') router.replace(routeForStep(step, next));
+        if (step !== 'mfa-verify') router.replace(routeForStep(step, next, homeFor(me)));
       },
       (failure: unknown) => {
         if (cancelled) return;
@@ -66,7 +70,7 @@ function MfaVerifyForm() {
           body: recovery ? { recoveryCode: value.toUpperCase() } : { code: value },
         }),
       );
-      router.replace(safeNextPath(next) ?? ROUTES.venues);
+      router.replace(safeNextPath(next) ?? home);
     } catch (failure) {
       setError(failure);
       setBusy(false);

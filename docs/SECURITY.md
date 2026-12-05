@@ -86,12 +86,30 @@ Every route carries exactly one of:
   picture is READY only with the right to use it recorded (`rights_note`);
   brands' pictures and logos: EXTERNAL VALIDATION REQUIRED.
 - The platform never sees nor sets a password (A-189). It adds staff with
-  invitations (24 hours, the link shown once, only its hash stored; nobody joins
+  invitations (the link shown once, only its hash stored; nobody joins
   without accepting) and gives a member a new login link through
   `platform_issue_login_link()`: never for a platform administrator or someone
   of another venue, older links retired, every session ended, rate limited and
   audited without the token. A link is a bearer credential while it lives; a
   second factor stays required for accounts that have one.
+- **Lifetime of these links: 7 days** (A-212; it was 24 hours), the same as a
+  staff invitation: the owner's link from the wizard, the platform's
+  invitations in "Osoblje i prijave" and "Nova prijava". Still **single use**,
+  only the SHA-256 of the token in the database, the token only in the URL
+  fragment (`#token=`, never sent to a server, removed from the address bar on
+  arrival), never in the audit log or the logs. The database caps a login link
+  at 7 days (`platform_issue_login_link()`, migration
+  `20261205120000_login_link_seven_days`). **Why it is acceptable:** the
+  link is shown once to the platform administrator, sitting with the owner,
+  and mailed only on request; the longer window is a longer exposure only for a
+  link that leaked before use, and that is closed with **"Pošalji novi link"**:
+  `POST /venues/:venueId/invitations/:invitationId/reissue` (`member.invite`,
+  the same role rules and rate limit as inviting) revokes the pending
+  invitation and issues a new one in one transaction, audited as
+  `invitation.reissued` (the old invitation's id, the role, the expiry; never
+  the token or the address). For a member, "Nova prijava" already retires
+  every older link. An accepted or revoked invitation is never revived (409
+  `invitation_not_pending`).
 - Copying a menu between venues (A-190) is a platform route only: no member of
   either venue can read the other's menu. The copy holds nothing of the source:
   new ids, images as new files under the target's prefix.

@@ -3,7 +3,7 @@ import type { Env } from '@tableflow/config';
 import {
   INVITATION_TTL_DAYS,
   PASSWORD_RESET_TTL_MINUTES,
-  PLATFORM_LINK_TTL_HOURS,
+  PLATFORM_LINK_TTL_DAYS,
 } from '@tableflow/shared';
 import { EMAIL_PROVIDER, ENV } from '../../common/tokens.ts';
 import { deviceLabel } from '../../modules/auth/device.ts';
@@ -93,7 +93,7 @@ export class Mailer {
         `Pozvani ste da se pridružite lokalu "${venueName}" u TableFlowu.`,
         '',
         validity === 'platform'
-          ? `Prihvatite pozivnicu (vrijedi ${PLATFORM_LINK_TTL_HOURS} sata, može se iskoristiti jednom):`
+          ? `Prihvatite pozivnicu (vrijedi ${PLATFORM_LINK_TTL_DAYS} dana, može se iskoristiti jednom):`
           : `Prihvatite pozivnicu (vrijedi ${INVITATION_TTL_DAYS} dana):`,
         this.invitationLink(token),
         '',
@@ -145,7 +145,7 @@ export class Mailer {
       text: [
         `Za vaš TableFlow račun u lokalu "${venueName}" izdana je nova prijava.`,
         '',
-        `Postavite lozinku (poveznica vrijedi ${PLATFORM_LINK_TTL_HOURS} sata, može se iskoristiti jednom):`,
+        `Postavite lozinku (poveznica vrijedi ${PLATFORM_LINK_TTL_DAYS} dana, može se iskoristiti jednom):`,
         this.passwordResetLink(token),
         '',
         'Sve dosadašnje prijave na tom računu su odjavljene.',

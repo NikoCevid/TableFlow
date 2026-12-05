@@ -11,7 +11,7 @@ import { newPasswordErrors } from '../../../lib/account/password.ts';
 import type { FieldErrors } from '../../../lib/admin/form.ts';
 import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
-import { ROUTES } from '../../../lib/navigation.ts';
+import { homeFor } from '../../../lib/navigation.ts';
 import { useStaffSession } from '../../../lib/use-staff-session.ts';
 
 export default function AccountPage() {
@@ -123,7 +123,7 @@ export default function AccountPage() {
           {t('changePassword')}
         </Button>
         <p>
-          <Link href={ROUTES.venues}>{tn('venues')}</Link>
+          <Link href={homeFor(session.me)}>{tn('venues')}</Link>
         </p>
       </form>
       <MfaSection me={session.me} />

@@ -590,3 +590,181 @@ describe('a venue has at most 500 live tables', () => {
     expect(((await capOwner.get(tablesUrl(c.venueId))).body as unknown[]).length).toBe(500);
   });
 });
+
+describe('POST /venues/:venueId/tables/batch: "Dodaj još jedan" and "Dodaj više" (A-212)', () => {
+  let counter = 0;
+  const fresh = async () => {
+    counter += 1;
+    const v = await createVenue(t, `Batch${String(counter)}`);
+    // Start from no tables: the fixture's own are removed (none has an order).
+    await t.db.owner.query(`UPDATE tables SET deleted_at = now() WHERE venue_id = $1`, [v.venueId]);
+    return { v, agent: await signIn(t, v.owner.email) };
+  };
+  const batch = (
+    agent: supertest.Agent,
+    venueId: string,
+    body: Record<string, unknown>,
+    key: string = crypto.randomUUID(),
+  ) =>
+    agent
+      .post(`${tablesUrl(venueId)}/batch`)
+      .set(browser)
+      .set('Idempotency-Key', key)
+      .send(body);
+  const numbers = async (venueId: string) =>
+    (
+      await t.db.owner.query<{ number: string }>(
+        `SELECT number FROM tables WHERE venue_id = $1 AND deleted_at IS NULL ORDER BY number`,
+        [venueId],
+      )
+    ).rows.map((row) => row.number);
+
+  it('"Dodaj još jedan" copies the table added last under the next number, with a working QR code', async () => {
+    const { v, agent } = await fresh();
+    expect(
+      (
+        await post(
+          agent,
+          { number: '05', name: 'Kut', capacity: 6, area: 'Terasa', orderingEnabled: false },
+          v.venueId,
+        )
+      ).status,
+    ).toBe(201);
+    const made = await batch(agent, v.venueId, { kind: 'next' });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body.skipped).toEqual([]);
+    expect(made.body.tables).toHaveLength(1);
+    expect(made.body.tables[0]).toMatchObject({
+      number: '06',
+      name: null,
+      capacity: 6,
+      area: 'Terasa',
+      active: true,
+      orderingEnabled: false,
+      awaitingFloorPlan: false,
+      hasActiveQrCode: true,
+    });
+    // Never a QR URL in the answer (it is stored for replays).
+    expect(JSON.stringify(made.body)).not.toContain('/t/');
+    const code = await t.db.owner.query<{ status: string; image_storage_key: string }>(
+      `SELECT status, image_storage_key FROM qr_codes WHERE table_id = $1`,
+      [made.body.tables[0].id],
+    );
+    expect(code.rows).toHaveLength(1);
+    expect(code.rows[0]?.status).toBe('ACTIVE');
+    expect(t.storage.objects.has(code.rows[0]?.image_storage_key ?? '')).toBe(true);
+
+    const audit = await auditOf(made.body.tables[0].id as string);
+    expect(audit.map((row) => row.action)).toEqual(['table.created']);
+    expect(audit[0]?.after).toMatchObject({ number: '06', batch: true });
+  });
+
+  it('keeps the format and takes the first free number (9 → 10, A3 → A4, 05 → 08)', async () => {
+    const { v, agent } = await fresh();
+    await post(agent, { number: '9' }, v.venueId);
+    expect((await batch(agent, v.venueId, { kind: 'next' })).body.tables[0].number).toBe('10');
+
+    await post(agent, { number: 'A3' }, v.venueId);
+    expect((await batch(agent, v.venueId, { kind: 'next' })).body.tables[0].number).toBe('A4');
+
+    await post(agent, { number: '06' }, v.venueId);
+    await post(agent, { number: '07' }, v.venueId);
+    await post(agent, { number: '05' }, v.venueId);
+    expect((await batch(agent, v.venueId, { kind: 'next' })).body.tables[0].number).toBe('08');
+  });
+
+  it('with no table yet, makes table 1', async () => {
+    const { v, agent } = await fresh();
+    const made = await batch(agent, v.venueId, { kind: 'next' });
+    expect(made.status).toBe(201);
+    expect(made.body.tables[0]).toMatchObject({ number: '1', capacity: null, active: true });
+  });
+
+  it('is idempotent: the same key answers the same tables and makes none', async () => {
+    const { v, agent } = await fresh();
+    await post(agent, { number: '1' }, v.venueId);
+    const imagesBefore = t.storage.objects.size;
+    const key = crypto.randomUUID();
+    const [first, second] = await Promise.all([
+      batch(agent, v.venueId, { kind: 'next' }, key),
+      batch(agent, v.venueId, { kind: 'next' }, key),
+    ]);
+    expect([first.status, second.status]).toEqual([201, 201]);
+    expect(second.body).toEqual(first.body);
+    expect([first.headers['idempotent-replayed'], second.headers['idempotent-replayed']]).toContain(
+      'true',
+    );
+    expect(await numbers(v.venueId)).toEqual(['1', '2']);
+    // Images of the replay's prepared codes are not left behind.
+    expect(t.storage.objects.size).toBe(imagesBefore + 1);
+
+    const range = { kind: 'range', from: '5', to: '6' };
+    const key2 = crypto.randomUUID();
+    expect((await batch(agent, v.venueId, range, key2)).status).toBe(201);
+    const again = await batch(agent, v.venueId, range, key2);
+    expect(again.status).toBe(201);
+    expect(again.headers['idempotent-replayed']).toBe('true');
+    expect(await numbers(v.venueId)).toEqual(['1', '2', '5', '6']);
+    // The same key with another request is refused.
+    const other = await batch(agent, v.venueId, { kind: 'range', from: '7', to: '8' }, key2);
+    expect(other.status).toBe(422);
+  });
+
+  it('"Dodaj više" makes a range in its format; numbers that exist are skipped and named', async () => {
+    const { v, agent } = await fresh();
+    await post(agent, { number: '03' }, v.venueId);
+    const made = await batch(agent, v.venueId, {
+      kind: 'range',
+      from: '01',
+      to: '10',
+      capacity: 4,
+      area: 'Unutra',
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body.skipped).toEqual(['03']);
+    expect((made.body.tables as { number: string }[]).map((table) => table.number)).toEqual([
+      '01',
+      '02',
+      '04',
+      '05',
+      '06',
+      '07',
+      '08',
+      '09',
+      '10',
+    ]);
+    expect(made.body.tables[0]).toMatchObject({ capacity: 4, area: 'Unutra', active: true });
+    // A second, different request for the same range makes nothing new.
+    const again = await batch(agent, v.venueId, { kind: 'range', from: '01', to: '10' });
+    expect(again.status).toBe(201);
+    expect(again.body.tables).toEqual([]);
+    expect(again.body.skipped).toHaveLength(10);
+  });
+
+  it('refuses a range that is not one, or is too long', async () => {
+    const { v, agent } = await fresh();
+    for (const [from, to, message] of [
+      ['A1', 'B3', 'range_format'],
+      ['10', '1', 'range_order'],
+      ['1', '51', 'range_too_many'],
+    ] as const) {
+      const refused = await batch(agent, v.venueId, { kind: 'range', from, to });
+      expect(refused.status).toBe(422);
+      expect(JSON.stringify(refused.body.error.details)).toContain(message);
+    }
+    expect(await numbers(v.venueId)).toEqual([]);
+  });
+
+  it('needs an Idempotency-Key and table.write; the venue in the path only', async () => {
+    const { v, agent } = await fresh();
+    const keyless = await agent
+      .post(`${tablesUrl(v.venueId)}/batch`)
+      .set(browser)
+      .send({ kind: 'next' });
+    expect(keyless.status).toBe(422);
+    expect((await batch(waiter, a.venueId, { kind: 'next' })).status).toBe(403);
+    expect((await batch(kitchen, a.venueId, { kind: 'next' })).status).toBe(403);
+    expect((await batch(agent, b.venueId, { kind: 'next' })).status).toBe(404);
+    expect(await numbers(v.venueId)).toEqual([]);
+  });
+});
