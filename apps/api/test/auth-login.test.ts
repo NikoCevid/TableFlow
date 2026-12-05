@@ -60,6 +60,7 @@ describe('POST /auth/login', () => {
           permissions: [
             'venue.read',
             'table.read',
+            'table.ordering',
             'menu.read',
             'menu.availability',
             'order.read',
