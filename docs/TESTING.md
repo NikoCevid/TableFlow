@@ -808,3 +808,11 @@ e2e:artifacts` packages api, worker and web exactly like the images
     three runs of the project, with the guest's requests logged. The scan
     page's code is unchanged by A-212. If it comes back, the `A212_DEBUG`
     log shows which request hung.
+  - **RESOLVED 2026-12-05 (first CI run of D+B):** the idle screenshot test
+    reloaded a guest page that was still open. The open page's own next
+    request (the server's re-check of its realtime connection, then the
+    session check) was the first to hear "idle". The API says why only once
+    and clears the cookie with it, so the reload read no session and showed
+    the general sentence. The app was right (the open page is the one told).
+    The test now leaves the page before the session goes idle and opens the
+    menu again, as a guest coming back to a phone does.

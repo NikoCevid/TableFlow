@@ -45,14 +45,17 @@ async function phone(browser: Browser): Promise<Page> {
   });
   const page = await context.newPage();
   if (process.env.A212_DEBUG === '1') {
+    const log = (...parts: (string | number | undefined)[]) =>
+      process.stdout.write(`[guest] ${parts.join(' ')}
+`);
     page.on('console', (message) => {
-      console.log('[guest console]', message.type(), message.text());
+      log('console', message.type(), message.text());
     });
     page.on('response', (response) => {
-      console.log('[guest]', response.status(), response.request().method(), response.url());
+      log(response.status(), response.request().method(), response.url());
     });
     page.on('requestfailed', (request) => {
-      console.log('[guest failed]', request.method(), request.url(), request.failure()?.errorText);
+      log('failed', request.method(), request.url(), request.failure()?.errorText);
     });
   }
   return page;
@@ -103,12 +106,16 @@ test('D1. a session idle past the limit ends; the guest reads why and scans agai
       [`D${stamp}1`, venueId],
     );
     expect(session).toBeDefined();
+    // The phone put away: no page of the guest's is open. (An open page would
+    // be told itself, by its next request; the API says why only once and
+    // clears the cookie with it, so a reload after that reads no reason.)
+    await guest.goto('about:blank');
     // 31 minutes without activity (the venue's limit is 30).
     await sql(
       `UPDATE guest_sessions SET last_seen_at = now() - interval '31 minutes' WHERE id = $1`,
       [session?.id],
     );
-    await guest.reload();
+    await guest.goto('/menu');
     const ended = guest.locator('[data-reason="idle"]');
     await expect(ended).toHaveText(
       'Sesija je istekla jer dulje vrijeme nije bilo aktivnosti. Skenirajte QR kod na stolu ponovno.',
