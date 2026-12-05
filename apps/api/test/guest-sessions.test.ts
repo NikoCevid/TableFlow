@@ -413,7 +413,7 @@ describe('session lifetime', () => {
     expect(await sessionsOf(table)).toHaveLength(2);
   });
 
-  it('writes last_seen_at at most once per 5 minutes', async () => {
+  it('writes last_seen_at at most once a minute (A-212 D: the idle limit is measured from it)', async () => {
     const table = await createTable(owner, a.venueId);
     const guest = t.request();
     await scan(t, table.token, guest);
@@ -425,12 +425,12 @@ describe('session lifetime', () => {
         )
       ).rows[0]?.last_seen_at.getTime();
     const initial = await lastSeen();
-    t.clock.advanceMinutes(4);
+    t.clock.advance(50_000);
     await current(guest);
     expect(await lastSeen()).toBe(initial);
-    t.clock.advanceMinutes(2);
+    t.clock.advance(20_000);
     await current(guest);
-    expect(await lastSeen()).toBeGreaterThan(initial ?? 0);
+    expect(await lastSeen()).toBeGreaterThanOrEqual((initial ?? 0) + 70_000);
   });
 
   it('deactivating the table suspends its sessions; a suspended venue ends them', async () => {

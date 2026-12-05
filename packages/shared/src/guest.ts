@@ -34,8 +34,21 @@ export const MAX_QR_GRACE_MINUTES = 24 * 60;
  */
 export const MAX_TABLES_PER_VENUE = 500;
 
-/** A guest session's last_seen_at is written at most this often. */
-export const GUEST_SESSION_TOUCH_INTERVAL_SECONDS = 300;
+/**
+ * A guest session's last_seen_at is written at most this often. It is also
+ * what the idle limit is measured from (A-212 D), so it is a minute: the limit
+ * holds to the minute, at one small write a minute per guest who is active.
+ */
+export const GUEST_SESSION_TOUCH_INTERVAL_SECONDS = 60;
+
+/**
+ * Why a guest session was ended, as the guest is told it (A-212 D). `idle`:
+ * no activity for the venue's idle limit (decided on each request, never
+ * stored); `nobody_at_table`: staff rejected an order of the session with
+ * "Nema nikoga za stolom" (stored on the session, mirrored by a CHECK).
+ */
+export const GUEST_SESSION_END_REASONS = ['idle', 'nobody_at_table'] as const;
+export type GuestSessionEndReason = (typeof GUEST_SESSION_END_REASONS)[number];
 
 /** The URL a QR code encodes. `webOrigin` has no trailing slash (validated by config). */
 export function qrUrl(webOrigin: string, token: string): string {

@@ -82,6 +82,7 @@ export const AUDIT_FAMILIES = [
   'media',
   'floor_plan',
   'order',
+  'guest_session',
 ] as const;
 export type AuditFamily = (typeof AUDIT_FAMILIES)[number];
 

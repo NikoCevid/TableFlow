@@ -12,6 +12,12 @@ import type { CancelChoice } from '../../lib/cancel-choice.ts';
 export type { CancelChoice } from '../../lib/cancel-choice.ts';
 export { cancelTransitionBody } from '../../lib/cancel-choice.ts';
 
+/** The codes in the order the waiter reads them: "Drugo" last. */
+const CHOICES: readonly CancelReasonCode[] = [
+  ...CANCEL_REASON_CODES.filter((code) => code !== 'OTHER'),
+  'OTHER',
+];
+
 /**
  * Confirmation before cancelling (or rejecting) an order. The waiter picks
  * what the guest will read (always required) and may add a note only staff
@@ -96,7 +102,7 @@ export function CancelDialog({
           aria-describedby={codeError === undefined ? undefined : `${name}-error`}
         >
           <legend>{t('cancelCodeLegend')}</legend>
-          {CANCEL_REASON_CODES.map((option) => (
+          {CHOICES.map((option) => (
             <label key={option} className="choice">
               <input
                 type="radio"
@@ -110,7 +116,11 @@ export function CancelDialog({
                   setError(undefined);
                 }}
               />
-              {option === 'OTHER' ? t('cancelCodeOther', { guest: tc('OTHER') }) : tc(option)}
+              {option === 'OTHER'
+                ? t('cancelCodeOther', { guest: tc('OTHER') })
+                : option === 'NOBODY_AT_TABLE'
+                  ? t('cancelCodeNobody')
+                  : tc(option)}
             </label>
           ))}
           {codeError === undefined ? null : (

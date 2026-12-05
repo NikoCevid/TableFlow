@@ -13,6 +13,8 @@ import {
 export const VENUE_LIMITS = {
   businessDayCutoffMinutes: { min: 0, max: 1439, default: 300 },
   guestSessionTtlMinutes: { min: 15, max: 1440, default: 180 },
+  /** A guest session also ends after this long without activity (A-212 D). */
+  guestSessionIdleMinutes: { min: 10, max: 180, default: 30 },
   unacknowledgedAlertSeconds: { min: 10, max: 3600, default: 60 },
 } as const;
 
@@ -37,6 +39,7 @@ export const venueSettingsSchema = z
     acceptanceMode: z.enum(ACCEPTANCE_MODES),
     businessDayCutoffMinutes: bounded(VENUE_LIMITS.businessDayCutoffMinutes),
     guestSessionTtlMinutes: bounded(VENUE_LIMITS.guestSessionTtlMinutes),
+    guestSessionIdleMinutes: bounded(VENUE_LIMITS.guestSessionIdleMinutes),
     unacknowledgedAlertSeconds: bounded(VENUE_LIMITS.unacknowledgedAlertSeconds),
     /** Off: no QR order is accepted anywhere in the venue (operational fallback). */
     orderingEnabled: z.boolean(typeError('must_be_boolean')),

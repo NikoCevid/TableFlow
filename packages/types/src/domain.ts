@@ -61,6 +61,8 @@ export const CANCEL_REASON_CODES = [
   'DUPLICATE',
   'ASK_STAFF',
   'OTHER',
+  /** A-212 D: also ends the guest session that sent the order. */
+  'NOBODY_AT_TABLE',
 ] as const;
 export type CancelReasonCode = (typeof CANCEL_REASON_CODES)[number];
 

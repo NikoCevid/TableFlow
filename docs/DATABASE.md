@@ -274,6 +274,29 @@ active member of that venue who is not a platform administrator and belongs to
 no other venue (SQLSTATE TF012, TF013, TF014 otherwise); it retires the older
 links, inserts the new one and revokes every session, in one transaction.
 
+### Guest sessions: idle limit and "Nema nikoga za stolom"
+
+`20261205130000_guest_session_idle` (A-212 part D). Forward only, additive:
+
+- `venues.guest_session_idle_minutes` (integer, default 30, CHECK
+  `venues_guest_session_idle_range` 10–180), the last column of `venues`,
+  with a column grant of UPDATE to the API role like the lifetime. A session
+  ends after this long without activity; the application decides it on every
+  request from `last_seen_at` (written at most once a minute) and writes
+  nothing when it happens. A session with an order still in play is not idle.
+- `guest_sessions.ended_reason` (text, nullable, CHECK
+  `guest_sessions_ended_reason_valid`): only on an ended session, only
+  `nobody_at_table`. Rejecting an order with the reason code
+  `NOBODY_AT_TABLE` sets the session that sent it to `REVOKED` with this
+  reason, in the same transaction.
+- The reason-code CHECKs of A-201 (`orders_cancel_reason_code_valid`,
+  `order_status_history_reason_code_valid`) are replaced by the same list
+  plus `NOBODY_AT_TABLE`; every row already there passes.
+- `resolve_guest_session` also returns `ended_reason` and the venue's
+  `guest_session_idle_minutes`. A function's result columns cannot change in
+  place, so it is dropped and created again in the same transaction, with
+  its REVOKE/GRANT restated.
+
 ### Platform console
 
 `20261109120000_platform_console` (A-188), two read-only SECURITY DEFINER

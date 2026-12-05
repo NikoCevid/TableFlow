@@ -82,6 +82,9 @@ export interface GuestSessionRow {
   readonly table_ordering_enabled: boolean;
   readonly table_deleted: boolean;
   readonly venue_status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+  /** Why staff ended the session (A-212 D), or null. */
+  readonly ended_reason: 'nobody_at_table' | null;
+  readonly guest_session_idle_minutes: number;
 }
 
 export interface PlatformVenueRow {

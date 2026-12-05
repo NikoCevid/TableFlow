@@ -23,7 +23,7 @@ export function isOpen(status: OrderStatus): boolean {
 
 /** Which sentence of `cancelReason.*` the guest reads about a cancellation (A-201). */
 export type GuestCancelMessage =
-  'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'legacy';
+  'SOLD_OUT' | 'NOT_SERVING_NOW' | 'DUPLICATE' | 'ASK_STAFF' | 'NOBODY_AT_TABLE' | 'legacy';
 
 /**
  * The sentence for a cancellation's code. OTHER says what ASK_STAFF says (the
@@ -37,6 +37,7 @@ export function guestCancelMessage(code: unknown): GuestCancelMessage {
     case 'NOT_SERVING_NOW':
     case 'DUPLICATE':
     case 'ASK_STAFF':
+    case 'NOBODY_AT_TABLE':
       return code;
     case 'OTHER':
       return 'ASK_STAFF';

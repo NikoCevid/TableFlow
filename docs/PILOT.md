@@ -373,6 +373,35 @@ svaki korak ispunite stupce "Stvarno" i "Prošlo/palo".
 Obični `pnpm demo:up` (localhost) nakon toga radi kao i prije. Ne pokrećite
 ga dok LAN demo radi: oba koriste iste spremnike.
 
+## Narudžba za prazan stol (A-212 D)
+
+Na ploči stigne narudžba za stol za kojim nema nikoga (netko je otišao s
+otvorenim menijem, poslao je fotografiju QR koda ili se šali).
+
+**Konobar:**
+
+1. Pogleda stol. Ako za njim nema nikoga, na narudžbi odabere **Odbij** i
+   razlog **"Nema nikoga za stolom"**.
+2. Time je gotovo. Narudžba je odbijena, a sesija s koje je poslana završava
+   odmah. Gost na mobitelu vidi da je narudžba odbijena jer za stolom nije bilo
+   nikoga i da treba ponovno skenirati QR kod. Ostali gosti za tim stolom
+   nastavljaju normalno.
+3. Ako se za stolom ipak netko pojavi, samo ponovno skenira QR kod i naruči.
+
+**Ako se ponavlja** (nekoliko puta u večeri za isti stol), konobar javlja
+voditelju smjene, a voditelj:
+
+1. u **Stolovi i QR** odabere **Zamijeni QR kod** za taj stol: fotografirani
+   kod prestaje vrijediti; ispiše se novi i stavi na stol;
+2. do zamjene može **pauzirati naručivanje** na tom stolu. Gost tada vidi da
+   je naručivanje pauzirano i da pozove konobara.
+
+**Što sustav ne radi:** ne blokira nikoga po IP adresi (svi gosti na Wi-Fiju
+lokala dijele istu adresu), ne traži od gosta ništa više od skeniranja.
+Sesija gosta i bez toga sama istječe nakon 30 minuta bez aktivnosti i najkasnije
+nakon 3 sata (oboje u **Postavke lokala**). Narudžba koju lokal još obrađuje
+zadržava sesiju dok je gost prati.
+
 ## Running the pilot
 
 - Week 1: one area of the venue (a few tables) or quiet hours only; the

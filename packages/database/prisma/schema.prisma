@@ -207,6 +207,8 @@ model Venue {
   /// Stops QR ordering for the whole venue (operational fallback); tables have their own switch.
   /// Last column: added by migration 20261025130000 (column order follows the migrations).
   orderingEnabled            Boolean        @default(true) @map("ordering_enabled")
+  /// A guest session also ends after this long without activity (A-212 D). Last column: migration 20261205130000.
+  guestSessionIdleMinutes    Int            @default(30) @map("guest_session_idle_minutes")
 
   members             VenueMember[]
   invitations         VenueInvitation[]
@@ -429,6 +431,8 @@ model GuestSession {
   /// HMAC of the client IP. The raw IP is never stored.
   ipHash     String?            @map("ip_hash") @db.Char(64)
   createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Why staff ended it (A-212 D): "nobody_at_table". Only on an ended session (a CHECK).
+  endedReason String?           @map("ended_reason")
 
   table         Table                @relation(fields: [venueId, tableId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   qrCode        QrCode               @relation(fields: [venueId, tableId, qrCodeId], references: [venueId, tableId, id], onDelete: Restrict, onUpdate: Restrict)

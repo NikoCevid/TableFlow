@@ -44,7 +44,10 @@ export class SessionGuard implements CanActivate {
       if (guestCookie !== undefined) {
         const resolution = await this.guests.resolve(guestCookie);
         if (resolution.ok) state.guest = resolution.guest;
-        else state.guestProblem = resolution.problem;
+        else {
+          state.guestProblem = resolution.problem;
+          if (resolution.reason !== undefined) state.guestEndReason = resolution.reason;
+        }
       }
       // A guest route has nothing to do with a staff session.
       if (policy?.kind === 'guest') return true;

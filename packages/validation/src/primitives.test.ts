@@ -198,6 +198,7 @@ describe('venue schemas', () => {
     acceptanceMode: 'MANUAL',
     businessDayCutoffMinutes: 300,
     guestSessionTtlMinutes: 180,
+    guestSessionIdleMinutes: 30,
     unacknowledgedAlertSeconds: 60,
     orderingEnabled: true,
   };
@@ -211,6 +212,9 @@ describe('venue schemas', () => {
     { businessDayCutoffMinutes: 1440 },
     { guestSessionTtlMinutes: 14 },
     { guestSessionTtlMinutes: 1441 },
+    { guestSessionIdleMinutes: 9 },
+    { guestSessionIdleMinutes: 181 },
+    { guestSessionIdleMinutes: 30.5 },
     { unacknowledgedAlertSeconds: 9 },
     { unacknowledgedAlertSeconds: 3601 },
     { acceptanceMode: 'SOMETIMES' },

@@ -94,6 +94,7 @@ export const venueViewSchema = z
     acceptanceMode: z.enum(ACCEPTANCE_MODES),
     businessDayCutoffMinutes: z.number().int(),
     guestSessionTtlMinutes: z.number().int(),
+    guestSessionIdleMinutes: z.number().int(),
     unacknowledgedAlertSeconds: z.number().int(),
     orderingEnabled: z.boolean(),
     version: z.number().int(),

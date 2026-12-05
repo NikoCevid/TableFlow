@@ -1,7 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Env } from '@tableflow/config';
 import type { TransactionClient } from '@tableflow/database';
-import { GUEST_SESSION_TOUCH_INTERVAL_SECONDS, isQrCodeUsable, uuidv7 } from '@tableflow/shared';
+import {
+  GUEST_SESSION_TOUCH_INTERVAL_SECONDS,
+  type GuestSessionEndReason,
+  isQrCodeUsable,
+  uuidv7,
+} from '@tableflow/shared';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
 import type {
@@ -17,7 +22,12 @@ import { stillInPlay } from '../orders/order-visibility.ts';
 
 export type GuestResolution =
   | { readonly ok: true; readonly guest: GuestPrincipal }
-  | { readonly ok: false; readonly problem: SessionProblem };
+  | {
+      readonly ok: false;
+      readonly problem: SessionProblem;
+      /** Why it ended, when the guest is told (A-212 D). */
+      readonly reason?: GuestSessionEndReason;
+    };
 
 /** What a guest is told about where they are. No ids: a guest never needs to send one. */
 export interface GuestSessionView {
@@ -41,7 +51,10 @@ export interface StartedGuestSession {
  * for the venue's `guest_session_ttl_minutes` and cannot be extended. It ends
  * early when its code is rotated (after the optional grace period) or revoked,
  * when the table is deactivated or deleted, when the venue stops being ACTIVE,
- * or when it is the stalest idle session of a code that has reached its cap.
+ * when it is the stalest idle session of a code that has reached its cap,
+ * after the venue's `guest_session_idle_minutes` without activity (unless an
+ * order of it is still in play), or when staff reject one of its orders with
+ * "Nema nikoga za stolom" (A-212 D).
  */
 @Injectable()
 export class GuestSessionService {
@@ -63,11 +76,24 @@ export class GuestSessionService {
   }
 
   /** The same check by the token's SHA-256 (re-checks of realtime connections). */
-  async resolveTokenHash(tokenHash: string): Promise<GuestResolution> {
+  async resolveTokenHash(
+    tokenHash: string,
+    options: {
+      /**
+       * Count this as the guest's activity (A-212 D). False for the periodic
+       * re-check of an open realtime connection: the server's doing, which
+       * must not keep an idle session alive.
+       */
+      readonly touch?: boolean;
+    } = {},
+  ): Promise<GuestResolution> {
     const row = await this.db.resolveGuestSession(tokenHash);
     if (row === undefined) return { ok: false, problem: 'invalid' };
 
     const now = this.clock.now();
+    if (row.ended_reason !== null) {
+      return { ok: false, problem: 'expired', reason: row.ended_reason };
+    }
     const alive =
       row.session_status === 'ACTIVE' &&
       now < row.expires_at &&
@@ -77,7 +103,15 @@ export class GuestSessionService {
       row.venue_status === 'ACTIVE';
     if (!alive) return { ok: false, problem: 'expired' };
 
-    if (now.getTime() - row.last_seen_at.getTime() >= GUEST_SESSION_TOUCH_INTERVAL_SECONDS * 1000) {
+    const idleMs = now.getTime() - row.last_seen_at.getTime();
+    if (
+      idleMs >= row.guest_session_idle_minutes * 60_000 &&
+      !(await this.hasOrderInPlay(row, now))
+    ) {
+      return { ok: false, problem: 'expired', reason: 'idle' };
+    }
+
+    if (options.touch !== false && idleMs >= GUEST_SESSION_TOUCH_INTERVAL_SECONDS * 1000) {
       await this.db.run({ venueId: row.venue_id }, (tx) =>
         tx.guestSession.updateMany({
           where: { id: row.guest_session_id, venueId: row.venue_id, status: 'ACTIVE' },
@@ -97,6 +131,24 @@ export class GuestSessionService {
         orderingEnabled: row.table_ordering_enabled,
       },
     };
+  }
+
+  /**
+   * An order of this session the venue is still dealing with: its guest is
+   * following it, so the session is not idle (the same rule that keeps it
+   * when a code makes room, `makeRoom`).
+   */
+  private async hasOrderInPlay(
+    row: { readonly guest_session_id: string; readonly venue_id: string },
+    now: Date,
+  ): Promise<boolean> {
+    const order = await this.db.run({ venueId: row.venue_id }, (tx) =>
+      tx.order.findFirst({
+        where: { venueId: row.venue_id, guestSessionId: row.guest_session_id, ...stillInPlay(now) },
+        select: { id: true },
+      }),
+    );
+    return order !== null;
   }
 
   /**

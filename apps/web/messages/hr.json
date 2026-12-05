@@ -145,6 +145,7 @@
     "cancelBody": "Gost će vidjeti da je narudžba otkazana. Ovo se ne može poništiti.",
     "cancelCodeLegend": "Što će gost pročitati",
     "cancelCodeOther": "Drugo (gost vidi: „{guest}”)",
+    "cancelCodeNobody": "Nema nikoga za stolom (gost mora ponovno skenirati QR kod)",
     "cancelCodeRequired": "Odaberite što će gost pročitati.",
     "cancelReasonLabel": "Interna napomena (gost je ne vidi)",
     "cancelReasonRequired": "Za otkazivanje prihvaćene narudžbe interna napomena je obavezna (najmanje 3 znaka).",
@@ -237,7 +238,9 @@
     "noSession": {
       "title": "Skenirajte QR kod na stolu",
       "body": "Za naručivanje skenirajte QR kod koji se nalazi na vašem stolu.",
-      "expired": "Vaša sesija je istekla ili je kod stola zamijenjen. Skenirajte QR kod na stolu ponovno."
+      "expired": "Vaša sesija je istekla ili je kod stola zamijenjen. Skenirajte QR kod na stolu ponovno.",
+      "idle": "Sesija je istekla jer dulje vrijeme nije bilo aktivnosti. Skenirajte QR kod na stolu ponovno.",
+      "nobody_at_table": "Narudžba je odbijena jer konobar za stolom nije zatekao nikoga. Ako ste za stolom, skenirajte QR kod ponovno."
     },
     "nav": {
       "menu": "Meni",
@@ -411,6 +414,7 @@
     "DUPLICATE": "Narudžba je poslana dvaput, jednu smo otkazali.",
     "ASK_STAFF": "Molimo, obratite se konobaru.",
     "OTHER": "Molimo, obratite se konobaru.",
+    "NOBODY_AT_TABLE": "Za stolom nije bilo nikoga.",
     "legacy": "Otkazano. Molimo, obratite se konobaru."
   },
   "common": {
@@ -682,6 +686,8 @@
       "auto": "Automatski: narudžba je odmah prihvaćena",
       "alert": "Alarm za narudžbu koju nitko nije preuzeo (sekunde)",
       "ttl": "Trajanje sesije gosta (minute)",
+      "idle": "Sesija gosta bez aktivnosti (minute)",
+      "idleHint": "Nakon toliko minuta bez aktivnosti gost mora ponovno skenirati QR kod. Narudžba koju lokal još obrađuje zadržava sesiju.",
       "cutoff": "Početak poslovnog dana",
       "cutoffHint": "Narudžbe prije ovog vremena pripadaju prethodnom danu (bar koji radi poslije ponoći).",
       "timezone": "Vremenska zona",
@@ -794,7 +800,8 @@
         "auth": "Prijava",
         "floor_plan": "Tlocrt",
         "menu": "Meni",
-        "catalog": "Katalog"
+        "catalog": "Katalog",
+        "guest_session": "Sesije gostiju"
       },
       "verbs": {
         "created": "dodano",
@@ -846,7 +853,8 @@
         "password_change_failed": "neuspjela promjena lozinke",
         "password_reset_requested": "zatražena nova lozinka",
         "password_reset_completed": "postavljena nova lozinka",
-        "mfa_disable_failed": "neuspjelo isključivanje dvostruke potvrde"
+        "mfa_disable_failed": "neuspjelo isključivanje dvostruke potvrde",
+        "ended": "završena"
       },
       "platformActor": "Platforma ({name})"
     }

@@ -817,7 +817,8 @@ describe('least privilege of the runtime role', () => {
       WHERE grantee = 'tableflow_app' AND table_schema = 'public' AND privilege_type = 'UPDATE'
         AND table_name IN ('users', 'venues', 'orders')
       GROUP BY table_name ORDER BY table_name`);
-    // REVIEWED (A-201 part 4): on orders exactly what a transition, an
+    // REVIEWED (A-201 part 4; A-212 D adds guest_session_idle_minutes, a
+    // setting of venue.update like the lifetime): on orders exactly what a transition, an
     // acknowledgement and an AUTO acceptance set. Never guest_note, the
     // redaction columns, the amounts or the placement.
     expect(Object.fromEntries(result.rows.map((row) => [row.table_name, row.columns])))
@@ -825,7 +826,7 @@ describe('least privilege of the runtime role', () => {
         {
           "orders": "acknowledged_at acknowledged_by_user_id cancel_reason cancel_reason_code status updated_at version",
           "users": "name updated_at",
-          "venues": "acceptance_mode address business_day_cutoff_minutes city contact_email contact_phone guest_session_ttl_minutes legal_name name oib ordering_enabled postal_code timezone unacknowledged_alert_seconds updated_at version",
+          "venues": "acceptance_mode address business_day_cutoff_minutes city contact_email contact_phone guest_session_idle_minutes guest_session_ttl_minutes legal_name name oib ordering_enabled postal_code timezone unacknowledged_alert_seconds updated_at version",
         }
       `);
   });

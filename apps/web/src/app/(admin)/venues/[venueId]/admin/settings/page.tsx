@@ -100,6 +100,7 @@ function SettingsForm({
       acceptanceMode: formText(form, 'acceptanceMode'),
       unacknowledgedAlertSeconds: integerOrNull(formText(form, 'unacknowledgedAlertSeconds')),
       guestSessionTtlMinutes: integerOrNull(formText(form, 'guestSessionTtlMinutes')),
+      guestSessionIdleMinutes: integerOrNull(formText(form, 'guestSessionIdleMinutes')),
       businessDayCutoffMinutes: fromClock(formText(form, 'businessDayCutoffMinutes')),
     };
     if (legal) {
@@ -230,6 +231,14 @@ function SettingsForm({
             defaultValue={String(venue.guestSessionTtlMinutes)}
             hint={`${String(VENUE_LIMITS.guestSessionTtlMinutes.min)}–${String(VENUE_LIMITS.guestSessionTtlMinutes.max)}`}
             error={fieldError('guestSessionTtlMinutes')}
+          />
+          <TextField
+            label={ts('idle')}
+            name="guestSessionIdleMinutes"
+            inputMode="numeric"
+            defaultValue={String(venue.guestSessionIdleMinutes)}
+            hint={`${ts('idleHint')} ${String(VENUE_LIMITS.guestSessionIdleMinutes.min)}–${String(VENUE_LIMITS.guestSessionIdleMinutes.max)}`}
+            error={fieldError('guestSessionIdleMinutes')}
           />
           <TextField
             label={ts('cutoff')}

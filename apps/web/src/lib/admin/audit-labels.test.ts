@@ -21,7 +21,8 @@ function files(dir: string): string[] {
 }
 
 describe('audit actions', () => {
-  it('each one the API records has a family and a verb in hr.json', () => {
+  // A scan of files: no time limit (docs/TESTING.md, "Checks that read files").
+  it('each one the API records has a family and a verb in hr.json', { timeout: 0 }, () => {
     const actions = new Set(
       files(API).flatMap((path) =>
         [...readFileSync(path, 'utf8').matchAll(/action: '([a-z_]+\.[a-z_]+)'/g)].map(

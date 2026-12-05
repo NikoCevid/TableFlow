@@ -164,7 +164,11 @@ export async function checkGuest(
   deps: GuestDeps,
   expectedGuestSessionId?: string,
 ): Promise<HandshakeResult<GuestConnection>> {
-  const resolution = await deps.guests.resolveTokenHash(tokenHash);
+  // As for staff: opening the connection is the guest's doing, the periodic
+  // re-check is not and must not keep an idle session alive (A-212 D).
+  const resolution = await deps.guests.resolveTokenHash(tokenHash, {
+    touch: expectedGuestSessionId === undefined,
+  });
   if (!resolution.ok) {
     return {
       ok: false,

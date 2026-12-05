@@ -361,6 +361,23 @@ venue's Wi-Fi share one address.
   extended (trigger). On every request it is re-checked from live data: it ends
   with its code (rotation without grace, revocation, end of grace), with its
   table (deactivated, deleted) and with its venue (not ACTIVE).
+- **Idle limit** (A-212 D): a session also ends after the venue's
+  `guest_session_idle_minutes` (default 30, 10–180) without a request from
+  the guest's own app. The server's periodic re-check of an open realtime
+  connection does not count, so a connection left open does not keep a
+  session alive. A session with an order the venue is still dealing with is
+  not idle: its guest is following it. The 401 says why
+  (`details.reason: "idle"`), so the guest reads "scan the code again". The
+  limit is measured from `last_seen_at`, written at most once a minute.
+- **"Nema nikoga za stolom"** (A-212 D): staff reject an order with the reason
+  code `NOBODY_AT_TABLE` and the session that sent it ends at once (audited
+  as `guest_session.ended`). Only that session: other guests at the table keep
+  theirs. Its guest is told why (`details.reason: "nobody_at_table"`) and must
+  scan the code on the table again. **Nobody is blocked by address**: guests
+  on the venue's Wi-Fi share one, and the same phone may scan again. Repeated
+  abuse is handled with "Zamijeni QR kod" (the photographed code stops) and by
+  pausing ordering on the table (docs/PILOT.md, "Narudžba za prazan stol").
+  Rate limits are unchanged and stay fail closed.
 - The scanned code is checked again inside the transaction, under the table's
   row lock: a scan that loses a race with a rotation creates nothing.
 - Staff and guests never cross: the guest cookie is read only on guest routes

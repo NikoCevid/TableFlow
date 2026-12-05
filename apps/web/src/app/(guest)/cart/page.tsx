@@ -98,7 +98,7 @@ function Checkout({
 
   const handleRefusal = (error: unknown, expectedTotal: number) => {
     if (isSessionGone(error)) {
-      sessionEnded();
+      sessionEnded(error);
       return;
     }
     const newTotal = changedTotal(error);

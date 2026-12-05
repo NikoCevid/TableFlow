@@ -203,6 +203,30 @@ A new test that needs "now" asks the service that keeps the time.
   2.4 s alone). Not a stale schema: it passed alone and in the next full run.
   **It failed again the same way on 2026-12-01** (fresh alone, 2.5 s): its
   timeout is now 30 s.
+- RESOLVED 2026-12-05 (A-212): **checks that read files**.
+  - What failed: `apps/web/src/no-hardcoded-colours.test.ts` ("the web app has
+    no colour of its own") failed twice under the full `pnpm check` with "Test
+    timed out in 5000ms" and passed alone.
+  - The cause was the time limit, not the check.
+    - The test reads the web app's 156 source files (1.1 MB) synchronously and
+      searches them for a colour.
+    - That takes 35 ms alone and **7.7 s** under the full `pnpm check`. At that
+      moment dozens of API and database suites, PostgreSQL and Redis share the
+      disk and the processor, and on Windows the antivirus also scans every
+      file opened.
+    - Vitest measures a synchronous test after it ends and fails it if it took
+      longer than the limit, even though the answer is already known and
+      correct. The `web` project has vitest's default limit of 5 s.
+  - The answer depends only on the files, never on speed, and a synchronous
+    scan of a finite tree cannot hang.
+  - **Fix**: both file scans of the `web` project have no time limit
+    (`{ timeout: 0 }`):
+    - the colour check;
+    - `apps/web/src/lib/admin/audit-labels.test.ts` (every audit action has
+      Croatian words), which reads `apps/api/src` the same way.
+  - Every other test keeps its limit, so a real hang is still caught. The
+    check itself is unchanged and still fails on a colour (checked by adding
+    `#123456` to a component).
 - RESOLVED 2026-11-24: `apps/api/test/realtime.test.ts` "the periodic
   re-check ends what changed without the API (expiry, database changes)"
   (noted 2026-11-24, A-203). **The cause was in the application**:
@@ -700,3 +724,43 @@ e2e:artifacts` packages api, worker and web exactly like the images
   order already dealt with, both of two orders a reconnect brings.
 - `apps/web/src/lib/navigation.test.ts`: the home of a platform administrator
   and of everyone else, a safe `?next=` first.
+
+## A-212 part D
+
+- `apps/api/test/empty-table.test.ts`:
+  - **The idle limit**, with the test clock:
+    - 29 minutes twice is alive, 31 is 401 `SESSION_EXPIRED` with
+      `details.reason: "idle"`, and the cookie is cleared;
+    - nothing is written to the session row;
+    - the same phone scans again and orders (no address is blocked).
+  - Activity every 25 minutes keeps the session until its lifetime (3 hours),
+    which still ends it, without a reason.
+  - The venue's setting (10 → ends after 11 minutes):
+    - 9 and 181 are 422;
+    - the database CHECK refuses 9;
+    - a waiter may not change it.
+  - **An order in play keeps an idle session**, and once it is rejected idle
+    ends it.
+  - The realtime re-check (`touch: false`) does not move `last_seen_at` and
+    still reports idle.
+  - **"Nema nikoga za stolom"**:
+    - only the sending session ends, with `ended_reason` and one
+      `guest_session.ended` audit entry naming the order and the waiter;
+    - a neighbour at the same table keeps their session and their pending
+      order;
+    - the guest's 401 says `nobody_at_table`;
+    - the same phone scans again and orders.
+  - Another code ends nothing; a second rejection of an ended session writes
+    no second entry.
+  - An accepted order needs the staff note (A-04) with this code too.
+  - The database refuses `ended_reason` on an active session and an unknown
+    reason.
+- `apps/api/test/guest-sessions.test.ts`: `last_seen_at` is written at most once
+  a minute (was 5 minutes).
+- `packages/database/test/rls.test.ts`: the reviewed column grants of `venues`
+  include `guest_session_idle_minutes`. The schema drift test covers the new
+  columns and CHECKs.
+- `apps/web/src/lib/guest/guest.test.ts`: the guest sentence of
+  `NOBODY_AT_TABLE`.
+- `packages/validation/src/primitives.test.ts`: the idle limit's range and
+  type.

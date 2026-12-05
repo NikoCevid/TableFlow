@@ -3747,6 +3747,60 @@ false`, set when the order is created and never changed (trigger, like
       clock, the reason ending exactly the sending session, the message.
   - **Order of building B–D, once approved:** D (small, protects the pilot),
     then B, then C (largest; it changes the order flow of A-182).
+  - **Approval** (2026-12-05, the product owner): part A approved; the
+    drafts of B, C and D approved, with these additions:
+    - **C9:** when one order of a ticket fails, the waiter sees clearly which
+      one: a mark on that order and a short message. The others stay accepted,
+      as proposed.
+    - **C, the look of a table:** built as in the sketch
+      `C-table-states.png`. If the product owner changes the sketch
+      meanwhile, they say so.
+    - **The colour check failing now and then under load:** a check of the
+      colours must not depend on speed. The cause is found and fixed in
+      docs/TESTING.md ("checks that read files").
+    - **Builds and pushes:**
+      - D, then B, each with tests, committed locally, then ONE push for D+B;
+      - a report for D+B, then stop;
+      - C only after its own approval, as a push of its own.
+    - **For each part:**
+      - the café changes only as A-212 describes;
+      - the matrix of permissions and the auto-generated boundary tests are
+        updated;
+      - migrations are forward-only and covered by the drift test;
+      - before a push: `pnpm check`, e2e, the images and Trivy, locally.
+  - **Part D, built** (2026-12-05), as drafted, with these details decided
+    while building:
+    - **What counts as activity:** every request of the guest's own app.
+      Opening the menu, the basket, an order, and the app's own refresh of
+      the guest's orders (every 15 s while the page is open and visible) all
+      count. The server's periodic re-check of an open realtime connection
+      does not (as for staff, A-203).
+      - So a phone put away, or a page closed, ends the session after the
+        idle limit.
+      - A page left open and awake on a screen keeps it up to the lifetime
+        (3 hours).
+      - Telling the guest's own refresh apart from the guest would need a
+        signal the client sends, which an abuser would simply not send, so
+        it is not done.
+    - **An order still in play keeps the session** (the rule of `makeRoom`):
+      its guest is following it. "Nema nikoga za stolom" ends such a session
+      at once.
+    - **The guest is told why.** A new nullable column
+      `guest_sessions.ended_reason` (`nobody_at_table`, CHECK: only on an
+      ended session) and the 401's `details.reason` (`idle` or
+      `nobody_at_table`). The guest reads:
+      - after the idle limit, "Sesija je istekla jer dulje vrijeme nije bilo
+        aktivnosti. Skenirajte QR kod na stolu ponovno.";
+      - after "Nema nikoga za stolom", "Narudžba je odbijena jer konobar za
+        stolom nije zatekao nikoga. Ako ste za stolom, skenirajte QR kod
+        ponovno."
+    - Nothing is written when a session goes idle. `last_seen_at` is written
+      at most once a minute (was 5).
+    - `NOBODY_AT_TABLE` may also cancel an accepted order (the staff note of
+      A-04 is then required, as for every code). It is audited as
+      `guest_session.ended` (a new audit family "Sesije gostiju").
+    - In the waiter's dialog the option reads "Nema nikoga za stolom (gost
+      mora ponovno skenirati QR kod)"; "Drugo" stays last.
 
 ### Configuration
 

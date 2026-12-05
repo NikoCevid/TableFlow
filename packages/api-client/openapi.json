@@ -2204,6 +2204,11 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "guestSessionIdleMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "unacknowledgedAlertSeconds": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -2245,6 +2250,7 @@
                     "acceptanceMode",
                     "businessDayCutoffMinutes",
                     "guestSessionTtlMinutes",
+                    "guestSessionIdleMinutes",
                     "unacknowledgedAlertSeconds",
                     "orderingEnabled",
                     "version",
@@ -2434,6 +2440,11 @@
                     "minimum": 15,
                     "maximum": 1440
                   },
+                  "guestSessionIdleMinutes": {
+                    "type": "integer",
+                    "minimum": 10,
+                    "maximum": 180
+                  },
                   "unacknowledgedAlertSeconds": {
                     "type": "integer",
                     "minimum": 10,
@@ -2535,6 +2546,11 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "guestSessionIdleMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "unacknowledgedAlertSeconds": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -2576,6 +2592,7 @@
                     "acceptanceMode",
                     "businessDayCutoffMinutes",
                     "guestSessionTtlMinutes",
+                    "guestSessionIdleMinutes",
                     "unacknowledgedAlertSeconds",
                     "orderingEnabled",
                     "version",
@@ -28126,7 +28143,8 @@
                               "NOT_SERVING_NOW",
                               "DUPLICATE",
                               "ASK_STAFF",
-                              "OTHER"
+                              "OTHER",
+                              "NOBODY_AT_TABLE"
                             ]
                           },
                           "acknowledgedAt": {
@@ -28336,7 +28354,8 @@
                                     "NOT_SERVING_NOW",
                                     "DUPLICATE",
                                     "ASK_STAFF",
-                                    "OTHER"
+                                    "OTHER",
+                                    "NOBODY_AT_TABLE"
                                   ]
                                 },
                                 "createdAt": {
@@ -28654,7 +28673,8 @@
                         "NOT_SERVING_NOW",
                         "DUPLICATE",
                         "ASK_STAFF",
-                        "OTHER"
+                        "OTHER",
+                        "NOBODY_AT_TABLE"
                       ]
                     },
                     "acknowledgedAt": {
@@ -28864,7 +28884,8 @@
                               "NOT_SERVING_NOW",
                               "DUPLICATE",
                               "ASK_STAFF",
-                              "OTHER"
+                              "OTHER",
+                              "NOBODY_AT_TABLE"
                             ]
                           },
                           "createdAt": {
@@ -29064,7 +29085,8 @@
                       "NOT_SERVING_NOW",
                       "DUPLICATE",
                       "ASK_STAFF",
-                      "OTHER"
+                      "OTHER",
+                      "NOBODY_AT_TABLE"
                     ]
                   },
                   "reason": {
@@ -29184,7 +29206,8 @@
                             "NOT_SERVING_NOW",
                             "DUPLICATE",
                             "ASK_STAFF",
-                            "OTHER"
+                            "OTHER",
+                            "NOBODY_AT_TABLE"
                           ]
                         },
                         "acknowledgedAt": {
@@ -29394,7 +29417,8 @@
                                   "NOT_SERVING_NOW",
                                   "DUPLICATE",
                                   "ASK_STAFF",
-                                  "OTHER"
+                                  "OTHER",
+                                  "NOBODY_AT_TABLE"
                                 ]
                               },
                               "createdAt": {
@@ -29796,7 +29820,8 @@
                             "NOT_SERVING_NOW",
                             "DUPLICATE",
                             "ASK_STAFF",
-                            "OTHER"
+                            "OTHER",
+                            "NOBODY_AT_TABLE"
                           ]
                         },
                         "acknowledgedAt": {
@@ -30006,7 +30031,8 @@
                                   "NOT_SERVING_NOW",
                                   "DUPLICATE",
                                   "ASK_STAFF",
-                                  "OTHER"
+                                  "OTHER",
+                                  "NOBODY_AT_TABLE"
                                 ]
                               },
                               "createdAt": {
@@ -30333,7 +30359,8 @@
                             "NOT_SERVING_NOW",
                             "DUPLICATE",
                             "ASK_STAFF",
-                            "OTHER"
+                            "OTHER",
+                            "NOBODY_AT_TABLE"
                           ]
                         },
                         "acknowledgedAt": {
@@ -30543,7 +30570,8 @@
                                   "NOT_SERVING_NOW",
                                   "DUPLICATE",
                                   "ASK_STAFF",
-                                  "OTHER"
+                                  "OTHER",
+                                  "NOBODY_AT_TABLE"
                                 ]
                               },
                               "createdAt": {
@@ -32710,7 +32738,8 @@
                         "NOT_SERVING_NOW",
                         "DUPLICATE",
                         "ASK_STAFF",
-                        "OTHER"
+                        "OTHER",
+                        "NOBODY_AT_TABLE"
                       ]
                     },
                     "createdAt": {
@@ -33041,7 +33070,8 @@
                           "NOT_SERVING_NOW",
                           "DUPLICATE",
                           "ASK_STAFF",
-                          "OTHER"
+                          "OTHER",
+                          "NOBODY_AT_TABLE"
                         ]
                       },
                       "createdAt": {
@@ -33301,7 +33331,8 @@
                         "NOT_SERVING_NOW",
                         "DUPLICATE",
                         "ASK_STAFF",
-                        "OTHER"
+                        "OTHER",
+                        "NOBODY_AT_TABLE"
                       ]
                     },
                     "createdAt": {

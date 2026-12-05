@@ -67,7 +67,13 @@ export class PolicyGuard implements CanActivate {
       if (state.guest !== undefined) return true;
       if (state.guestProblem !== undefined)
         clearGuestCookie(http.getResponse<Response>(), this.env);
-      throw new AppError(state.guestProblem === 'expired' ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED');
+      if (state.guestProblem !== 'expired') throw new AppError('UNAUTHENTICATED');
+      // The guest is told why when they can do something about it (A-212 D):
+      // scan the code on the table again.
+      throw new AppError(
+        'SESSION_EXPIRED',
+        state.guestEndReason === undefined ? {} : { details: { reason: state.guestEndReason } },
+      );
     }
 
     const session = state.session;

@@ -20,7 +20,10 @@ function sources(dir: string): string[] {
 }
 
 describe('colours', () => {
-  it('the web app has no colour of its own', () => {
+  // A scan of files: its answer does not depend on speed, so no time limit
+  // (under a full `pnpm check` the same reads took 7.7 s instead of 35 ms; see
+  // docs/TESTING.md, "Checks that read files").
+  it('the web app has no colour of its own', { timeout: 0 }, () => {
     const found = sources(ROOT).flatMap((path) =>
       readFileSync(path, 'utf8')
         .split('\n')

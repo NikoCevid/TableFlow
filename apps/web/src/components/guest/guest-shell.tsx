@@ -1,5 +1,6 @@
 'use client';
 
+import type { GuestSessionEndReason } from '@tableflow/shared';
 import { Alert, Button, Icon } from '@tableflow/ui';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -59,7 +60,7 @@ export function GuestShell({
       </main>
     );
   }
-  if (state.status === 'none') return <NoSession expired={state.expired} />;
+  if (state.status === 'none') return <NoSession expired={state.expired} reason={state.reason} />;
 
   const session = state.session;
   const table = tableLabel(t('table', { number: session.table.number }), session.table.name);
@@ -121,7 +122,14 @@ export function tableLabel(numberLabel: string, name: string | null): string {
     : `${numberLabel} · ${name}`;
 }
 
-export function NoSession({ expired }: { readonly expired: boolean }) {
+export function NoSession({
+  expired,
+  reason,
+}: {
+  readonly expired: boolean;
+  /** Why the server ended it, when it said (A-212 D). */
+  readonly reason?: GuestSessionEndReason | undefined;
+}) {
   const t = useTranslations('guest.noSession');
   return (
     <main id="content" className="guest-main guest-empty tf-stack">
@@ -129,7 +137,9 @@ export function NoSession({ expired }: { readonly expired: boolean }) {
         <Icon name="qr" size={28} />
       </span>
       <h1 className="tf-display">{t('title')}</h1>
-      <p className="muted">{expired ? t('expired') : t('body')}</p>
+      <p className="muted" data-reason={reason}>
+        {reason !== undefined ? t(reason) : expired ? t('expired') : t('body')}
+      </p>
     </main>
   );
 }

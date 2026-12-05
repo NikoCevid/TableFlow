@@ -140,6 +140,7 @@ Notes:
 `PATCH` fields: `name`, `address`, `city`, `postalCode`, `contactEmail`,
 `contactPhone`, `timezone`, `acceptanceMode` (`AUTO` | `MANUAL`),
 `businessDayCutoffMinutes` (0-1439), `guestSessionTtlMinutes` (15-1440),
+`guestSessionIdleMinutes` (10-180, A-212 D),
 `unacknowledgedAlertSeconds` (10-3600), and, for owners only
 (`venue.update_legal`), `legalName` and `oib`. A request that mixes an allowed
 and a forbidden field is refused as a whole. `status`, `currency` and `country`
@@ -575,8 +576,12 @@ product (`imageId`).
   table (no session is created).
 - 401 `SESSION_EXPIRED` when the session has ended (time, a rotated code, a
   deactivated table, or it made room for newer guests at a crowded table):
-  show "scan the code again". 401 `UNAUTHENTICATED` when there is no guest
-  session at all.
+  show "scan the code again". With `details.reason` when the guest is told
+  why (A-212 D): `idle` (no activity for the venue's
+  `guestSessionIdleMinutes`; an order still in play keeps the session) or
+  `nobody_at_table` (staff rejected its order with that reason). Only the
+  first answer carries it: it clears the cookie. 401 `UNAUTHENTICATED` when
+  there is no guest session at all.
 - 429 `RATE_LIMITED` with `Retry-After`. Guest limits fail closed: if the
   limiter is unavailable, guest endpoints answer 429.
 - Scanning **another table's** code while this browser has a live session
@@ -733,8 +738,11 @@ accepted in the last 15 minutes (A-182).
   other steps. `reason` and `reasonCode` are accepted only with
   `to: "CANCELLED"`.
 - Cancelling or rejecting (A-201): `reasonCode` is what the GUEST is told,
-  one of `SOLD_OUT`, `NOT_SERVING_NOW`, `DUPLICATE`, `ASK_STAFF`, `OTHER`;
-  the client translates it. `reason` is the staff's own text (3–500), never
+  one of `SOLD_OUT`, `NOT_SERVING_NOW`, `DUPLICATE`, `ASK_STAFF`, `OTHER`,
+  `NOBODY_AT_TABLE` (A-212 D); the client translates it. `NOBODY_AT_TABLE`
+  ("Nema nikoga za stolom") also ends the guest session that sent the order
+  (audited as `guest_session.ended`); its guest's next request is 401
+  `SESSION_EXPIRED` with `details.reason: "nobody_at_table"`. `reason` is the staff's own text (3–500), never
   shown to the guest: required when cancelling an accepted order, and with
   `OTHER` (422 `reason: required`). `reasonCode` is required with every
   `to: "CANCELLED"` (422 `reasonCode: required`; contract step of A-201,

@@ -328,6 +328,9 @@ export class OrdersService {
             meta,
           });
         }
+        if (to === 'CANCELLED' && reasonCode === 'NOBODY_AT_TABLE') {
+          await this.endSessionNobodyAtTable(tx, principal, orderId, current.guestSessionId, meta);
+        }
         const order = await this.view(tx, actor, orderId, false);
         // Last: the venue's event counter is its most contended row.
         await appendOutboxEvent(tx, {
@@ -342,6 +345,38 @@ export class OrdersService {
       },
       ORDER_TRANSACTION,
     );
+  }
+
+  /**
+   * "Nema nikoga za stolom" (A-212 D): the session that sent the order ends,
+   * in the same transaction. Its guest is told why on their next request and
+   * must scan the code on the table again; nobody is blocked by address
+   * (guests on the venue's Wi-Fi share one). Only this session: other guests
+   * at the table keep theirs. Already ended: nothing to do.
+   */
+  private async endSessionNobodyAtTable(
+    tx: TransactionClient,
+    principal: StaffPrincipal,
+    orderId: string,
+    guestSessionId: string,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const ended = await tx.guestSession.updateMany({
+      where: { id: guestSessionId, venueId: principal.venueId, status: 'ACTIVE' },
+      data: { status: 'REVOKED', endedReason: 'nobody_at_table' },
+    });
+    if (ended.count === 0) return;
+    await this.audit.record(tx, {
+      venueId: principal.venueId,
+      actorType: 'STAFF',
+      actorUserId: principal.userId,
+      action: 'guest_session.ended',
+      entityType: 'guest_session',
+      entityId: guestSessionId,
+      before: { status: 'ACTIVE' },
+      after: { status: 'REVOKED', reason: 'nobody_at_table', order_id: orderId },
+      meta,
+    });
   }
 
   /**

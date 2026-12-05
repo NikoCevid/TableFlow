@@ -31,7 +31,7 @@ function useLive<T>(
     readonly settled?: (value: T) => boolean;
   } = {},
 ): { readonly state: Loadable<T>; readonly connection: ConnectionState } {
-  const { sessionEnded } = useGuest();
+  const { sessionEnded, verify } = useGuest();
   const [state, setState] = useState<Loadable<T>>({ status: 'loading' });
   const loadRef = useRef(load);
   const optionsRef = useRef(options);
@@ -62,7 +62,7 @@ function useLive<T>(
         setSettled(optionsRef.current.settled?.(value) ?? false);
       },
       (error: unknown) => {
-        if (isSessionGone(error)) sessionEnded();
+        if (isSessionGone(error)) sessionEnded(error);
         else
           setState((current) =>
             current.status === 'ready' ? current : { status: 'error', error },
@@ -96,7 +96,12 @@ function useLive<T>(
     },
     onConnected: refresh,
     onEnded: (code) => {
-      if (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED') sessionEnded();
+      // The socket does not say why; the session check does (A-212 D).
+      if (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED') {
+        verify().catch(() => {
+          sessionEnded();
+        });
+      }
     },
   });
 

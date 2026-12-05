@@ -12,6 +12,7 @@ import { changedTotal, conflictReason, lineProblems, otherTable } from './order-
 import { failureOutcome } from './send-outcome.ts';
 import { GUEST_STEPS, guestCancelMessage, guestStatus, isOpen, stepIndex } from './order-status.ts';
 import { orderRequest, priceCart } from './pricing.ts';
+import { sessionEndReason } from './session-end.ts';
 import { localized } from './text.ts';
 
 const ids = {
@@ -350,6 +351,7 @@ describe('texts', () => {
       DUPLICATE: 'Narudžba je poslana dvaput, jednu smo otkazali.',
       ASK_STAFF: 'Molimo, obratite se konobaru.',
       OTHER: 'Molimo, obratite se konobaru.',
+      NOBODY_AT_TABLE: 'Za stolom nije bilo nikoga.',
       legacy: 'Otkazano. Molimo, obratite se konobaru.',
     });
     for (const code of CANCEL_REASON_CODES) {
@@ -365,5 +367,28 @@ describe('texts', () => {
   it('the guest is told to pay the waiter and that an order is not a receipt', () => {
     expect(hr.guest.payNote).toMatch(/konobaru/);
     expect(hr.guest.payNote).toMatch(/nije račun/);
+  });
+});
+
+describe('why the session ended (A-212 D)', () => {
+  const expired = (details: Record<string, unknown>) =>
+    new ApiError(401, 'SESSION_EXPIRED', details, undefined, 'expired');
+
+  it('reads the reason of a 401 SESSION_EXPIRED, and has a sentence for each', () => {
+    expect(sessionEndReason(expired({ reason: 'idle' }))).toBe('idle');
+    expect(sessionEndReason(expired({ reason: 'nobody_at_table' }))).toBe('nobody_at_table');
+    const texts = hr.guest.noSession as Record<string, string>;
+    for (const reason of ['idle', 'nobody_at_table']) {
+      expect(texts[reason], reason).toMatch(/skenirajte QR kod/i);
+    }
+  });
+
+  it('no reason, an unknown one, another error: none (the general sentence)', () => {
+    expect(sessionEndReason(expired({}))).toBeUndefined();
+    expect(sessionEndReason(expired({ reason: 'kitchen_closed' }))).toBeUndefined();
+    expect(
+      sessionEndReason(new ApiError(401, 'UNAUTHENTICATED', { reason: 'idle' }, undefined, 'x')),
+    ).toBeUndefined();
+    expect(sessionEndReason(new Error('idle'))).toBeUndefined();
   });
 });

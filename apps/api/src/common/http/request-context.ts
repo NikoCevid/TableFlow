@@ -1,3 +1,4 @@
+import type { GuestSessionEndReason } from '@tableflow/shared';
 import type { MfaState, Role } from '@tableflow/types';
 import type { Request } from 'express';
 import type { PlatformVenueActor } from '../security/staff-access.ts';
@@ -71,6 +72,8 @@ export interface RequestState {
   platformActor?: PlatformVenueActor;
   guest?: GuestPrincipal;
   guestProblem?: SessionProblem;
+  /** Why an expired guest session ended, when the guest is told (A-212 D). */
+  guestEndReason?: GuestSessionEndReason;
 }
 
 const STATE = Symbol('tableflow.requestState');

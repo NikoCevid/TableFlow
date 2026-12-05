@@ -20,7 +20,7 @@ export type MenuState =
  * the server said a price or an item changed.
  */
 export function useGuestMenu(): { readonly state: MenuState; readonly refresh: () => void } {
-  const { sessionEnded } = useGuest();
+  const { sessionEnded, verify } = useGuest();
   const [state, setState] = useState<MenuState>({ status: 'loading' });
   const [fresh, setFresh] = useState(0);
 
@@ -32,7 +32,7 @@ export function useGuestMenu(): { readonly state: MenuState; readonly refresh: (
       },
       (error: unknown) => {
         if (cancelled) return;
-        if (isSessionGone(error)) sessionEnded();
+        if (isSessionGone(error)) sessionEnded(error);
         // A failed refresh keeps the menu on screen; the server checks every order.
         else
           setState((current) =>
@@ -55,7 +55,12 @@ export function useGuestMenu(): { readonly state: MenuState; readonly refresh: (
     },
     onConnected: refresh,
     onEnded: (code) => {
-      if (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED') sessionEnded();
+      // The socket does not say why; the session check does (A-212 D).
+      if (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED') {
+        verify().catch(() => {
+          sessionEnded();
+        });
+      }
     },
   });
 
