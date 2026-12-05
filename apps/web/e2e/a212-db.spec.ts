@@ -43,7 +43,19 @@ async function phone(browser: Browser): Promise<Page> {
     locale: 'hr-HR',
     timezoneId: 'Europe/Zagreb',
   });
-  return context.newPage();
+  const page = await context.newPage();
+  if (process.env.A212_DEBUG === '1') {
+    page.on('console', (message) => {
+      console.log('[guest console]', message.type(), message.text());
+    });
+    page.on('response', (response) => {
+      console.log('[guest]', response.status(), response.request().method(), response.url());
+    });
+    page.on('requestfailed', (request) => {
+      console.log('[guest failed]', request.method(), request.url(), request.failure()?.errorText);
+    });
+  }
+  return page;
 }
 
 async function settle(page: Page): Promise<void> {
@@ -186,6 +198,8 @@ test('B. a new table is on the floor plan at once; the waiter pauses ordering fr
 
   // The owner adds a table in "Stolovi i QR".
   await signIn(ownerPage, owner.email);
+  // Signed in (the session cookie set) before the page is left.
+  await expect(ownerPage).toHaveURL(/\/venues$/);
   await ownerPage.goto(`/venues/${venueId}/admin/tables`);
   await ownerPage.getByRole('button', { name: 'Novi stol' }).click();
   const dialog = ownerPage.getByRole('dialog');

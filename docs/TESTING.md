@@ -795,3 +795,16 @@ e2e:artifacts` packages api, worker and web exactly like the images
 - `apps/api/test/rbac.test.ts`: the generated route snapshot has the new route
   with `permission(table.ordering)` and its rate limit.
 - `packages/shared/src/realtime.test.ts`: `table.changed` goes to staff only.
+- `apps/web/e2e/a212-db.spec.ts` (Playwright project `a212`): the screenshots
+  of parts D and B. The guest's session left idle; "Nema nikoga za stolom"
+  from the waiter's dialog and on the guest's phone; a table made in
+  "Stolovi i QR" appearing on the waiter's plan without a reload; pausing and
+  resuming from the table's panel, and the guest's paused menu. With
+  `A212_DEBUG=1` it logs the guest phone's requests and console.
+  - **OPEN (seen once, 2026-12-05):** in one of four full runs, the first scan
+    of this spec stayed on "Otvaramo meni…" for more than 10 s. The menu
+    page's shell was already drawn (venue, table), but the address was still
+    `/t` and the menu was still loading. Not seen again in two full runs and
+    three runs of the project, with the guest's requests logged. The scan
+    page's code is unchanged by A-212. If it comes back, the `A212_DEBUG`
+    log shows which request hung.
