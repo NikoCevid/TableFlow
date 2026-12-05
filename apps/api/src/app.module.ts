@@ -103,6 +103,7 @@ import { AnalyticsService } from './modules/reports/analytics.service.ts';
 import { AuditLogService } from './modules/reports/audit-log.service.ts';
 import { AnalyticsController, AuditLogController } from './modules/reports/reports.controller.ts';
 import { TablesController } from './modules/tables/tables.controller.ts';
+import { FloorPlanSync } from './modules/tables/floor-plan-sync.ts';
 import { TablesService } from './modules/tables/tables.service.ts';
 import { PlatformVenuesController, VenuesController } from './modules/venues/venues.controller.ts';
 import { VenuesService } from './modules/venues/venues.service.ts';
@@ -341,6 +342,7 @@ export class AppModule {
         VenuesService,
         MembersService,
         TablesService,
+        FloorPlanSync,
         FloorPlansService,
         MediaService,
         MenuService,

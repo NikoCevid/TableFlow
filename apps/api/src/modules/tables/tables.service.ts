@@ -18,6 +18,7 @@ import type { QrStatus } from '@tableflow/types';
 import type {
   CreateTableInput,
   CreateTablesBatchInput,
+  TableOrderingInput,
   UpdateTableInput,
 } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
@@ -33,6 +34,7 @@ import { CLOCK, ENV, LOGGER, STORAGE_PROVIDER } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import { claimIdempotencyKey, rememberResponse } from '../../infra/idempotency/idempotency.ts';
+import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
 import type { AppLogger } from '../../infra/logging/logger.ts';
 import {
   type StorageProvider,
@@ -41,6 +43,7 @@ import {
 } from '../../infra/storage/storage-provider.ts';
 import { stillInPlay } from '../orders/order-visibility.ts';
 import { RealtimeService } from '../realtime/realtime.service.ts';
+import { FloorPlanSync } from './floor-plan-sync.ts';
 import { QR_IMAGE_CONTENT_TYPE, renderQrPng } from './qr-image.ts';
 
 const TABLE_SELECT = {
@@ -156,6 +159,7 @@ export class TablesService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(LOGGER) private readonly logger: AppLogger,
     @Inject(RealtimeService) private readonly realtime: RealtimeService,
+    @Inject(FloorPlanSync) private readonly floorPlans: FloorPlanSync,
   ) {}
 
   private context(principal: VenueActor) {
@@ -472,6 +476,15 @@ export class TablesService {
           after: { table_id: tableId, token_prefix: code.tokenPrefix },
           meta,
         });
+        // On the floor plan at once (A-212 B); a table made on the editor is placed there.
+        if (!awaiting) {
+          await this.floorPlans.place(
+            tx,
+            principal,
+            [{ id: tableId, area: created.area, capacity: created.capacity }],
+            meta,
+          );
+        }
         return created;
       });
       return {
@@ -541,6 +554,7 @@ export class TablesService {
           const live = await tx.table.findMany({
             where: { venueId, deletedAt: null },
             select: {
+              id: true,
               number: true,
               capacity: true,
               area: true,
@@ -559,9 +573,12 @@ export class TablesService {
             orderingEnabled: boolean;
           }[];
           let skipped: string[] = [];
+          // The table copied ("Dodaj još jedan"): the new one stands beside it on the plan.
+          let copiedFrom: string | undefined;
           if (input.kind === 'next') {
             // A table waiting for its floor plan (A-186) is not a model.
             const last = live.find((table) => !table.awaitingFloorPlan) ?? null;
+            copiedFrom = last?.id;
             const number = nextTableNumber(last?.number ?? null, taken);
             if (number === null) {
               throw new AppError('CONFLICT', { details: { reason: 'no_next_table_number' } });
@@ -643,6 +660,18 @@ export class TablesService {
             const table = rowsById.get(id);
             return table === undefined ? [] : [table];
           });
+          // On the floor plan at once, in the order of the numbers (A-212 B).
+          await this.floorPlans.place(
+            tx,
+            principal,
+            created.map((table) => ({
+              id: table.id,
+              area: table.area,
+              capacity: table.capacity,
+              copiedFrom,
+            })),
+            meta,
+          );
           const body = JSON.parse(
             JSON.stringify({
               tables: created.map((table) => ({ ...table, hasActiveQrCode: true })),
@@ -734,6 +763,7 @@ export class TablesService {
           after: Object.fromEntries(changed),
           meta,
         });
+        await this.announce(tx, principal, tableId, after.version);
         return { ...after, hasActiveQrCode };
       });
       // A switched-off table ends its guests' sessions; their sockets end now.
@@ -748,6 +778,85 @@ export class TablesService {
   }
 
   /**
+   * Pause or resume QR ordering on one table, and nothing else (A-212 B):
+   * `table.ordering`, which waiters hold too, unlike `table.write`. The same
+   * If-Match as a PATCH. Already so: answered as it is, nothing written.
+   * Guests already seated keep their session and are told ordering is paused
+   * (as with a PATCH); a new scan is told so too.
+   */
+  async setOrdering(
+    principal: VenueActor,
+    tableId: string,
+    input: TableOrderingInput,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<TableView> {
+    return this.db.run(this.context(principal), async (tx) => {
+      await assertActorStillPermitted(tx, principal, 'table.ordering');
+      await this.lockTable(tx, principal, tableId);
+      const before = await tx.table.findFirst({
+        where: { id: tableId, venueId: principal.venueId, deletedAt: null },
+        select: {
+          ...TABLE_SELECT,
+          qrCodes: { where: { status: 'ACTIVE' }, select: { id: true } },
+        },
+      });
+      if (before === null) throw new AppError('NOT_FOUND');
+      const { qrCodes, ...current } = before;
+      const hasActiveQrCode = qrCodes.length > 0;
+      if (current.orderingEnabled === input.orderingEnabled) {
+        return { ...current, hasActiveQrCode };
+      }
+      if (current.version !== expectedVersion) {
+        throw new AppError('VERSION_CONFLICT', { details: { current_version: current.version } });
+      }
+      await tx.table.updateMany({
+        where: { id: tableId, venueId: principal.venueId, deletedAt: null },
+        data: { orderingEnabled: input.orderingEnabled, version: { increment: 1 } },
+      });
+      const after = await tx.table.findFirst({
+        where: { id: tableId, venueId: principal.venueId },
+        select: TABLE_SELECT,
+      });
+      if (after === null) throw new AppError('NOT_FOUND');
+      await this.audit.record(tx, {
+        venueId: principal.venueId,
+        actorType: actorTypeOf(principal),
+        actorUserId: principal.userId,
+        action: 'table.ordering_changed',
+        entityType: 'table',
+        entityId: tableId,
+        before: { orderingEnabled: current.orderingEnabled },
+        after: { orderingEnabled: after.orderingEnabled },
+        meta,
+      });
+      await this.announce(tx, principal, tableId, after.version);
+      return { ...after, hasActiveQrCode };
+    });
+  }
+
+  /**
+   * `table.changed` to the venue's staff (never to guests): every board reads
+   * the table again (A-212 B). Last in the transaction: the venue's event
+   * counter is its most contended row.
+   */
+  private async announce(
+    tx: TransactionClient,
+    principal: VenueActor,
+    tableId: string,
+    version: number,
+  ): Promise<void> {
+    await appendOutboxEvent(tx, {
+      venueId: principal.venueId,
+      type: 'table.changed',
+      aggregateType: 'table',
+      aggregateId: tableId,
+      payload: { version },
+      createdAt: this.clock.now(),
+    });
+  }
+
+  /**
    * Soft delete. The row stays (orders refer to it); its number becomes free;
    * every code of the table stops working, and with them the guest sessions.
    * Refused while the table still has an order that is not finished, and when
@@ -758,6 +867,14 @@ export class TablesService {
     tableId: string,
     expectedVersion: number,
     meta: RequestMeta,
+    options: {
+      /**
+       * Deleted on the floor plan editor: the editor takes it out of its own
+       * draft (and staff never see a deleted table). Elsewhere the plans are
+       * changed here too (A-212 B).
+       */
+      readonly fromFloorPlanEditor?: boolean;
+    } = {},
   ): Promise<void> {
     const now = this.clock.now();
     const imageKeys = await this.db.run(this.context(principal), async (tx) => {
@@ -816,6 +933,9 @@ export class TablesService {
           after: { reason: 'table_deleted' },
           meta,
         });
+      }
+      if (options.fromFloorPlanEditor !== true) {
+        await this.floorPlans.remove(tx, principal, tableId, meta);
       }
       return retired.imageKeys;
     });

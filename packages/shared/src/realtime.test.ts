@@ -68,6 +68,23 @@ describe('routeOutboxEvent', () => {
     expect(deliveries.map((d) => d.namespace)).toEqual([REALTIME.staffNamespace]);
   });
 
+  it('a table event (A-212 B) goes to the staff and to no guest, whatever its payload', () => {
+    const deliveries = routeOutboxEvent({
+      venueId,
+      seq: 10,
+      type: 'table.changed',
+      aggregateId: orderId,
+      payload: { version: 3, guestSessionId },
+    });
+    expect(deliveries).toEqual([
+      {
+        namespace: REALTIME.staffNamespace,
+        room: realtimeRooms.venueStaff(venueId),
+        event: { type: 'table.changed', id: orderId, version: 3, seq: 10 },
+      },
+    ]);
+  });
+
   it('a product event reaches the staff and every guest of the venue, without a seq', () => {
     const deliveries = routeOutboxEvent({
       venueId,

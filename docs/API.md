@@ -296,14 +296,15 @@ such active member of this venue; 409 `login_link_other_venues` or
 
 ## Tables (`/venues/:venueId/tables`)
 
-| Method and path         | Permission    | Body / headers                                                                               | Success                                        |
-| ----------------------- | ------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `GET .../tables`        | `table.read`  |                                                                                              | 200 all live tables of the venue (at most 500) |
-| `POST .../tables`       | `table.write` | `{ number, name?, capacity?, area?, active?, orderingEnabled? }`                             | 201 `{ table, qrCode }` (see below)            |
-| `POST .../tables/batch` | `table.write` | `{ kind: 'next' }` or `{ kind: 'range', from, to, capacity?, area? }`, **`Idempotency-Key`** | 201 `{ tables, skipped }` (A-212, see below)   |
-| `GET .../tables/:id`    | `table.read`  |                                                                                              | 200 table, `ETag: "<version>"`                 |
-| `PATCH .../tables/:id`  | `table.write` | any subset of the fields, **`If-Match`**                                                     | 200 table, new `ETag`                          |
-| `DELETE .../tables/:id` | `table.write` | **`If-Match`**                                                                               | 204 (soft delete)                              |
+| Method and path               | Permission       | Body / headers                                                                               | Success                                        |
+| ----------------------------- | ---------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `GET .../tables`              | `table.read`     |                                                                                              | 200 all live tables of the venue (at most 500) |
+| `POST .../tables`             | `table.write`    | `{ number, name?, capacity?, area?, active?, orderingEnabled? }`                             | 201 `{ table, qrCode }` (see below)            |
+| `POST .../tables/batch`       | `table.write`    | `{ kind: 'next' }` or `{ kind: 'range', from, to, capacity?, area? }`, **`Idempotency-Key`** | 201 `{ tables, skipped }` (A-212, see below)   |
+| `GET .../tables/:id`          | `table.read`     |                                                                                              | 200 table, `ETag: "<version>"`                 |
+| `PATCH .../tables/:id`        | `table.write`    | any subset of the fields, **`If-Match`**                                                     | 200 table, new `ETag`                          |
+| `DELETE .../tables/:id`       | `table.write`    | **`If-Match`**                                                                               | 204 (soft delete)                              |
+| `PUT .../tables/:id/ordering` | `table.ordering` | `{ orderingEnabled }`, **`If-Match`**                                                        | 200 table, new `ETag` (A-212 B, see below)     |
 
 - `number` is the label on the table (1-16 characters, e.g. `7`, `T2`,
   `Šank 1`), unique among the live tables of the venue (409 `CONFLICT`,
@@ -321,6 +322,32 @@ such active member of this venue; 409 `login_link_other_venues` or
   `table_has_open_orders`). It revokes the table's codes and ends its guest
   sessions.
 - A venue has at most 500 live tables (409, `too_many_tables`).
+- `PUT .../tables/:id/ordering` (A-212 B, limit `staffWritePerUser`): pause or
+  resume QR ordering on one table, and nothing else; any other field is 422.
+  `table.ordering` is held by OWNER, MANAGER and WAITER (not KITCHEN, not the
+  platform: 404). Already so: 200 as it is, nothing written, whatever the
+  `If-Match`. Audited as `table.ordering_changed`. Seated guests keep their
+  session and are told ordering is paused; a scan says so too
+  (`ORDERING_PAUSED`).
+- Every change of a table (`PATCH`, `PUT .../ordering`) writes `table.changed`
+  (staff only, payload `{ version }`): boards read the table again.
+- **The floor plan follows** (A-212 B). A table made here (`POST`, `batch`)
+  gets a place at once on a published floor plan of the venue, as a new
+  published version written by the system, and in the plan's draft too when
+  it is being edited:
+  - the plan: the one holding the table it was copied from (`next`), else
+    the one with tables of its area, else a plan named like its area, else
+    the first;
+  - the place: beside that table, or the last of its area, in the same row
+    when there is room (40 cm for chairs); otherwise in the zone "Novi
+    stolovi" at the bottom of the plan (made, or grown, for it);
+  - audited as `floor_plan.table_placed` (actor SYSTEM, `caused_by` the
+    user); one `floor_plan.changed` per plan and request.
+  - A table deleted here leaves the published plan and the draft
+    (`floor_plan.table_removed`). A venue without a published plan: nothing
+    is placed. A table made or deleted on the editor is the editor's.
+  - The plan's version goes up: an editor saving meanwhile gets 409 and
+    reloads, so it never drops the table.
 - `POST .../tables/batch` (A-212, limit `qrGeneratePerUser`), always with an
   `Idempotency-Key`: the same key and body answer the first answer again
   (`Idempotent-Replayed: true`) and make nothing; the same key with another
@@ -370,13 +397,15 @@ All need `qr.manage` (OWNER, MANAGER).
 
 Staff read what is published:
 
-| Method and path                    | Permission   | Success                                                                                                                        |
-| ---------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /venues/:venueId/floor-plans` | `table.read` | 200 `{ plans: [{ id, name, sortOrder, publishedNumber, document }], tables: [{ id, number, name, capacity }] }`; never a draft |
+| Method and path                    | Permission   | Success                                                                                                                                                  |
+| ---------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /venues/:venueId/floor-plans` | `table.read` | 200 `{ plans: [{ id, name, sortOrder, publishedNumber, document }], tables: [{ id, number, name, capacity, orderingEnabled, version }] }`; never a draft |
 
 `tables` lists the live tables the plans place: an element whose table is not
 listed was deleted after the publication and is not drawn. `floor_plan.changed`
-in the venue's events says to read again. A venue without a plan gets empty lists.
+or `table.changed` in the venue's events says to read again. A venue without a
+plan gets empty lists. `orderingEnabled` and `version` serve the board's table
+panel, which pauses ordering with `PUT .../tables/:id/ordering` (A-212 B).
 
 Only a platform administrator changes anything, under
 `/platform/venues/:venueId/floor-plans`. Any venue member gets 403; an unknown
@@ -846,6 +875,7 @@ years 2000-2099.
 | Permission                                                                                                                                                         | OWNER | MANAGER | WAITER | KITCHEN |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---: | :-----: | :----: | :-----: |
 | `venue.read`, `table.read`, `menu.read`, `menu.availability`, `order.read`, `order.transition`                                                                     |  yes  |   yes   |  yes   |   yes   |
+| `table.ordering` (A-212 B)                                                                                                                                         |  yes  |   yes   |  yes   |   no    |
 | `venue.update`, `member.read`, `member.invite`, `member.disable`, `table.write`, `qr.manage`, `menu.write`, `order.cancel_started`, `audit.read`, `analytics.read` |  yes  |   yes   |   no   |   no    |
 | `venue.update_legal`, `member.change_role`                                                                                                                         |  yes  |   no    |   no   |   no    |
 

@@ -666,6 +666,24 @@
   padding: 0;
   list-style: none;
 }
+/* Pausing ordering on the table (A-212 B): above the footer, the whole width. */
+.board-panel__ordering {
+  display: grid;
+  gap: var(--tf-space-1);
+  margin-top: auto;
+  padding-top: var(--tf-space-2);
+  border-top: 1px solid var(--tf-border);
+}
+.board-panel__ordering .tf-button {
+  width: 100%;
+}
+.board-panel__ordering p {
+  margin: 0;
+  font-size: var(--tf-text-sm);
+}
+.board-panel__ordering + .board-panel__foot {
+  margin-top: 0;
+}
 .board-panel__foot {
   margin-top: auto;
   text-align: center;

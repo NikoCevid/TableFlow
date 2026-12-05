@@ -124,6 +124,19 @@ Every route carries exactly one of:
 The permission matrix lives in one place, `packages/shared/src/permissions.ts`;
 its inline snapshot test is the reviewed specification.
 
+- `table.ordering` (A-212 B): the owner, the manager and the waiter may pause
+  and resume QR ordering on one table through its own route
+  (`PUT /venues/:venueId/tables/:tableId/ordering`, If-Match, body
+  `{ orderingEnabled }` and nothing else). Every other change to a table stays
+  `table.write`. The kitchen may not; the platform may not either, because the
+  permission is operational, not setup. The role is read again inside the
+  transaction, and every change is audited (`table.ordering_changed`).
+- A table made in "Stolovi i QR" is placed on the published floor plan by the
+  server inside the same transaction, audited as SYSTEM with `caused_by` the
+  member who made the table (`floor_plan.table_placed`). The plan's
+  version changes, so an editor open at the same time gets a 409 and reloads
+  instead of overwriting the new table.
+
 ## Passwords
 
 - Argon2id, m = 19 456 KiB, t = 2, p = 1 (OWASP minimum), stored as a PHC

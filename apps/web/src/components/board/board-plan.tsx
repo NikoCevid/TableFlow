@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge, FloorPlanShape, Icon, IconButton } from '@tableflow/ui';
+import { Badge, Button, FloorPlanShape, Icon, IconButton } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import type { StaffOrder } from '../../lib/api.ts';
@@ -12,6 +12,12 @@ import { PlanCanvas, type PlanCanvasHandle, type PlanTable } from '../floor-plan
 
 type Space = PublishedFloorPlans['plans'][number];
 type PublishedTable = PublishedFloorPlans['tables'][number];
+
+/** Pausing ordering from the table's panel (A-212 B); absent for a role that may not. */
+export interface OrderingControl {
+  readonly busy: boolean;
+  readonly onChange: (table: PublishedTable, enabled: boolean) => void;
+}
 
 /**
  * The board by tables (A-187): the published plan with each table in its
@@ -27,6 +33,7 @@ export function BoardPlan({
   renderOrder,
   header,
   tools,
+  ordering,
 }: {
   readonly published: PublishedFloorPlans;
   readonly space: Space;
@@ -39,6 +46,7 @@ export function BoardPlan({
   readonly header?: ReactNode;
   /** The left of the plan's tool bar (the spaces, what waits); the zoom is on its right. */
   readonly tools?: ReactNode;
+  readonly ordering?: OrderingControl | undefined;
 }) {
   const t = useTranslations('board.plan');
   const tf = useTranslations('floorPlan');
@@ -217,6 +225,7 @@ export function BoardPlan({
           spaceName={selectedSpace?.name ?? null}
           state={selected}
           renderOrder={renderOrder}
+          ordering={ordering}
           onClose={() => {
             onSelectTable(null);
           }}
@@ -233,6 +242,7 @@ function TablePanel({
   spaceName,
   state,
   renderOrder,
+  ordering,
   onClose,
 }: {
   readonly number: string;
@@ -240,6 +250,7 @@ function TablePanel({
   readonly spaceName: string | null;
   readonly state: TableState | undefined;
   readonly renderOrder: (order: StaffOrder) => ReactNode;
+  readonly ordering: OrderingControl | undefined;
   readonly onClose: () => void;
 }) {
   const t = useTranslations('board.plan');
@@ -285,6 +296,11 @@ function TablePanel({
             {t('tableTitle', { number })}
           </h2>
           <p className="meta">{facts}</p>
+          {info === undefined || info.orderingEnabled ? null : (
+            <p className="board-panel__paused" data-testid="board-panel-paused">
+              <Badge tone="warning">{t('panel.orderingPaused')}</Badge>
+            </p>
+          )}
           {state === undefined || state.pendingCount === 0 ? null : (
             <p className="board-panel__waiting">
               {t('panel.waiting', { count: state.pendingCount })}
@@ -297,6 +313,22 @@ function TablePanel({
         <p className="meta">{t('panel.none')}</p>
       ) : (
         <ol className="board-panel__orders">{state.orders.map(renderOrder)}</ol>
+      )}
+      {ordering === undefined || info === undefined ? null : (
+        <div className="board-panel__ordering">
+          <Button
+            variant="secondary"
+            busy={ordering.busy}
+            onClick={() => {
+              ordering.onChange(info, !info.orderingEnabled);
+            }}
+          >
+            {info.orderingEnabled ? t('panel.pause', { number }) : t('panel.resume', { number })}
+          </Button>
+          <p className="meta">
+            {info.orderingEnabled ? t('panel.pauseHint') : t('panel.resumeHint')}
+          </p>
+        </div>
       )}
       <p className="board-panel__foot meta">{t('panel.footer')}</p>
     </aside>

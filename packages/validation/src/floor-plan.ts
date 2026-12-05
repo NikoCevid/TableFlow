@@ -184,6 +184,14 @@ export const floorPlanTableSchema = z
   })
   .strict();
 
+/**
+ * A table as the board shows it beside the plan (A-212 B): whether ordering is
+ * on, and its version for pausing or resuming it (If-Match).
+ */
+export const publishedTableSchema = floorPlanTableSchema
+  .extend({ orderingEnabled: z.boolean(), version: z.number().int() })
+  .strict();
+
 /** What staff see: the published plans only, never a draft. */
 export const publishedFloorPlansSchema = z
   .object({
@@ -198,7 +206,7 @@ export const publishedFloorPlansSchema = z
         })
         .strict(),
     ),
-    tables: z.array(floorPlanTableSchema),
+    tables: z.array(publishedTableSchema),
   })
   .strict();
 

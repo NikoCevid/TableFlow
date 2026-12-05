@@ -23,6 +23,7 @@ import {
   type Venue,
   api,
   call,
+  ifMatch,
 } from '../../lib/api.ts';
 import { newBySpace, tableStates, waitingForAcceptance } from '../../lib/board-tables.ts';
 import { ACTIVE_COLUMNS, alarmingOrders, arrivals, boardStatus, columns } from '../../lib/board.ts';
@@ -115,13 +116,50 @@ export function OrdersBoardView({
   const [offerChanged, setOfferChanged] = useState(0);
   const onVenueChange = useCallback(
     (change: VenueChange) => {
-      if (change !== 'floor_plan') setOfferChanged((n) => n + 1);
-      // A new layout shows at once, without a reload of the page.
+      if (change === 'product' || change === 'reload') setOfferChanged((n) => n + 1);
+      // A new layout, or a table paused elsewhere, shows at once, without a reload of the page.
       if (change !== 'product') refreshPlans();
     },
     [refreshPlans],
   );
   const board = useOrdersBoard(venueId, onEnded, onVenueChange);
+
+  // Pause or resume ordering on one table from its panel (A-212 B). Hidden
+  // for a role without `table.ordering`; the server checks it again.
+  const mayPause =
+    me.memberships
+      .find((membership) => membership.venueId === venueId)
+      ?.permissions.includes('table.ordering') ?? false;
+  const [pausing, setPausing] = useState(false);
+  const setOrdering = async (
+    table: { id: string; number: string; version: number },
+    enabled: boolean,
+  ) => {
+    setPausing(true);
+    setFeedback(null);
+    try {
+      await call(
+        api().PUT('/api/v1/venues/{venueId}/tables/{tableId}/ordering', {
+          params: {
+            path: { venueId, tableId: table.id },
+            header: { 'If-Match': ifMatch(table.version) },
+          },
+          body: { orderingEnabled: enabled },
+        }),
+      );
+      setFeedback({
+        tone: 'success',
+        text: enabled
+          ? t('plan.panel.resumed', { number: table.number })
+          : t('plan.panel.paused', { number: table.number }),
+      });
+    } catch (error) {
+      setFeedback({ tone: 'danger', text: errorText(error) });
+    } finally {
+      setPausing(false);
+      refreshPlans();
+    }
+  };
   const availability = useProductAvailability(venueId);
 
   const markSoldOut = (productId: string, name: string) => {
@@ -496,6 +534,16 @@ export function OrdersBoardView({
               selectedTableId={selectedTable}
               onSelectTable={setSelectedTable}
               renderOrder={(order) => card(order, true)}
+              ordering={
+                mayPause
+                  ? {
+                      busy: pausing,
+                      onChange: (table, enabled) => {
+                        void setOrdering(table, enabled);
+                      },
+                    }
+                  : undefined
+              }
               header={stats}
               tools={
                 <>

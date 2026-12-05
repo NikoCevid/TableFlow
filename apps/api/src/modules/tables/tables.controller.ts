@@ -10,6 +10,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Res,
 } from '@nestjs/common';
 import {
@@ -24,6 +25,8 @@ import {
   newQrCodeViewSchema,
   type RotateQrInput,
   rotateQrSchema,
+  type TableOrderingInput,
+  tableOrderingSchema,
   type UpdateTableInput,
   updateTableSchema,
 } from '@tableflow/validation';
@@ -154,6 +157,37 @@ export class TablesController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<TableView> {
     const table = await this.tables.update(
+      principal,
+      tableId,
+      body,
+      requireIfMatchVersion(ifMatch),
+      meta,
+    );
+    res.setHeader('ETag', versionEtag(table.version));
+    return table;
+  }
+
+  @Put(':tableId/ordering')
+  @RequirePermission('table.ordering')
+  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
+  @ApiDoc({
+    ifMatch: true,
+    tag: 'tables',
+    summary:
+      'Pause or resume QR ordering on one table, nothing else; waiters too (A-212). Requires If-Match with the ETag of GET.',
+    body: tableOrderingSchema,
+    response: tableViewSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT'],
+  })
+  async setOrdering(
+    @CurrentActor() principal: VenueActor,
+    @Param('tableId', new UuidParamPipe()) tableId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Body(new ZodPipe(tableOrderingSchema)) body: TableOrderingInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<TableView> {
+    const table = await this.tables.setOrdering(
       principal,
       tableId,
       body,

@@ -79,6 +79,15 @@ export const updateTableSchema = z
   );
 
 /**
+ * PUT /venues/:venueId/tables/:tableId/ordering (A-212 B): pause or resume QR
+ * ordering on one table, and nothing else.
+ */
+export const tableOrderingSchema = z
+  .object({ orderingEnabled: z.boolean(typeError('must_be_boolean')) })
+  .strict();
+export type TableOrderingInput = z.infer<typeof tableOrderingSchema>;
+
+/**
  * POST /venues/:venueId/tables/:tableId/qr/rotate.
  * `graceMinutes` keeps the OLD code working for that long (0 = it stops working at once).
  */

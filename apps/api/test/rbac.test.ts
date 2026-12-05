@@ -220,6 +220,7 @@ describe('policy coverage (deny by default)', () => {
           "PUT /platform/catalog/images/:imageId/content": "platform_admin limits[catalogWritePerUser/user]",
           "PUT /platform/venues/:venueId/floor-plans/:planId/draft": "platform_admin limits[floorPlanWritePerUser/user]",
           "PUT /venues/:venueId/media/:mediaId/content": "permission(menu.write) limits[mediaWritePerUser/user]",
+          "PUT /venues/:venueId/tables/:tableId/ordering": "permission(table.ordering) limits[staffWritePerUser/user]",
         }
       `);
   });

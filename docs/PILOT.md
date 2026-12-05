@@ -393,8 +393,16 @@ voditelju smjene, a voditelj:
 
 1. u **Stolovi i QR** odabere **Zamijeni QR kod** za taj stol: fotografirani
    kod prestaje vrijediti; ispiše se novi i stavi na stol;
-2. do zamjene može **pauzirati naručivanje** na tom stolu. Gost tada vidi da
-   je naručivanje pauzirano i da pozove konobara.
+2. do zamjene konobar (ili voditelj) može **pauzirati naručivanje** na tom
+   stolu: na ploči **Tlocrt** → dodir na stol → **Pauziraj naručivanje na
+   stolu N**. Gost tada vidi da je naručivanje pauzirano i da pozove konobara.
+   Istim mjestom (**Nastavi naručivanje na stolu N**) se vraća. Pauza se odmah vidi na
+   svim pločama i u **Stolovi i QR**.
+
+**Novi stol** dodan u **Stolovi i QR** odmah se pojavi na tlocrtu: pokraj
+stola koji je kopiran ili blizu ostalih stolova tog prostora. Ako u prostoriji
+nema mjesta, stavlja se u zonu **"Novi stolovi"** na dnu tlocrta; voditelj ga
+kasnije premjesti u uređivaču tlocrta.
 
 **Što sustav ne radi:** ne blokira nikoga po IP adresi (svi gosti na Wi-Fiju
 lokala dijele istu adresu), ne traži od gosta ništa više od skeniranja.

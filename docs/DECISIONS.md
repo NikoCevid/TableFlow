@@ -3801,6 +3801,43 @@ false`, set when the order is created and never changed (trigger, like
       `guest_session.ended` (a new audit family "Sesije gostiju").
     - In the waiter's dialog the option reads "Nema nikoga za stolom (gost
       mora ponovno skenirati QR kod)"; "Drugo" stays last.
+  - **Part B, built** (2026-12-05), as drafted, with these details decided
+    while building:
+    - **No migration.** The pause uses the existing `tables.ordering_enabled`;
+      the floor plan sync writes the existing tables of floor plans. The
+      drafted unique index was not needed: a table's element is found by its
+      `tableId` and the plans are locked (`FOR NO KEY UPDATE`, in id order)
+      before any change.
+    - **The pause has its own permission and route:** `table.ordering`
+      (owner, manager, waiter; not the kitchen, not the platform) and
+      `PUT /venues/:venueId/tables/:tableId/ordering` with If-Match and only
+      `{ orderingEnabled }`. Asking for the state the table is already in
+      answers it unchanged and writes nothing, even with an old ETag (two
+      waiters pausing the same table is not an error).
+    - **The waiter pauses from the table's panel in the floor plan view of the
+      board** (Tlocrt → stol → "Pauziraj naručivanje na stolu N"). The list
+      view has no table panel, so nothing was added there.
+    - **The boards are told** by a new staff-only event `table.changed`. It is
+      also written by a management `PATCH` of a table, so every board shows a
+      pause made in "Stolovi i QR" too.
+    - **A new table goes on the published floor plan at once** (and into the
+      plan's draft, if there is one), as a new published revision:
+      - the plan: the one holding the table "Dodaj još jedan" copied, else the
+        one with tables of the same area, else the one named like the area,
+        else the first plan;
+      - the place: beside its model in the same row, else near the other
+        tables, never on a wall, the bar or another table (40 cm left for
+        chairs), on the 10 cm grid;
+      - a full room: the zone "Novi stolovi" is made (or grown by a row) at
+        the bottom of the plan, and the management moves the tables from
+        there.
+      - Audited as SYSTEM (`floor_plan.table_placed`, `caused_by` the member).
+    - **A deleted table leaves the floor plan the same way**
+      (`floor_plan.table_removed`), except a delete made from the floor plan
+      editor itself, which already saves its own document.
+    - **An editor open at the same time** gets a 409 on its next autosave
+      (the plan's version changed) and reloads, so it never overwrites the new
+      table.
 
 ### Configuration
 

@@ -19,6 +19,11 @@ export const DOMAIN_EVENT_TYPES = [
   'floor_plan.changed',
   /** A product was marked sold out or put back on offer. Staff and every guest of the venue. */
   'product.availability_changed',
+  /**
+   * A table changed (ordering paused or resumed, or edited): the board's table
+   * panel reads it again (A-212 B). Staff only.
+   */
+  'table.changed',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
@@ -39,7 +44,7 @@ export const ORDER_STATUS_EVENT: Readonly<Record<OrderStatus, DomainEventType>> 
  */
 export interface RealtimeEvent {
   readonly type: DomainEventType;
-  /** Aggregate id: the order; or the floor plan or product, for events about those. */
+  /** Aggregate id: the order; or the floor plan, product or table, for events about those. */
   readonly id: string;
   /** Aggregate version after the change. */
   readonly version: number;
@@ -65,5 +70,5 @@ export const REALTIME = {
   endedEventName: 'ended',
 } as const;
 
-export const OUTBOX_AGGREGATES = ['order', 'floor_plan', 'product'] as const;
+export const OUTBOX_AGGREGATES = ['order', 'floor_plan', 'product', 'table'] as const;
 export type OutboxAggregate = (typeof OUTBOX_AGGREGATES)[number];

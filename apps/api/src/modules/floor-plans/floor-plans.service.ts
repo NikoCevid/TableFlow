@@ -77,6 +77,9 @@ export interface PublishedFloorPlans {
     readonly number: string;
     readonly name: string | null;
     readonly capacity: number | null;
+    /** For the board's table panel (A-212 B). */
+    readonly orderingEnabled: boolean;
+    readonly version: number;
   }[];
 }
 
@@ -138,7 +141,14 @@ export class FloorPlansService {
           deletedAt: null,
           placements: { some: { revisionId: { in: revisions.map((row) => row.id) } } },
         },
-        select: { id: true, number: true, name: true, capacity: true },
+        select: {
+          id: true,
+          number: true,
+          name: true,
+          capacity: true,
+          orderingEnabled: true,
+          version: true,
+        },
         orderBy: { id: 'asc' },
       });
       return {

@@ -297,6 +297,19 @@ links, inserts the new one and revokes every session, in one transaction.
   place, so it is dropped and created again in the same transaction, with
   its REVOKE/GRANT restated.
 
+### Tables on the floor plan (A-212 part B)
+
+No migration. Creating a table (one, or a batch) places it on every floor
+plan chosen for it, and deleting a table removes it, in the same transaction:
+
+- The venue's floor plans are locked `FOR NO KEY UPDATE` in id order first.
+- Published revisions stay immutable: the change is a new `PUBLISHED`
+  revision (number + 1) with its `floor_plan_revision_tables`. The plan's
+  draft, if any, is updated in place with its placements. The plan's
+  `version` and `published_number` move, and `floor_plan.changed` is written.
+- A delete made from the floor plan editor skips this; the editor saves its
+  own document.
+
 ### Platform console
 
 `20261109120000_platform_console` (A-188), two read-only SECURITY DEFINER

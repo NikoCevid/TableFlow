@@ -21,6 +21,11 @@ export const PERMISSIONS = [
   'member.change_role',
   'table.read',
   'table.write',
+  /**
+   * Only `tables.ordering_enabled`: pause or resume QR ordering on one table
+   * (A-212 B). Waiters too; not the kitchen, not the platform.
+   */
+  'table.ordering',
   'qr.manage',
   'menu.read',
   'menu.write',
@@ -46,6 +51,9 @@ const EVERYONE: readonly Permission[] = [
   'order.transition',
 ];
 
+/** Who serves the tables: pausing ordering on one is their call (A-212 B). */
+const FLOOR: readonly Permission[] = ['table.ordering'];
+
 const MANAGEMENT: readonly Permission[] = [
   'venue.update',
   'member.read',
@@ -63,9 +71,9 @@ const MANAGEMENT: readonly Permission[] = [
 const OWNER_ONLY: readonly Permission[] = ['venue.update_legal', 'member.change_role'];
 
 const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> = {
-  OWNER: new Set([...EVERYONE, ...MANAGEMENT, ...OWNER_ONLY]),
-  MANAGER: new Set([...EVERYONE, ...MANAGEMENT]),
-  WAITER: new Set(EVERYONE),
+  OWNER: new Set([...EVERYONE, ...FLOOR, ...MANAGEMENT, ...OWNER_ONLY]),
+  MANAGER: new Set([...EVERYONE, ...FLOOR, ...MANAGEMENT]),
+  WAITER: new Set([...EVERYONE, ...FLOOR]),
   KITCHEN: new Set(EVERYONE),
 };
 

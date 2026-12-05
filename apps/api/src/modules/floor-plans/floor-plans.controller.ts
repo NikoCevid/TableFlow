@@ -190,6 +190,8 @@ export class PlatformFloorPlansController {
       tableId,
       requireIfMatchVersion(ifMatch),
       meta,
+      // The editor takes the table out of its draft itself (A-212 B).
+      { fromFloorPlanEditor: true },
     );
   }
 

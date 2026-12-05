@@ -764,3 +764,34 @@ e2e:artifacts` packages api, worker and web exactly like the images
   `NOBODY_AT_TABLE`.
 - `packages/validation/src/primitives.test.ts`: the idle limit's range and
   type.
+
+## A-212 part B
+
+- `apps/api/test/table-ordering.test.ts` (`PUT …/tables/:tableId/ordering`):
+  - a waiter pauses a table: the seated guest keeps the session, reads
+    `orderingEnabled: false` and gets 409 `ORDERING_PAUSED`, a new scan too;
+    resumed, the guest orders again;
+  - each change is audited as the waiter and writes one `table.changed`;
+  - the state already asked for is answered unchanged and writes nothing,
+    even with an old ETag;
+  - If-Match is required (422), a stale one is 409 `VERSION_CONFLICT`;
+  - only `{ orderingEnabled }` is accepted;
+  - a waiter still may not `PATCH`, delete or deactivate a table;
+  - the kitchen is 403, the platform and another venue 404, a waiter demoted a
+    moment ago 403;
+  - a management `PATCH` writes `table.changed` too.
+- `apps/api/test/unit/placement.test.ts`: where a new table lands (beside its
+  model, near the others, the middle of an empty plan, never on a wall, the
+  bar or a table, the zone "Novi stolovi" made once and grown, the element
+  limit) and a property test: wherever it lands, the document is valid and
+  nothing is within 40 cm.
+- `apps/api/test/floor-plans.test.ts`, "a table made in "Stolovi i QR" is on
+  the floor plan at once": one table, a batch ("Dodaj još jedan" beside the
+  copied table), the area chooses the plan, the draft follows, an open
+  editor gets 409, audit and events. A deleted table leaves the published
+  plan as a new revision.
+- `packages/shared/src/permissions.test.ts`: the matrix row
+  `table.ordering: OWNER MANAGER WAITER -`, not for the platform.
+- `apps/api/test/rbac.test.ts`: the generated route snapshot has the new route
+  with `permission(table.ordering)` and its rate limit.
+- `packages/shared/src/realtime.test.ts`: `table.changed` goes to staff only.

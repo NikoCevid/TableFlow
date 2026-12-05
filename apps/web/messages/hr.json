@@ -206,7 +206,14 @@
         "none": "Za ovaj stol trenutačno nema narudžbi.",
         "footer": "Gost plaća konobaru · narudžba nije račun",
         "newQr": "Nova QR narudžba",
-        "newCount": "{count, plural, one {# nova} few {# nove} other {# novih}}"
+        "newCount": "{count, plural, one {# nova} few {# nove} other {# novih}}",
+        "orderingPaused": "Naručivanje pauzirano",
+        "pause": "Pauziraj naručivanje na stolu {number}",
+        "resume": "Nastavi naručivanje na stolu {number}",
+        "pauseHint": "Gosti tada ne mogu naručiti preko QR koda; vide da trebaju pozvati konobara.",
+        "resumeHint": "Gosti za ovim stolom trenutno ne mogu naručiti preko QR koda.",
+        "paused": "Naručivanje na stolu {number} je pauzirano.",
+        "resumed": "Naručivanje na stolu {number} je ponovno uključeno."
       },
       "hint": "Dodirnite stol za njegove narudžbe."
     },
@@ -854,7 +861,10 @@
         "password_reset_requested": "zatražena nova lozinka",
         "password_reset_completed": "postavljena nova lozinka",
         "mfa_disable_failed": "neuspjelo isključivanje dvostruke potvrde",
-        "ended": "završena"
+        "ended": "završena",
+        "ordering_changed": "promijenjeno naručivanje",
+        "table_placed": "stol postavljen na tlocrt",
+        "table_removed": "stol uklonjen s tlocrta"
       },
       "platformActor": "Platforma ({name})"
     }

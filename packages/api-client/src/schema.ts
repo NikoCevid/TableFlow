@@ -677,6 +677,23 @@ export interface paths {
     patch: operations['TablesController_update'];
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/tables/{tableId}/ordering': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Pause or resume QR ordering on one table, nothing else; waiters too (A-212). Requires If-Match with the ETag of GET. */
+    put: operations['TablesController_setOrdering'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/tables/{tableId}/qr': {
     parameters: {
       query?: never;
@@ -1496,6 +1513,7 @@ export interface operations {
                 | 'member.change_role'
                 | 'table.read'
                 | 'table.write'
+                | 'table.ordering'
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
@@ -1617,6 +1635,7 @@ export interface operations {
                 | 'member.change_role'
                 | 'table.read'
                 | 'table.write'
+                | 'table.ordering'
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
@@ -2158,6 +2177,7 @@ export interface operations {
                 | 'member.change_role'
                 | 'table.read'
                 | 'table.write'
+                | 'table.ordering'
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
@@ -2287,6 +2307,7 @@ export interface operations {
                 | 'member.change_role'
                 | 'table.read'
                 | 'table.write'
+                | 'table.ordering'
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
@@ -2377,6 +2398,7 @@ export interface operations {
               | 'member.change_role'
               | 'table.read'
               | 'table.write'
+              | 'table.ordering'
               | 'qr.manage'
               | 'menu.read'
               | 'menu.write'
@@ -6064,6 +6086,133 @@ export interface operations {
       };
     };
   };
+  TablesController_setOrdering: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        tableId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          orderingEnabled: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            number: string;
+            name: string | null;
+            capacity: number | null;
+            area: string | null;
+            active: boolean;
+            orderingEnabled: boolean;
+            awaitingFloorPlan: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            hasActiveQrCode: boolean;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
   TablesController_qrCodes: {
     parameters: {
       query?: never;
@@ -6557,6 +6706,8 @@ export interface operations {
               number: string;
               name: string | null;
               capacity: number | null;
+              orderingEnabled: boolean;
+              version: number;
             }[];
           };
         };
@@ -13411,7 +13562,8 @@ export interface operations {
                 | 'order.acknowledged'
                 | 'order.escalated'
                 | 'floor_plan.changed'
-                | 'product.availability_changed';
+                | 'product.availability_changed'
+                | 'table.changed';
               id: string;
               version: number;
               seq: number;

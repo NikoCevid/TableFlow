@@ -181,7 +181,17 @@ describe('the life of a floor plan', () => {
     expect(view.plans).toHaveLength(1);
     expect(view.plans[0]).toMatchObject({ id: plan.id, name: 'Unutra', publishedNumber: 1 });
     expect(view.plans[0]?.document.elements[0]?.tableId).toBe(tableId);
-    expect(view.tables).toEqual([{ id: tableId, number: '7', name: null, capacity: null }]);
+    expect(view.tables).toEqual([
+      // orderingEnabled and version: for the board's table panel (A-212 B).
+      {
+        id: tableId,
+        number: '7',
+        name: null,
+        capacity: null,
+        orderingEnabled: true,
+        version: expect.any(Number) as number,
+      },
+    ]);
     // Every role reads it.
     for (const email of [s.venue.manager.email, s.venue.kitchen.email, s.venue.owner.email]) {
       expect((await staffView(s, await signIn(t, email))).plans).toHaveLength(1);
@@ -573,7 +583,7 @@ describe('real tables', () => {
     expect(refused.body.error.details).toEqual({ reason: 'table_has_open_orders' });
   });
 
-  it('a table deleted after the publication: staff no longer see it; the next draft has no place for it', async () => {
+  it('a table deleted after the publication: it leaves the plan at once (A-212 B); the next draft has no place for it', async () => {
     const s = await scene();
     const stays = await s.tableFor();
     const goes = await s.tableFor();
@@ -589,11 +599,21 @@ describe('real tables', () => {
 
     const view = await staffView(s);
     expect(view.tables.map((table) => table.id)).toEqual([stays]);
-    expect(view.plans[0]?.document.elements).toHaveLength(2);
+    // A-212 B: a new published version without it, written by the system.
+    expect(view.plans[0]?.document.elements).toHaveLength(1);
+    expect(view.plans[0]?.publishedNumber).toBe(2);
+    expect((await audit(plan.id)).at(-1)).toMatchObject({
+      action: 'floor_plan.table_removed',
+      actor_type: 'SYSTEM',
+      actor_user_id: null,
+      after: { table_id: goes, published_number: 2, in_draft: false, caused_by: s.venue.owner.id },
+    });
 
-    const unlocked = await s.act(plan.id, 'unlock', published.body.plan.version as number);
+    const current = await platform.get(`${s.base}/${plan.id}`);
+    expect(current.body.version).toBe((published.body.plan.version as number) + 1);
+    const unlocked = await s.act(plan.id, 'unlock', current.body.version as number);
     expect(unlocked.body.plan.draft.elements).toHaveLength(1);
-    expect((await audit(plan.id)).at(-1)?.after).toMatchObject({ removed_deleted_tables: 1 });
+    expect((await audit(plan.id)).at(-1)?.after).toMatchObject({ removed_deleted_tables: 0 });
   });
 });
 
@@ -840,6 +860,221 @@ describe('a venue without a floor plan', () => {
     expect(await staffView(s)).toEqual({ plans: [], tables: [] });
     expect((await s.owner.get(`${API}/venues/${s.venue.venueId}/tables/${table.id}`)).status).toBe(
       200,
+    );
+  });
+});
+
+describe('a table made in "Stolovi i QR" is on the floor plan at once (A-212 B)', () => {
+  interface PlanElement {
+    id: string;
+    type: string;
+    tableId?: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    shape?: string;
+  }
+
+  /** A table of the venue made by the owner (no published plan yet: not placed). */
+  const ownTable = async (s: Scene, body: Record<string, unknown>) => {
+    const response = await s.owner
+      .post(`${API}/venues/${s.venue.venueId}/tables`)
+      .set(browser)
+      .send(body);
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    return {
+      id: response.body.table.id as string,
+      token: tokenOfQrUrl(response.body.qrCode.url as string),
+    };
+  };
+  const planElements = async (s: Scene, planId: string): Promise<PlanElement[]> => {
+    const view = await staffView(s);
+    return (view.plans.find((plan) => plan.id === planId)?.document.elements ??
+      []) as PlanElement[];
+  };
+  const events = async (s: Scene, planId: string) =>
+    (
+      await t.db.owner.query<{ type: string }>(
+        `SELECT type FROM outbox_events WHERE venue_id = $1 AND aggregate_id = $2 ORDER BY seq`,
+        [s.venue.venueId, planId],
+      )
+    ).rows.map((row) => row.type);
+  const batch = (s: Scene, body: Record<string, unknown>) =>
+    s.owner
+      .post(`${API}/venues/${s.venue.venueId}/tables/batch`)
+      .set(browser)
+      .set('Idempotency-Key', uuidv7())
+      .send(body);
+
+  /** A published plan "Unutra" with one table of the area "Unutra", made by the owner. */
+  async function withPlan(s: Scene) {
+    const first = await ownTable(s, { number: 'U1', area: 'Unutra', capacity: 4 });
+    const plan = await s.plan('Unutra');
+    const saved = await s.save(plan.id, plan.version, [tableElement(first.id, 100)]);
+    const published = await s.act(plan.id, 'publish', saved.body.version as number);
+    expect(published.status).toBe(200);
+    return { plan: { id: plan.id, version: published.body.plan.version as number }, first };
+  }
+
+  it('a new table stands beside the last of its area, as a new published version, by the system; its code works', async () => {
+    const s = await scene();
+    const { plan, first } = await withPlan(s);
+    const before = await events(s, plan.id);
+    const second = await ownTable(s, { number: 'U2', area: 'Unutra' });
+
+    const elements = await planElements(s, plan.id);
+    const model = elements.find((element) => element.tableId === first.id);
+    const placed = elements.find((element) => element.tableId === second.id);
+    expect(placed).toMatchObject({ type: 'table', shape: 'round', w: 80, h: 80, y: model?.y });
+    expect(placed?.x).toBe((model?.x ?? 0) + 80 + 40);
+    expect((await staffView(s)).plans[0]?.publishedNumber).toBe(2);
+    expect((await staffView(s)).tables.map((table) => table.id)).toContain(second.id);
+    expect((await audit(plan.id)).at(-1)).toMatchObject({
+      action: 'floor_plan.table_placed',
+      actor_type: 'SYSTEM',
+      actor_user_id: null,
+      after: {
+        table_id: second.id,
+        element_id: placed?.id,
+        published_number: 2,
+        in_draft: false,
+        in_new_tables_zone: false,
+        caused_by: s.venue.owner.id,
+      },
+    });
+    expect((await events(s, plan.id)).slice(before.length)).toEqual(['floor_plan.changed']);
+    // Its QR code works at once (only a table made ON the editor waits, A-186).
+    expect((await scan(t, second.token)).status).toBe(201);
+  });
+
+  it('"Dodaj još jedan" stands beside the table it copied; "Dodaj više" places each, one event per plan', async () => {
+    const s = await scene();
+    const { plan, first } = await withPlan(s);
+    const next = await batch(s, { kind: 'next' });
+    expect(next.status).toBe(201);
+    const copy = next.body.tables[0] as { id: string };
+    let elements = await planElements(s, plan.id);
+    const model = elements.find((element) => element.tableId === first.id);
+    expect(elements.find((element) => element.tableId === copy.id)).toMatchObject({
+      y: model?.y,
+      x: (model?.x ?? 0) + 120,
+    });
+
+    const before = await events(s, plan.id);
+    const range = await batch(s, { kind: 'range', from: 'R10', to: 'R12', area: 'Unutra' });
+    expect(range.status).toBe(201);
+    elements = await planElements(s, plan.id);
+    const ids = (range.body.tables as { id: string }[]).map((table) => table.id);
+    const placed = ids.map((id) => elements.find((element) => element.tableId === id));
+    expect(placed.every((element) => element !== undefined)).toBe(true);
+    expect(
+      new Set(placed.map((element) => `${String(element?.x)},${String(element?.y)}`)).size,
+    ).toBe(3);
+    expect((await events(s, plan.id)).slice(before.length)).toEqual(['floor_plan.changed']);
+    // One new published version for the whole request.
+    expect((await staffView(s)).plans[0]?.publishedNumber).toBe(3);
+  });
+
+  it('the plan of its area, else a plan named like it, else the first', async () => {
+    const s = await scene();
+    const inside = await ownTable(s, { number: 'U1', area: 'Unutra' });
+    const outside = await ownTable(s, { number: 'U2', area: 'Terasa' });
+    const unutra = await s.plan('Unutra');
+    const terasa = await s.plan('Terasa');
+    const vrt = await s.plan('Vrt');
+    for (const [plan, tableId] of [
+      [unutra, inside.id],
+      [terasa, outside.id],
+      [vrt, null],
+    ] as const) {
+      const saved = await s.save(
+        plan.id,
+        plan.version,
+        tableId === null ? [] : [tableElement(tableId)],
+      );
+      expect((await s.act(plan.id, 'publish', saved.body.version as number)).status).toBe(200);
+    }
+    const onTerrace = await ownTable(s, { number: 'U3', area: 'terasa ' });
+    const inGarden = await ownTable(s, { number: 'U4', area: 'Vrt' });
+    const nowhere = await ownTable(s, { number: 'U5' });
+    const holder = async (tableId: string) =>
+      (await staffView(s)).plans.find((plan) =>
+        plan.document.elements.some((element) => element.tableId === tableId),
+      )?.name;
+    expect(await holder(onTerrace.id)).toBe('Terasa');
+    expect(await holder(inGarden.id)).toBe('Vrt');
+    // No area: the first plan (by order, then age).
+    expect(await holder(nowhere.id)).toBe((await staffView(s)).plans[0]?.name);
+  });
+
+  it('while the plan is being edited, the table goes into the draft too; the editor is told to reload, never drops it', async () => {
+    const s = await scene();
+    const { plan } = await withPlan(s);
+    const unlocked = await s.act(plan.id, 'unlock', plan.version);
+    expect(unlocked.status).toBe(200);
+    const editorVersion = unlocked.body.plan.version as number;
+
+    const added = await ownTable(s, { number: 'U2', area: 'Unutra' });
+    const detail = await platform.get(`${s.base}/${plan.id}`);
+    expect(detail.body.version).toBe(editorVersion + 1);
+    const inDraft = (detail.body.draft.elements as PlanElement[]).find(
+      (element) => element.tableId === added.id,
+    );
+    expect(inDraft).toBeDefined();
+    expect((await audit(plan.id)).at(-1)?.after).toMatchObject({ in_draft: true });
+    // Staff see it at once, the plan stays open for the editor.
+    expect((await planElements(s, plan.id)).some((element) => element.tableId === added.id)).toBe(
+      true,
+    );
+
+    // The editor's next save, made on the old version, is refused: it reloads.
+    const stale = await s.save(
+      plan.id,
+      editorVersion,
+      unlocked.body.plan.draft.elements as unknown[],
+    );
+    expect(stale.status).toBe(409);
+    // Publishing what it then sees keeps the table.
+    const published = await s.act(plan.id, 'publish', detail.body.version as number);
+    expect(published.status).toBe(200);
+    expect((await planElements(s, plan.id)).some((element) => element.tableId === added.id)).toBe(
+      true,
+    );
+  });
+
+  it('deleted in "Stolovi i QR" while the plan is being edited: out of the draft and the published plan', async () => {
+    const s = await scene();
+    const { plan, first } = await withPlan(s);
+    const unlocked = await s.act(plan.id, 'unlock', plan.version);
+    expect(unlocked.status).toBe(200);
+    const removed = await s.owner
+      .delete(`${API}/venues/${s.venue.venueId}/tables/${first.id}`)
+      .set(browser)
+      .set('If-Match', '"0"');
+    expect(removed.status).toBe(204);
+    const detail = await platform.get(`${s.base}/${plan.id}`);
+    expect(detail.body.draft.elements).toEqual([]);
+    expect(detail.body.published.elements).toEqual([]);
+    // The draft can be published (no unknown table left in it).
+    expect((await s.act(plan.id, 'publish', detail.body.version as number)).status).toBe(200);
+  });
+
+  it('a venue without a published plan: nothing is placed; a table made on the editor waits there (A-186)', async () => {
+    const s = await scene();
+    const draftOnly = await s.plan('Unutra');
+    const table = await ownTable(s, { number: 'U1', area: 'Unutra' });
+    const detail = await platform.get(`${s.base}/${draftOnly.id}`);
+    expect(detail.body.draft.elements).toEqual([]);
+    expect(detail.body.version).toBe(draftOnly.version);
+    expect((await scan(t, table.token)).status).toBe(201);
+
+    // A table made on the editor is not placed by the system: the editor places it.
+    const s2 = await scene();
+    const { plan: plan2 } = await withPlan(s2);
+    const waiting = await s2.tableFor();
+    expect((await planElements(s2, plan2.id)).some((element) => element.tableId === waiting)).toBe(
+      false,
     );
   });
 });

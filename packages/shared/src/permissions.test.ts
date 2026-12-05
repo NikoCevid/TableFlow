@@ -10,6 +10,7 @@ import {
   isPermission,
   isRole,
   permissionsFor,
+  platformMayUse,
   roleRequiresMfa,
 } from './permissions.ts';
 
@@ -41,6 +42,7 @@ describe('RBAC matrix', () => {
         "order.read": "OWNER MANAGER WAITER KITCHEN",
         "order.transition": "OWNER MANAGER WAITER KITCHEN",
         "qr.manage": "OWNER MANAGER - -",
+        "table.ordering": "OWNER MANAGER WAITER -",
         "table.read": "OWNER MANAGER WAITER KITCHEN",
         "table.write": "OWNER MANAGER - -",
         "venue.read": "OWNER MANAGER WAITER KITCHEN",
@@ -58,26 +60,39 @@ describe('RBAC matrix', () => {
     expect(permissionsFor('OWNER')).toEqual(PERMISSIONS);
   });
 
-  it('roles are strictly nested: KITCHEN = WAITER < MANAGER < OWNER', () => {
+  it('roles are strictly nested: KITCHEN < WAITER < MANAGER < OWNER (A-212 B: pausing a table)', () => {
     const subset = (a: Role, b: Role) => permissionsFor(a).every((p) => hasPermission(b, p));
-    expect(subset('KITCHEN', 'WAITER') && subset('WAITER', 'KITCHEN')).toBe(true);
+    expect(subset('KITCHEN', 'WAITER')).toBe(true);
+    expect(subset('WAITER', 'KITCHEN')).toBe(false);
     expect(subset('WAITER', 'MANAGER')).toBe(true);
     expect(subset('MANAGER', 'OWNER')).toBe(true);
     expect(subset('OWNER', 'MANAGER')).toBe(false);
     expect(subset('MANAGER', 'WAITER')).toBe(false);
   });
 
-  it('WAITER and KITCHEN write nothing but orders and "sold out" (A-184)', () => {
-    for (const role of ['WAITER', 'KITCHEN'] as const) {
-      expect(permissionsFor(role)).toEqual([
-        'venue.read',
-        'table.read',
-        'menu.read',
-        'menu.availability',
-        'order.read',
-        'order.transition',
-      ]);
-    }
+  it('WAITER and KITCHEN write nothing but orders and "sold out" (A-184); the waiter also pauses a table (A-212 B)', () => {
+    const floor = [
+      'venue.read',
+      'table.read',
+      'menu.read',
+      'menu.availability',
+      'order.read',
+      'order.transition',
+    ];
+    expect(permissionsFor('KITCHEN')).toEqual(floor);
+    expect(permissionsFor('WAITER')).toEqual([
+      'venue.read',
+      'table.read',
+      'table.ordering',
+      'menu.read',
+      'menu.availability',
+      'order.read',
+      'order.transition',
+    ]);
+  });
+
+  it('pausing a table is operational: the platform may not (A-188, A-212 B)', () => {
+    expect(platformMayUse('table.ordering')).toBe(false);
   });
 
   it('guards are strict', () => {
