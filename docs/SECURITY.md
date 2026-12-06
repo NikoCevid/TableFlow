@@ -370,8 +370,10 @@ venue's Wi-Fi share one address.
   or revoked code, an inactive or deleted table and a venue that is not
   active. The holder of a _valid_ code of a table with ordering paused is told
   so (`ORDERING_PAUSED`).
-- A session lives for the venue's `guest_session_ttl_minutes` and cannot be
-  extended (trigger). On every request it is re-checked from live data: it ends
+- A session lives for the venue's `guest_session_ttl_minutes` (180 by default,
+  in the venue's settings) and cannot be extended (trigger): not by activity,
+  not by an order in play. The guest is told why (`details.reason:
+"lifetime"`, A-212). On every request it is re-checked from live data: it ends
   with its code (rotation without grace, revocation, end of grace), with its
   table (deactivated, deleted) and with its venue (not ACTIVE).
 - **Idle limit** (A-212 D): a session also ends after the venue's
@@ -391,6 +393,13 @@ venue's Wi-Fi share one address.
   abuse is handled with "Zamijeni QR kod" (the photographed code stops) and by
   pausing ordering on the table (docs/PILOT.md, "Narudžba za prazan stol").
   Rate limits are unchanged and stay fail closed.
+- **"Dovršeno"** (A-212 C): delivering a table's orders ends every active
+  guest session of that table (audited as `guest_session.ended`, reason
+  `table_finished`), except one whose order still waits to be accepted (its
+  guest must still be able to follow it). The next guests at the table scan
+  again; a guest gone does not leave a session that orders onto the next
+  guests' bill. Who may do it: `order.transition` (owner, manager, waiter),
+  with an Idempotency-Key, limit `orderWritePerUser`.
 - The scanned code is checked again inside the transaction, under the table's
   row lock: a scan that loses a race with a rotation creates nothing.
 - Staff and guests never cross: the guest cookie is read only on guest routes

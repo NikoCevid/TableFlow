@@ -310,6 +310,30 @@ plan chosen for it, and deleting a table removes it, in the same transaction:
 - A delete made from the floor plan editor skips this; the editor saves its
   own document.
 
+### "Dovršeno": delivering a table (A-212 part C)
+
+`20261206120000_table_finished`. Forward only:
+
+- `tf_order_transition_allowed` (the state machine the trigger
+  `orders_before_update` and the history CHECK use) also allows CONFIRMED →
+  DELIVERED, as `packages/shared/src/order-state.ts` does; the test of every
+  (from, to) pair checks both. Only a pair is added, so every row already
+  there stays valid.
+- `guest_sessions_ended_reason_valid` also allows `table_finished`.
+- `orders_board_accepted_idx` is on `(venue_id, id)` for the accepted statuses,
+  with no time in it: the board shows every accepted order until it is
+  delivered or cancelled (the 15-minute rule of A-182 is gone).
+- Accepted orders the 15-minute rule had already taken off the board (last
+  change older than 15 minutes when the migration runs) are delivered, so
+  they do not come back: each step a version + 1 with a history row by
+  SYSTEM ("A-212: accepted before "Dovršeno" existed"); IN_PREPARATION goes
+  through READY. The trigger marks their days for analytics. The list is a
+  temporary table dropped at the end.
+
+The route `POST .../tables/:tableId/finish` locks the table's open orders
+`FOR UPDATE` and moves each with a compare-and-set on its version, in one
+transaction with the sessions it ends, the audit and the outbox.
+
 ### Platform console
 
 `20261109120000_platform_console` (A-188), two read-only SECURITY DEFINER

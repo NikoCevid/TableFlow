@@ -1,12 +1,6 @@
 import { ORDER_STATUSES, ROLES } from '@tableflow/types';
 import { describe, expect, it } from 'vitest';
-import {
-  ACCEPTED_VISIBLE_MINUTES,
-  acceptedVisibleSince,
-  flowTransitionsForRole,
-  isFlowTransition,
-  isOnBoard,
-} from './order-flow.ts';
+import { flowTransitionsForRole, isFlowTransition, isOnBoard } from './order-flow.ts';
 import { canTransition } from './order-state.ts';
 import { canRoleTransition } from './permissions.ts';
 
@@ -54,52 +48,27 @@ describe('the order flow', () => {
   });
 });
 
-describe('the board', () => {
-  const now = Date.parse('2026-11-06T18:00:00Z');
-  const minutesAgo = (minutes: number) => new Date(now - minutes * 60_000);
-  const edge = ACCEPTED_VISIBLE_MINUTES;
+describe('the board (A-212 C: no time limit)', () => {
+  const long = new Date(Date.parse('2026-11-06T18:00:00Z') - 10_000 * 60_000);
 
-  it('measures from the one constant', () => {
-    expect(acceptedVisibleSince(now)).toEqual(minutesAgo(edge));
-  });
-
-  it('keeps an order nobody has dealt with, however old', () => {
-    const long = minutesAgo(10_000);
-    expect(isOnBoard({ status: 'PENDING', acknowledgedAt: null, updatedAt: long }, now)).toBe(true);
-    // Accepted by the venue itself (AUTO), not seen yet.
-    expect(isOnBoard({ status: 'CONFIRMED', acknowledgedAt: null, updatedAt: long }, now)).toBe(
+  it('keeps every order that is waiting or accepted, however old', () => {
+    for (const status of ['PENDING', 'CONFIRMED', 'IN_PREPARATION', 'READY'] as const) {
+      expect(isOnBoard({ status }), status).toBe(true);
+    }
+    // Reads only the status: the dates a caller has do not matter.
+    expect(isOnBoard({ status: 'CONFIRMED', updatedAt: long } as { status: 'CONFIRMED' })).toBe(
       true,
     );
   });
 
-  it('shows an accepted order until the time is over, then it leaves by itself', () => {
-    for (const status of ['CONFIRMED', 'IN_PREPARATION', 'READY'] as const) {
-      const at = (minutes: number) =>
-        isOnBoard({ status, acknowledgedAt: minutesAgo(60), updatedAt: minutesAgo(minutes) }, now);
-      expect(at(0)).toBe(true);
-      expect(at(edge)).toBe(true);
-      expect(at(edge + 1)).toBe(false);
-    }
-  });
-
-  it('does not count a finished order', () => {
+  it('lets go of a delivered ("Dovršeno") or cancelled order', () => {
     for (const status of ['DELIVERED', 'CANCELLED'] as const) {
-      expect(isOnBoard({ status, acknowledgedAt: null, updatedAt: minutesAgo(0) }, now)).toBe(
-        false,
-      );
+      expect(isOnBoard({ status }), status).toBe(false);
     }
   });
 
-  it('reads the dates the web app has as well', () => {
-    expect(
-      isOnBoard(
-        {
-          status: 'CONFIRMED',
-          acknowledgedAt: minutesAgo(1).toISOString(),
-          updatedAt: minutesAgo(1).toISOString(),
-        },
-        now,
-      ),
-    ).toBe(true);
+  it('"Dovršeno" is not a change of one order: the flow still only accepts or cancels', () => {
+    expect(isFlowTransition('CONFIRMED', 'DELIVERED')).toBe(false);
+    expect(canTransition('CONFIRMED', 'DELIVERED')).toBe(true);
   });
 });

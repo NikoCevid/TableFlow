@@ -1,5 +1,6 @@
 'use client';
 
+import { businessDate, uuidv7 } from '@tableflow/shared';
 import {
   Alert,
   AppShell,
@@ -13,7 +14,7 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_TIME_ZONE } from '../../i18n/locales.ts';
 import { AlarmSound } from '../../lib/alarm-sound.ts';
 import {
@@ -26,7 +27,15 @@ import {
   ifMatch,
 } from '../../lib/api.ts';
 import { newBySpace, tableStates, waitingForAcceptance } from '../../lib/board-tables.ts';
-import { ACTIVE_COLUMNS, alarmingOrders, arrivals, boardStatus, columns } from '../../lib/board.ts';
+import {
+  ACTIVE_COLUMNS,
+  type TableGroup,
+  acceptTicket,
+  alarmingOrders,
+  arrivals,
+  boardStatus,
+  columns,
+} from '../../lib/board.ts';
 import { displayTime } from '../../lib/format.ts';
 import { ROUTES, withNext } from '../../lib/navigation.ts';
 import { useNow } from '../../lib/use-now.ts';
@@ -42,6 +51,13 @@ import { BoardPlan } from './board-plan.tsx';
 import { type CancelChoice, CancelDialog } from './cancel-dialog.tsx';
 import { OfferPanel } from './offer-panel.tsx';
 import { OrderCard } from './order-card.tsx';
+import {
+  type FailedOrder,
+  FinishDialog,
+  type FinishRequest,
+  TableAccepted,
+  TableTicket,
+} from './table-ticket.tsx';
 
 /** How long a success message shows (ms). */
 const TOAST_MS = 3000;
@@ -122,14 +138,20 @@ export function OrdersBoardView({
     },
     [refreshPlans],
   );
-  const board = useOrdersBoard(venueId, onEnded, onVenueChange);
+  // The venue's business day: "Završeno" is today's (A-212 C).
+  const today =
+    venue === null
+      ? null
+      : businessDate(new Date(now), venue.timezone, venue.businessDayCutoffMinutes);
+  const board = useOrdersBoard(venueId, onEnded, onVenueChange, today);
 
   // Pause or resume ordering on one table from its panel (A-212 B). Hidden
   // for a role without `table.ordering`; the server checks it again.
-  const mayPause =
-    me.memberships
-      .find((membership) => membership.venueId === venueId)
-      ?.permissions.includes('table.ordering') ?? false;
+  const permissions =
+    me.memberships.find((membership) => membership.venueId === venueId)?.permissions ?? [];
+  const mayPause = permissions.includes('table.ordering');
+  // "Dovršeno" (A-212 C): hidden for a role that may not move orders; the server checks it again.
+  const mayFinish = permissions.includes('order.transition');
   const [pausing, setPausing] = useState(false);
   const setOrdering = async (
     table: { id: string; number: string; version: number },
@@ -207,10 +229,10 @@ export function OrdersBoardView({
     () => ({ orders: board.orders, loaded: board.loaded }),
     [board.orders, board.loaded],
   );
-  const lists = useMemo(() => columns(state, now), [state, now]);
+  const lists = useMemo(() => columns(state, today), [state, today]);
   const alarming = alarmingOrders(state, now, alertSeconds);
   const alarmCount = alarming.length;
-  const tables = useMemo(() => tableStates(board.orders.values(), now), [board.orders, now]);
+  const tables = useMemo(() => tableStates(board.orders.values()), [board.orders]);
   const waiting = waitingForAcceptance(tables);
   const spaces = plans.value?.plans ?? [];
   const newCounts = newBySpace(spaces, tables);
@@ -298,10 +320,112 @@ export function OrdersBoardView({
     });
   };
 
-  const card = (order: StaffOrder, compact = false) => (
+  // "Prihvati" for a table's ticket (A-212 C, 9): each order on its own; one
+  // that fails is marked on its card and named, the others stay accepted.
+  const [busyTable, setBusyTable] = useState<string | null>(null);
+  const [failures, setFailures] = useState<ReadonlyMap<string, ReadonlyMap<string, FailedOrder>>>(
+    new Map(),
+  );
+  const acceptAll = async (group: TableGroup) => {
+    setBusyTable(group.tableId);
+    setFeedback(null);
+    const failed = await acceptTicket(group.orders, (order, kind) =>
+      kind === 'accept' ? board.transition(order, 'CONFIRMED') : board.acknowledge(order),
+    );
+    setBusyTable(null);
+    const here = new Map(
+      failed.map((failure) => [
+        failure.orderId,
+        { number: failure.number, text: errorText(failure.error) },
+      ]),
+    );
+    setFailures((current) => {
+      const next = new Map(current);
+      if (here.size === 0) next.delete(group.tableId);
+      else next.set(group.tableId, here);
+      return next;
+    });
+    setFeedback(
+      here.size === 0
+        ? {
+            tone: 'success',
+            text: t('ticket.done', { number: group.number, count: group.orders.length }),
+          }
+        : {
+            tone: 'danger',
+            text: [...here.values()]
+              .map((failure) =>
+                t('ticket.failed', { number: failure.number, reason: failure.text }),
+              )
+              .join(' '),
+          },
+    );
+  };
+  /** What the last "Prihvati" of a table could not do, for the orders still on its ticket. */
+  const failuresOf = (group: TableGroup): ReadonlyMap<string, FailedOrder> => {
+    const all = failures.get(group.tableId);
+    if (all === undefined) return new Map();
+    return new Map(
+      group.orders.flatMap((order) => {
+        const failure = all.get(order.id);
+        return failure === undefined ? [] : [[order.id, failure] as const];
+      }),
+    );
+  };
+
+  // "Dovršeno" for a table (A-212 C, 10). One key per confirmation: a retry
+  // after a lost answer is the same request, done once.
+  const [finishing, setFinishing] = useState<FinishRequest | null>(null);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const [finishBusy, setFinishBusy] = useState(false);
+  const finishKey = useRef<string | null>(null);
+  const askFinish = (group: TableGroup) => {
+    const table = tables.get(group.tableId);
+    finishKey.current = uuidv7();
+    setFinishError(null);
+    setFinishing({
+      tableId: group.tableId,
+      number: group.number,
+      delivers:
+        table === undefined ? group.orders.length : table.orders.length - table.pendingCount,
+      waiting: table?.pendingCount ?? 0,
+    });
+  };
+  const closeFinish = () => {
+    finishKey.current = null;
+    setFinishing(null);
+    setFinishError(null);
+  };
+  const confirmFinish = async (request: FinishRequest) => {
+    finishKey.current ??= uuidv7();
+    setFinishBusy(true);
+    setFinishError(null);
+    setFeedback(null);
+    try {
+      const result = await board.finishTable(request.tableId, finishKey.current);
+      closeFinish();
+      setFeedback({
+        tone: 'success',
+        text: t('finish.done', { number: request.number, count: result.delivered.length }),
+      });
+    } catch (error) {
+      // The dialog stays: "Dovrši" again sends the same key.
+      setFinishError(errorText(error));
+    } finally {
+      setFinishBusy(false);
+    }
+  };
+
+  const card = (
+    order: StaffOrder,
+    compact = false,
+    ticket?: { readonly failed: FailedOrder | undefined },
+  ) => (
     <li key={order.id}>
       <OrderCard
         compact={compact}
+        inTicket={ticket !== undefined}
+        failed={ticket?.failed?.text ?? null}
         order={order}
         now={now}
         alertSeconds={alertSeconds}
@@ -315,8 +439,52 @@ export function OrdersBoardView({
     </li>
   );
 
-  const pendingCount = lists.active.PENDING.length;
-  const acceptedCount = lists.active.CONFIRMED.length;
+  const ticket = (group: TableGroup, inPanel = false) => {
+    const failed = failuresOf(group);
+    return (
+      <li key={group.tableId}>
+        <TableTicket
+          group={group}
+          inPanel={inPanel}
+          busy={busyTable === group.tableId}
+          failures={failed}
+          renderOrder={(order) => card(order, true, { failed: failed.get(order.id) })}
+          onAccept={(chosen) => {
+            void acceptAll(chosen);
+          }}
+        />
+      </li>
+    );
+  };
+  const acceptedGroup = (group: TableGroup, inPanel = false) => (
+    <li key={group.tableId}>
+      <TableAccepted
+        group={group}
+        inPanel={inPanel}
+        busy={finishBusy && finishing?.tableId === group.tableId}
+        mayFinish={mayFinish}
+        renderOrder={(order) => card(order, true)}
+        onFinish={askFinish}
+      />
+    </li>
+  );
+  /** One table's ticket and accepted orders, in its panel beside the plan. */
+  const tablePanel = (tableId: string): ReactNode => {
+    const waiting = lists.tickets.find((group) => group.tableId === tableId);
+    const accepted = lists.accepted.find((group) => group.tableId === tableId);
+    return (
+      <ol className="board-panel__orders">
+        {waiting === undefined ? null : ticket(waiting, true)}
+        {accepted === undefined ? null : acceptedGroup(accepted, true)}
+      </ol>
+    );
+  };
+
+  const pendingCount = lists.pendingCount;
+  const acceptedCount = lists.acceptedCount;
+  const columnGroups = { PENDING: lists.tickets, CONFIRMED: lists.accepted } as const;
+  const columnCount = (column: (typeof ACTIVE_COLUMNS)[number]) =>
+    columnGroups[column].reduce((count, group) => count + group.orders.length, 0);
   const stats = (
     <div className="board-stats" role="group" aria-label={t('stats.label')}>
       <StatCard
@@ -531,9 +699,10 @@ export function OrdersBoardView({
               space={space}
               states={tables}
               now={now}
+              alertSeconds={alertSeconds}
               selectedTableId={selectedTable}
               onSelectTable={setSelectedTable}
-              renderOrder={(order) => card(order, true)}
+              renderTable={tablePanel}
               ordering={
                 mayPause
                   ? {
@@ -572,24 +741,34 @@ export function OrdersBoardView({
                 >
                   <h2 id={`column-${column}`}>
                     <span>{t(`columns.${column}`)}</span>
-                    <span className="board-column__count">{lists.active[column].length}</span>
+                    <span className="board-column__count">{columnCount(column)}</span>
                   </h2>
-                  {lists.active[column].length === 0 ? (
+                  {columnGroups[column].length === 0 ? (
                     <p className="meta">{t('empty')}</p>
                   ) : (
-                    <ol>{lists.active[column].map((order) => card(order))}</ol>
+                    <ol>
+                      {column === 'PENDING'
+                        ? lists.tickets.map((group) => ticket(group))
+                        : lists.accepted.map((group) => acceptedGroup(group))}
+                    </ol>
                   )}
                 </section>
               ))}
             </div>
-            <section className="finished" aria-labelledby="column-finished" data-column="finished">
-              <h2 id="column-finished">{t('columns.finished')}</h2>
+            {/* "Završeno": today's, folded away until asked for (A-212 C, 10). */}
+            <details className="finished" data-column="finished" data-testid="board-finished">
+              <summary>
+                <h2 id="column-finished">
+                  {t('columns.finished', { count: lists.finished.length })}
+                </h2>
+                <Icon name="down" />
+              </summary>
               {lists.finished.length === 0 ? (
                 <p className="meta">{t('empty')}</p>
               ) : (
                 <ol>{lists.finished.map((order) => card(order))}</ol>
               )}
-            </section>
+            </details>
           </>
         )}
 
@@ -602,6 +781,15 @@ export function OrdersBoardView({
           onClose={() => {
             setOfferOpen(false);
           }}
+        />
+        <FinishDialog
+          request={finishing}
+          busy={finishBusy}
+          error={finishError}
+          onConfirm={(request) => {
+            void confirmFinish(request);
+          }}
+          onClose={closeFinish}
         />
         <CancelDialog
           order={cancelling}

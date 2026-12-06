@@ -1,14 +1,18 @@
 import { expect, test } from '@playwright/test';
 import {
   Guest,
+  accept,
+  acceptedOf,
   alert,
   card,
   column,
   cuttableNetwork,
   expectAccessible,
   openBoardAsWaiter,
+  orderStatus,
   query,
   sql,
+  ticketOf,
 } from './support.ts';
 
 test.describe('waiter board', () => {
@@ -26,23 +30,33 @@ test.describe('waiter board', () => {
       const order = card(page, placed.number);
       await expect(column(page, 'PENDING').locator(order)).toBeVisible();
       await expect(order).toContainText('2×');
-      await expect(order).toContainText('Ukupno (informativno)');
+      // One total, the ticket's (A-212 C: one ticket per table).
+      await expect(ticketOf(page, placed.number)).toContainText('Ukupno (informativno)');
       await expectAccessible(page);
 
-      await order.getByRole('button', { name: 'Prihvati' }).click();
+      // The table's ticket accepts it (A-212 C: one ticket per table).
+      await accept(page, placed.number);
       await expect(column(page, 'CONFIRMED').locator(order)).toBeVisible();
-      await expect(page.getByRole('status').filter({ hasText: 'Gotovo' })).toContainText(
-        `#${String(placed.number)}`,
-      );
+      await expect(page.getByRole('status').filter({ hasText: 'prihvaćen' })).toBeVisible();
       await expect.poll(() => guest.status(placed.id)).toBe('CONFIRMED');
 
-      // Accepted is the last step: only cancelling is left.
+      // Accepted, the order itself has only cancelling left.
       await expect(order.locator('.order-actions').getByRole('button')).toHaveText(['Otkaži']);
 
-      // Nobody has to clear it: after its time it leaves the board by itself.
+      // It stays until "Dovršeno" for its table (A-212 C: no 15-minute rule).
       await page.clock.install();
       await page.clock.fastForward('16:00');
-      await expect(order).toHaveCount(0);
+      await expect(column(page, 'CONFIRMED').locator(order)).toBeVisible();
+      await acceptedOf(page, placed.number).getByRole('button', { name: 'Dovršeno' }).click();
+      const dialog = page.getByRole('dialog', { name: /^Dovršiti stol/ });
+      // Other tests may have left accepted orders on this table: they go too.
+      await expect(dialog).toContainText(/prihvać\S+ narudžb\S+ bit će označen/);
+      await dialog.getByRole('button', { name: 'Da, dovršeno' }).click();
+      await expect(column(page, 'finished').locator(order)).toHaveAttribute(
+        'data-status',
+        'DELIVERED',
+      );
+      await expect.poll(() => orderStatus(placed.id)).toBe('DELIVERED');
     } finally {
       await guest.dispose();
     }
@@ -83,7 +97,7 @@ test.describe('waiter board', () => {
       // Once accepted, cancelling takes a reason.
       const second = await guest.order();
       const accepted = card(page, second.number);
-      await accepted.getByRole('button', { name: 'Prihvati' }).click();
+      await accept(page, second.number);
       await expect(column(page, 'CONFIRMED').locator(accepted)).toBeVisible();
       await accepted.getByRole('button', { name: 'Otkaži' }).click();
       await page.getByLabel(/^Drugo/).check();
@@ -119,7 +133,7 @@ test.describe('waiter board', () => {
         await expect(order).toHaveClass(/order-card--alarm/);
         // The worker escalates it too.
         await expect(order.getByText('Eskalirano')).toBeVisible({ timeout: 20_000 });
-        await order.getByRole('button', { name: 'Prihvati' }).click();
+        await accept(page, placed.number);
         await expect(alert(page).filter({ hasText: 'čeka' })).toHaveCount(0);
       } finally {
         await guest.dispose();
@@ -191,7 +205,7 @@ test.describe('waiter board', () => {
 
       // ...while the first one accepts the order.
       const mine = card(page, placed.number);
-      await mine.getByRole('button', { name: 'Prihvati' }).click();
+      await accept(page, placed.number);
       await expect(column(page, 'CONFIRMED').locator(mine)).toBeVisible();
 
       // The second tablet still shows it as new and tries to reject it.

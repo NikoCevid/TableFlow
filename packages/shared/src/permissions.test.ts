@@ -150,41 +150,44 @@ describe('canRoleTransition()', () => {
   it('matches the approved per-role transition table', () => {
     expect(Object.fromEntries(ROLES.map((role) => [role, allowedFor(role)])))
       .toMatchInlineSnapshot(`
-      {
-        "KITCHEN": [
-          "CONFIRMED->IN_PREPARATION",
-          "IN_PREPARATION->READY",
-        ],
-        "MANAGER": [
-          "PENDING->CONFIRMED",
-          "PENDING->CANCELLED",
-          "CONFIRMED->IN_PREPARATION",
-          "CONFIRMED->CANCELLED",
-          "IN_PREPARATION->READY",
-          "IN_PREPARATION->CANCELLED",
-          "READY->DELIVERED",
-          "READY->CANCELLED",
-        ],
-        "OWNER": [
-          "PENDING->CONFIRMED",
-          "PENDING->CANCELLED",
-          "CONFIRMED->IN_PREPARATION",
-          "CONFIRMED->CANCELLED",
-          "IN_PREPARATION->READY",
-          "IN_PREPARATION->CANCELLED",
-          "READY->DELIVERED",
-          "READY->CANCELLED",
-        ],
-        "WAITER": [
-          "PENDING->CONFIRMED",
-          "PENDING->CANCELLED",
-          "CONFIRMED->IN_PREPARATION",
-          "CONFIRMED->CANCELLED",
-          "IN_PREPARATION->READY",
-          "READY->DELIVERED",
-        ],
-      }
-    `);
+        {
+          "KITCHEN": [
+            "CONFIRMED->IN_PREPARATION",
+            "IN_PREPARATION->READY",
+          ],
+          "MANAGER": [
+            "PENDING->CONFIRMED",
+            "PENDING->CANCELLED",
+            "CONFIRMED->IN_PREPARATION",
+            "CONFIRMED->DELIVERED",
+            "CONFIRMED->CANCELLED",
+            "IN_PREPARATION->READY",
+            "IN_PREPARATION->CANCELLED",
+            "READY->DELIVERED",
+            "READY->CANCELLED",
+          ],
+          "OWNER": [
+            "PENDING->CONFIRMED",
+            "PENDING->CANCELLED",
+            "CONFIRMED->IN_PREPARATION",
+            "CONFIRMED->DELIVERED",
+            "CONFIRMED->CANCELLED",
+            "IN_PREPARATION->READY",
+            "IN_PREPARATION->CANCELLED",
+            "READY->DELIVERED",
+            "READY->CANCELLED",
+          ],
+          "WAITER": [
+            "PENDING->CONFIRMED",
+            "PENDING->CANCELLED",
+            "CONFIRMED->IN_PREPARATION",
+            "CONFIRMED->DELIVERED",
+            "CONFIRMED->CANCELLED",
+            "IN_PREPARATION->READY",
+            "READY->DELIVERED",
+          ],
+        }
+      `);
   });
 
   it('no role can perform a transition the state machine forbids', () => {

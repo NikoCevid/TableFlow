@@ -54,6 +54,7 @@ const STAFF_ONLY: ReadonlySet<DomainEventType> = new Set([
   'order.escalated',
   'floor_plan.changed',
   'table.changed',
+  'table.finished',
 ]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

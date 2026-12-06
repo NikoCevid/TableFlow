@@ -410,6 +410,37 @@ Sesija gosta i bez toga sama istječe nakon 30 minuta bez aktivnosti i najkasnij
 nakon 3 sata (oboje u **Postavke lokala**). Narudžba koju lokal još obrađuje
 zadržava sesiju dok je gost prati.
 
+## Stol od narudžbe do "Dovršeno" (A-212 C)
+
+Boje stola na tlocrtu (uz svaku ide i ikona i riječ):
+
+- **bijelo**: nema narudžbe;
+- **crveno, treperi, zvono, "Nova (2)"**: stigla je narudžba koju još nitko
+  nije prihvatio (uz smanjeno kretanje ne treperi, nego ima dvostruki rub);
+  nakon praga alarma piše **"Čeka N min"**;
+- **žuto, kvačica, "Prihvaćeno"**: narudžba je prihvaćena i čeka da se odnese;
+- **opet bijelo** nakon **"Dovršeno"**.
+
+**Konobar:**
+
+1. Dodirne crveni stol (ili na **Popisu** pogleda tiket stola). Sve nove
+   narudžbe tog stola su na **jednom tiketu**, i kad ih je poslalo više gostiju.
+   **Prihvati** prihvaća sve. Pojedinu narudžbu i dalje može **odbiti** na
+   njezinoj kartici.
+2. Ako jedna narudžba ne prođe (netko ju je u međuvremenu promijenio ili
+   otkazao), ona je na tiketu označena s **"Nije prihvaćena"** i razlogom.
+   Ostale ostaju prihvaćene. Konobar je pogleda i odluči ponovno.
+3. Kad odnese narudžbe na stol: **Dovršeno** (na kartici stola ili na Popisu
+   uz prihvaćene narudžbe tog stola) → **Da, dovršeno**. Narudžbe idu u
+   **Završeno danas** (na dnu Popisa, otvara se dodirom), stol je opet bijel.
+4. Gosti za stolom na mobitelu vide da je narudžba dostavljena; za novu
+   narudžbu ponovno skeniraju QR kod. Ako za stolom još čeka neprihvaćena
+   narudžba, dijalog to kaže; ta narudžba ostaje, a gost koji ju je poslao
+   i dalje je prati.
+
+Prihvaćena narudžba više ne nestaje sama nakon 15 minuta: ostaje žuta dok
+konobar ne pritisne **Dovršeno** (ili je ne otkaže).
+
 ## Running the pilot
 
 - Week 1: one area of the venue (a few tables) or quiet hours only; the

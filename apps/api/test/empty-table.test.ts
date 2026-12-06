@@ -125,8 +125,32 @@ describe('the idle limit', () => {
     const ended = await session(guest.agent);
     expect(ended.status).toBe(401);
     expect(ended.body.error.code).toBe('SESSION_EXPIRED');
-    // The lifetime is not "idle": the guest reads the general sentence.
-    expect(ended.body.error.details).toEqual({});
+    // The lifetime is its own reason: the guest is told the session is over.
+    expect(ended.body.error.details).toEqual({ reason: 'lifetime' });
+    expect(String(ended.headers['set-cookie'])).toMatch(/tf_guest=;/);
+    // Only the first answer says why; the same phone scans again and orders.
+    expect((await scan(t, guest.table.token, guest.agent)).status).toBe(201);
+    await order(guest);
+  });
+
+  it("the lifetime is the venue's setting, and ends a session even with an order in play", async () => {
+    await t.db.owner.query('UPDATE venues SET guest_session_ttl_minutes = 60 WHERE id = $1', [
+      venue.venueId,
+    ]);
+    try {
+      const guest = await seatGuest(t, owner, venue.venueId);
+      await order(guest);
+      t.clock.advanceMinutes(59);
+      expect((await session(guest.agent)).status).toBe(200);
+      t.clock.advanceMinutes(2);
+      const ended = await session(guest.agent);
+      expect(ended.status).toBe(401);
+      expect(ended.body.error.details).toEqual({ reason: 'lifetime' });
+    } finally {
+      await t.db.owner.query('UPDATE venues SET guest_session_ttl_minutes = 180 WHERE id = $1', [
+        venue.venueId,
+      ]);
+    }
   });
 
   it("is the venue's setting (10–180 minutes), checked by the API and the database", async () => {

@@ -85,6 +85,28 @@ describe('routeOutboxEvent', () => {
     ]);
   });
 
+  it('"Dovršeno" for a table (A-212 C) goes to the staff only; its orders reach their guests', () => {
+    const finished = routeOutboxEvent({
+      venueId,
+      seq: 11,
+      type: 'table.finished',
+      aggregateId: orderId,
+      payload: { version: 3, guestSessionId },
+    });
+    expect(finished.map((d) => d.namespace)).toEqual([REALTIME.staffNamespace]);
+    const delivered = routeOutboxEvent({
+      venueId,
+      seq: 12,
+      type: 'order.delivered',
+      aggregateId: orderId,
+      payload: { version: 4, status: 'DELIVERED', guestSessionId },
+    });
+    expect(delivered.map((d) => d.namespace)).toEqual([
+      REALTIME.staffNamespace,
+      REALTIME.guestNamespace,
+    ]);
+  });
+
   it('a product event reaches the staff and every guest of the venue, without a seq', () => {
     const deliveries = routeOutboxEvent({
       venueId,

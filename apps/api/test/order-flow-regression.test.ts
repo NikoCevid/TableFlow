@@ -1,3 +1,4 @@
+import { uuidv7 } from '@tableflow/shared';
 import type supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -93,6 +94,42 @@ async function journey(venue: VenueWithUsers) {
     'SELECT type FROM outbox_events WHERE aggregate_id = $1 ORDER BY seq',
     [orderId],
   );
+
+  // A-212 C, the one intended change: "Dovršeno" for the table delivers it.
+  const finish = await agents.waiter
+    .post(`${API}/venues/${venue.venueId}/tables/${guest.table.id}/finish`)
+    .set(browser)
+    .set('Idempotency-Key', uuidv7())
+    .send();
+  const guestAfter = await guest.agent.get(`${API}/guest/orders/${orderId}`);
+  const boardAfter = (
+    await agents.waiter.get(`${API}/venues/${venue.venueId}/orders`).query({ board: 'true' })
+  ).body.items as { id: string }[];
+  const historyAfter = await t.db.owner.query<{ from_status: string | null; to_status: string }>(
+    `SELECT from_status, to_status FROM order_status_history WHERE order_id = $1
+      ORDER BY created_at, id`,
+    [orderId],
+  );
+  const eventsAfter = await t.db.owner.query<{ type: string }>(
+    'SELECT type FROM outbox_events WHERE aggregate_id = $1 ORDER BY seq',
+    [orderId],
+  );
+  const finished = {
+    status: finish.status,
+    delivered: (finish.body.delivered as { status: string }[]).map((order) => order.status),
+    orderStatus: (await agents.waiter.get(path)).body.status as string,
+    allowedAfter: (await allowed()) as Record<string, string[]>,
+    // "Dovršeno" ends the table's sessions: the guest is told why (the guest
+    // app says the order was delivered and thanks them).
+    guestAfter: {
+      status: guestAfter.status,
+      reason: (guestAfter.body as { error?: { details?: { reason?: string } } }).error?.details
+        ?.reason,
+    },
+    onBoard: boardAfter.some((order) => order.id === orderId),
+    history: historyAfter.rows.slice(history.rows.length),
+    events: eventsAfter.rows.slice(events.rows.length).map((row) => row.type),
+  };
   return {
     pending,
     guestPending,
@@ -105,6 +142,7 @@ async function journey(venue: VenueWithUsers) {
     onBoard: board.filter((order) => order.id === orderId).map((order) => order.status),
     history: history.rows,
     events: events.rows.map((row) => row.type),
+    finished,
   };
 }
 
@@ -112,7 +150,8 @@ describe("a café's order flow (A-182)", () => {
   it('one order, from the guest to accepted', async () => {
     const cafe = await createVenue(t, 'Cafe');
 
-    // REVIEWED: A-182, the café's order flow, as it was before A-205 (ef28dcd).
+    // REVIEWED: A-182, the café's order flow, as it was before A-205 (ef28dcd);
+    // changed on purpose by A-212 C only in `finished` ("Dovršeno" for the table).
     expect(await journey(cafe)).toMatchInlineSnapshot(`
       {
         "accept": {
@@ -136,6 +175,33 @@ describe("a café's order flow (A-182)", () => {
           "order.created",
           "order.confirmed",
         ],
+        "finished": {
+          "allowedAfter": {
+            "kitchen": [],
+            "manager": [],
+            "owner": [],
+            "waiter": [],
+          },
+          "delivered": [
+            "DELIVERED",
+          ],
+          "events": [
+            "order.delivered",
+          ],
+          "guestAfter": {
+            "reason": "table_finished",
+            "status": 401,
+          },
+          "history": [
+            {
+              "from_status": "CONFIRMED",
+              "to_status": "DELIVERED",
+            },
+          ],
+          "onBoard": false,
+          "orderStatus": "DELIVERED",
+          "status": 200,
+        },
         "guestConfirmed": "CONFIRMED",
         "guestPending": "PENDING",
         "history": [

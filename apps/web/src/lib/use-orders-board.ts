@@ -6,6 +6,7 @@ import {
   type OrderPage,
   type RealtimeEvent,
   type StaffOrder,
+  type TableFinish,
   type TransitionResult,
   type TransitionTarget,
   api,
@@ -21,9 +22,12 @@ import { type ConnectionState, useStaffSocket } from './use-realtime-socket.ts';
 /** Fallback refresh while the board is open (also when the socket looks fine). */
 export const POLL_INTERVAL_MS = 15_000;
 const BOARD_PAGE = 100;
+/** Before the venue's business day is known: the latest finished orders only. */
 const FINISHED_LOADED = 20;
+/** "Završeno" holds today's finished orders, read in pages of 100, at most this many pages. */
+const FINISHED_PAGES = 5;
 
-function venueSource(venueId: string): SyncSource {
+function venueSource(venueId: string, today: () => string | null): SyncSource {
   const params = { path: { venueId } };
   return {
     events: (after) =>
@@ -49,12 +53,29 @@ function venueSource(venueId: string): SyncSource {
         all.push(...result.items);
         cursor = result.nextCursor;
       } while (cursor !== null);
-      const finished = await call(
-        api().GET('/api/v1/venues/{venueId}/orders', {
-          params: { ...params, query: { status: 'DELIVERED,CANCELLED', limit: FINISHED_LOADED } },
-        }),
-      );
-      return [...all, ...finished.items];
+      // "Završeno": today's (A-212 C), as many as a busy day has.
+      const day = today();
+      let finishedCursor: string | null = null;
+      for (let page = 0; page < FINISHED_PAGES; page += 1) {
+        const result: OrderPage = await call(
+          api().GET('/api/v1/venues/{venueId}/orders', {
+            params: {
+              ...params,
+              query: {
+                status: 'DELIVERED,CANCELLED',
+                ...(day === null
+                  ? { limit: FINISHED_LOADED }
+                  : { businessDate: day, limit: BOARD_PAGE }),
+                ...(finishedCursor === null ? {} : { cursor: finishedCursor }),
+              },
+            },
+          }),
+        );
+        all.push(...result.items);
+        finishedCursor = result.nextCursor;
+        if (day === null || finishedCursor === null) break;
+      }
+      return all;
     },
     async order(orderId) {
       try {
@@ -85,6 +106,11 @@ export interface OrdersBoard {
     cancel?: CancelChoice,
   ) => Promise<TransitionResult>;
   readonly acknowledge: (order: StaffOrder) => Promise<TransitionResult>;
+  /**
+   * "Dovršeno" for a table (A-212 C): delivers its accepted orders. The same
+   * `key` again (a retry after a lost answer) does it once.
+   */
+  readonly finishTable: (tableId: string, key: string) => Promise<TableFinish>;
 }
 
 function subscribeOnline(listener: () => void): () => void {
@@ -117,6 +143,8 @@ export function useOrdersBoard(
    * been missed). Live, caught up or polled: as the orders are.
    */
   onVenueChange?: (change: VenueChange) => void,
+  /** The venue's business date ("Završeno" is that day's); null until the venue is read. */
+  today: string | null = null,
 ): OrdersBoard {
   // One store per mounted board; the page remounts the board when the venue changes.
   const [store] = useState(() => new BoardStore());
@@ -131,6 +159,7 @@ export function useOrdersBoard(
   useEffect(() => {
     venueChange.current = onVenueChange;
   });
+  const todayRef = useRef(today);
 
   const run = useCallback(
     (step: () => Promise<void>) => {
@@ -167,16 +196,20 @@ export function useOrdersBoard(
   );
 
   useEffect(() => {
-    const sync = new OrdersSync(venueSource(venueId), store, {
-      other(event) {
-        if (event.type === 'product.availability_changed') venueChange.current?.('product');
-        else if (event.type === 'floor_plan.changed') venueChange.current?.('floor_plan');
-        else if (event.type === 'table.changed') venueChange.current?.('table');
+    const sync = new OrdersSync(
+      venueSource(venueId, () => todayRef.current),
+      store,
+      {
+        other(event) {
+          if (event.type === 'product.availability_changed') venueChange.current?.('product');
+          else if (event.type === 'floor_plan.changed') venueChange.current?.('floor_plan');
+          else if (event.type === 'table.changed') venueChange.current?.('table');
+        },
+        reloaded() {
+          venueChange.current?.('reload');
+        },
       },
-      reloaded() {
-        venueChange.current?.('reload');
-      },
-    });
+    );
     syncRef.current = sync;
     run(() => sync.reload());
     return () => {
@@ -184,6 +217,14 @@ export function useOrdersBoard(
       if (syncRef.current === sync) syncRef.current = null;
     };
   }, [venueId, store, run]);
+
+  // The business day is known (the venue was read), or a new one began: read
+  // "Završeno" for it.
+  useEffect(() => {
+    if (todayRef.current === today) return;
+    todayRef.current = today;
+    if (today !== null) withSync((sync) => sync.reload());
+  }, [today, withSync]);
 
   const connection = useStaffSocket(venueId, {
     onEvent: (event: RealtimeEvent) => {
@@ -263,6 +304,26 @@ export function useOrdersBoard(
     [venueId, afterChange],
   );
 
+  const finishTable = useCallback<OrdersBoard['finishTable']>(
+    async (tableId, key) => {
+      try {
+        const result = await call(
+          api().POST('/api/v1/venues/{venueId}/tables/{tableId}/finish', {
+            params: { path: { venueId, tableId }, header: { 'Idempotency-Key': key } },
+          }),
+        );
+        for (const order of result.delivered) store.upsert(order);
+        return result;
+      } catch (error) {
+        // Whatever happened, show the orders as the server has them now.
+        const sync = syncRef.current;
+        if (sync !== null) void sync.reload().catch(() => undefined);
+        throw error;
+      }
+    },
+    [venueId, store],
+  );
+
   return {
     orders: board.orders,
     loaded: board.loaded,
@@ -274,5 +335,6 @@ export function useOrdersBoard(
     },
     transition,
     acknowledge,
+    finishTable,
   };
 }

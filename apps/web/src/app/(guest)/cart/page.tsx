@@ -9,6 +9,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.tsx';
+import { Opening } from '../../../components/guest/opening.tsx';
 import { QuantityStepper } from '../../../components/guest/quantity-stepper.tsx';
 import { API_ORIGIN, type GuestMenu, type GuestSession, api } from '../../../lib/api.ts';
 import { displayMoney } from '../../../lib/format.ts';
@@ -44,7 +45,7 @@ function CartView({ session }: { readonly session: GuestSession }) {
   const t = useTranslations('guest');
   const errorText = useErrorText();
   const { state, refresh } = useGuestMenu();
-  if (state.status === 'loading') return <p role="status">{t('landing.opening')}</p>;
+  if (state.status === 'loading') return <Opening onRetry={refresh} />;
   if (state.status === 'error') {
     return (
       <div className="tf-stack">

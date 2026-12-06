@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.tsx';
+import { Opening } from '../../../components/guest/opening.tsx';
 import { ProductDialog } from '../../../components/guest/product-dialog.tsx';
 import { API_ORIGIN, type GuestMenu, type GuestProduct } from '../../../lib/api.ts';
 import { displayMoney } from '../../../lib/format.ts';
@@ -27,7 +28,7 @@ function MenuView() {
   const t = useTranslations('guest');
   const errorText = useErrorText();
   const { state, refresh } = useGuestMenu();
-  if (state.status === 'loading') return <p role="status">{t('landing.opening')}</p>;
+  if (state.status === 'loading') return <Opening onRetry={refresh} />;
   if (state.status === 'error') {
     return (
       <div className="tf-stack">

@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import type { GuestSession } from '../../lib/api.ts';
 import { useGuest } from '../../lib/guest/guest-context.tsx';
 import { useErrorText } from '../error-text.tsx';
+import { Opening } from './opening.tsx';
 
 export const GUEST_ROUTES = {
   menu: '/menu',
@@ -44,7 +45,7 @@ export function GuestShell({
   if (state.status === 'loading') {
     return (
       <main id="content" className="guest-main">
-        <p role="status">{t('landing.opening')}</p>
+        <Opening onRetry={reload} />
       </main>
     );
   }

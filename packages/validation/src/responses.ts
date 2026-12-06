@@ -194,6 +194,19 @@ export const orderChangeSchema = z
   })
   .strict();
 
+/** "Dovršeno" for a table (A-212 C). */
+export const tableFinishSchema = z
+  .object({
+    tableId: uuid,
+    /** The table's accepted orders, now delivered, oldest first. Empty: there were none. */
+    delivered: z.array(staffOrderViewSchema),
+    /** Orders of the table still waiting to be accepted: not touched, the table stays new. */
+    stillWaiting: z.number().int().nonnegative(),
+    /** Guest sessions of the table that ended (one that sent a waiting order is kept). */
+    sessionsEnded: z.number().int().nonnegative(),
+  })
+  .strict();
+
 // ---- guest ------------------------------------------------------------------
 
 /** Translated text as stored (`hr` always, other supported locales optional). */

@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma, TransactionClient } from '@tableflow/database';
+import type { Env } from '@tableflow/config';
 import {
-  acceptedVisibleSince,
   allowedTransitions,
   canRoleTransition,
   canTransition,
   flowTransitionsForRole,
+  isAcceptedStatus,
   isFlowTransition,
   requiresReasonText,
   uuidv7,
@@ -16,9 +17,10 @@ import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
 import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
 import { assertStillPermitted } from '../../common/security/staff-access.ts';
-import { CLOCK } from '../../common/tokens.ts';
+import { CLOCK, ENV } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
+import { claimIdempotencyKey, rememberResponse } from '../../infra/idempotency/idempotency.ts';
 import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
 import {
   HISTORY_SELECT,
@@ -55,6 +57,16 @@ interface CasRow {
   version: number;
 }
 
+/** "Dovršeno": the steps from an accepted status to DELIVERED (A-212 C). */
+const DELIVERY_STEPS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
+  PENDING: [],
+  CONFIRMED: ['DELIVERED'],
+  IN_PREPARATION: ['READY', 'DELIVERED'],
+  READY: ['DELIVERED'],
+  DELIVERED: [],
+  CANCELLED: [],
+};
+
 /** Above every UUID: the first page of the board's list has no cursor. */
 const FIRST_PAGE_CURSOR = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
 
@@ -75,6 +87,7 @@ export class OrdersService {
     @Inject(Db) private readonly db: Db,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   private context(principal: StaffPrincipal) {
@@ -113,8 +126,8 @@ export class OrdersService {
 
   /**
    * The waiters' board: orders nobody has dealt with, however old and however
-   * many accepted ones there are, and those accepted a moment ago. Accepted
-   * orders stay CONFIRMED for good, so the table holds ever more of them.
+   * many accepted ones there are, and every accepted order not yet delivered
+   * ("Dovršeno") or cancelled (A-212 C).
    *
    * One indexed branch per reason. As a single OR the planner walks the venue's
    * orders by id and filters them: 3.5 s at 1.4 million orders (A-182).
@@ -132,7 +145,6 @@ export class OrdersService {
       });
     }
     const venueId = principal.venueId;
-    const since = acceptedVisibleSince(this.clock.now());
     const cursor = query.cursor ?? FIRST_PAGE_CURSOR;
     const take = query.limit + 1;
     const rows = await this.db.run(this.context(principal), async (tx) => {
@@ -146,7 +158,6 @@ export class OrdersService {
           UNION
           (SELECT id FROM orders
             WHERE venue_id = ${venueId}::uuid AND id < ${cursor}::uuid
-              AND updated_at >= ${since}::timestamptz
               AND status IN ('CONFIRMED', 'IN_PREPARATION', 'READY')
             ORDER BY id DESC LIMIT ${take})
         ) AS board
@@ -342,6 +353,198 @@ export class OrdersService {
           createdAt: now,
         });
         return { order, changed: true };
+      },
+      ORDER_TRANSACTION,
+    );
+  }
+
+  /**
+   * "Dovršeno" for a table (A-212 C), in one transaction:
+   *
+   *  - every accepted order of the table (CONFIRMED, and older ones in
+   *    preparation or ready) is DELIVERED, each by its own version step with
+   *    its history row and its `order.delivered` event (the guest sees
+   *    "Dostavljeno"). One still in preparation goes through READY first, as
+   *    the state machine has it;
+   *  - an order still waiting to be accepted is not touched (the table stays
+   *    new), and the session that sent it is kept: its guest still follows it;
+   *  - every other active guest session of the table ends (`table_finished`,
+   *    audited as SYSTEM): a guest still sitting there scans the code again;
+   *  - one `table.finished` audit entry and event.
+   *
+   * With an Idempotency-Key: the same request again answers what the first
+   * one did and changes nothing. The role is read again (the kitchen may
+   * not). Nothing accepted: nothing is delivered, the sessions still end.
+   */
+  async finishTable(
+    principal: StaffPrincipal,
+    tableId: string,
+    idempotencyKey: string,
+    meta: RequestMeta,
+  ): Promise<{ status: number; body: unknown; replayed: boolean }> {
+    const now = this.clock.now();
+    const venueId = principal.venueId;
+    return this.db.run(
+      this.context(principal),
+      async (tx) => {
+        const role = await assertStillPermitted(tx, principal, 'order.transition');
+        if (!canRoleTransition(role, 'CONFIRMED', 'DELIVERED')) {
+          throw new AppError('FORBIDDEN', {
+            details: { reason: 'transition_not_allowed_for_role' },
+          });
+        }
+        const table = await tx.table.findFirst({
+          where: { id: tableId, venueId, deletedAt: null },
+          select: { id: true, version: true },
+        });
+        if (table === null) throw new AppError('NOT_FOUND');
+        const claim = await claimIdempotencyKey(tx, {
+          scope: `table_finish:${venueId}:${principal.userId}`,
+          key: idempotencyKey,
+          venueId,
+          request: { tableId },
+          hashSecret: this.env.idempotencyHashSecret,
+          now,
+        });
+        if (claim.kind === 'replay') {
+          return { status: claim.status, body: claim.body as unknown, replayed: true };
+        }
+
+        // The table's open orders, locked: a waiter accepting or cancelling one
+        // of them at the same moment waits, then sees what this did.
+        const open = await tx.$queryRaw<
+          { id: string; status: OrderStatus; version: number; guest_session_id: string }[]
+        >`
+          SELECT id, status, version, guest_session_id FROM orders
+           WHERE venue_id = ${venueId}::uuid AND table_id = ${tableId}::uuid
+             AND status NOT IN ('DELIVERED', 'CANCELLED')
+           ORDER BY id
+             FOR UPDATE`;
+        const accepted = open.filter((order) => isAcceptedStatus(order.status));
+        const waiting = open.filter((order) => !isAcceptedStatus(order.status));
+        const delivered: { id: string; version: number; guestSessionId: string }[] = [];
+
+        for (const order of accepted) {
+          let from = order.status;
+          let version = order.version;
+          for (const to of DELIVERY_STEPS[from]) {
+            const updated = await tx.$queryRaw<CasRow[]>`
+              UPDATE orders
+                 SET status = ${to}::order_status,
+                     version = version + 1,
+                     acknowledged_at = CASE WHEN acknowledged_at IS NULL THEN ${now}::timestamptz ELSE acknowledged_at END,
+                     acknowledged_by_user_id = CASE WHEN acknowledged_at IS NULL THEN ${principal.userId}::uuid ELSE acknowledged_by_user_id END
+               WHERE id = ${order.id}::uuid AND venue_id = ${venueId}::uuid
+                 AND version = ${version} AND status = ${from}::order_status
+              RETURNING version`;
+            const next = updated[0]?.version;
+            // Locked above: nobody can have changed it.
+            if (next === undefined) throw new AppError('VERSION_CONFLICT');
+            await tx.orderStatusHistory.createMany({
+              data: [
+                {
+                  id: uuidv7(),
+                  venueId,
+                  orderId: order.id,
+                  fromStatus: from,
+                  toStatus: to,
+                  actorType: 'STAFF',
+                  actorUserId: principal.userId,
+                  createdAt: now,
+                },
+              ],
+            });
+            from = to;
+            version = next;
+          }
+          delivered.push({ id: order.id, version, guestSessionId: order.guest_session_id });
+        }
+
+        // The guests of the table: those still following a waiting order stay.
+        const keep = [...new Set(waiting.map((order) => order.guest_session_id))];
+        const sessions = await tx.guestSession.findMany({
+          where: { venueId, tableId, status: 'ACTIVE', id: { notIn: keep } },
+          select: { id: true },
+        });
+        if (sessions.length > 0) {
+          await tx.guestSession.updateMany({
+            where: { venueId, id: { in: sessions.map((session) => session.id) }, status: 'ACTIVE' },
+            data: { status: 'REVOKED', endedReason: 'table_finished' },
+          });
+        }
+        for (const session of sessions) {
+          await this.audit.record(tx, {
+            venueId,
+            // Ended by the system, because of what the waiter did.
+            actorType: 'SYSTEM',
+            action: 'guest_session.ended',
+            entityType: 'guest_session',
+            entityId: session.id,
+            before: { status: 'ACTIVE' },
+            after: {
+              status: 'REVOKED',
+              reason: 'table_finished',
+              table_id: tableId,
+              caused_by: principal.userId,
+            },
+            meta,
+          });
+        }
+        await this.audit.record(tx, {
+          venueId,
+          actorType: 'STAFF',
+          actorUserId: principal.userId,
+          action: 'table.finished',
+          entityType: 'table',
+          entityId: tableId,
+          after: {
+            delivered: accepted.map((order) => order.id),
+            still_waiting: waiting.length,
+            sessions_ended: sessions.length,
+          },
+          meta,
+        });
+
+        const rows = await tx.order.findMany({
+          where: { venueId, id: { in: accepted.map((order) => order.id) } },
+          select: ORDER_SELECT,
+          orderBy: { id: 'asc' },
+        });
+        const body = {
+          tableId,
+          delivered: rows.map((row) => toStaffOrderView(row, role)),
+          stillWaiting: waiting.length,
+          sessionsEnded: sessions.length,
+        };
+        await rememberResponse(tx, claim.id, {
+          status: 200,
+          body: JSON.parse(JSON.stringify(body)) as Prisma.InputJsonValue,
+          resourceId: tableId,
+        });
+        // Last: the venue's event counter is its most contended row.
+        for (const order of delivered) {
+          await appendOutboxEvent(tx, {
+            venueId,
+            type: ORDER_STATUS_EVENT.DELIVERED,
+            aggregateType: 'order',
+            aggregateId: order.id,
+            payload: {
+              version: order.version,
+              status: 'DELIVERED',
+              guestSessionId: order.guestSessionId,
+            },
+            createdAt: now,
+          });
+        }
+        await appendOutboxEvent(tx, {
+          venueId,
+          type: 'table.finished',
+          aggregateType: 'table',
+          aggregateId: tableId,
+          payload: { version: table.version },
+          createdAt: now,
+        });
+        return { status: 200, body, replayed: false };
       },
       ORDER_TRANSACTION,
     );

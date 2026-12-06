@@ -1,4 +1,4 @@
-import { isAcceptedStatus, isOnBoard, isTerminal } from '@tableflow/shared';
+import { isAcceptedStatus, isTerminal } from '@tableflow/shared';
 import type { OrderStatus, RealtimeEvent, StaffOrder } from './api.ts';
 
 /**
@@ -84,13 +84,28 @@ export function boardStatus(status: OrderStatus): OrderStatus {
   return isAcceptedStatus(status) ? 'CONFIRMED' : status;
 }
 
-/** How many finished orders the dashboard keeps showing. */
-export const FINISHED_SHOWN = 20;
+/** One table's orders in one column (A-212 C): a ticket, or the accepted ones. */
+export interface TableGroup {
+  readonly tableId: string;
+  readonly number: string;
+  readonly name: string | null;
+  /** Oldest first. */
+  readonly orders: readonly StaffOrder[];
+}
 
 export interface BoardColumns {
-  /** Oldest first: the order waiting longest is on top. */
-  readonly active: Readonly<Record<ActiveColumn, readonly StaffOrder[]>>;
-  /** Delivered and cancelled, newest change first. */
+  /**
+   * One ticket per table (A-212 C, 9): every order of the table nobody has
+   * dealt with yet. The table waiting longest first.
+   */
+  readonly tickets: readonly TableGroup[];
+  /** Per table, its accepted orders until "Dovršeno" (A-212 C, 10). The longest first. */
+  readonly accepted: readonly TableGroup[];
+  /** Waiting to be accepted (PENDING), on every table. */
+  readonly pendingCount: number;
+  /** Accepted, seen and not delivered yet, on every table. */
+  readonly acceptedCount: number;
+  /** "Završeno": today's delivered and cancelled orders, newest change first. */
   readonly finished: readonly StaffOrder[];
 }
 
@@ -99,21 +114,95 @@ const byCreated = (a: StaffOrder, b: StaffOrder) =>
 const byUpdatedDesc = (a: StaffOrder, b: StaffOrder) =>
   a.updatedAt === b.updatedAt ? b.number - a.number : a.updatedAt < b.updatedAt ? 1 : -1;
 
+function groupByTable(orders: readonly StaffOrder[]): TableGroup[] {
+  const groups = new Map<string, StaffOrder[]>();
+  for (const order of [...orders].sort(byCreated)) {
+    const list = groups.get(order.table.id);
+    if (list === undefined) groups.set(order.table.id, [order]);
+    else list.push(order);
+  }
+  // Insertion order follows each table's oldest order.
+  return [...groups.values()].flatMap((list) => {
+    const first = list[0];
+    if (first === undefined) return [];
+    return [
+      {
+        tableId: first.table.id,
+        number: first.table.number,
+        name: first.table.name,
+        orders: list,
+      },
+    ];
+  });
+}
+
 /**
- * What the board shows at `now`. An accepted order leaves by itself when its
- * time is over (ACCEPTED_VISIBLE_MINUTES): nobody has to clear it.
+ * What the board shows. An accepted order stays until "Dovršeno" for its
+ * table or a cancellation (A-212 C: the 15-minute rule of A-182 is gone).
+ * `today` is the venue's business date: "Završeno" is that day's (null: every
+ * finished order the board has).
  */
-export function columns(state: BoardState, now: number): BoardColumns {
-  const active: Record<ActiveColumn, StaffOrder[]> = { PENDING: [], CONFIRMED: [] };
+export function columns(state: BoardState, today: string | null): BoardColumns {
+  const unattended: StaffOrder[] = [];
+  const accepted: StaffOrder[] = [];
   const finished: StaffOrder[] = [];
   for (const order of state.orders.values()) {
-    if (isTerminal(order.status)) finished.push(order);
-    else if (isOnBoard(order, now))
-      active[order.status === 'PENDING' ? 'PENDING' : 'CONFIRMED'].push(order);
+    if (isTerminal(order.status)) {
+      if (today === null || order.businessDate === today) finished.push(order);
+    } else if (isUnattended(order)) unattended.push(order);
+    else accepted.push(order);
   }
-  for (const column of ACTIVE_COLUMNS) active[column].sort(byCreated);
   finished.sort(byUpdatedDesc);
-  return { active, finished: finished.slice(0, FINISHED_SHOWN) };
+  return {
+    tickets: groupByTable(unattended),
+    accepted: groupByTable(accepted),
+    pendingCount: unattended.filter((order) => order.status === 'PENDING').length,
+    acceptedCount: accepted.length,
+    finished,
+  };
+}
+
+/**
+ * What "Prihvati" on a ticket does to one of its orders: accept one that
+ * waits, or mark as seen one the venue accepted itself (AUTO). Null: nothing
+ * this member of staff may do (the server decides; this only reads it).
+ */
+export function ticketStep(
+  order: Pick<StaffOrder, 'status' | 'acknowledgedAt' | 'allowedTransitions'>,
+): 'accept' | 'acknowledge' | null {
+  if (order.status === 'PENDING') {
+    return order.allowedTransitions.includes('CONFIRMED') ? 'accept' : null;
+  }
+  return isUnattended(order) ? 'acknowledge' : null;
+}
+
+/** One order of a ticket that "Prihvati" could not accept, and why. */
+export interface TicketFailure {
+  readonly orderId: string;
+  readonly number: number;
+  readonly error: unknown;
+}
+
+/**
+ * "Prihvati" for a ticket (A-212 C, 9): each order on its own (its own
+ * version, its own request), one after the other. A failure stops nothing and
+ * undoes nothing: the others stay accepted. Returns the failures.
+ */
+export async function acceptTicket(
+  orders: readonly StaffOrder[],
+  step: (order: StaffOrder, kind: 'accept' | 'acknowledge') => Promise<unknown>,
+): Promise<readonly TicketFailure[]> {
+  const failures: TicketFailure[] = [];
+  for (const order of orders) {
+    const kind = ticketStep(order);
+    if (kind === null) continue;
+    try {
+      await step(order, kind);
+    } catch (error) {
+      failures.push({ orderId: order.id, number: order.number, error });
+    }
+  }
+  return failures;
 }
 
 /**

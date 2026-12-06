@@ -49,7 +49,9 @@ function OrderList() {
                       ? 'warning'
                       : isOpen(order.status)
                         ? 'accent'
-                        : 'neutral'
+                        : guestStatus(order.status) === 'DELIVERED'
+                          ? 'info'
+                          : 'neutral'
                   }
                   dot
                 >

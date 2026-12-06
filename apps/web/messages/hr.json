@@ -106,7 +106,7 @@
     "columns": {
       "PENDING": "Nove",
       "CONFIRMED": "Prihvaćene",
-      "finished": "Završene"
+      "finished": "Završeno danas ({count})"
     },
     "status": {
       "PENDING": "Nova",
@@ -138,6 +138,27 @@
       "CANCELLED_PENDING": "Odbij",
       "CANCELLED": "Otkaži",
       "acknowledge": "Vidio/la sam"
+    },
+    "ticket": {
+      "new": "Nova ({count})",
+      "accepted": "Prihvaćeno",
+      "newHeading": "Nove narudžbe",
+      "acceptedHeading": "Prihvaćene narudžbe",
+      "total": "{count, plural, one {Ukupno (informativno)} few {Ukupno za # narudžbe (informativno)} other {Ukupno za # narudžbi (informativno)}}",
+      "failedMark": "Nije prihvaćena",
+      "failed": "Narudžba #{number} nije prihvaćena: {reason}",
+      "othersAccepted": "Ostale narudžbe ovog stola su prihvaćene.",
+      "done": "Stol {number}: {count, plural, one {# narudžba prihvaćena} few {# narudžbe prihvaćene} other {# narudžbi prihvaćeno}}."
+    },
+    "finish": {
+      "action": "Dovršeno",
+      "title": "Dovršiti stol {number}?",
+      "body": "{count, plural, =0 {Na stolu nema prihvaćenih narudžbi.} one {# prihvaćena narudžba bit će označena kao dostavljena.} few {# prihvaćene narudžbe bit će označene kao dostavljene.} other {# prihvaćenih narudžbi bit će označeno kao dostavljeno.}}",
+      "waiting": "Na stolu je još {count, plural, one {# neprihvaćena narudžba; ona ostaje} few {# neprihvaćene narudžbe; one ostaju} other {# neprihvaćenih narudžbi; one ostaju}}.",
+      "guests": "Gosti za stolom vide da je narudžba dostavljena; za novu narudžbu ponovno skeniraju QR kod.",
+      "keep": "Ne",
+      "confirm": "Da, dovršeno",
+      "done": "Stol {number} je dovršen: {count, plural, one {# narudžba dostavljena} few {# narudžbe dostavljene} other {# narudžbi dostavljeno}}."
     },
     "done": "Gotovo: narudžba #{number} je sada „{status}”.",
     "cancelTitle": "Otkazati narudžbu #{number}?",
@@ -183,7 +204,9 @@
         "list": "Popis"
       },
       "canvas": "Tlocrt prostora {name}",
-      "badge": "{count, plural, one {# nova} few {# nove} other {# novih}} · {minutes, plural, =0 {upravo} other {# min}}",
+      "badgeNew": "Nova ({count})",
+      "badgeWaiting": "Čeka {minutes} min",
+      "badgeAccepted": "Prihvaćeno",
       "tableTitle": "Stol {number}",
       "tableLabel": "Stol {number}: {state}",
       "state": {
@@ -195,7 +218,7 @@
       "legendTitle": "Legenda",
       "legend": {
         "new": "Nova narudžba",
-        "accepted": "Prihvaćeno (15 min)",
+        "accepted": "Prihvaćeno (do „Dovršeno”)",
         "free": "Slobodno"
       },
       "panel": {
@@ -233,6 +256,7 @@
   "guest": {
     "landing": {
       "opening": "Otvaramo meni…",
+      "slow": "Učitavanje traje dulje nego inače.",
       "invalid": "Ovaj QR kod ne vrijedi (možda je zamijenjen). Zamolite konobara za pomoć.",
       "paused": "Naručivanje za ovaj stol je trenutno pauzirano. Pozovite konobara.",
       "switchTitle": "Prebaciti na drugi stol?",
@@ -247,7 +271,9 @@
       "body": "Za naručivanje skenirajte QR kod koji se nalazi na vašem stolu.",
       "expired": "Vaša sesija je istekla ili je kod stola zamijenjen. Skenirajte QR kod na stolu ponovno.",
       "idle": "Sesija je istekla jer dulje vrijeme nije bilo aktivnosti. Skenirajte QR kod na stolu ponovno.",
-      "nobody_at_table": "Narudžba je odbijena jer konobar za stolom nije zatekao nikoga. Ako ste za stolom, skenirajte QR kod ponovno."
+      "nobody_at_table": "Narudžba je odbijena jer konobar za stolom nije zatekao nikoga. Ako ste za stolom, skenirajte QR kod ponovno.",
+      "lifetime": "Sesija je istekla jer je otvorena najdulje koliko lokal dopušta. Skenirajte QR kod na stolu ponovno.",
+      "table_finished": "Vaša je narudžba dostavljena. Hvala i dobar tek! Za novu narudžbu skenirajte QR kod na stolu ponovno."
     },
     "nav": {
       "menu": "Meni",
@@ -345,6 +371,7 @@
       "status": {
         "PENDING": "Narudžba je poslana",
         "CONFIRMED": "Narudžba je prihvaćena",
+        "DELIVERED": "Narudžba je dostavljena",
         "CANCELLED": "Narudžba je otkazana"
       },
       "progress": "Tijek narudžbe",
@@ -362,6 +389,7 @@
       "pill": {
         "PENDING": "Čeka prihvat",
         "CONFIRMED": "Prihvaćeno",
+        "DELIVERED": "Dostavljeno",
         "CANCELLED": "Otkazano"
       },
       "yourOrder": "Vaša narudžba",
@@ -376,6 +404,8 @@
       "stepAccepted": "Prihvaćeno",
       "stepAcceptedBody": "Konobar je prihvatio narudžbu.",
       "stepWaiting": "Čeka da je konobar prihvati.",
+      "stepDelivered": "Dostavljeno",
+      "stepDeliveredBody": "Konobar je donio narudžbu na stol.",
       "stepCancelled": "Otkazano",
       "stepCancelledBody": "Za pitanja se obratite konobaru.",
       "liveUpdated": "Uživo · ažurirano upravo",
@@ -746,6 +776,7 @@
       "ordersPlaced": "Narudžbe",
       "ordersCancelled": "Otkazane",
       "ordersAccepted": "Prihvaćene",
+      "ordersDelivered": "Od toga dostavljene („Dovršeno”)",
       "total": "Vrijednost narudžbi (informativno)",
       "average": "Prosječna narudžba (informativno)",
       "none": "—",
@@ -863,6 +894,7 @@
         "mfa_disable_failed": "neuspjelo isključivanje dvostruke potvrde",
         "ended": "završena",
         "ordering_changed": "promijenjeno naručivanje",
+        "finished": "dovršeno („Dovršeno”)",
         "table_placed": "stol postavljen na tlocrt",
         "table_removed": "stol uklonjen s tlocrta"
       },

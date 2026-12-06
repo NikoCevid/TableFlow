@@ -24,6 +24,10 @@ export type MfaEnrollment = Json<
 export type TransitionResult = Json<
   paths['/api/v1/venues/{venueId}/orders/{orderId}/transitions']['post']['responses']['200']
 >;
+/** "Dovršeno" for a table (A-212 C). */
+export type TableFinish = Json<
+  paths['/api/v1/venues/{venueId}/tables/{tableId}/finish']['post']['responses']['200']
+>;
 
 export type GuestSession = Json<paths['/api/v1/guest/session']['get']['responses']['200']>;
 export type GuestMenu = Json<paths['/api/v1/guest/menu']['get']['responses']['200']>;

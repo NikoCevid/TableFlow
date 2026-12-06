@@ -1,4 +1,3 @@
-import { ACCEPTED_VISIBLE_MINUTES } from '@tableflow/shared';
 import { describe, expect, it } from 'vitest';
 import {
   type BoardSpace,
@@ -14,7 +13,6 @@ const T = (n: number) => `0192f000-0000-7000-8000-${String(n).padStart(12, '0')}
 const table = (n: number, number = String(n)) => ({ id: T(n), number, name: null });
 const at = (minutes: number) =>
   new Date(Date.parse('2026-10-10T18:00:00.000Z') + minutes * 60_000).toISOString();
-const now = Date.parse(at(5));
 
 const pending = (n: number, minute = 0) =>
   order({ table: table(n), createdAt: at(minute), updatedAt: at(minute) });
@@ -36,15 +34,15 @@ const space = (id: string, ...tables: number[]): BoardSpace => ({
 });
 
 describe('tableStates', () => {
-  it('a table without orders on the board is free: not in the map', () => {
-    expect(tableStates([], now).size).toBe(0);
-    const old = accepted(1, -ACCEPTED_VISIBLE_MINUTES - 1);
+  it('a table without orders on the board is free: not in the map, also after "Dovršeno"', () => {
+    expect(tableStates([]).size).toBe(0);
     const done = order({ table: table(2), status: 'DELIVERED', acknowledgedAt: at(0) });
-    expect(tableStates([old, done], now).size).toBe(0);
+    const cancelled = order({ table: table(3), status: 'CANCELLED', acknowledgedAt: at(0) });
+    expect(tableStates([done, cancelled]).size).toBe(0);
   });
 
   it('new while any order waits; counts them, and times the oldest', () => {
-    const states = tableStates([pending(1, 2), accepted(1, 0), pending(1, 1)], now);
+    const states = tableStates([pending(1, 2), accepted(1, 0), pending(1, 1)]);
     expect(states.get(T(1))).toMatchObject({
       tone: 'new',
       newCount: 2,
@@ -57,25 +55,34 @@ describe('tableStates', () => {
 
   it('an order the venue accepted itself and nobody has seen is new too, without waiting for acceptance', () => {
     const unseen = { ...accepted(3), acknowledgedAt: null };
-    expect(tableStates([unseen], now).get(T(3))).toMatchObject({
+    expect(tableStates([unseen]).get(T(3))).toMatchObject({
       tone: 'new',
       newCount: 1,
       pendingCount: 0,
     });
   });
 
-  it('accepted for 15 minutes after the last change, then free', () => {
-    const order = accepted(4, 0);
-    expect(tableStates([order], now).get(T(4))?.tone).toBe('accepted');
-    const later = Date.parse(at(ACCEPTED_VISIBLE_MINUTES)) - 1;
-    expect(tableStates([order], later).get(T(4))?.tone).toBe('accepted');
-    expect(tableStates([order], Date.parse(at(ACCEPTED_VISIBLE_MINUTES)) + 1).has(T(4))).toBe(
-      false,
-    );
+  it('accepted however long ago, until "Dovršeno" delivers it (A-212 C)', () => {
+    const old = accepted(4, -600);
+    expect(tableStates([old]).get(T(4))).toMatchObject({
+      tone: 'accepted',
+      acceptedCount: 1,
+      newCount: 0,
+    });
+    const delivered = { ...old, status: 'DELIVERED' as const, version: 2 };
+    expect(tableStates([delivered]).has(T(4))).toBe(false);
+  });
+
+  it('a table with a new order and accepted ones is new, and counts both', () => {
+    expect(tableStates([accepted(6), accepted(6), pending(6)]).get(T(6))).toMatchObject({
+      tone: 'new',
+      newCount: 1,
+      acceptedCount: 2,
+    });
   });
 
   it('a waiting order stays, however old', () => {
-    expect(tableStates([pending(5, -600)], now).get(T(5))?.tone).toBe('new');
+    expect(tableStates([pending(5, -600)]).get(T(5))?.tone).toBe('new');
   });
 });
 
@@ -91,7 +98,7 @@ describe('spaces', () => {
   });
 
   it('counts new orders per space; accepted ones do not count', () => {
-    const states = tableStates([pending(1), pending(1), accepted(2), pending(3), pending(9)], now);
+    const states = tableStates([pending(1), pending(1), accepted(2), pending(3), pending(9)]);
     expect([...newBySpace(spaces, states)]).toEqual([
       ['in', 2],
       ['out', 1],
@@ -100,10 +107,11 @@ describe('spaces', () => {
   });
 
   it('tables that no space places are listed apart, by number', () => {
-    const states = tableStates(
-      [order({ table: table(12, '12') }), order({ table: table(10, '2') }), pending(1)],
-      now,
-    );
+    const states = tableStates([
+      order({ table: table(12, '12') }),
+      order({ table: table(10, '2') }),
+      pending(1),
+    ]);
     expect(offPlan(spaces, states).map((state) => state.number)).toEqual(['2', '12']);
     expect(offPlan([], states)).toHaveLength(3);
   });

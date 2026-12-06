@@ -1,21 +1,12 @@
 import type { Prisma } from '@tableflow/database';
-import { ACCEPTED_ORDER_STATUSES, acceptedVisibleSince } from '@tableflow/shared';
 
 /**
  * The orders still in play (`isOnBoard` of @tableflow/shared, as a filter): the
  * ones that hold a guest session open and protect their table from being
- * deleted. An accepted order stays CONFIRMED for good, so "not finished" would
- * keep them blocked forever.
+ * deleted. Waiting, or accepted and not yet delivered ("Dovršeno") or
+ * cancelled, however old (A-212 C; until then an accepted order stopped
+ * counting 15 minutes after its last change).
  */
-export function stillInPlay(now: Date): Prisma.OrderWhereInput {
-  return {
-    OR: [
-      { status: 'PENDING' },
-      { acknowledgedAt: null, status: { notIn: ['DELIVERED', 'CANCELLED'] } },
-      {
-        status: { in: [...ACCEPTED_ORDER_STATUSES] },
-        updatedAt: { gte: acceptedVisibleSince(now) },
-      },
-    ],
-  };
+export function stillInPlay(): Prisma.OrderWhereInput {
+  return { status: { notIn: ['DELIVERED', 'CANCELLED'] } };
 }

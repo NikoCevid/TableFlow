@@ -11,14 +11,17 @@ import {
  * database test suite checks every (from, to) pair against these functions.
  *
  *   PENDING        -> CONFIRMED | CANCELLED
- *   CONFIRMED      -> IN_PREPARATION | CANCELLED
+ *   CONFIRMED      -> IN_PREPARATION | DELIVERED | CANCELLED
  *   IN_PREPARATION -> READY | CANCELLED
  *   READY          -> DELIVERED | CANCELLED
  *   DELIVERED, CANCELLED are terminal
+ *
+ * CONFIRMED -> DELIVERED is "Dovršeno" on the waiters' board (A-212 C): an
+ * accepted order is taken to the table without the kitchen's steps.
  */
 const TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   PENDING: ['CONFIRMED', 'CANCELLED'],
-  CONFIRMED: ['IN_PREPARATION', 'CANCELLED'],
+  CONFIRMED: ['IN_PREPARATION', 'DELIVERED', 'CANCELLED'],
   IN_PREPARATION: ['READY', 'CANCELLED'],
   READY: ['DELIVERED', 'CANCELLED'],
   DELIVERED: [],

@@ -607,9 +607,12 @@ product (`imageId`).
   deactivated table, or it made room for newer guests at a crowded table):
   show "scan the code again". With `details.reason` when the guest is told
   why (A-212 D): `idle` (no activity for the venue's
-  `guestSessionIdleMinutes`; an order still in play keeps the session) or
-  `nobody_at_table` (staff rejected its order with that reason). Only the
-  first answer carries it: it clears the cookie. 401 `UNAUTHENTICATED` when
+  `guestSessionIdleMinutes`; an order still in play keeps the session),
+  `nobody_at_table` (staff rejected its order with that reason), `lifetime`
+  (the venue's `guestSessionTtlMinutes` since the scan, 180 by default; an
+  order in play does not stretch it, A-212) or `table_finished` ("Dovršeno"
+  for its table delivered its orders, A-212 C). Only the first answer
+  carries it: it clears the cookie. 401 `UNAUTHENTICATED` when
   there is no guest session at all.
 - 429 `RATE_LIMITED` with `Retry-After`. Guest limits fail closed: if the
   limiter is unavailable, guest endpoints answer 429.
@@ -744,19 +747,21 @@ product (`imageId`).
 
 ## Orders (`/venues/:venueId/orders`)
 
-| Method and path                         | Permission           | Body / headers                                          | Success                                             |
-| --------------------------------------- | -------------------- | ------------------------------------------------------- | --------------------------------------------------- |
-| `GET .../orders`                        | `order.read`         | query below                                             | 200 `{ items, nextCursor }`, newest first           |
-| `GET .../orders/:orderId`               | `order.read`         |                                                         | 200 the order with `history`; `ETag: "<version>"`   |
-| `POST .../orders/:orderId/transitions`  | `order.transition`   | `If-Match: "<version>"`; `{ to, reasonCode?, reason? }` | 200 `{ changed, order }`; `ETag` of the new version |
-| `POST .../orders/:orderId/acknowledge`  | `order.transition`   | `If-Match: "<version>"`                                 | 200 `{ changed, order }`                            |
-| `POST .../orders/:orderId/notes/redact` | `order.notes.redact` | none                                                    | 200 `{ redacted, order }`                           |
+| Method and path                         | Permission           | Body / headers                                          | Success                                                                    |
+| --------------------------------------- | -------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `GET .../orders`                        | `order.read`         | query below                                             | 200 `{ items, nextCursor }`, newest first                                  |
+| `GET .../orders/:orderId`               | `order.read`         |                                                         | 200 the order with `history`; `ETag: "<version>"`                          |
+| `POST .../orders/:orderId/transitions`  | `order.transition`   | `If-Match: "<version>"`; `{ to, reasonCode?, reason? }` | 200 `{ changed, order }`; `ETag` of the new version                        |
+| `POST .../orders/:orderId/acknowledge`  | `order.transition`   | `If-Match: "<version>"`                                 | 200 `{ changed, order }`                                                   |
+| `POST .../orders/:orderId/notes/redact` | `order.notes.redact` | none                                                    | 200 `{ redacted, order }`                                                  |
+| `POST .../tables/:tableId/finish`       | `order.transition`   | **`Idempotency-Key`**                                   | 200 `{ tableId, delivered, stillWaiting, sessionsEnded }` (A-212 C, below) |
 
 Query: `limit`, `cursor`, `status=PENDING,CONFIRMED`, `active=true|false`
 (not DELIVERED/CANCELLED), `businessDate=YYYY-MM-DD`, `tableId`. Or
 `board=true`, with `limit` and `cursor` only (anything else: 422): the waiters'
-board, that is every order nobody has dealt with, however old, and those
-accepted in the last 15 minutes (A-182).
+board, that is every order nobody has dealt with, however old, and every
+accepted order not yet delivered or cancelled (A-212 C: the 15-minute rule of
+A-182 is gone; an accepted order stays until "Dovršeno").
 
 - Every order carries `allowedTransitions`: what **the current user** may do
   now. Show only those buttons; the server checks again.
@@ -765,7 +770,26 @@ accepted in the last 15 minutes (A-182).
   READY can only be cancelled too: OWNER/MANAGER only. KITCHEN only looks. The
   database state machine still knows every status; the API does not make the
   other steps. `reason` and `reasonCode` are accepted only with
-  `to: "CANCELLED"`.
+  `to: "CANCELLED"`. Delivering (CONFIRMED → DELIVERED, A-212 C) is never
+  one order on this route: "Dovršeno" delivers a table's accepted orders
+  together (below); `to: "DELIVERED"` here is 409 `INVALID_TRANSITION`.
+- **"Dovršeno"** (A-212 C), `POST /venues/:venueId/tables/:tableId/finish`
+  with an `Idempotency-Key` (422 without), limit `orderWritePerUser`, OWNER,
+  MANAGER and WAITER (`order.transition`; the platform and another venue's
+  staff get 404). In one transaction:
+  - every accepted order of the table (CONFIRMED; an older IN_PREPARATION goes
+    through READY) becomes DELIVERED, each its own version step and history
+    entry by the member, and is acknowledged if nobody had;
+  - every active guest session of the table ends (reason `table_finished`,
+    audited `guest_session.ended` as SYSTEM with `caused_by`), except a
+    session with an order still waiting to be accepted;
+  - orders still waiting are not touched (`stillWaiting` counts them);
+  - audit `table.finished` `{ delivered, still_waiting, sessions_ended }`;
+  - events: `order.delivered` per order, then `table.finished` (staff only).
+    The answer `delivered` holds the orders as they are now. The same key
+    again answers the same with `Idempotent-Replayed: true`; the same key for
+    another table is 422 `IDEMPOTENCY_CONFLICT`. Nothing to deliver: 200 with
+    an empty `delivered`. Unknown table: 404.
 - Cancelling or rejecting (A-201): `reasonCode` is what the GUEST is told,
   one of `SOLD_OUT`, `NOT_SERVING_NOW`, `DUPLICATE`, `ASK_STAFF`, `OTHER`,
   `NOBODY_AT_TABLE` (A-212 D); the client translates it. `NOBODY_AT_TABLE`
@@ -826,7 +850,10 @@ accepted in the last 15 minutes (A-182).
   orders.
 - Events: `{ type, id, version, seq }` with `type` one of `order.created`,
   `order.confirmed`, `order.preparing`, `order.ready`, `order.delivered`,
-  `order.cancelled`, `order.acknowledged`, `order.escalated`. Fetch the order
+  `order.cancelled`, `order.acknowledged`, `order.escalated` (and the
+  venue's own events, such as `table.changed` and `table.finished`, staff
+  only; the orders of a finished table come with their own
+  `order.delivered`). Fetch the order
   if `version` is newer than the one you have (an escalation keeps the
   version: fetch when your copy has no `escalatedAt`).
 

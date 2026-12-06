@@ -3,7 +3,6 @@
 import { Badge, Button, FloorPlanShape, Icon, IconButton } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
-import type { StaffOrder } from '../../lib/api.ts';
 import { type TableState, offPlan } from '../../lib/board-tables.ts';
 import { minutesSince } from '../../lib/board.ts';
 import type { PublishedFloorPlans } from '../../lib/floor-plan/api.ts';
@@ -28,9 +27,10 @@ export function BoardPlan({
   space,
   states,
   now,
+  alertSeconds,
   selectedTableId,
   onSelectTable,
-  renderOrder,
+  renderTable,
   header,
   tools,
   ordering,
@@ -39,9 +39,12 @@ export function BoardPlan({
   readonly space: Space;
   readonly states: ReadonlyMap<string, TableState>;
   readonly now: number;
+  /** The venue's alarm threshold: past it a new table says how long it waits. */
+  readonly alertSeconds: number;
   readonly selectedTableId: string | null;
   readonly onSelectTable: (tableId: string | null) => void;
-  readonly renderOrder: (order: StaffOrder) => ReactNode;
+  /** A table's ticket and accepted orders, in its panel (A-212 C). */
+  readonly renderTable: (tableId: string) => ReactNode;
   /** Above the plan's card (the board's counts). */
   readonly header?: ReactNode;
   /** The left of the plan's tool bar (the spaces, what waits); the zoom is on its right. */
@@ -71,19 +74,22 @@ export function BoardPlan({
         number: table.number,
         capacity: table.capacity,
         tone: state?.tone ?? 'free',
-        ...(state?.tone === 'new'
-          ? {
-              badge: t('badge', {
-                count: state.newCount,
-                minutes: minutesSince(state.waitingSince ?? '', now),
-              }),
-            }
+        // A-212 C: each state with an icon and a word, never the colour alone.
+        ...(state?.tone === 'new' ? newBadge(state) : {}),
+        ...(state?.tone === 'accepted'
+          ? { mark: 'check' as const, badge: t('badgeAccepted') }
           : {}),
-        ...(state?.tone === 'accepted' ? { mark: 'check' as const } : {}),
       });
     }
     return map;
-  }, [published.tables, states, now, t]);
+
+    function newBadge(state: TableState) {
+      const minutes = minutesSince(state.waitingSince ?? '', now);
+      return minutes * 60 >= alertSeconds
+        ? { badge: t('badgeWaiting', { minutes }), badgeIcon: 'alarm' as const }
+        : { badge: t('badgeNew', { count: state.newCount }), badgeIcon: 'bell' as const };
+    }
+  }, [published.tables, states, now, alertSeconds, t]);
 
   // A table deleted since the publication is not drawn.
   const document: FloorPlanDocument = useMemo(
@@ -224,7 +230,7 @@ export function BoardPlan({
           info={selectedInfo}
           spaceName={selectedSpace?.name ?? null}
           state={selected}
-          renderOrder={renderOrder}
+          renderTable={renderTable}
           ordering={ordering}
           onClose={() => {
             onSelectTable(null);
@@ -241,7 +247,7 @@ function TablePanel({
   info,
   spaceName,
   state,
-  renderOrder,
+  renderTable,
   ordering,
   onClose,
 }: {
@@ -249,7 +255,7 @@ function TablePanel({
   readonly info: PublishedTable | undefined;
   readonly spaceName: string | null;
   readonly state: TableState | undefined;
-  readonly renderOrder: (order: StaffOrder) => ReactNode;
+  readonly renderTable: (tableId: string) => ReactNode;
   readonly ordering: OrderingControl | undefined;
   readonly onClose: () => void;
 }) {
@@ -309,11 +315,7 @@ function TablePanel({
         </div>
         <IconButton icon="close" label={t('panel.close')} iconOnly onClick={onClose} />
       </header>
-      {state === undefined ? (
-        <p className="meta">{t('panel.none')}</p>
-      ) : (
-        <ol className="board-panel__orders">{state.orders.map(renderOrder)}</ol>
-      )}
+      {state === undefined ? <p className="meta">{t('panel.none')}</p> : renderTable(state.tableId)}
       {ordering === undefined || info === undefined ? null : (
         <div className="board-panel__ordering">
           <Button

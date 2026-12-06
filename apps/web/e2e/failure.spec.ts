@@ -17,6 +17,7 @@ import {
   sql,
   staffApi,
   tableWithCode,
+  ticketOf,
 } from './support.ts';
 
 /**
@@ -76,7 +77,9 @@ test.describe('failures', () => {
         (response) =>
           response.request().method() === 'POST' && response.url().endsWith('/transitions'),
       );
-      await order.getByRole('button', { name: 'Prihvati' }).dblclick();
+      await ticketOf(page, placed.number)
+        .getByRole('button', { name: 'Prihvati', exact: true })
+        .dblclick();
       expect((await answered).status()).toBe(200);
       await expect(column(page, 'CONFIRMED').locator(order)).toBeVisible();
       // The button is busy from the first tap on: the second never reaches the server.

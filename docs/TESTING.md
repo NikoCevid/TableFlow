@@ -33,6 +33,13 @@ corepack pnpm check                      # floors, exceptions, lint, format, typ
 corepack pnpm --filter @tableflow/web e2e # production build
 ```
 
+**The final run is on the commit that is pushed (A-212).** The last
+`pnpm check` and e2e (and, when the push changes them, the images and Trivy)
+run on exactly the commit that goes to `origin`: commit first, then run.
+Any change after them, a test, a comment or a document included, means
+running them again on the new commit before the push. (A-212 D+B: a spec
+edited after the last lint failed CI and needed a second push.)
+
 Every push costs about 50 to 55 GitHub Actions minutes (A-206); CI is the
 second check, not the first. What a push runs:
 
@@ -816,3 +823,56 @@ e2e:artifacts` packages api, worker and web exactly like the images
     the general sentence. The app was right (the open page is the one told).
     The test now leaves the page before the session goes idle and opens the
     menu again, as a guest coming back to a phone does.
+
+## A-212 part C and the small items before it
+
+- `packages/shared/src/order-state.test.ts`, `permissions.test.ts`: the state
+  machine with CONFIRMED → DELIVERED, every (from, to) pair, and per role who
+  may make it (owner, manager, waiter; not the kitchen).
+- `packages/shared/src/order-flow.test.ts`, `table-state.test.ts`: no time
+  limit on the board; the single-order route still only accepts or cancels.
+- `packages/database/test/table-finished-migration.test.ts`: the migration on
+  a database with orders from before it. Accepted orders already off the
+  board are delivered (one version step each, by SYSTEM, IN_PREPARATION
+  through READY); waiting ones, ones accepted a moment ago and finished ones
+  are untouched; the days are marked for analytics; the temporary list is
+  gone; a direct CONFIRMED → DELIVERED works afterwards. The drift test
+  covers the new index.
+- `apps/api/test/table-finish.test.ts` (`POST …/tables/:tableId/finish`):
+  three guests, two accepted orders and one waiting. The accepted ones are
+  delivered, two sessions end with `table_finished` and the guest reads it,
+  the one waiting keeps its session. Also: history, audit (the waiter; each
+  session as SYSTEM), events in order, the Idempotency-Key (replay, another
+  table refused, a new key finds nothing), an older order through READY,
+  422 without a key, the kitchen 403, the platform, another venue and an
+  unknown table 404, and the single-order route refusing DELIVERED.
+- `apps/api/test/order-flow-regression.test.ts` (A-182): **changed on
+  purpose** by a new part `finished` only ("Dovršeno" delivers the order, the
+  guest is told `table_finished`, the board drops it, one history row, one
+  `order.delivered`); everything it had before is identical.
+- `apps/api/test/empty-table.test.ts`: the absolute limit (`lifetime`, the
+  cookie cleared, a new scan orders again), also with an order in play.
+- `apps/api/test/orders.test.ts`, `tables.test.ts`, `guest-sessions.test.ts`:
+  an accepted order stays on the board, blocks deleting its table and holds
+  its session however long, until it is delivered.
+- `apps/web/src/lib/board.test.ts`, `board-tables.test.ts`: one ticket per
+  table, accepted per table, "Završeno" for the business day, a table
+  accepted until "Dovršeno", "Prihvati" for a ticket (each order on its own,
+  a failure named, the others accepted).
+- `apps/web/src/lib/guest/guest.test.ts`: every reason a session ends has its
+  sentence; the guest's steps with "Dostavljeno".
+- `apps/web/e2e/a212-c.spec.ts` (Playwright project `a212`): the screenshots
+  of part C. One table on the plan in its four states (also with less
+  motion), the plan with a red and a yellow table, a ticket of three orders
+  of two guests, one order "Prihvati" could not accept (its 409 is answered
+  by the test so it stays on the ticket for the picture), "Dovršeno" with an
+  order still waiting, "Završeno", the guest signed out after the delivery
+  and the guest still waiting who sees "Dostavljeno". Also the slow opening:
+  the first scan hangs, after 8 s "Učitavanje traje dulje nego inače." and
+  "Pokušaj ponovno" opens the menu.
+- The board specs (`board.spec.ts`, `board-plan.spec.ts`,
+  `plan-journey.spec.ts`, …) accept through the table's ticket, and where they
+  waited 15 minutes for a table to clear, they now see it stay accepted and
+  press "Dovršeno".
+- The stall on "Otvaramo meni…" of part B (above) stays **OPEN**; the guest now
+  sees "Pokušaj ponovno" after 8 s instead of waiting without end.

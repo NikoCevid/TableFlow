@@ -18,7 +18,7 @@ import {
  * - the waiter's read-only plan, nothing moves there: floor-plan.spec 2;
  * - the owner has no editor in the UI: floor-plan.spec 3;
  * - glow, count, panel, accept, reject, sold out from the panel (and the guest
- *   refused), 15 minutes, off the plan, a plan published live: board-plan.spec;
+ *   refused), "Dovršeno", off the plan, a plan published live: board-plan.spec;
  * - sold out from "Ponuda", seen live by the guest: guest.spec;
  * - orders caught up after the network returns: board.spec "offline";
  * - every API refusal of the floor plan routes: apps/api/test/floor-plans.test.ts;
@@ -155,9 +155,12 @@ test('the evening: published, a guest orders on the phone, the waiter accepts on
     await expect(onPlan.locator('.tf-fp-table--accepted')).toHaveCount(1);
     await expectAccessible(page);
 
-    // Fifteen minutes later it is free again, by itself.
+    // It stays accepted however long (A-212 C), until "Dovršeno": white again.
     await page.clock.install();
     await page.clock.fastForward('16:00');
+    await expect(onPlan.locator('.tf-fp-table--accepted')).toHaveCount(1);
+    await panel.getByRole('button', { name: 'Dovršeno' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Da, dovršeno' }).click();
     await expect(onPlan.locator('.tf-fp-table--free')).toHaveCount(1);
   } finally {
     await phone.close();

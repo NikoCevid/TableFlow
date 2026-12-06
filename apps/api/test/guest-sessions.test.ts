@@ -1,6 +1,5 @@
 import { Writable } from 'node:stream';
 import { insertOrder, transitionOrder } from '@tableflow/database/testing';
-import { ACCEPTED_VISIBLE_MINUTES } from '@tableflow/shared';
 import supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.factory.ts';
@@ -617,7 +616,7 @@ describe('live sessions per code are bounded in the database (whatever the rate 
     expect(await alive(withOrder)).toBe(false);
   });
 
-  it('an accepted order holds its session only while it is on the board', async () => {
+  it('an accepted order holds its session until it is delivered ("Dovršeno", A-212 C)', async () => {
     const table = await createTable(staff, venue.venueId);
     const withOrder = await scanFrom('198.51.100.30', table.token);
     const sessionId = (
@@ -643,9 +642,25 @@ describe('live sessions per code are bounded in the database (whatever the rate 
     await scanFrom('198.51.100.30', table.token);
     expect(await alive(withOrder)).toBe(true);
 
-    // Later it no longer does, and this session is the stalest.
-    capped.clock.advanceMinutes(ACCEPTED_VISIBLE_MINUTES + 1);
+    // However long it waits (there is no 15-minute rule any more). Read in the
+    // database: asking the API would be the guest's activity.
+    const status = async () =>
+      (
+        await capped.db.owner.query<{ status: string }>(
+          'SELECT status FROM guest_sessions WHERE id = $1',
+          [sessionId],
+        )
+      ).rows[0]?.status;
+    capped.clock.advanceMinutes(60);
     await scanFrom('198.51.100.30', table.token);
+    expect(await status()).toBe('ACTIVE');
+
+    // Delivered: it no longer counts, and this session is the stalest.
+    expect(await transitionOrder(capped.db.owner, order.orderId, 'CONFIRMED', 'DELIVERED', 2)).toBe(
+      1,
+    );
+    await scanFrom('198.51.100.30', table.token);
+    expect(await status()).not.toBe('ACTIVE');
     expect(await alive(withOrder)).toBe(false);
   });
 

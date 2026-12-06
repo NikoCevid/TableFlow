@@ -1258,6 +1258,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/tables/{tableId}/finish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** "Dovršeno": every accepted order of the table becomes DELIVERED and the table's guest sessions end (a session still following a waiting order is kept). Requires Idempotency-Key (A-212 C). */
+    post: operations['TableFinishController_finish'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/events': {
     parameters: {
       query?: never;
@@ -13529,6 +13546,210 @@ export interface operations {
       };
     };
   };
+  TableFinishController_finish: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description A UUID per checkout, reused for retries of the same request. */
+        'Idempotency-Key': string;
+      };
+      path: {
+        venueId: string;
+        tableId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            tableId: string;
+            delivered: {
+              id: string;
+              number: number;
+              businessDate: string;
+              /** @enum {string} */
+              status:
+                'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+              version: number;
+              table: {
+                id: string;
+                number: string;
+                name: string | null;
+              };
+              currency: string;
+              totalGross: number;
+              guestNote: string | null;
+              /** Format: date-time */
+              notesRedactedAt: string | null;
+              /** @enum {string|null} */
+              notesRedactionReason: 'RETENTION' | 'GUEST_REQUEST' | null;
+              cancelReason: string | null;
+              /** @enum {string|null} */
+              cancelReasonCode:
+                | 'SOLD_OUT'
+                | 'NOT_SERVING_NOW'
+                | 'DUPLICATE'
+                | 'ASK_STAFF'
+                | 'OTHER'
+                | 'NOBODY_AT_TABLE'
+                | null;
+              /** Format: date-time */
+              acknowledgedAt: string | null;
+              acknowledgedBy: {
+                id: string;
+                name: string;
+              } | null;
+              /** Format: date-time */
+              escalatedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              items: {
+                id: string;
+                productId: string;
+                productName: string;
+                quantity: number;
+                unitPriceGross: number;
+                modifiersTotalGross: number;
+                lineTotalGross: number;
+                note: string | null;
+                modifiers: {
+                  modifierId: string;
+                  name: string;
+                  groupName: string | null;
+                  priceDeltaGross: number;
+                }[];
+              }[];
+              allowedTransitions: (
+                'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED'
+              )[];
+              history?: {
+                /** @enum {string|null} */
+                fromStatus:
+                  | 'PENDING'
+                  | 'CONFIRMED'
+                  | 'IN_PREPARATION'
+                  | 'READY'
+                  | 'DELIVERED'
+                  | 'CANCELLED'
+                  | null;
+                /** @enum {string} */
+                toStatus:
+                  'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+                /** @enum {string} */
+                actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
+                actor: {
+                  id: string;
+                  name: string;
+                } | null;
+                reason: string | null;
+                /** @enum {string|null} */
+                reasonCode:
+                  | 'SOLD_OUT'
+                  | 'NOT_SERVING_NOW'
+                  | 'DUPLICATE'
+                  | 'ASK_STAFF'
+                  | 'OTHER'
+                  | 'NOBODY_AT_TABLE'
+                  | null;
+                /** Format: date-time */
+                createdAt: string;
+              }[];
+            }[];
+            stillWaiting: number;
+            sessionsEnded: number;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
   EventsController_list: {
     parameters: {
       query?: {
@@ -13563,7 +13784,8 @@ export interface operations {
                 | 'order.escalated'
                 | 'floor_plan.changed'
                 | 'product.availability_changed'
-                | 'table.changed';
+                | 'table.changed'
+                | 'table.finished';
               id: string;
               version: number;
               seq: number;

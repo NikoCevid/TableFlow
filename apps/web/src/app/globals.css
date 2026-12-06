@@ -306,11 +306,42 @@
   display: grid;
   gap: var(--tf-space-3);
 }
+/* "Završeno": today's, folded away until opened (A-212 C). */
 .finished {
   margin-top: var(--tf-space-5);
 }
+.finished summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tf-touch);
+  cursor: pointer;
+}
 .finished h2 {
+  display: inline;
+  margin: 0;
   font-size: var(--tf-text-lg);
+}
+.finished summary {
+  gap: var(--tf-space-2);
+  list-style: none;
+}
+.finished summary::-webkit-details-marker {
+  display: none;
+}
+/* The arrow says it opens, and turns when it is open. */
+.finished summary svg {
+  transition: transform 0.15s;
+}
+.finished[open] summary svg {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .finished summary svg {
+    transition: none;
+  }
+}
+.finished[open] summary {
+  margin-bottom: var(--tf-space-3);
 }
 .finished ol {
   grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
@@ -587,9 +618,10 @@
 .board-away--new {
   border: 3px solid var(--tf-fp-new-edge);
   background: var(--tf-fp-new);
+  color: var(--tf-fp-new-text);
 }
 .board-away--accepted {
-  border: 2px solid var(--tf-fp-accepted-edge);
+  border: 3px solid var(--tf-fp-accepted-edge);
   background: var(--tf-fp-accepted);
 }
 .board-away[aria-pressed='true'] {
@@ -613,7 +645,8 @@
   width: 1.75rem;
   height: 1.75rem;
 }
-.board-legend .tf-fp-ring {
+.board-legend .tf-fp-table-top,
+.board-legend .tf-fp-table-number {
   animation: none;
 }
 
@@ -712,6 +745,79 @@
 }
 .order-card--compact .order-actions {
   margin-top: var(--tf-space-1);
+}
+
+/*
+ * One ticket per table (A-212 C, 9): its orders inside, one total, one
+ * "Prihvati"; red like the table on the plan. The accepted orders of a table
+ * are yellow-edged, with "Dovršeno".
+ */
+.table-ticket,
+.table-accepted {
+  display: grid;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-4);
+}
+.table-ticket {
+  border: 3px solid var(--tf-fp-new);
+}
+.table-accepted {
+  border: 3px solid var(--tf-fp-accepted-edge);
+}
+.table-ticket__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+}
+.table-ticket__head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  margin: 0;
+  font-size: var(--tf-text-lg);
+}
+.table-ticket .table-ticket__head h3 {
+  color: var(--tf-fp-new);
+}
+.table-accepted .table-ticket__head h3 {
+  color: var(--tf-fp-accepted-edge);
+}
+.table-ticket__orders {
+  display: grid;
+  gap: var(--tf-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.table-ticket__failure {
+  display: block;
+  font-weight: 700;
+}
+/* The order "Prihvati" could not accept: a mark, never the colour alone. */
+.order-card--failed,
+.order-card--compact.order-card--failed {
+  border: 3px solid var(--tf-danger);
+  background: var(--tf-danger-soft);
+}
+/* On a ticket: "Odbij" in the card's heading row, so a table's orders stay short. */
+.order-card--ticket {
+  position: relative;
+}
+.order-card--ticket .order-actions {
+  position: absolute;
+  top: var(--tf-space-2);
+  right: var(--tf-space-2);
+  margin: 0;
+}
+.order-card--ticket header {
+  min-height: var(--tf-touch);
+  padding-right: 6.5rem;
+}
+.order-card__failed {
+  margin: 0;
+  color: var(--tf-danger);
+  font-weight: 700;
 }
 
 .price {
@@ -1261,6 +1367,9 @@
 }
 .guest-journey__hero--confirmed {
   background: var(--tf-accent-soft);
+}
+.guest-journey__hero--delivered {
+  background: var(--tf-info-soft);
 }
 .guest-journey__hero--cancelled {
   background: var(--tf-danger-soft);
@@ -1941,7 +2050,7 @@ fieldset.row-actions {
   overflow: hidden;
 }
 .plan-canvas--armed {
-  outline: 3px dashed var(--tf-fp-new);
+  outline: 3px dashed var(--tf-fp-armed);
   outline-offset: -3px;
 }
 .plan-canvas__svg {

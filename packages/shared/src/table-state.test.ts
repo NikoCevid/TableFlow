@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { ACCEPTED_VISIBLE_MINUTES } from './order-flow.ts';
 import { tableStates, tablesOutsidePlans } from './table-state.ts';
 
 const now = Date.parse('2026-11-07T18:00:00.000Z');
@@ -21,14 +20,14 @@ const accepted = (table: string, minutes: number) =>
 
 describe('tableStates', () => {
   it('a table without orders on the board is not listed: it is free', () => {
-    expect(tableStates([], now).size).toBe(0);
+    expect(tableStates([]).size).toBe(0);
   });
 
   it('new orders: how many, and since when the longest one waits', () => {
-    const states = tableStates(
-      [order('t1', { createdAt: ago(1) }), order('t1', { createdAt: ago(3) })],
-      now,
-    );
+    const states = tableStates([
+      order('t1', { createdAt: ago(1) }),
+      order('t1', { createdAt: ago(3) }),
+    ]);
     expect(states.get('t1')).toEqual({
       state: 'NEW',
       newCount: 2,
@@ -42,7 +41,7 @@ describe('tableStates', () => {
       [order('t1'), accepted('t1', 1)],
       [accepted('t1', 1), order('t1')],
     ]) {
-      expect(tableStates(orders, now).get('t1')).toMatchObject({
+      expect(tableStates(orders).get('t1')).toMatchObject({
         state: 'NEW',
         newCount: 1,
         acceptedCount: 1,
@@ -50,29 +49,29 @@ describe('tableStates', () => {
     }
   });
 
-  it('an accepted order shows until its time is over', () => {
-    expect(tableStates([accepted('t1', 1)], now).get('t1')).toEqual({
+  it('an accepted order shows until it is delivered ("Dovršeno") or cancelled, however old (A-212 C)', () => {
+    expect(tableStates([accepted('t1', 1)]).get('t1')).toEqual({
       state: 'ACCEPTED',
       newCount: 0,
       acceptedCount: 1,
       oldestNewAt: null,
     });
-    expect(tableStates([accepted('t1', ACCEPTED_VISIBLE_MINUTES + 1)], now).has('t1')).toBe(false);
+    expect(tableStates([accepted('t1', 10_000)]).get('t1')?.state).toBe('ACCEPTED');
   });
 
   it('an order the venue accepted by itself is new until someone has seen it', () => {
     const unseen = order('t1', { status: 'CONFIRMED', updatedAt: ago(500), createdAt: ago(500) });
-    expect(tableStates([unseen], now).get('t1')?.state).toBe('NEW');
+    expect(tableStates([unseen]).get('t1')?.state).toBe('NEW');
   });
 
   it('a finished order leaves the table free', () => {
     for (const status of ['CANCELLED', 'DELIVERED']) {
-      expect(tableStates([order('t1', { status })], now).size).toBe(0);
+      expect(tableStates([order('t1', { status })]).size).toBe(0);
     }
   });
 
   it('keeps tables apart', () => {
-    const states = tableStates([order('t1'), accepted('t2', 1)], now);
+    const states = tableStates([order('t1'), accepted('t2', 1)]);
     expect(states.get('t1')?.state).toBe('NEW');
     expect(states.get('t2')?.state).toBe('ACCEPTED');
   });
@@ -80,7 +79,7 @@ describe('tableStates', () => {
 
 describe('tablesOutsidePlans', () => {
   it('lists the tables with an order that no published plan places', () => {
-    const states = tableStates([order('t1'), order('t2')], now);
+    const states = tableStates([order('t1'), order('t2')]);
     expect(tablesOutsidePlans(states, new Set(['t1']))).toEqual(['t2']);
     expect(tablesOutsidePlans(states, new Set(['t1', 't2']))).toEqual([]);
   });

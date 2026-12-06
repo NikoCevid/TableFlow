@@ -185,6 +185,12 @@ function Figures({
         <Stat label={ta('ordersPlaced')} value={String(data.ordersPlaced)} testId="stat-placed" />
         <Stat label={ta('ordersCancelled')} value={String(data.ordersCancelled)} />
         <Stat label={ta('ordersAccepted')} value={String(data.ordersAccepted)} />
+        {/* Delivered by "Dovršeno" (A-212 C); within the accepted, never beside them. */}
+        <Stat
+          label={ta('ordersDelivered')}
+          value={String(data.ordersDelivered)}
+          testId="stat-delivered"
+        />
         <Stat label={ta('total')} value={money(data.totalGross)} testId="stat-total" />
         <Stat
           label={ta('average')}

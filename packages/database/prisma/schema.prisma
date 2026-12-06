@@ -719,8 +719,8 @@ model Order {
   @@index([createdAt], map: "orders_unacknowledged_created_at_idx", where: raw("acknowledged_at IS NULL"))
   /// The board's list: orders nobody has dealt with yet.
   @@index([venueId, id], map: "orders_board_unattended_idx", where: raw("((status = 'PENDING'::order_status) OR (acknowledged_at IS NULL)) AND (status <> ALL (ARRAY['DELIVERED'::order_status, 'CANCELLED'::order_status]))"))
-  /// The board's list: accepted orders by their last change.
-  @@index([venueId, updatedAt], map: "orders_board_accepted_idx", where: raw("status = ANY (ARRAY['CONFIRMED'::order_status, 'IN_PREPARATION'::order_status, 'READY'::order_status])"))
+  /// The board's list: accepted orders, until "Dovršeno" or a cancellation (A-212 C).
+  @@index([venueId, id], map: "orders_board_accepted_idx", where: raw("status = ANY (ARRAY['CONFIRMED'::order_status, 'IN_PREPARATION'::order_status, 'READY'::order_status])"))
   /// The note retention scan: orders that still have a note of their own.
   @@index([createdAt], map: "orders_guest_note_created_at_idx", where: raw("guest_note IS NOT NULL"))
   @@map("orders")

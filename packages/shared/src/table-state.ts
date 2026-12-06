@@ -23,13 +23,10 @@ interface BoardOrder {
   readonly updatedAt: Date | string;
 }
 
-export function tableStates(
-  orders: Iterable<BoardOrder>,
-  now: Date | number,
-): ReadonlyMap<string, TableBoardState> {
+export function tableStates(orders: Iterable<BoardOrder>): ReadonlyMap<string, TableBoardState> {
   const states = new Map<string, TableBoardState>();
   for (const order of orders) {
-    if (!isOnBoard(order, now)) continue;
+    if (!isOnBoard(order)) continue;
     const before = states.get(order.table.id);
     const isNew = order.status === 'PENDING' || order.acknowledgedAt === null;
     const newCount = (before?.newCount ?? 0) + (isNew ? 1 : 0);

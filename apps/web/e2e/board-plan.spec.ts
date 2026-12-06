@@ -3,6 +3,8 @@ import { type Page, expect, test } from '@playwright/test';
 import { API, WEB_ORIGIN } from './env.ts';
 import {
   Guest,
+  accept,
+  acceptedOf,
   card,
   demoVenueId,
   enrolMfa,
@@ -15,12 +17,13 @@ import {
   signIn,
   staffApi,
   tableWithCode,
+  ticketOf,
 } from './support.ts';
 
 /**
  * The waiter's board by tables (A-187), on the plan the floor plan spec
  * published (this project depends on it): states, the table's panel, accepting,
- * rejecting, sold out, the 15 minutes, tables off the plan, a new plan live.
+ * rejecting, sold out, "Dovršeno" (A-212 C), tables off the plan, a new plan live.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -116,7 +119,8 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
     const second = await guestA.order(1);
     const third = await guestB.order(1);
     await tone(page, a.number, 'new');
-    await expect(onPlan(page, a.number)).toContainText('2 nove · upravo');
+    await expect(onPlan(page, a.number)).toContainText('Nova (2)');
+    await expect(onPlan(page, a.number).locator('[data-icon="bell"]')).toHaveCount(1);
     await expect(onPlan(page, a.number)).toHaveAttribute('aria-label', /2 nove narudžbe/);
     await expect(page.getByTestId('board-waiting')).toHaveText('Čeka prihvat: 3');
     await expect(page.getByRole('tab', { name: /Unutra · 3 nove/ })).toBeVisible();
@@ -127,14 +131,15 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
     await expect(panel(page).getByRole('heading', { name: `Stol ${b.number}` })).toBeVisible();
     await expect(panel(page)).toContainText('Gost plaća konobaru · narudžba nije račun');
     const stageBefore = await canvas(page).boundingBox();
-    await card(page, third.number).getByRole('button', { name: 'Prihvati' }).click();
+    await accept(page, third.number);
     // Done: a toast for a moment, for screen readers too; nothing moves for it.
     const toast = page.locator('.tf-toast-region[role="status"]');
-    await expect(toast).toContainText(`#${String(third.number)}`);
+    await expect(toast).toContainText(`Stol ${b.number}: 1 narudžba prihvaćena`);
     expect(await canvas(page).boundingBox()).toEqual(stageBefore);
     await expect(toast.locator('.tf-toast')).toHaveCount(0, { timeout: 5000 });
     await tone(page, b.number, 'accepted');
     await expect(onPlan(page, b.number).locator('.tf-fp-tick')).toHaveCount(1);
+    await expect(onPlan(page, b.number)).toContainText('Prihvaćeno');
     await expect.poll(() => guestB.status(third.id)).toBe('CONFIRMED');
     await expect(page.getByTestId('board-waiting')).toHaveText('Čeka prihvat: 2');
 
@@ -143,18 +148,20 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
     await expect(panel(page)).toHaveCount(0);
     await page.screenshot({ path: shot('5-board-plan.png') });
 
-    // A: its two orders; screenshot 6.
+    // A: its two orders on one ticket (A-212 C); screenshot 6.
     await onPlan(page, a.number).click();
     await expect(panel(page)).toContainText('2 narudžbe čekaju prihvat');
+    await expect(panel(page).getByTestId('table-ticket')).toHaveCount(1);
     await expect(panel(page).getByTestId('order-card')).toHaveCount(2);
     // The panel is the table's: no table badge on its cards, and both fit without scrolling.
     await expect(panel(page).getByTestId('order-card').first()).not.toContainText(
       `Stol ${a.number}`,
     );
+    await expect(
+      ticketOf(page, first.number).getByRole('button', { name: 'Prihvati', exact: true }),
+    ).toBeInViewport({ ratio: 1 });
     for (const order of [first, second]) {
-      await expect(
-        card(page, order.number).getByRole('button', { name: 'Prihvati' }),
-      ).toBeInViewport({
+      await expect(card(page, order.number).getByRole('button', { name: 'Odbij' })).toBeInViewport({
         ratio: 1,
       });
     }
@@ -212,7 +219,7 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
     await page.getByLabel('Artikl je upravo rasprodan.').check();
     await page.getByRole('button', { name: 'Da, odbij' }).click();
     await expect.poll(() => guestA.status(second.id)).toBe('CANCELLED');
-    await card(page, first.number).getByRole('button', { name: 'Prihvati' }).click();
+    await accept(page, first.number);
     await expect.poll(() => guestA.status(first.id)).toBe('CONFIRMED');
     await tone(page, a.number, 'accepted');
     await expect(page.getByTestId('board-waiting')).toHaveText('Čeka prihvat: 0');
@@ -249,11 +256,21 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
     await page.mouse.click(8, 790);
     await expect(offer).toBeHidden();
 
-    // After 15 minutes the accepted tables are free again, by themselves.
+    // An accepted table stays accepted however long (A-212 C: no 15 minutes)...
     await page.clock.install();
     await page.clock.fastForward('16:00');
-    await tone(page, a.number, 'free');
-    await tone(page, b.number, 'free');
+    await tone(page, a.number, 'accepted');
+    await tone(page, b.number, 'accepted');
+    // ...until "Dovršeno" for it: white again.
+    for (const [table, order] of [
+      [a, first],
+      [b, third],
+    ] as const) {
+      await onPlan(page, table.number).click();
+      await acceptedOf(page, order.number).getByRole('button', { name: 'Dovršeno' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Da, dovršeno' }).click();
+      await tone(page, table.number, 'free');
+    }
   } finally {
     await guestA.dispose();
     await guestB.dispose();
@@ -276,7 +293,7 @@ test('a table that no plan places shows in its own strip, and opens the same pan
     await expect(button).toContainText('1 nova narudžba');
     await button.click();
     await expect(panel(page)).toContainText('izvan tlocrta');
-    await card(page, placedOrder.number).getByRole('button', { name: 'Prihvati' }).click();
+    await accept(page, placedOrder.number);
     await expect.poll(() => guest.status(placedOrder.id)).toBe('CONFIRMED');
     await expect(strip).toContainText('prihvaćeno');
   } finally {

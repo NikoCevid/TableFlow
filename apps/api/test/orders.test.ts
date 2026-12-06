@@ -1,5 +1,5 @@
 import { transitionOrder } from '@tableflow/database/testing';
-import { ACCEPTED_VISIBLE_MINUTES, uuidv7 } from '@tableflow/shared';
+import { uuidv7 } from '@tableflow/shared';
 import { CANCEL_REASON_CODES } from '@tableflow/types';
 import type supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -218,7 +218,7 @@ describe('reading orders', () => {
     }
   });
 
-  it('the board: everything nobody has dealt with, and what was accepted a moment ago', async () => {
+  it('the board: everything nobody has dealt with, and every accepted order until "Dovršeno" (A-212 C)', async () => {
     const s = await scene();
     const board = async (query = '') => {
       const response = await s.waiter.get(
@@ -244,20 +244,21 @@ describe('reading orders', () => {
     expect(second.items.map((o) => o.id)).toEqual([accepted]);
     expect(second.nextCursor).toBeNull();
 
-    // The time is over: the accepted order leaves, the waiting one never does,
-    // and an order accepted by the venue itself stays until someone has seen it.
+    // No time limit any more: hours later the accepted order is still there,
+    // as is one the venue accepted by itself (seen or not).
     const unseen = await s.order();
     expect(await transitionOrder(t.db.owner, unseen, 'PENDING', 'CONFIRMED', 0)).toBe(1);
-    t.clock.advanceMinutes(ACCEPTED_VISIBLE_MINUTES + 1);
-    expect(await ids()).toEqual([unseen, waiting]);
-    // A change is a new moment: seeing it starts its time.
+    t.clock.advanceMinutes(240);
+    expect(await ids()).toEqual([unseen, waiting, accepted]);
     await s.waiter
       .post(`${s.path(unseen)}/acknowledge`)
       .set(browser)
       .set('If-Match', '"1"');
-    t.clock.advanceMinutes(ACCEPTED_VISIBLE_MINUTES + 1);
-    expect(await ids()).toEqual([waiting]);
-    // Still visible in the normal list.
+    t.clock.advanceMinutes(240);
+    expect(await ids()).toEqual([unseen, waiting, accepted]);
+    // Delivered ("Dovršeno"): it leaves the board, and stays in the normal list.
+    expect(await transitionOrder(t.db.owner, accepted, 'CONFIRMED', 'DELIVERED', 1)).toBe(1);
+    expect(await ids()).toEqual([unseen, waiting]);
     const all = await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders`);
     expect((all.body.items as { id: string }[]).map((o) => o.id)).toContain(accepted);
 

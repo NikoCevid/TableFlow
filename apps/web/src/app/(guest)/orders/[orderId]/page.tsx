@@ -62,7 +62,12 @@ function OrderView() {
   );
 }
 
-const PILL_TONE = { PENDING: 'warning', CONFIRMED: 'accent', CANCELLED: 'danger' } as const;
+const PILL_TONE = {
+  PENDING: 'warning',
+  CONFIRMED: 'accent',
+  DELIVERED: 'info',
+  CANCELLED: 'danger',
+} as const;
 
 function StatusPill({ order }: { readonly order: GuestOrder }) {
   const t = useTranslations('guest.orders');
@@ -189,20 +194,33 @@ function OrderJourney({
             </span>
           </li>
         ) : (
-          <li
-            data-state={status === 'CONFIRMED' ? 'done' : 'waiting'}
-            aria-current={status === 'CONFIRMED' ? 'step' : undefined}
-          >
-            <span className="guest-timeline__dot" aria-hidden="true">
-              <Icon name={status === 'CONFIRMED' ? 'check' : 'clock'} size={16} />
-            </span>
-            <span>
-              <strong>{t('stepAccepted')}</strong>
-              <span className="muted">
-                {status === 'CONFIRMED' ? t('stepAcceptedBody') : t('stepWaiting')}
+          <>
+            <li
+              data-state={status === 'PENDING' ? 'waiting' : 'done'}
+              aria-current={status === 'CONFIRMED' ? 'step' : undefined}
+            >
+              <span className="guest-timeline__dot" aria-hidden="true">
+                <Icon name={status === 'PENDING' ? 'clock' : 'check'} size={16} />
               </span>
-            </span>
-          </li>
+              <span>
+                <strong>{t('stepAccepted')}</strong>
+                <span className="muted">
+                  {status === 'PENDING' ? t('stepWaiting') : t('stepAcceptedBody')}
+                </span>
+              </span>
+            </li>
+            {status === 'DELIVERED' ? (
+              <li data-state="done" aria-current="step">
+                <span className="guest-timeline__dot" aria-hidden="true">
+                  <Icon name="check" size={16} />
+                </span>
+                <span>
+                  <strong>{t('stepDelivered')}</strong>
+                  <span className="muted">{t('stepDeliveredBody')}</span>
+                </span>
+              </li>
+            ) : null}
+          </>
         )}
       </ol>
       <CancelReason order={order} />

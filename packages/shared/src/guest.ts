@@ -45,9 +45,18 @@ export const GUEST_SESSION_TOUCH_INTERVAL_SECONDS = 60;
  * Why a guest session was ended, as the guest is told it (A-212 D). `idle`:
  * no activity for the venue's idle limit (decided on each request, never
  * stored); `nobody_at_table`: staff rejected an order of the session with
- * "Nema nikoga za stolom" (stored on the session, mirrored by a CHECK).
+ * "Nema nikoga za stolom" (stored on the session, mirrored by a CHECK);
+ * `lifetime`: the venue's session lifetime is over (`guest_session_ttl_minutes`,
+ * 3 hours by default, decided from `expires_at`, never stored);
+ * `table_finished`: a waiter pressed "Dovršeno" for the table (A-212 C; stored,
+ * mirrored by the CHECK).
  */
-export const GUEST_SESSION_END_REASONS = ['idle', 'nobody_at_table'] as const;
+export const GUEST_SESSION_END_REASONS = [
+  'idle',
+  'nobody_at_table',
+  'lifetime',
+  'table_finished',
+] as const;
 export type GuestSessionEndReason = (typeof GUEST_SESSION_END_REASONS)[number];
 
 /** The URL a QR code encodes. `webOrigin` has no trailing slash (validated by config). */

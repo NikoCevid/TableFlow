@@ -94,20 +94,19 @@ export class GuestSessionService {
     if (row.ended_reason !== null) {
       return { ok: false, problem: 'expired', reason: row.ended_reason };
     }
-    const alive =
+    const usable =
       row.session_status === 'ACTIVE' &&
-      now < row.expires_at &&
       isQrCodeUsable(row.qr_status, row.qr_grace_until, now) &&
       row.table_active &&
       !row.table_deleted &&
       row.venue_status === 'ACTIVE';
-    if (!alive) return { ok: false, problem: 'expired' };
+    if (!usable) return { ok: false, problem: 'expired' };
+    // The venue's lifetime (3 hours by default) ends it whatever the guest
+    // does, an order in play included; the guest is told so.
+    if (now >= row.expires_at) return { ok: false, problem: 'expired', reason: 'lifetime' };
 
     const idleMs = now.getTime() - row.last_seen_at.getTime();
-    if (
-      idleMs >= row.guest_session_idle_minutes * 60_000 &&
-      !(await this.hasOrderInPlay(row, now))
-    ) {
+    if (idleMs >= row.guest_session_idle_minutes * 60_000 && !(await this.hasOrderInPlay(row))) {
       return { ok: false, problem: 'expired', reason: 'idle' };
     }
 
@@ -138,13 +137,13 @@ export class GuestSessionService {
    * following it, so the session is not idle (the same rule that keeps it
    * when a code makes room, `makeRoom`).
    */
-  private async hasOrderInPlay(
-    row: { readonly guest_session_id: string; readonly venue_id: string },
-    now: Date,
-  ): Promise<boolean> {
+  private async hasOrderInPlay(row: {
+    readonly guest_session_id: string;
+    readonly venue_id: string;
+  }): Promise<boolean> {
     const order = await this.db.run({ venueId: row.venue_id }, (tx) =>
       tx.order.findFirst({
-        where: { venueId: row.venue_id, guestSessionId: row.guest_session_id, ...stillInPlay(now) },
+        where: { venueId: row.venue_id, guestSessionId: row.guest_session_id, ...stillInPlay() },
         select: { id: true },
       }),
     );
@@ -308,7 +307,7 @@ export class GuestSessionService {
         id: true,
         ipHash: true,
         orders: {
-          where: stillInPlay(now),
+          where: stillInPlay(),
           select: { id: true },
           take: 1,
         },

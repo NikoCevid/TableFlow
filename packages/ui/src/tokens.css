@@ -1071,21 +1071,25 @@ img.tf-product-image--wide {
   --tf-fp-shadow: rgb(43 39 34 / 0.12);
   --tf-fp-label: #6b6458;
   --tf-fp-table: #ffffff;
-  --tf-fp-table-edge: #7d7566;
+  --tf-fp-table-edge: #6b6257;
   --tf-fp-table-text: #2b2722;
   --tf-fp-chair: #d3cbbc;
-  --tf-fp-new: #f9d88f;
-  --tf-fp-new-edge: #a86512;
-  --tf-fp-new-chair: #d9a441;
-  --tf-fp-new-text: #2b2722;
-  --tf-fp-new-ring: #c77f12;
-  --tf-fp-new-pill: #8a5a12;
+  /* A-212 C (C-table-states.png): red and flashing, yellow, white. */
+  --tf-fp-new: #c62828;
+  --tf-fp-new-edge: #8e1b1b;
+  --tf-fp-new-chair: #e8a0a0;
+  --tf-fp-new-text: #ffffff;
+  --tf-fp-new-light: #fde4e4;
+  --tf-fp-new-light-text: #8e1b1b;
+  --tf-fp-new-double: #2b2722;
+  --tf-fp-new-pill: #c62828;
   --tf-fp-new-pill-text: #ffffff;
-  --tf-fp-accepted: #dcebdd;
-  --tf-fp-accepted-edge: #315c45;
-  --tf-fp-accepted-chair: #9db8a3;
-  --tf-fp-accepted-text: #1e3f2f;
-  --tf-fp-tick: #315c45;
+  --tf-fp-accepted: #f5b800;
+  --tf-fp-accepted-edge: #8a6100;
+  --tf-fp-accepted-chair: #e0c25a;
+  --tf-fp-accepted-text: #2b2722;
+  --tf-fp-tick: #8a6100;
+  --tf-fp-armed: #f9d88f;
   --tf-fp-tick-mark: #ffffff;
   --tf-fp-select: #2f6fb0;
   --tf-fp-handle: #ffffff;
@@ -1227,21 +1231,31 @@ img.tf-product-image--wide {
   font-family: var(--tf-font);
   font-weight: 700;
 }
+/* A new order (A-212 C): red, flashing to light red every second. */
 .tf-fp-table--new .tf-fp-table-top {
   fill: var(--tf-fp-new);
   stroke: var(--tf-fp-new-edge);
-  stroke-width: 5;
+  stroke-width: 4;
+  animation: tf-fp-flash 2s steps(1, end) infinite;
+}
+.tf-fp-inner {
+  display: none;
 }
 .tf-fp-table--new .tf-fp-chair {
   fill: var(--tf-fp-new-chair);
 }
 .tf-fp-table--new .tf-fp-table-number {
   fill: var(--tf-fp-new-text);
+  animation: tf-fp-flash-text 2s steps(1, end) infinite;
 }
 .tf-fp-table--accepted .tf-fp-table-top {
   fill: var(--tf-fp-accepted);
   stroke: var(--tf-fp-accepted-edge);
   stroke-width: 3;
+}
+.tf-fp-table--accepted .tf-fp-pill {
+  stroke: var(--tf-fp-accepted-edge);
+  stroke-width: 2.5;
 }
 .tf-fp-table--accepted .tf-fp-chair {
   fill: var(--tf-fp-accepted-chair);
@@ -1279,6 +1293,22 @@ img.tf-product-image--wide {
 .tf-fp-table--new .tf-fp-pill-text {
   fill: var(--tf-fp-new-pill-text);
 }
+.tf-fp-pill-icon {
+  fill: var(--tf-fp-pill-text);
+}
+.tf-fp-table--new .tf-fp-pill-icon {
+  fill: var(--tf-fp-new-pill-text);
+}
+.tf-fp-pill-icon .tf-fp-pill-icon-line {
+  fill: none;
+  stroke: var(--tf-fp-pill-text);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tf-fp-table--new .tf-fp-pill-icon .tf-fp-pill-icon-line {
+  stroke: var(--tf-fp-new-pill-text);
+}
 .tf-fp-clock-face {
   fill: var(--tf-fp-pill);
   stroke: var(--tf-fp-pending);
@@ -1301,26 +1331,45 @@ img.tf-product-image--wide {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* A new order: a ring that pulses, and stays still for less motion. */
-.tf-fp-ring {
-  fill: var(--tf-fp-new);
-  fill-opacity: 0.35;
-  stroke: var(--tf-fp-new-ring);
-  stroke-width: 5;
-  animation: tf-fp-pulse 1.4s ease-in-out infinite;
-}
-/* Light only, never size: the table stays where a finger expects it. */
-@keyframes tf-fp-pulse {
+/*
+ * A new order flashes: red for a second, light red with a red edge for a
+ * second (A-212 C). Colour only, never size: the table stays where a finger
+ * expects it. Once a second is far below the rate that can harm (WCAG 2.3.1).
+ */
+@keyframes tf-fp-flash {
   0%,
   100% {
-    opacity: 1;
+    fill: var(--tf-fp-new);
+    stroke: var(--tf-fp-new-edge);
   }
   50% {
-    opacity: 0.3;
+    fill: var(--tf-fp-new-light);
+    stroke: var(--tf-fp-new);
   }
 }
+@keyframes tf-fp-flash-text {
+  0%,
+  100% {
+    fill: var(--tf-fp-new-text);
+  }
+  50% {
+    fill: var(--tf-fp-new-light-text);
+  }
+}
+/* Less motion: still red, with a thick double border (dark outside, white inside). */
 @media (prefers-reduced-motion: reduce) {
-  .tf-fp-ring {
+  .tf-fp-table--new .tf-fp-table-top,
+  .tf-fp-table--new .tf-fp-table-number {
     animation: none;
+  }
+  .tf-fp-table--new .tf-fp-table-top {
+    stroke: var(--tf-fp-new-double);
+    stroke-width: 7;
+  }
+  .tf-fp-table--new .tf-fp-inner {
+    display: inline;
+    fill: none;
+    stroke: var(--tf-fp-new-text);
+    stroke-width: 3;
   }
 }

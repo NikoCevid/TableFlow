@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { GUEST_ROUTES } from '../../../components/guest/guest-shell.tsx';
+import { Opening } from '../../../components/guest/opening.tsx';
 import { api, call } from '../../../lib/api.ts';
 import { retryWhileBusy } from '../../../lib/guest/busy-retry.ts';
 import { otherTable } from '../../../lib/guest/order-problems.ts';
@@ -37,9 +38,11 @@ export default function QrLandingPage() {
   const params = useParams<{ token: string }>();
   const token = useRef<string>(params.token);
   const started = useRef(false);
+  /** The server seated this browser: only the way to the menu is left. */
+  const seated = useRef(false);
   const [phase, setPhase] = useState<Phase>({ kind: 'working' });
 
-  const start = async (switchTable: boolean) => {
+  const start = async (switchTable: boolean, wholePage = false) => {
     setPhase({ kind: 'working' });
     try {
       await retryWhileBusy(() =>
@@ -49,7 +52,9 @@ export default function QrLandingPage() {
           }),
         ),
       );
-      router.replace(GUEST_ROUTES.menu);
+      seated.current = true;
+      if (wholePage) window.location.replace(GUEST_ROUTES.menu);
+      else router.replace(GUEST_ROUTES.menu);
     } catch (error) {
       const tables = otherTable(error);
       setPhase(tables === null ? { kind: 'failed', error } : { kind: 'choose', ...tables });
@@ -70,7 +75,16 @@ export default function QrLandingPage() {
 
   return (
     <main id="content" className="guest-main guest-empty tf-stack">
-      {phase.kind === 'working' ? <p role="status">{t('opening')}</p> : null}
+      {phase.kind === 'working' ? (
+        <Opening
+          onRetry={() => {
+            // Seated already: the menu opens as a whole page. Not yet: the
+            // same code again (scanning one's own table again only continues).
+            if (seated.current) window.location.replace(GUEST_ROUTES.menu);
+            else void start(false, true);
+          }}
+        />
+      ) : null}
       {phase.kind === 'choose' ? (
         <section className="tf-card tf-stack" aria-labelledby="switch-title">
           <h1 id="switch-title">{t('switchTitle')}</h1>

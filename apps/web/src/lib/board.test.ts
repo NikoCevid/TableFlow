@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_BOARD,
-  FINISHED_SHOWN,
+  acceptTicket,
   alarmingOrders,
   arrivals,
   boardReducer,
@@ -11,6 +11,7 @@ import {
   isCurrent,
   isUnattended,
   minutesSince,
+  ticketStep,
 } from './board.ts';
 import { order } from './testing/orders.ts';
 
@@ -82,48 +83,103 @@ describe('boardReducer', () => {
 });
 
 describe('columns', () => {
-  const now = Date.parse('2026-10-10T19:00:00.000Z');
+  const T = (n: number) => `0192f000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+  const table = (n: number) => ({ id: T(n), number: String(n), name: null });
 
-  it('waiting and accepted orders, oldest first; finished newest first and capped', () => {
-    const late = order({ createdAt: '2026-10-10T18:05:00.000Z' });
-    const early = order({ createdAt: '2026-10-10T18:01:00.000Z' });
+  it('one ticket per table for what nobody has dealt with; accepted per table; oldest first', () => {
+    const late = order({ table: table(1), createdAt: '2026-10-10T18:05:00.000Z' });
+    const early = order({ table: table(1), createdAt: '2026-10-10T18:01:00.000Z' });
+    const other = order({ table: table(2), createdAt: '2026-10-10T18:03:00.000Z' });
+    // Accepted by the venue itself and not seen yet: on the ticket too.
+    const unseen = order({
+      table: table(2),
+      status: 'CONFIRMED',
+      version: 1,
+      createdAt: '2026-10-10T18:04:00.000Z',
+    });
     // An older order further along is simply accepted here.
     const ready = order({
+      table: table(3),
       status: 'READY',
       version: 3,
       acknowledgedAt: '2026-10-10T18:50:00.000Z',
       updatedAt: '2026-10-10T18:50:00.000Z',
     });
-    const finished = Array.from({ length: FINISHED_SHOWN + 5 }, (_, n) =>
+    const state = boardReducer(EMPTY_BOARD, {
+      type: 'replace',
+      orders: [late, other, ready, early, unseen],
+    });
+    const view = columns(state, '2026-10-10');
+    expect(view.tickets.map((group) => [group.number, group.orders.map((o) => o.id)])).toEqual([
+      ['1', [early.id, late.id]],
+      ['2', [other.id, unseen.id]],
+    ]);
+    expect(view.accepted.map((group) => [group.number, group.orders])).toEqual([['3', [ready]]]);
+    expect(view.pendingCount).toBe(3);
+    expect(view.acceptedCount).toBe(1);
+  });
+
+  it('an accepted order stays however old: there is no time limit any more (A-212 C)', () => {
+    const accepted = order({
+      status: 'CONFIRMED',
+      version: 1,
+      acknowledgedAt: '2026-10-01T18:00:00.000Z',
+      updatedAt: '2026-10-01T18:00:00.000Z',
+    });
+    const state = boardReducer(EMPTY_BOARD, { type: 'replace', orders: [accepted] });
+    expect(columns(state, '2026-10-10').accepted.flatMap((group) => group.orders)).toEqual([
+      accepted,
+    ]);
+  });
+
+  it('"Završeno" is today: every delivered and cancelled order, newest change first, all of them', () => {
+    const finished = Array.from({ length: 30 }, (_, n) =>
       order({
         status: n % 2 === 0 ? 'DELIVERED' : 'CANCELLED',
         updatedAt: new Date(Date.UTC(2026, 9, 10, 18, n)).toISOString(),
       }),
     );
+    const yesterday = order({ status: 'DELIVERED', businessDate: '2026-10-09' });
     const state = boardReducer(EMPTY_BOARD, {
       type: 'replace',
-      orders: [late, early, ready, ...finished],
+      orders: [...finished, yesterday],
     });
-    const view = columns(state, now);
-    expect(view.active.PENDING.map((o) => o.id)).toEqual([early.id, late.id]);
-    expect(view.active.CONFIRMED).toEqual([ready]);
-    expect(view.finished).toHaveLength(FINISHED_SHOWN);
+    const view = columns(state, '2026-10-10');
+    expect(view.finished).toHaveLength(30);
     expect(view.finished[0]?.updatedAt).toBe(finished.at(-1)?.updatedAt);
+    expect(view.finished).not.toContain(yesterday);
+    // Before the venue's day is known: whatever the board has.
+    expect(columns(state, null).finished).toHaveLength(31);
+    expect(view.tickets).toEqual([]);
+  });
+});
+
+describe('"Prihvati" on a ticket (A-212 C, 9)', () => {
+  it('accepts a waiting order, marks as seen one the venue accepted, skips what it may not', () => {
+    expect(ticketStep(order())).toBe('accept');
+    expect(ticketStep(order({ allowedTransitions: ['CANCELLED'] }))).toBeNull();
+    expect(ticketStep(order({ status: 'CONFIRMED', version: 1 }))).toBe('acknowledge');
+    expect(
+      ticketStep(order({ status: 'CONFIRMED', acknowledgedAt: '2026-10-10T18:01:00.000Z' })),
+    ).toBeNull();
   });
 
-  it('an accepted order leaves by itself when its time is over; a waiting one never does', () => {
-    const accepted = order({
-      status: 'CONFIRMED',
-      version: 1,
-      acknowledgedAt: '2026-10-10T18:00:00.000Z',
-      updatedAt: '2026-10-10T18:00:00.000Z',
+  it('each order on its own; one that fails is named, the others stay accepted', async () => {
+    const first = order();
+    const failing = order();
+    const unseen = order({ status: 'CONFIRMED', version: 1 });
+    const done: string[] = [];
+    const conflict = new Error('VERSION_CONFLICT');
+    const failures = await acceptTicket([first, failing, unseen], (o, kind) => {
+      if (o === failing) return Promise.reject(conflict);
+      done.push(`${String(o.number)}:${kind}`);
+      return Promise.resolve();
     });
-    const waiting = order({ createdAt: '2026-10-10T18:00:00.000Z' });
-    const state = boardReducer(EMPTY_BOARD, { type: 'replace', orders: [accepted, waiting] });
-    const at = (time: string) => columns(state, Date.parse(time)).active;
-    expect(at('2026-10-10T18:15:00.000Z').CONFIRMED).toEqual([accepted]);
-    expect(at('2026-10-10T18:15:00.001Z').CONFIRMED).toEqual([]);
-    expect(at('2026-10-11T18:00:00.000Z').PENDING).toEqual([waiting]);
+    expect(done).toEqual([
+      `${String(first.number)}:accept`,
+      `${String(unseen.number)}:acknowledge`,
+    ]);
+    expect(failures).toEqual([{ orderId: failing.id, number: failing.number, error: conflict }]);
   });
 });
 

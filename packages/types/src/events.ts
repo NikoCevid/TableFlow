@@ -24,6 +24,11 @@ export const DOMAIN_EVENT_TYPES = [
    * panel reads it again (A-212 B). Staff only.
    */
   'table.changed',
+  /**
+   * "Dovršeno" for a table (A-212 C): its accepted orders were delivered (each
+   * with its own `order.delivered`) and its guest sessions ended. Staff only.
+   */
+  'table.finished',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 

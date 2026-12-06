@@ -99,8 +99,9 @@ export const listOrdersQuerySchema = cursorPaginationSchema
       .transform((value) => value === 'true')
       .optional(),
     /**
-     * The waiters' board: orders nobody has dealt with, however old, and those
-     * accepted in the last ACCEPTED_VISIBLE_MINUTES. Only with limit and cursor.
+     * The waiters' board: orders nobody has dealt with, however old, and every
+     * accepted order not yet delivered or cancelled (A-212 C). Only with limit
+     * and cursor.
      */
     board: z
       .enum(['true'])

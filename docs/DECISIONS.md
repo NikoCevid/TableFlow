@@ -3838,6 +3838,92 @@ false`, set when the order is created and never changed (trigger, like
     - **An editor open at the same time** gets a 409 on its next autosave
       (the plan's version changed) and reloads, so it never overwrites the new
       table.
+  - **Approval of part C and small items** (2026-12-06, the product owner):
+    D and B approved. Before C, in the same push as C:
+    - the final `pnpm check` and e2e run on the exact commit that is pushed,
+      again after any change (docs/TESTING.md, "When to push");
+    - the guest session's absolute limit is confirmed, with its own reason;
+    - a slow opening of the menu says so and offers "Pokušaj ponovno";
+    - then part C as drafted, with the sketch `C-table-states.png`.
+  - **The small items, built:**
+    - **The absolute limit was already there** (A-112: the venue's
+      `guest_session_ttl_minutes`, 180 by default, in the venue's settings),
+      next to the 30 minutes without activity of part D. What was missing was
+      the guest being told: the 401's `details.reason` is now `lifetime`, and
+      the guest reads "Sesija je istekla jer je otvorena najdulje koliko lokal
+      dopušta. Skenirajte QR kod na stolu ponovno." An order still in play
+      does not stretch it (it keeps a session only within the lifetime).
+    - **A slow opening:** after 8 s of "Otvaramo meni…" the guest reads
+      "Učitavanje traje dulje nego inače." and gets "Pokušaj ponovno". It
+      repeats only what is safe: the same table's scan (a second scan of the
+      same code seats the same guest), or a read. On the menu, the basket and
+      the guest's frame the same. The one stall seen in the D+B run stays
+      OPEN in docs/TESTING.md.
+  - **Part C, built** (2026-12-06), as drafted, with these details decided
+    while building:
+    - **The state machine:** CONFIRMED → DELIVERED, in
+      `packages/shared/src/order-state.ts` and in
+      `tf_order_transition_allowed` (migration
+      `20261206120000_table_finished`); the test of every (from, to) pair
+      covers both. Only a pair is added, so every history row stays valid.
+      An order in preparation or ready (older ones) is delivered through
+      READY, as the kitchen would.
+    - **"Dovršeno" is a route of its own:**
+      `POST /venues/:venueId/tables/:tableId/finish` with an Idempotency-Key
+      (`order.transition`; owner, manager, waiter). The transition route
+      still only accepts or cancels: one order cannot be delivered alone.
+      One transaction:
+      - every accepted order of the table goes to DELIVERED, each its own
+        version step and history row (the waiter);
+      - every active guest session of the table ends (`REVOKED`, reason
+        `table_finished`, audited as SYSTEM with `caused_by`), except a
+        session with an order still waiting to be accepted;
+      - audited as `table.finished` (the waiter);
+      - events: `order.delivered` per order (to the guest too), then a
+        staff-only `table.finished`.
+      - The answer: `{ tableId, delivered, stillWaiting, sessionsEnded }`.
+        The same key again answers the same and changes nothing; with
+        nothing to deliver it answers an empty list.
+    - **The 15-minute rule of A-182 is gone.** An accepted order stays on the
+      board until "Dovršeno" or a cancellation; the board's index of accepted
+      orders has no time in it. "In play" (which guest sessions are kept,
+      when a table may be deleted) is "not delivered and not cancelled".
+    - **Old accepted orders:** the migration delivers those the 15-minute
+      rule had already taken off the board (last change older than 15
+      minutes), as SYSTEM with a history row each, so they do not come back
+      to a board without a time limit. The days are marked for analytics.
+    - **The board:**
+      - one ticket per table for what nobody has dealt with (the orders of
+        all its guests, each order's lines and notes under its number, one
+        total, one "Prihvati"); "Prihvati" sends one transition per order
+        (its own version), one after the other. One that fails is marked on
+        its card ("Nije prihvaćena" and the reason), named on the ticket and
+        in the message; the others stay accepted, nothing is undone.
+        Rejecting stays per order. For an order the venue accepted itself
+        (AUTO) the ticket's button is "Vidio/la sam".
+      - per table, its accepted orders with "Dovršeno"; the dialog says how
+        many orders it delivers, and "Na stolu je još N neprihvaćena
+        narudžba; ona ostaje" when one waits.
+      - "Završeno" is the venue's business day (today's delivered and
+        cancelled orders, all of them), folded until opened.
+    - **The look of a table** as in the sketch: white (border `#6b6257`);
+      red `#c62828` flashing to light red once a second, with a bell and
+      "Nova (n)" (past the alarm threshold an alarm clock and "Čeka N min");
+      yellow `#f5b800` with a 3 px border `#8a6100`, a tick and "Prihvaćeno";
+      white again after "Dovršeno". With less motion the red table does not
+      flash and gets a thick double border. The pulsing ring of A-187 is
+      gone. The floor plan editor's colours are unchanged.
+    - **The guest:** an order delivered reads "Narudžba je dostavljena" with
+      the step "Dostavljeno". A guest signed out by "Dovršeno" reads "Vaša je
+      narudžba dostavljena. Hvala i dobar tek! Za novu narudžbu skenirajte QR
+      kod na stolu ponovno."
+    - **Analytics** (the proposal of the draft): "realised" stays "accepted"
+      (A-181), so no figure changes meaning; the analytics page also shows
+      "Od toga dostavljene („Dovršeno”)". The time from acceptance to
+      "Dovršeno" can be reported later from the status history.
+    - **The regression of A-182** (`order-flow-regression.test.ts`) changed on
+      purpose only by a new part, `finished` ("Dovršeno" for the table);
+      everything it had before is identical.
 
 ### Configuration
 

@@ -3,7 +3,7 @@ import { type Browser, type Page, devices, expect, test } from '@playwright/test
 import { API, WEB_ORIGIN } from './env.ts';
 import {
   Guest,
-  card,
+  accept,
   demoVenueId,
   enrolMfa,
   extraUser,
@@ -193,7 +193,7 @@ test('board', async ({ browser }) => {
     const toAccept = await guestB.order(1);
     await expect(table(page, fresh.number).locator('.tf-fp-table--new')).toHaveCount(1);
     await table(page, accepted.number).click();
-    await card(page, toAccept.number).getByRole('button', { name: 'Prihvati' }).click();
+    await accept(page, toAccept.number);
     await expect(table(page, accepted.number).locator('.tf-fp-table--accepted')).toHaveCount(1);
     // The "done" toast goes by itself; not in the pictures.
     await expect(page.locator('.tf-toast')).toHaveCount(0, { timeout: 5000 });

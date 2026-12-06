@@ -146,6 +146,26 @@ export const alert = (page: Page) => page.locator('.tf-alert[role="alert"]');
 export const card = (page: Page, number: number) =>
   page.locator(`[data-testid="order-card"][data-order-number="${String(number)}"]`);
 
+/** The ticket of order #n's table (A-212 C): one per table, with one "Prihvati" for all of it. */
+export const ticketOf = (page: Page, number: number) =>
+  page.getByTestId('table-ticket').filter({ has: card(page, number) });
+
+/** A table's accepted orders, with "Dovršeno" (A-212 C). */
+export const acceptedOf = (page: Page, number: number) =>
+  page.getByTestId('table-accepted').filter({ has: card(page, number) });
+
+/** "Prihvati" on the ticket that holds order #n. */
+export const accept = (page: Page, number: number) =>
+  ticketOf(page, number).getByRole('button', { name: 'Prihvati', exact: true }).click();
+
+/** The status of an order in the database (a guest signed out by "Dovršeno" cannot read it). */
+export async function orderStatus(orderId: string): Promise<string | undefined> {
+  const rows = await query<{ status: string }>('SELECT status FROM orders WHERE id = $1', [
+    orderId,
+  ]);
+  return rows[0]?.status;
+}
+
 /** The board column a card is in. */
 export const column = (page: Page, name: string) => page.locator(`[data-column="${name}"]`);
 

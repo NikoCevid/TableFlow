@@ -215,6 +215,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /venues/:venueId/orders/:orderId/transitions": "permission(order.transition) limits[orderWritePerUser/user]",
           "POST /venues/:venueId/products": "permission(menu.write) limits[menuWritePerUser/user]",
           "POST /venues/:venueId/tables": "permission(table.write) limits[qrGeneratePerUser/user]",
+          "POST /venues/:venueId/tables/:tableId/finish": "permission(order.transition) limits[orderWritePerUser/user]",
           "POST /venues/:venueId/tables/:tableId/qr/rotate": "permission(qr.manage) limits[qrGeneratePerUser/user]",
           "POST /venues/:venueId/tables/batch": "permission(table.write) limits[qrGeneratePerUser/user]",
           "PUT /platform/catalog/images/:imageId/content": "platform_admin limits[catalogWritePerUser/user]",

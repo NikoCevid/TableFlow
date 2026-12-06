@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { type Page, expect, test } from '@playwright/test';
 import { WEB_ORIGIN } from './env.ts';
 import {
+  accept,
   alert,
   card,
   column,
@@ -97,7 +98,7 @@ test.describe('guest', () => {
       await openBoardAsWaiter(staff);
       const order = card(staff, number);
       await expect(column(staff, 'PENDING').locator(order)).toContainText('Bez šećera');
-      await order.getByRole('button', { name: 'Prihvati' }).click();
+      await accept(staff, number);
       // No reload on the guest's phone.
       await expect(status).toHaveText('Narudžba je prihvaćena');
     } finally {

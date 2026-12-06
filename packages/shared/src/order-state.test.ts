@@ -23,6 +23,7 @@ describe('order state machine', () => {
         "CANCELLED": [],
         "CONFIRMED": [
           "IN_PREPARATION",
+          "DELIVERED",
           "CANCELLED",
         ],
         "DELIVERED": [],

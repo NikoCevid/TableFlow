@@ -39,8 +39,10 @@ export interface PlanTable {
   readonly pending?: boolean;
   /** Its state on the board. */
   readonly tone?: 'free' | 'new' | 'accepted';
-  /** A short text above it ("čeka objavu", "2 nove · 3 min"). */
+  /** A short text above it ("čeka objavu", "Nova (2)", "Prihvaćeno"). */
   readonly badge?: string;
+  /** An icon before the badge's text: a bell for a new order, an alarm past the threshold. */
+  readonly badgeIcon?: 'bell' | 'alarm';
   /** Accepted: a tick, not only a colour. */
   readonly mark?: 'check';
   /** Waiting for the publication: what its clock mark says on hover. */
@@ -465,6 +467,7 @@ export function PlanCanvas({
                           number: table?.number ?? '?',
                           tone: table?.pending === true ? 'pending' : (table?.tone ?? 'free'),
                           ...(table?.badge === undefined ? {} : { badge: table.badge }),
+                          ...(table?.badgeIcon === undefined ? {} : { badgeIcon: table.badgeIcon }),
                           ...(table?.pending === true
                             ? {
                                 mark: 'pending' as const,

@@ -1,14 +1,18 @@
 import type { OrderStatus } from '../api.ts';
 
 /** The steps a guest sees, in order. CANCELLED is shown on its own. */
-export const GUEST_STEPS = ['PENDING', 'CONFIRMED'] as const;
+export const GUEST_STEPS = ['PENDING', 'CONFIRMED', 'DELIVERED'] as const;
+
+export type GuestStatus = (typeof GUEST_STEPS)[number] | 'CANCELLED';
 
 /**
- * What the guest is told: sent, accepted or cancelled. An older order further
- * along (in preparation, ready, delivered) is simply accepted.
+ * What the guest is told: sent, accepted, delivered ("Dovršeno", A-212 C) or
+ * cancelled. An older order in preparation or ready is simply accepted.
  */
-export function guestStatus(status: OrderStatus): 'PENDING' | 'CONFIRMED' | 'CANCELLED' {
-  return status === 'PENDING' || status === 'CANCELLED' ? status : 'CONFIRMED';
+export function guestStatus(status: OrderStatus): GuestStatus {
+  return status === 'PENDING' || status === 'CANCELLED' || status === 'DELIVERED'
+    ? status
+    : 'CONFIRMED';
 }
 
 /** Index of the current step (CANCELLED: -1). */

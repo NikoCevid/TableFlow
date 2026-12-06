@@ -21,6 +21,8 @@ export function OrderCard({
   onAcknowledge,
   onSoldOut,
   compact = false,
+  inTicket = false,
+  failed = null,
 }: {
   readonly order: StaffOrder;
   readonly now: number;
@@ -34,6 +36,13 @@ export function OrderCard({
   readonly onSoldOut: (productId: string, name: string) => void;
   /** In a table's panel: the table is the panel's, the card is tighter. */
   readonly compact?: boolean;
+  /**
+   * Part of a table's ticket (A-212 C, 9): the ticket's "Prihvati" accepts it,
+   * so the card has no button of its own for that; rejecting stays here.
+   */
+  readonly inTicket?: boolean;
+  /** The ticket's "Prihvati" did not accept this one: why (A-212 C, 9). */
+  readonly failed?: string | null;
 }) {
   const t = useTranslations('board');
   const tc = useTranslations('cancelReason');
@@ -41,21 +50,27 @@ export function OrderCard({
   const alarming = isAlarming(order, now, alertSeconds);
   // Accepted by the venue itself (AUTO) and not seen by anyone yet.
   const unseen = isUnattended(order) && order.status !== 'PENDING';
-  const forward = order.allowedTransitions
-    .filter(isTransitionTarget)
-    .filter((status) => status !== 'CANCELLED');
+  const forward = inTicket
+    ? []
+    : order.allowedTransitions
+        .filter(isTransitionTarget)
+        .filter((status) => status !== 'CANCELLED');
   const canCancel = order.allowedTransitions.includes('CANCELLED');
   const canAcknowledge =
-    order.acknowledgedAt === null && order.status !== 'PENDING' && !isTerminal(order.status);
+    !inTicket &&
+    order.acknowledgedAt === null &&
+    order.status !== 'PENDING' &&
+    !isTerminal(order.status);
   const titleId = `order-${order.id}`;
 
   return (
     <article
-      className={`tf-card order-card${alarming ? ' order-card--alarm' : ''}${compact ? ' order-card--compact' : ''}`}
+      className={`tf-card order-card${alarming ? ' order-card--alarm' : ''}${compact ? ' order-card--compact' : ''}${inTicket ? ' order-card--ticket' : ''}${failed === null ? '' : ' order-card--failed'}`}
       aria-labelledby={titleId}
       data-testid="order-card"
       data-order-number={order.number}
       data-status={order.status}
+      data-failed={failed === null ? undefined : 'true'}
     >
       <header>
         <h3 id={titleId}>{t('order', { number: order.number })}</h3>
@@ -71,6 +86,15 @@ export function OrderCard({
         {t('minutesAgo', { minutes: minutesSince(order.createdAt, now) })} ·{' '}
         {t(`status.${boardStatus(order.status)}`)}
       </p>
+      {failed === null ? null : (
+        <p className="order-card__failed" data-testid="order-failed">
+          <Badge tone="danger">
+            <Icon name="close" size={14} />
+            {t('ticket.failedMark')}
+          </Badge>{' '}
+          <span>{failed}</span>
+        </p>
+      )}
       {unseen || order.escalatedAt !== null ? (
         <p>
           {unseen ? <Badge tone="warning">{t('unseen')}</Badge> : null}{' '}
@@ -138,10 +162,13 @@ export function OrderCard({
           <strong>{t('cancelReason')}:</strong> {order.cancelReason}
         </p>
       )}
-      <p className="order-card__total">
-        <span>{t('total')}</span>
-        <strong>{displayMoney(order.totalGross, order.currency)}</strong>
-      </p>
+      {/* On a ticket, one total for the table is the ticket's (A-212 C). */}
+      {inTicket ? null : (
+        <p className="order-card__total">
+          <span>{t('total')}</span>
+          <strong>{displayMoney(order.totalGross, order.currency)}</strong>
+        </p>
+      )}
       {forward.length === 0 && !canCancel && !canAcknowledge ? null : (
         <div className="order-actions">
           {forward.map((to) => (

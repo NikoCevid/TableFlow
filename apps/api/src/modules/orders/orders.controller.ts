@@ -17,11 +17,16 @@ import {
   orderNotesRedactionSchema,
   orderPageSchema,
   staffOrderViewSchema,
+  tableFinishSchema,
   type TransitionOrderInput,
   transitionOrderSchema,
 } from '@tableflow/validation';
 import type { Response } from 'express';
 import { requireIfMatchVersion, versionEtag } from '../../common/http/etag.ts';
+import {
+  IDEMPOTENT_REPLAY_HEADER,
+  requireIdempotencyKey,
+} from '../../common/http/idempotency-key.ts';
 import type { RequestMeta, StaffPrincipal } from '../../common/http/request-context.ts';
 import { UuidParamPipe } from '../../common/http/uuid-param.pipe.ts';
 import { ZodPipe } from '../../common/http/zod.pipe.ts';
@@ -178,5 +183,47 @@ export class OrdersController {
     );
     res.setHeader('ETag', versionEtag(change.order.version));
     return change;
+  }
+}
+
+/**
+ * "Dovršeno" for a table (A-212 C): its accepted orders are delivered and its
+ * guest sessions end, in one transaction. Under the table's path, with the
+ * orders' permission: it is the order flow, not table management.
+ */
+@Controller('venues/:venueId/tables')
+export class TableFinishController {
+  constructor(
+    @Inject(OrdersService) private readonly orders: OrdersService,
+    @Inject(METRICS) private readonly metrics: ApiMetrics,
+  ) {}
+
+  @Post(':tableId/finish')
+  @HttpCode(200)
+  @RequirePermission('order.transition')
+  @RateLimit(WRITE_LIMIT)
+  @ApiDoc({
+    idempotencyKey: true,
+    tag: 'orders',
+    summary:
+      '"Dovršeno": every accepted order of the table becomes DELIVERED and the table\'s guest sessions end (a session still following a waiting order is kept). Requires Idempotency-Key (A-212 C).',
+    response: tableFinishSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'RATE_LIMITED'],
+  })
+  async finish(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('tableId', new UuidParamPipe()) tableId: string,
+    @Headers('idempotency-key') idempotencyKey: unknown,
+    @Meta() meta: RequestMeta,
+    @Res() res: Response,
+  ): Promise<void> {
+    const key = requireIdempotencyKey(idempotencyKey);
+    const outcome = await this.orders.finishTable(principal, tableId, key, meta);
+    if (outcome.replayed) res.setHeader(IDEMPOTENT_REPLAY_HEADER, 'true');
+    else {
+      const delivered = (outcome.body as { delivered: unknown[] }).delivered.length;
+      if (delivered > 0) this.metrics.orderTransitions.inc({ to: 'DELIVERED' }, delivered);
+    }
+    res.status(outcome.status).json(outcome.body);
   }
 }

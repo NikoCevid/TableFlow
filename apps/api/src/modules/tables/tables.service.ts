@@ -892,7 +892,7 @@ export class TablesService {
         where: {
           venueId: principal.venueId,
           tableId,
-          ...stillInPlay(now),
+          ...stillInPlay(),
         },
       });
       if (open > 0) {

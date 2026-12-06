@@ -1,4 +1,4 @@
-import { isOnBoard } from '@tableflow/shared';
+import { isTerminal } from '@tableflow/shared';
 import type { StaffOrder } from './api.ts';
 import { isUnattended } from './board.ts';
 
@@ -21,6 +21,8 @@ export interface TableState {
   readonly newCount: number;
   /** Orders waiting to be accepted (PENDING). */
   readonly pendingCount: number;
+  /** Accepted orders someone has dealt with: what "Dovršeno" delivers (A-212 C). */
+  readonly acceptedCount: number;
   /** When the oldest new order was placed (the table's timer), or null. */
   readonly waitingSince: string | null;
 }
@@ -29,18 +31,15 @@ const byCreated = (a: StaffOrder, b: StaffOrder) =>
   a.createdAt === b.createdAt ? a.number - b.number : a.createdAt < b.createdAt ? -1 : 1;
 
 /**
- * Every table with an order on the board at `now`. A table with a new order is
- * `new`; one whose orders were all dealt with in the last minutes (an accepted
- * order stays ACCEPTED_VISIBLE_MINUTES) is `accepted`; a table that is not in
- * the map is free.
+ * Every table with an order on the board. A table with a new order is `new`;
+ * one whose orders were all dealt with is `accepted` until "Dovršeno" delivers
+ * them (A-212 C); a table that is not in the map is free, as it is again after
+ * "Dovršeno".
  */
-export function tableStates(
-  orders: Iterable<StaffOrder>,
-  now: number,
-): ReadonlyMap<string, TableState> {
+export function tableStates(orders: Iterable<StaffOrder>): ReadonlyMap<string, TableState> {
   const byTable = new Map<string, StaffOrder[]>();
   for (const order of orders) {
-    if (!isOnBoard(order, now)) continue;
+    if (isTerminal(order.status)) continue;
     const list = byTable.get(order.table.id);
     if (list === undefined) byTable.set(order.table.id, [order]);
     else list.push(order);
@@ -59,6 +58,7 @@ export function tableStates(
       orders: list,
       newCount: fresh.length,
       pendingCount: list.filter((order) => order.status === 'PENDING').length,
+      acceptedCount: list.length - fresh.length,
       waitingSince: fresh[0]?.createdAt ?? null,
     });
   }

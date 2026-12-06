@@ -1,5 +1,5 @@
 import { ApiError, NetworkError } from '@tableflow/api-client';
-import { ORDER_LIMITS } from '@tableflow/shared';
+import { GUEST_SESSION_END_REASONS, ORDER_LIMITS } from '@tableflow/shared';
 import { CANCEL_REASON_CODES, ORDER_STATUSES } from '@tableflow/types';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -334,10 +334,12 @@ describe('texts', () => {
       ).toEqual(expect.any(String));
     }
     expect(stepIndex('PENDING')).toBe(0);
-    expect(stepIndex('CONFIRMED')).toBe(GUEST_STEPS.length - 1);
-    // An older order further along is simply accepted.
+    expect(stepIndex('CONFIRMED')).toBe(1);
+    // "Dovršeno" delivers it: the last step (A-212 C).
     expect(stepIndex('DELIVERED')).toBe(GUEST_STEPS.length - 1);
+    // An older order in preparation or ready is simply accepted.
     expect(guestStatus('IN_PREPARATION')).toBe('CONFIRMED');
+    expect(guestStatus('READY')).toBe('CONFIRMED');
     expect(stepIndex('CANCELLED')).toBe(-1);
     expect(isOpen('READY')).toBe(true);
     expect(isOpen('CANCELLED')).toBe(false);
@@ -376,9 +378,10 @@ describe('why the session ended (A-212 D)', () => {
 
   it('reads the reason of a 401 SESSION_EXPIRED, and has a sentence for each', () => {
     expect(sessionEndReason(expired({ reason: 'idle' }))).toBe('idle');
-    expect(sessionEndReason(expired({ reason: 'nobody_at_table' }))).toBe('nobody_at_table');
     const texts = hr.guest.noSession as Record<string, string>;
-    for (const reason of ['idle', 'nobody_at_table']) {
+    // Every reason the server can give has its own sentence.
+    for (const reason of GUEST_SESSION_END_REASONS) {
+      expect(sessionEndReason(expired({ reason })), reason).toBe(reason);
       expect(texts[reason], reason).toMatch(/skenirajte QR kod/i);
     }
   });
