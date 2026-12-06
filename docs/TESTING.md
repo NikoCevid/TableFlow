@@ -250,6 +250,12 @@ A new test that needs "now" asks the service that keeps the time.
   new test, "a re-check asked for while one is running is never lost",
   holds the first pass open and checks the order of the passes. Evidence: 50
   runs in a row green locally (`-t "periodic re-check"`, 50/50).
+- OPEN 2026-12-06: the same test, "the periodic re-check ends what changed
+  without the API", failed once in `pnpm check` under full load (A-212 C):
+  an extra `io server disconnect` arrived inside the 150 ms settle. Alone it
+  passed 3/3. A-212 C did not change the realtime code. If it fails again,
+  look at what disconnects a socket during the settle before you touch the
+  timing.
 
 ## Local database without Docker
 
