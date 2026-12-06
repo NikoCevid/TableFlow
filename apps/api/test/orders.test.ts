@@ -681,6 +681,44 @@ describe('the reason a guest is told (A-201)', () => {
     expect(withText.status).toBe(200);
   });
 
+  it('"cancelledFrom" tells a rejection from a cancellation: in the list, the detail and the answer', async () => {
+    const s = await scene();
+    const open = await s.order();
+    const rejected = await s.order();
+    const cancelled = await s.order();
+    await s.move(s.waiter, open, { to: 'CONFIRMED' });
+    const rejection = await s.move(s.waiter, rejected, { to: 'CANCELLED', reasonCode: 'SOLD_OUT' });
+    expect(rejection.body.order.cancelledFrom).toBe('PENDING');
+    await s.move(s.waiter, cancelled, { to: 'CONFIRMED' });
+    const cancellation = await s.move(s.waiter, cancelled, {
+      to: 'CANCELLED',
+      reasonCode: 'ASK_STAFF',
+      reason: 'Gost je otišao',
+    });
+    expect(cancellation.body.order.cancelledFrom).toBe('CONFIRMED');
+
+    const expected = { [open]: null, [rejected]: 'PENDING', [cancelled]: 'CONFIRMED' };
+    const list = await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders`);
+    expect(list.status).toBe(200);
+    const listed = Object.fromEntries(
+      (list.body.items as { id: string; cancelledFrom: string | null }[])
+        .filter((item) => item.id in expected)
+        .map((item) => [item.id, item.cancelledFrom]),
+    );
+    expect(listed).toEqual(expected);
+    // The detail reads the whole history: still the transition into CANCELLED,
+    // never its first entry (the order's creation, from nothing).
+    for (const [id, from] of Object.entries(expected)) {
+      const detail = await s.waiter.get(s.path(id));
+      expect(detail.body.history.length).toBeGreaterThan(1);
+      expect(detail.body.cancelledFrom).toBe(from);
+    }
+    // The guest is not told how the venue's work went.
+    const guest = await s.guest.agent.get(`${API}/guest/orders/${rejected}`).set(browser);
+    expect(guest.status).toBe(200);
+    expect(guest.body).not.toHaveProperty('cancelledFrom');
+  });
+
   it('cancelling an accepted order still needs the text, whatever the code (A-04)', async () => {
     const s = await scene();
     const id = await s.order();

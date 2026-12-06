@@ -105,8 +105,12 @@ export interface BoardColumns {
   readonly pendingCount: number;
   /** Accepted, seen and not delivered yet, on every table. */
   readonly acceptedCount: number;
-  /** "Završeno": today's delivered and cancelled orders, newest change first. */
+  /** "Završeno": today's delivered, rejected and cancelled orders, newest change first. */
   readonly finished: readonly StaffOrder[];
+  /** Of "Završeno", the delivered ones: shown first. */
+  readonly finishedDelivered: readonly StaffOrder[];
+  /** Of "Završeno", the rejected and cancelled ones: folded under the delivered. */
+  readonly finishedOther: readonly StaffOrder[];
 }
 
 const byCreated = (a: StaffOrder, b: StaffOrder) =>
@@ -159,7 +163,22 @@ export function columns(state: BoardState, today: string | null): BoardColumns {
     pendingCount: unattended.filter((order) => order.status === 'PENDING').length,
     acceptedCount: accepted.length,
     finished,
+    finishedDelivered: finished.filter((order) => order.status === 'DELIVERED'),
+    finishedOther: finished.filter((order) => order.status !== 'DELIVERED'),
   };
+}
+
+/** How a finished order ended, as "Završeno" marks it. */
+export type ClosedAs = 'delivered' | 'rejected' | 'cancelled';
+
+/**
+ * Delivered, rejected (cancelled before anyone accepted it) or cancelled
+ * (after it was accepted). Null while the order is still open.
+ */
+export function closedAs(order: StaffOrder): ClosedAs | null {
+  if (order.status === 'DELIVERED') return 'delivered';
+  if (order.status !== 'CANCELLED') return null;
+  return order.cancelledFrom === 'PENDING' ? 'rejected' : 'cancelled';
 }
 
 /**

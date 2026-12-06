@@ -3924,6 +3924,30 @@ false`, set when the order is created and never changed (trigger, like
     - **The regression of A-182** (`order-flow-regression.test.ts`) changed on
       purpose only by a new part, `finished` ("Dovršeno" for the table);
       everything it had before is identical.
+  - **After approval of part C** (2026-12-06, the product owner approved part
+    C; two items, pushed only after the owner's own test on a tablet):
+    - **"Završeno" tells the three ends apart**, never by colour alone.
+      Staff orders carry `cancelledFrom` for this, read from the status
+      history; nothing is stored anew, so it holds for every older order
+      too. The board's status word for DELIVERED is now "Dostavljena", as
+      the guest's "Dostavljeno" and "Dovršeno". Each order has a word, an
+      icon and a colour:
+      - "Dostavljena": a ticked circle, green;
+      - "Odbijena": a cross, red (rejected before anyone accepted it);
+      - "Otkazana": a struck-through circle, grey (cancelled after it was
+        accepted).
+    - **Delivered first, rejected and cancelled folded under them**
+      (proposed, then approved by the product owner on 2026-12-06):
+      - "Završeno danas (N)" counts all of them;
+      - inside it, the delivered come first;
+      - under them is a folded group "Odbijene i otkazane (N)", opened by a
+        tap.
+        The waiter still finds what a guest was told when the guest asks
+        where the order is, and the delivered stay easy to read.
+    - **The realtime test "periodic re-check"** failed a second time
+      (TESTING.md, "Known intermittent tests"): the test's race with the
+      app's own 30 s timer, not a fault of the application. The test now
+      holds the timer during its window.
 
 ### Configuration
 

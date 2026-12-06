@@ -12621,6 +12621,15 @@ export interface operations {
                 | 'OTHER'
                 | 'NOBODY_AT_TABLE'
                 | null;
+              /** @enum {string|null} */
+              cancelledFrom:
+                | 'PENDING'
+                | 'CONFIRMED'
+                | 'IN_PREPARATION'
+                | 'READY'
+                | 'DELIVERED'
+                | 'CANCELLED'
+                | null;
               /** Format: date-time */
               acknowledgedAt: string | null;
               acknowledgedBy: {
@@ -12799,6 +12808,15 @@ export interface operations {
               | 'OTHER'
               | 'NOBODY_AT_TABLE'
               | null;
+            /** @enum {string|null} */
+            cancelledFrom:
+              | 'PENDING'
+              | 'CONFIRMED'
+              | 'IN_PREPARATION'
+              | 'READY'
+              | 'DELIVERED'
+              | 'CANCELLED'
+              | null;
             /** Format: date-time */
             acknowledgedAt: string | null;
             acknowledgedBy: {
@@ -12975,6 +12993,15 @@ export interface operations {
                 | 'ASK_STAFF'
                 | 'OTHER'
                 | 'NOBODY_AT_TABLE'
+                | null;
+              /** @enum {string|null} */
+              cancelledFrom:
+                | 'PENDING'
+                | 'CONFIRMED'
+                | 'IN_PREPARATION'
+                | 'READY'
+                | 'DELIVERED'
+                | 'CANCELLED'
                 | null;
               /** Format: date-time */
               acknowledgedAt: string | null;
@@ -13195,6 +13222,15 @@ export interface operations {
                 | 'OTHER'
                 | 'NOBODY_AT_TABLE'
                 | null;
+              /** @enum {string|null} */
+              cancelledFrom:
+                | 'PENDING'
+                | 'CONFIRMED'
+                | 'IN_PREPARATION'
+                | 'READY'
+                | 'DELIVERED'
+                | 'CANCELLED'
+                | null;
               /** Format: date-time */
               acknowledgedAt: string | null;
               acknowledgedBy: {
@@ -13376,6 +13412,15 @@ export interface operations {
                 | 'ASK_STAFF'
                 | 'OTHER'
                 | 'NOBODY_AT_TABLE'
+                | null;
+              /** @enum {string|null} */
+              cancelledFrom:
+                | 'PENDING'
+                | 'CONFIRMED'
+                | 'IN_PREPARATION'
+                | 'READY'
+                | 'DELIVERED'
+                | 'CANCELLED'
                 | null;
               /** Format: date-time */
               acknowledgedAt: string | null;
@@ -13598,6 +13643,15 @@ export interface operations {
                 | 'ASK_STAFF'
                 | 'OTHER'
                 | 'NOBODY_AT_TABLE'
+                | null;
+              /** @enum {string|null} */
+              cancelledFrom:
+                | 'PENDING'
+                | 'CONFIRMED'
+                | 'IN_PREPARATION'
+                | 'READY'
+                | 'DELIVERED'
+                | 'CANCELLED'
                 | null;
               /** Format: date-time */
               acknowledgedAt: string | null;

@@ -1,14 +1,33 @@
 'use client';
 
 import { isTerminal } from '@tableflow/shared';
-import { Badge, Button, Icon } from '@tableflow/ui';
+import { Badge, type BadgeTone, Button, Icon, type IconName } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { type StaffOrder, type TransitionTarget, isTransitionTarget } from '../../lib/api.ts';
-import { boardStatus, isAlarming, isUnattended, minutesSince } from '../../lib/board.ts';
+import {
+  type ClosedAs,
+  boardStatus,
+  closedAs,
+  isAlarming,
+  isUnattended,
+  minutesSince,
+} from '../../lib/board.ts';
 import { displayMoney, displayTime } from '../../lib/format.ts';
 
 type Target = TransitionTarget;
+
+/** Three different colours, besides the icon and the word: never colour alone. */
+const CLOSED_TONE: Readonly<Record<ClosedAs, BadgeTone>> = {
+  delivered: 'accent',
+  rejected: 'danger',
+  cancelled: 'neutral',
+};
+const CLOSED_ICON: Readonly<Record<ClosedAs, IconName>> = {
+  delivered: 'success',
+  rejected: 'close',
+  cancelled: 'ban',
+};
 
 export function OrderCard({
   order,
@@ -62,6 +81,7 @@ export function OrderCard({
     order.status !== 'PENDING' &&
     !isTerminal(order.status);
   const titleId = `order-${order.id}`;
+  const closed = closedAs(order);
 
   return (
     <article
@@ -70,6 +90,7 @@ export function OrderCard({
       data-testid="order-card"
       data-order-number={order.number}
       data-status={order.status}
+      data-closed={closed ?? undefined}
       data-failed={failed === null ? undefined : 'true'}
     >
       <header>
@@ -83,9 +104,18 @@ export function OrderCard({
       </header>
       <p className="meta">
         {displayTime(order.createdAt, timeZone)} ·{' '}
-        {t('minutesAgo', { minutes: minutesSince(order.createdAt, now) })} ·{' '}
-        {t(`status.${boardStatus(order.status)}`)}
+        {t('minutesAgo', { minutes: minutesSince(order.createdAt, now) })}
+        {closed === null ? ` · ${t(`status.${boardStatus(order.status)}`)}` : null}
       </p>
+      {closed === null ? null : (
+        // "Završeno": how it ended, in a word, an icon and a colour (A-212 C).
+        <p className="order-card__closed" data-testid="order-closed">
+          <Badge tone={CLOSED_TONE[closed]}>
+            <Icon name={CLOSED_ICON[closed]} size={14} />
+            {t(`closed.${closed}`)}
+          </Badge>
+        </p>
+      )}
       {failed === null ? null : (
         <p className="order-card__failed" data-testid="order-failed">
           <Badge tone="danger">

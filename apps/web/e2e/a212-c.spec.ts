@@ -125,6 +125,27 @@ async function clearBoard(): Promise<void> {
   }
 }
 
+/** One change of an order, as the waiter makes it (its current version from the database). */
+async function transition(
+  orderId: string,
+  data: { to: string; reasonCode?: string; reason?: string },
+): Promise<void> {
+  const [row] = await query<{ version: number }>('SELECT version FROM orders WHERE id = $1', [
+    orderId,
+  ]);
+  if (row === undefined) throw new Error(`no order ${orderId}`);
+  const waiter = await staffApi(seed.waiter);
+  try {
+    const response = await waiter.api.post(
+      `${API}/venues/${venueId}/orders/${orderId}/transitions`,
+      { headers: { 'If-Match': `"${String(row.version)}"` }, data },
+    );
+    expect(response.status(), await response.text()).toBe(200);
+  } finally {
+    await waiter.api.dispose();
+  }
+}
+
 /** The tables the published plan places, as staff read them. */
 async function placedTables(page: Page): Promise<Placed[]> {
   const response = await page.request.get(`${API}/venues/${venueId}/floor-plans`);
@@ -327,7 +348,7 @@ test('C2–C4. one ticket per table; a failed order marked; "Dovršeno"; "Završ
     // "Završeno": today's, folded until opened.
     const finished = page.getByTestId('board-finished');
     await expect(finished).not.toHaveAttribute('open');
-    await finished.locator('summary').click();
+    await finished.locator(':scope > summary').click();
     await expect(finished.locator(card(page, a1.number))).toHaveAttribute(
       'data-status',
       'DELIVERED',
@@ -336,7 +357,7 @@ test('C2–C4. one ticket per table; a failed order marked; "Dovršeno"; "Završ
       'data-status',
       'DELIVERED',
     );
-    await expect(finished.locator('summary')).toContainText('Završeno danas');
+    await expect(finished.locator(':scope > summary')).toContainText('Završeno danas');
     await expect(page.locator('.tf-toast')).toHaveCount(0, { timeout: 5000 });
     await expectAccessible(page);
     await settle(page);
@@ -371,6 +392,47 @@ test('C2–C4. one ticket per table; a failed order marked; "Dovršeno"; "Završ
       { status: 'ACTIVE', ended_reason: null },
       { status: 'REVOKED', ended_reason: 'table_finished' },
     ]);
+
+    // "Završeno" tells the three ends apart: in a word, an icon and a colour.
+    // a2 is rejected before anyone accepted it; a3 is accepted, then cancelled.
+    const a3 = await orderAsGuest(first);
+    await transition(a2.id, { to: 'CANCELLED', reasonCode: 'NOT_SERVING_NOW' });
+    await transition(a3.id, { to: 'CONFIRMED' });
+    await transition(a3.id, { to: 'CANCELLED', reasonCode: 'ASK_STAFF', reason: 'Gost je otišao' });
+    const kinds = [
+      [a1.number, 'delivered', 'Dostavljena'],
+      [a2.number, 'rejected', 'Odbijena'],
+      [a3.number, 'cancelled', 'Otkazana'],
+    ] as const;
+    // Delivered first; the rejected and cancelled folded under them until opened.
+    const other = finished.getByTestId('board-finished-other');
+    await expect(
+      finished.getByTestId('board-finished-delivered').locator(card(page, a1.number)),
+    ).toBeVisible();
+    await expect(other).not.toHaveAttribute('open');
+    await expect(other.locator(card(page, a2.number))).toBeHidden();
+    await expect(other.locator('summary')).toContainText(/^Odbijene i otkazane \(\d+\)$/);
+    await other.locator('summary').click();
+    await expect(other.locator(card(page, a2.number))).toBeVisible();
+    await expect(other.locator(card(page, a3.number))).toBeVisible();
+    for (const [number, kind, word] of kinds) {
+      const closed = finished.locator(card(page, number));
+      await expect(closed).toHaveAttribute('data-closed', kind);
+      await expect(closed.getByTestId('order-closed')).toHaveText(word);
+    }
+    await expect(page.locator('.tf-toast')).toHaveCount(0, { timeout: 5000 });
+    await expectAccessible(page);
+    await settle(page);
+    await finished.scrollIntoViewIfNeeded();
+    const box = await finished.boundingBox();
+    if (box === null) throw new Error('"Završeno" is not on the page');
+    // The box is in the viewport; a full-page clip is in the page.
+    const scrolled = await page.evaluate(() => window.scrollY);
+    await page.screenshot({
+      path: shot('C3c-finished-kinds'),
+      fullPage: true,
+      clip: { x: box.x, y: box.y + scrolled, width: box.width, height: Math.min(box.height, 720) },
+    });
   } finally {
     await first.context().close();
     await second.context().close();

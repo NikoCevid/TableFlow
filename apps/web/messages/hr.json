@@ -106,15 +106,21 @@
     "columns": {
       "PENDING": "Nove",
       "CONFIRMED": "Prihvaćene",
-      "finished": "Završeno danas ({count})"
+      "finished": "Završeno danas ({count})",
+      "finishedOther": "Odbijene i otkazane ({count})"
     },
     "status": {
       "PENDING": "Nova",
       "CONFIRMED": "Prihvaćena",
       "IN_PREPARATION": "U pripremi",
       "READY": "Spremna",
-      "DELIVERED": "Isporučena",
+      "DELIVERED": "Dostavljena",
       "CANCELLED": "Otkazana"
+    },
+    "closed": {
+      "delivered": "Dostavljena",
+      "rejected": "Odbijena",
+      "cancelled": "Otkazana"
     },
     "empty": "Nema narudžbi.",
     "order": "Narudžba #{number}",

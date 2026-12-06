@@ -766,7 +766,26 @@ export function OrdersBoardView({
               {lists.finished.length === 0 ? (
                 <p className="meta">{t('empty')}</p>
               ) : (
-                <ol>{lists.finished.map((order) => card(order))}</ol>
+                <>
+                  {/* Delivered first; rejected and cancelled folded under them. */}
+                  {lists.finishedDelivered.length === 0 ? null : (
+                    <ol data-testid="board-finished-delivered">
+                      {lists.finishedDelivered.map((order) => card(order))}
+                    </ol>
+                  )}
+                  {lists.finishedOther.length === 0 ? null : (
+                    <details
+                      className="finished finished--other"
+                      data-testid="board-finished-other"
+                    >
+                      <summary>
+                        <h3>{t('columns.finishedOther', { count: lists.finishedOther.length })}</h3>
+                        <Icon name="down" />
+                      </summary>
+                      <ol>{lists.finishedOther.map((order) => card(order))}</ol>
+                    </details>
+                  )}
+                </>
               )}
             </details>
           </>

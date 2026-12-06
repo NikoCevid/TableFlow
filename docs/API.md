@@ -834,6 +834,12 @@ A-182 is gone; an accepted order stays until "Dovršeno").
 
 - Staff orders also carry `escalatedAt` (null until the worker escalated the
   order, A-111). An escalation does not change the order's version.
+- Staff orders carry `cancelledFrom`: for a CANCELLED order, the status it
+  was cancelled from, read from its status history. `PENDING` means it was
+  rejected before anyone accepted it; any other status means it was cancelled
+  after it was accepted. Null for every order that is not CANCELLED. The
+  board's "Završeno" marks the order "Odbijena" or "Otkazana" by it (A-212 C
+  follow-up). The guest's view does not carry it.
 
 ## Realtime events
 

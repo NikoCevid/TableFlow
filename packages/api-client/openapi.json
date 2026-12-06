@@ -28466,6 +28466,18 @@
                               "NOBODY_AT_TABLE"
                             ]
                           },
+                          "cancelledFrom": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "PENDING",
+                              "CONFIRMED",
+                              "IN_PREPARATION",
+                              "READY",
+                              "DELIVERED",
+                              "CANCELLED"
+                            ]
+                          },
                           "acknowledgedAt": {
                             "nullable": true,
                             "type": "string",
@@ -28710,6 +28722,7 @@
                           "notesRedactionReason",
                           "cancelReason",
                           "cancelReasonCode",
+                          "cancelledFrom",
                           "acknowledgedAt",
                           "acknowledgedBy",
                           "escalatedAt",
@@ -28996,6 +29009,18 @@
                         "NOBODY_AT_TABLE"
                       ]
                     },
+                    "cancelledFrom": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "CONFIRMED",
+                        "IN_PREPARATION",
+                        "READY",
+                        "DELIVERED",
+                        "CANCELLED"
+                      ]
+                    },
                     "acknowledgedAt": {
                       "nullable": true,
                       "type": "string",
@@ -29240,6 +29265,7 @@
                     "notesRedactionReason",
                     "cancelReason",
                     "cancelReasonCode",
+                    "cancelledFrom",
                     "acknowledgedAt",
                     "acknowledgedBy",
                     "escalatedAt",
@@ -29529,6 +29555,18 @@
                             "NOBODY_AT_TABLE"
                           ]
                         },
+                        "cancelledFrom": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "PENDING",
+                            "CONFIRMED",
+                            "IN_PREPARATION",
+                            "READY",
+                            "DELIVERED",
+                            "CANCELLED"
+                          ]
+                        },
                         "acknowledgedAt": {
                           "nullable": true,
                           "type": "string",
@@ -29773,6 +29811,7 @@
                         "notesRedactionReason",
                         "cancelReason",
                         "cancelReasonCode",
+                        "cancelledFrom",
                         "acknowledgedAt",
                         "acknowledgedBy",
                         "escalatedAt",
@@ -30143,6 +30182,18 @@
                             "NOBODY_AT_TABLE"
                           ]
                         },
+                        "cancelledFrom": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "PENDING",
+                            "CONFIRMED",
+                            "IN_PREPARATION",
+                            "READY",
+                            "DELIVERED",
+                            "CANCELLED"
+                          ]
+                        },
                         "acknowledgedAt": {
                           "nullable": true,
                           "type": "string",
@@ -30387,6 +30438,7 @@
                         "notesRedactionReason",
                         "cancelReason",
                         "cancelReasonCode",
+                        "cancelledFrom",
                         "acknowledgedAt",
                         "acknowledgedBy",
                         "escalatedAt",
@@ -30682,6 +30734,18 @@
                             "NOBODY_AT_TABLE"
                           ]
                         },
+                        "cancelledFrom": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "PENDING",
+                            "CONFIRMED",
+                            "IN_PREPARATION",
+                            "READY",
+                            "DELIVERED",
+                            "CANCELLED"
+                          ]
+                        },
                         "acknowledgedAt": {
                           "nullable": true,
                           "type": "string",
@@ -30926,6 +30990,7 @@
                         "notesRedactionReason",
                         "cancelReason",
                         "cancelReasonCode",
+                        "cancelledFrom",
                         "acknowledgedAt",
                         "acknowledgedBy",
                         "escalatedAt",
@@ -31306,6 +31371,18 @@
                               "NOBODY_AT_TABLE"
                             ]
                           },
+                          "cancelledFrom": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "PENDING",
+                              "CONFIRMED",
+                              "IN_PREPARATION",
+                              "READY",
+                              "DELIVERED",
+                              "CANCELLED"
+                            ]
+                          },
                           "acknowledgedAt": {
                             "nullable": true,
                             "type": "string",
@@ -31550,6 +31627,7 @@
                           "notesRedactionReason",
                           "cancelReason",
                           "cancelReasonCode",
+                          "cancelledFrom",
                           "acknowledgedAt",
                           "acknowledgedBy",
                           "escalatedAt",

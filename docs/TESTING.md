@@ -250,12 +250,30 @@ A new test that needs "now" asks the service that keeps the time.
   new test, "a re-check asked for while one is running is never lost",
   holds the first pass open and checks the order of the passes. Evidence: 50
   runs in a row green locally (`-t "periodic re-check"`, 50/50).
-- OPEN 2026-12-06: the same test, "the periodic re-check ends what changed
-  without the API", failed once in `pnpm check` under full load (A-212 C):
-  an extra `io server disconnect` arrived inside the 150 ms settle. Alone it
-  passed 3/3. A-212 C did not change the realtime code. If it fails again,
-  look at what disconnects a socket during the settle before you touch the
-  timing.
+- RESOLVED 2026-12-06: the same test failed a second time, in `pnpm check`
+  under full load (A-212 C). An `io server disconnect` reached the waiter's
+  socket inside the 150 ms window, where the test checks that a database
+  change alone ends nothing. **The cause was in the test.**
+  - The app's own timer re-checks every socket every 30 s
+    (`REALTIME_REVALIDATE_SECONDS`). A timer pass that fell into the window
+    rightly ended the waiter, whose membership the test had just disabled.
+  - It was not a second disconnect, so nothing happened to a waiter that
+    should not have.
+  - **Evidence:** an experiment (not committed) ran the test's scenario 200
+    times in a row under load (the API suite running alongside), counting
+    every pass of the timer:
+    - At 30 s, 3 early ends in 200 runs (17 timer passes). At 5 s, 4 in 200
+      (102 passes).
+    - Each time a timer pass was in the window, and each was the right end
+      (`NOT_FOUND`, one disconnect).
+    - No socket was ever disconnected twice, the owner's never.
+  - **Fix**, in the test only:
+    - It first awaits a running pass, then holds the timer's passes with a
+      spy until it asks for one itself. `afterEach` restores every spy.
+    - It now also checks the kitchen's and the guest's sockets in the window.
+    - The application is unchanged.
+    - The same experiment with the hold: 0 early ends in 200 runs at 5 s
+      (53 timer passes held), under load.
 
 ## Local database without Docker
 

@@ -96,6 +96,11 @@ export interface StaffOrderView {
   readonly cancelReason: string | null;
   /** What the guest is told (A-201). */
   readonly cancelReasonCode: CancelReasonCode | null;
+  /**
+   * For a CANCELLED order, the status it was cancelled from (PENDING: it was
+   * rejected before anyone accepted it). Null for any other order.
+   */
+  readonly cancelledFrom: OrderStatus | null;
   /** When a staff member first saw it; null while it is still "new". */
   readonly acknowledgedAt: Date | null;
   readonly acknowledgedBy: { readonly id: string; readonly name: string } | null;
@@ -155,6 +160,14 @@ export const ORDER_SELECT = {
   table: { select: { id: true, number: true, name: true } },
   acknowledgedBy: { select: { id: true, name: true } },
   escalation: { select: { escalatedAt: true } },
+  // The one transition into CANCELLED (the status is terminal): where it came from.
+  // The detail view replaces this with the whole history (HISTORY_SELECT):
+  // toStatus is read in both, so the entry is found by it, never by position.
+  statusHistory: {
+    where: { toStatus: 'CANCELLED' },
+    take: 1,
+    select: { fromStatus: true, toStatus: true },
+  },
   items: ITEMS,
 } satisfies Prisma.OrderSelect;
 
@@ -272,6 +285,10 @@ export function toStaffOrderView(
     notesRedactionReason: redactionReasonOf(row.notesRedactionReason),
     cancelReason: row.cancelReason,
     cancelReasonCode: reasonCodeOf(row.cancelReasonCode),
+    cancelledFrom:
+      row.status === 'CANCELLED'
+        ? (row.statusHistory.find((entry) => entry.toStatus === 'CANCELLED')?.fromStatus ?? null)
+        : null,
     acknowledgedAt: row.acknowledgedAt,
     acknowledgedBy: row.acknowledgedBy,
     escalatedAt: row.escalation?.escalatedAt ?? null,

@@ -6,6 +6,7 @@ import {
   alarmingOrders,
   arrivals,
   boardReducer,
+  closedAs,
   columns,
   isAlarming,
   isCurrent,
@@ -151,6 +152,33 @@ describe('columns', () => {
     // Before the venue's day is known: whatever the board has.
     expect(columns(state, null).finished).toHaveLength(31);
     expect(view.tickets).toEqual([]);
+  });
+});
+
+describe('"Završeno": how an order ended', () => {
+  it('delivered, rejected before it was accepted, cancelled after; open orders are not closed', () => {
+    expect(closedAs(order({ status: 'DELIVERED' }))).toBe('delivered');
+    expect(closedAs(order({ status: 'CANCELLED', cancelledFrom: 'PENDING' }))).toBe('rejected');
+    for (const from of ['CONFIRMED', 'IN_PREPARATION', 'READY'] as const) {
+      expect(closedAs(order({ status: 'CANCELLED', cancelledFrom: from }))).toBe('cancelled');
+    }
+    // Delivered first; rejected and cancelled together, folded under them.
+    const delivered = order({ status: 'DELIVERED' });
+    const rejected = order({ status: 'CANCELLED', cancelledFrom: 'PENDING' });
+    const cancelled = order({ status: 'CANCELLED', cancelledFrom: 'CONFIRMED' });
+    const view = columns(
+      boardReducer(EMPTY_BOARD, { type: 'replace', orders: [delivered, rejected, cancelled] }),
+      null,
+    );
+    expect(view.finished).toHaveLength(3);
+    expect(view.finishedDelivered).toEqual([delivered]);
+    expect(view.finishedOther).toHaveLength(2);
+    expect(view.finishedOther).toEqual(expect.arrayContaining([rejected, cancelled]));
+    // No history to tell (it should not happen): not called a rejection.
+    expect(closedAs(order({ status: 'CANCELLED', cancelledFrom: null }))).toBe('cancelled');
+    for (const status of ['PENDING', 'CONFIRMED', 'IN_PREPARATION', 'READY'] as const) {
+      expect(closedAs(order({ status }))).toBeNull();
+    }
   });
 });
 

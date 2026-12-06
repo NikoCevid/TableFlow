@@ -306,41 +306,50 @@
   display: grid;
   gap: var(--tf-space-3);
 }
-/* "Završeno": today's, folded away until opened (A-212 C). */
+/* "Završeno": today's, folded away until opened (A-212 C). Inside it, the
+   rejected and cancelled are folded the same way: "> summary" keeps the outer
+   one's open state from turning the inner arrow. */
 .finished {
   margin-top: var(--tf-space-5);
 }
-.finished summary {
+.finished--other {
+  margin-top: var(--tf-space-4);
+}
+.finished > summary {
   display: flex;
   align-items: center;
+  gap: var(--tf-space-2);
   min-height: var(--tf-touch);
   cursor: pointer;
-}
-.finished h2 {
-  display: inline;
-  margin: 0;
-  font-size: var(--tf-text-lg);
-}
-.finished summary {
-  gap: var(--tf-space-2);
   list-style: none;
 }
-.finished summary::-webkit-details-marker {
+.finished h2,
+.finished h3 {
+  display: inline;
+  margin: 0;
+}
+.finished h2 {
+  font-size: var(--tf-text-lg);
+}
+.finished h3 {
+  font-size: var(--tf-text-md);
+}
+.finished > summary::-webkit-details-marker {
   display: none;
 }
 /* The arrow says it opens, and turns when it is open. */
-.finished summary svg {
+.finished > summary svg {
   transition: transform 0.15s;
 }
-.finished[open] summary svg {
+.finished[open] > summary svg {
   transform: rotate(180deg);
 }
 @media (prefers-reduced-motion: reduce) {
-  .finished summary svg {
+  .finished > summary svg {
     transition: none;
   }
 }
-.finished[open] summary {
+.finished[open] > summary {
   margin-bottom: var(--tf-space-3);
 }
 .finished ol {
@@ -818,6 +827,9 @@
   margin: 0;
   color: var(--tf-danger);
   font-weight: 700;
+}
+.order-card__closed {
+  margin: 0;
 }
 
 .price {

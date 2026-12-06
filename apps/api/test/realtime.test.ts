@@ -33,6 +33,8 @@ beforeAll(async () => {
 
 afterEach(() => {
   closeAllSockets();
+  // A test that holds the re-check timer (a spy) never leaves it held.
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -422,6 +424,16 @@ describe('connections end when the right to them ends', () => {
       await connected(t, REALTIME.guestNamespace, { cookie: guest.cookie }),
     );
 
+    // The app's own timer re-checks every socket every 30 s, and it may end
+    // the waiter inside the window below: rightly, but then the window no
+    // longer shows that a database change alone ends nothing (the
+    // intermittent failure of 2026-12-06: 3 in 200 runs under load, each time
+    // the timer's pass; never a second disconnect). So: let a running pass
+    // finish, then hold the timer's passes until this test asks for one.
+    const service = realtimeOf(t);
+    await service.revalidateAll();
+    const timer = vi.spyOn(service, 'revalidateAll').mockResolvedValue(undefined);
+
     // Changed directly in the database: no API call ends anything.
     await t.db.owner.query(`UPDATE venue_members SET status = 'DISABLED' WHERE id = $1`, [
       s.venue.waiterMemberId,
@@ -434,12 +446,15 @@ describe('connections end when the right to them ends', () => {
     ]);
     await settle();
     expect(waiter.disconnects).toEqual([]);
+    expect(kitchenSocket.disconnects).toEqual([]);
+    expect(guestSocket.disconnects).toEqual([]);
+    timer.mockRestore();
 
     // Resolves after a full pass that started after this call, even when the
     // timer's pass is running right now (the cause of the old intermittent
     // failure). The server has then ended the three; what is left is the
     // network delivering it, so wait for that state, not for a fixed time.
-    await realtimeOf(t).revalidateAll();
+    await service.revalidateAll();
     await eventually(
       () =>
         waiter.disconnects.length === 1 &&

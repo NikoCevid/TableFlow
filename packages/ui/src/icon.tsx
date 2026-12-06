@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Ban,
   Bell,
   BellOff,
   Building2,
@@ -105,6 +106,7 @@ const ICONS = {
   print: Printer,
   success: CircleCheck,
   error: CircleAlert,
+  ban: Ban,
   warning: TriangleAlert,
   info: Info,
 } satisfies Record<string, LucideIcon>;

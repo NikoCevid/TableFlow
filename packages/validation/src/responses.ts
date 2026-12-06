@@ -123,6 +123,11 @@ export const staffOrderViewSchema = z
     notesRedactionReason: z.enum(NOTE_REDACTION_REASONS).nullable(),
     cancelReason: z.string().nullable(),
     cancelReasonCode: z.enum(CANCEL_REASON_CODES).nullable(),
+    /**
+     * For a CANCELLED order, the status it was cancelled from: PENDING means
+     * it was rejected before anyone accepted it. Null otherwise.
+     */
+    cancelledFrom: z.enum(ORDER_STATUSES).nullable(),
     acknowledgedAt: isoDateTime.nullable(),
     acknowledgedBy: person.nullable(),
     escalatedAt: isoDateTime.nullable(),

@@ -433,6 +433,12 @@ Boje stola na tlocrtu (uz svaku ide i ikona i riječ):
 3. Kad odnese narudžbe na stol: **Dovršeno** (na kartici stola ili na Popisu
    uz prihvaćene narudžbe tog stola) → **Da, dovršeno**. Narudžbe idu u
    **Završeno danas** (na dnu Popisa, otvara se dodirom), stol je opet bijel.
+   U **Završeno danas** svaka narudžba ima oznaku s ikonom i bojom:
+   **Dostavljena** (zelena kvačica), **Odbijena** (crveni križić; odbijena
+   prije prihvata) ili **Otkazana** (siva prekrižena kružnica; otkazana
+   nakon prihvata). Dostavljene su prve. Odbijene i otkazane su ispod njih u
+   sklopljenoj skupini **Odbijene i otkazane (N)**, koja se otvara dodirom.
+   Tamo konobar vidi što je gost pročitao kad pita gdje mu je narudžba.
 4. Gosti za stolom na mobitelu vide da je narudžba dostavljena; za novu
    narudžbu ponovno skeniraju QR kod. Ako za stolom još čeka neprihvaćena
    narudžba, dijalog to kaže; ta narudžba ostaje, a gost koji ju je poslao
