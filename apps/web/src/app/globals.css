@@ -2371,3 +2371,15 @@ fieldset.row-actions {
   outline: 3px solid var(--tf-warning-line);
   outline-offset: 2px;
 }
+
+/* A-213: the sign-in form waits for the session check, only where scripts run. */
+@media (scripting: enabled) {
+  .auth-page--checking .auth-card {
+    display: none;
+  }
+}
+@media (scripting: none) {
+  .auth-checking {
+    display: none;
+  }
+}

@@ -63,19 +63,23 @@ function LoginForm() {
     }
   }
 
-  if (checking) {
-    return (
-      <main id="content" className="auth-page" aria-busy="true">
-        <p className="muted" role="status">
+  // While the session is checked the form is in the page but hidden, and only
+  // where scripts run (globals.css, `@media (scripting: enabled)`): without
+  // JavaScript the browser shows the form and posts it itself.
+  return (
+    <main
+      id="content"
+      className={checking ? 'auth-page auth-page--checking' : 'auth-page'}
+      aria-busy={checking}
+    >
+      {checking ? (
+        <p className="muted auth-checking" role="status">
           {t('login.checking')}
         </p>
-      </main>
-    );
-  }
-
-  return (
-    <main id="content" className="auth-page">
+      ) : null}
       <form
+        // Mounted again when the check ends, so the e-mail field takes the focus.
+        key={checking ? 'checking' : 'ready'}
         method="post"
         className="tf-card auth-card tf-stack"
         onSubmit={(e) => void submit(e)}

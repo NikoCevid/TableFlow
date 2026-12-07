@@ -3958,7 +3958,10 @@ false`, set when the order is created and never changed (trigger, like
       its next step is (`routeForStep(stepFor(me), next, homeFor(me))`): a
       safe `?next=`, else `/venues`, and `/platform` for a platform
       administrator. Only without a session does the form show ("Provjera
-      prijave…" meanwhile).
+      prijave…" meanwhile). The form is always in the page's HTML and is
+      hidden during the check only where scripts run
+      (`@media (scripting: enabled)`), so without JavaScript it still shows
+      and posts (`sign-in.spec.ts`).
     - **2. One tap on "Dodaj" adds.** **Cause:** a finger that moves a few
       pixels while it presses the sheet's "Dodaj" scrolled the menu UNDER
       the open sheet (the dialog had nothing to scroll, so the scroll went
@@ -4056,7 +4059,9 @@ false`, set when the order is created and never changed (trigger, like
       plan live ("Tlocrt uživo", read only, the board's table states). The
       owner MAY change a product's price (`menu.price`,
       `PUT /venues/:venueId/products/:productId/price`, If-Match, audited
-      `product.price_changed`), mark sold out, pause a table and the whole
+      `product.price_changed`; the price field keeps the saved price and
+      version, so a second change made before the list reloads is sent
+      with the new version, not dropped), mark sold out, pause a table and the whole
       venue, remove a guest's note on request. The owner may NOT add, change
       or delete products, categories, modifiers, tables or QR codes, manage
       staff or change the venue's settings (the guest session's times

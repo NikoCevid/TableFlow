@@ -416,7 +416,9 @@ test('an owner has no editor: not in the administration, refused on the page', a
   await expect(page).toHaveURL(/\/venues$/);
   await page.goto(`/venues/${venueId}/admin`);
   await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Tlocrt/ })).toHaveCount(0);
+  // A-213: the owner sees the plan live (read only), never the editor.
+  await expect(page.getByRole('link', { name: 'Tlocrt', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Tlocrt uživo' })).toBeVisible();
   await page.goto(`/platform/venues/${venueId}/floor-plans`);
   await expect(page.getByText('Samo za administratore platforme.')).toBeVisible();
   await expect(page.getByTestId('plan-canvas')).toHaveCount(0);

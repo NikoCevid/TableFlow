@@ -761,10 +761,13 @@ function PriceCell({
   // One save at a time: Enter and then leaving the field must not send twice.
   const inFlight = useRef(false);
   const [invalid, setInvalid] = useState(false);
-  const [shown, setShown] = useState(product.priceGross);
-  if (shown !== product.priceGross) {
-    // A new version arrived (a reload): show its price.
-    setShown(product.priceGross);
+  // The price and version as last known: from the list, or from our own save
+  // (A-213: a second change made before the list reloads is compared with
+  // the saved price and sent with the new version, not lost).
+  const [known, setKnown] = useState({ price: product.priceGross, version: product.version });
+  if (product.version > known.version) {
+    // A newer version arrived (a reload): show its price.
+    setKnown({ price: product.priceGross, version: product.version });
     setValue(priceInput(product.priceGross));
   }
 
@@ -776,15 +779,15 @@ function PriceCell({
       return;
     }
     setInvalid(false);
-    if (price === product.priceGross) return;
+    if (price === known.price) return;
     inFlight.current = true;
     setSaving(true);
     try {
       const params = {
         path: { venueId, productId: product.id },
-        header: { 'If-Match': ifMatch(product.version) },
+        header: { 'If-Match': ifMatch(known.version) },
       };
-      await call(
+      const saved = await call(
         viaPriceRoute
           ? api().PUT('/api/v1/venues/{venueId}/products/{productId}/price', {
               params,
@@ -795,9 +798,10 @@ function PriceCell({
               body: { priceGross: price },
             }),
       );
+      setKnown({ price: saved.priceGross, version: saved.version });
       onSaved();
     } catch (error) {
-      setValue(priceInput(product.priceGross));
+      setValue(priceInput(known.price));
       onFailed(error);
     } finally {
       inFlight.current = false;
@@ -827,7 +831,7 @@ function PriceCell({
             event.preventDefault();
             void save();
           } else if (event.key === 'Escape') {
-            setValue(priceInput(product.priceGross));
+            setValue(priceInput(known.price));
             setInvalid(false);
           }
         }}
