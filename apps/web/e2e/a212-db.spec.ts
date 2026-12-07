@@ -4,6 +4,7 @@ import { API, WEB_ORIGIN } from './env.ts';
 import {
   card,
   demoVenueId,
+  enrolMfa,
   expectAccessible,
   extraUser,
   openBoardAsWaiter,
@@ -195,27 +196,28 @@ test('B. a new table is on the floor plan at once; the waiter pauses ordering fr
 }) => {
   const venueId = await demoVenueId();
   const number = `N${stamp}`;
-  const owner = await extraUser('owner', `b${stamp}`);
-  const ownerPage = await browser.newPage({ baseURL: WEB_ORIGIN, locale: 'hr-HR' });
+  const platform = await extraUser('platform', `b${stamp}`);
+  const setupPage = await browser.newPage({ baseURL: WEB_ORIGIN, locale: 'hr-HR' });
   await openBoardAsWaiter(page, true, 'plan');
   const onPlan = page
     .getByTestId('plan-canvas')
     .locator(`[data-type="table"][data-number="${number}"]`);
   await expect(onPlan).toHaveCount(0);
 
-  // The owner adds a table in "Stolovi i QR".
-  await signIn(ownerPage, owner.email);
+  // The platform adds a table in "Stolovi i QR" (A-213: tables are its to make).
+  await signIn(setupPage, platform.email);
+  await enrolMfa(setupPage);
   // Signed in (the session cookie set) before the page is left.
-  await expect(ownerPage).toHaveURL(/\/venues$/);
-  await ownerPage.goto(`/venues/${venueId}/admin/tables`);
-  await ownerPage.getByRole('button', { name: 'Novi stol' }).click();
-  const dialog = ownerPage.getByRole('dialog');
+  await expect(setupPage).toHaveURL(/\/platform$/);
+  await setupPage.goto(`/platform/venues/${venueId}/tables`);
+  await setupPage.getByRole('button', { name: 'Novi stol' }).click();
+  const dialog = setupPage.getByRole('dialog');
   await dialog.getByLabel('Broj stola').fill(number);
   await dialog.getByRole('button', { name: 'Spremi' }).click();
   await expect(
-    ownerPage.locator(`[data-testid="table-row"][data-number="${number}"]`),
+    setupPage.locator(`[data-testid="table-row"][data-number="${number}"]`),
   ).toBeVisible();
-  await ownerPage.close();
+  await setupPage.close();
 
   // The waiter's board shows it on the plan without a reload.
   await expect(onPlan).toBeVisible();

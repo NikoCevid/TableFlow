@@ -904,8 +904,10 @@ e2e:artifacts` packages api, worker and web exactly like the images
 ## A-213 part A
 
 - `apps/web/e2e/a213.spec.ts` (Playwright project `a212`, which runs
-  `a21[23]*.spec.ts`; alone on a fresh seed with
-  `pnpm exec playwright test --project a212 --no-deps`), one test per item:
+  `a21[23]*.spec.ts`, after `console`). Run it in the whole chain
+  (`pnpm --filter @tableflow/web e2e`): its plan tests (8, and A-212 B and C)
+  need the floor plan the earlier projects publish, so `--no-deps` on a
+  fresh seed covers only 1–7. One test per item:
   1. a signed-in waiter and a platform administrator who open `/login` go on (`/venues`, a safe `?next=`, `/platform`); 2. on an emulated Pixel 7 by touch (CDP
      touch events): a tap on the sheet's "Dodaj" and a finger that slides
      18 px while it presses each add exactly one, and the page under the

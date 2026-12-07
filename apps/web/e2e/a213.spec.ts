@@ -136,6 +136,9 @@ test('2. one tap on "Dodaj" adds the drink, even when the finger moves a little'
       // A tap, or a finger that slides 18 px while it presses (the tablet's case).
       await fingerTap(cdp, box.x + 24, box.y + box.height / 2, moves, 3);
       await expect(add).toBeHidden();
+      // The click after the touch did not land on what lay under the finger
+      // once the sheet closed (the basket bar: A-199's ghost click).
+      await expect(page).toHaveURL(/\/menu$/);
       await expect(basket).toHaveAttribute('aria-label', new RegExp(`· ${String(round)} ·`));
       // The page under the sheet did not move either.
       expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);

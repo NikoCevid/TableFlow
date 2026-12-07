@@ -106,10 +106,12 @@ test('3. tables: "Dodaj više" makes a range, "Dodaj još jedan" copies the last
   page,
 }) => {
   const venueId = await demoVenueId();
-  const owner = await extraUser('owner', `tab${stamp}`);
-  await signIn(page, owner.email);
-  await expect(page).toHaveURL(/\/venues$/);
-  await page.goto(`/venues/${venueId}/admin/tables`);
+  // A-213: tables are the platform's to make.
+  const platform = await extraUser('platform', `tab${stamp}`);
+  await signIn(page, platform.email);
+  await enrolMfa(page);
+  await expect(page).toHaveURL(/\/platform$/);
+  await page.goto(`/platform/venues/${venueId}/tables`);
   await expect(page.getByRole('heading', { name: 'Stolovi i QR kodovi' })).toBeVisible();
 
   const prefix = `Z${stamp.slice(-2)}-`;
@@ -178,10 +180,12 @@ test('7. product pictures: upright, wide and none, in the admin, the guest menu,
   browser,
 }) => {
   const venueId = await demoVenueId();
-  const owner = await extraUser('owner', `img${stamp}`);
-  await signIn(page, owner.email);
-  await expect(page).toHaveURL(/\/venues$/);
-  await page.goto(`/venues/${venueId}/admin/menu`);
+  // A-213: the menu is the platform's to make.
+  const setup = await extraUser('platform', `imgs${stamp}`);
+  await signIn(page, setup.email);
+  await enrolMfa(page);
+  await expect(page).toHaveURL(/\/platform$/);
+  await page.goto(`/platform/venues/${venueId}/menu`);
   const categoryName = `Slike ${stamp}`;
   await page.getByRole('button', { name: 'Nova kategorija' }).click();
   await dialog(page).getByLabel('Naziv (hrvatski)').fill(categoryName);

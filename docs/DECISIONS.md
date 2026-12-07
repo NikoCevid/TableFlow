@@ -3973,11 +3973,15 @@ false`, set when the order is created and never changed (trigger, like
       (`html:has(dialog[open]) { overflow: hidden }`, and the dialog keeps
       its own scrolling to itself); the sheet's "Dodaj" takes the press
       itself (`useTouchTap`: `touch-action: none`, a touch lifted on the
-      button within 24 px of where it went down adds at once; the browser's
-      click after that touch is cancelled, so it never adds twice; mouse and
+      button within 24 px of where it went down adds on `touchend`, after
+      that `touchend` has cancelled the browser's click: acting on
+      `pointerup` closed the sheet first, and the click then landed on the
+      basket bar under the finger (A-199's ghost click, caught by the e2e);
+      a click within 800 ms of such a touch is ignored, so it never adds
+      twice; mouse and
       keyboard use the click as before). e2e: a tap, and a finger that
-      slides 18 px while it presses, each add exactly one, and the page under
-      the sheet does not move (`a213.spec.ts`, by touch on a Pixel 7).
+      slides 18 px while it presses, each add exactly one, the page stays on
+      the menu, and the page under the sheet does not move (`a213.spec.ts`, by touch on a Pixel 7).
     - **3. "Pošalji novi link" said "Akcija trenutno nije moguća".** The
       list on the screen was older than the invitation (accepted or revoked
       meanwhile on another device), and the API rightly answered 409
