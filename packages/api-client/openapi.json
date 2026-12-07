@@ -11818,187 +11818,6 @@
         ]
       }
     },
-    "/api/v1/venues/{venueId}/tables/{tableId}/location-pass": {
-      "post": {
-        "operationId": "TablesController_locationPass",
-        "parameters": [
-          {
-            "name": "venueId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "tableId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "sessions": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    }
-                  },
-                  "required": [
-                    "sessions"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "FORBIDDEN",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message",
-                        "details",
-                        "request_id"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "description": "Stable machine-readable code. Translate this, not the message."
-                        },
-                        "message": {
-                          "type": "string",
-                          "description": "English text for developers and logs."
-                        },
-                        "details": {
-                          "type": "object",
-                          "additionalProperties": true
-                        },
-                        "request_id": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "NOT_FOUND",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message",
-                        "details",
-                        "request_id"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "description": "Stable machine-readable code. Translate this, not the message."
-                        },
-                        "message": {
-                          "type": "string",
-                          "description": "English text for developers and logs."
-                        },
-                        "details": {
-                          "type": "object",
-                          "additionalProperties": true
-                        },
-                        "request_id": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "CONFLICT",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "required": [
-                        "code",
-                        "message",
-                        "details",
-                        "request_id"
-                      ],
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "description": "Stable machine-readable code. Translate this, not the message."
-                        },
-                        "message": {
-                          "type": "string",
-                          "description": "English text for developers and logs."
-                        },
-                        "details": {
-                          "type": "object",
-                          "additionalProperties": true
-                        },
-                        "request_id": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Let the guests now at this table order without the location check (A-213 B15); waiters and the owner. Audited.",
-        "tags": [
-          "Tables",
-          "tables"
-        ]
-      }
-    },
     "/api/v1/venues/{venueId}/tables/{tableId}/qr": {
       "get": {
         "operationId": "TablesController_qrCodes",
@@ -32961,6 +32780,187 @@
         "tags": [
           "TableFinish",
           "orders"
+        ]
+      }
+    },
+    "/api/v1/venues/{venueId}/tables/{tableId}/location-pass": {
+      "post": {
+        "operationId": "TableFinishController_locationPass",
+        "parameters": [
+          {
+            "name": "venueId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tableId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "sessions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Let the guests now at this table order without the location check (A-213 B15); waiters and the owner. Audited.",
+        "tags": [
+          "TableFinish",
+          "tables"
         ]
       }
     },

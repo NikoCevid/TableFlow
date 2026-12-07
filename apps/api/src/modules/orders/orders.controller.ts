@@ -15,6 +15,7 @@ import {
   listOrdersQuerySchema,
   orderChangeSchema,
   orderNotesRedactionSchema,
+  locationPassResultSchema,
   orderPageSchema,
   staffOrderViewSchema,
   tableFinishSchema,
@@ -225,5 +226,24 @@ export class TableFinishController {
       if (delivered > 0) this.metrics.orderTransitions.inc({ to: 'DELIVERED' }, delivered);
     }
     res.status(outcome.status).json(outcome.body);
+  }
+
+  @Post(':tableId/location-pass')
+  @HttpCode(200)
+  @RequirePermission('table.ordering')
+  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
+  @ApiDoc({
+    tag: 'tables',
+    summary:
+      'Let the guests now at this table order without the location check (A-213 B15); waiters and the owner. Audited.',
+    response: locationPassResultSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT'],
+  })
+  locationPass(
+    @CurrentPrincipal() principal: StaffPrincipal,
+    @Param('tableId', new UuidParamPipe()) tableId: string,
+    @Meta() meta: RequestMeta,
+  ): Promise<{ readonly sessions: number }> {
+    return this.orders.locationPass(principal, tableId, meta);
   }
 }

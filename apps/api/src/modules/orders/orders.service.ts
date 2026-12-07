@@ -94,6 +94,64 @@ export class OrdersService {
     return { venueId: principal.venueId, userId: principal.userId };
   }
 
+  /**
+   * A-213 B15: staff let the guests now at this table order without the
+   * location check (a guest in the café whose phone cannot tell, or will not
+   * say). Only sessions that are active now and not already cleared; a guest
+   * who scans later is asked as usual. Audited with the number of sessions,
+   * never anything about where anyone is. A venue that does not check:
+   * CONFLICT, nothing written. Here, not in the tables module: the platform
+   * reaches that one, and never guest sessions.
+   */
+  async locationPass(
+    principal: StaffPrincipal,
+    tableId: string,
+    meta: RequestMeta,
+  ): Promise<{ readonly sessions: number }> {
+    const now = this.clock.now();
+    return this.db.run(this.context(principal), async (tx) => {
+      await assertStillPermitted(tx, principal, 'table.ordering');
+      // The lock a guest's order takes: the pass and an order cannot cross.
+      const tables = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM tables
+         WHERE id = ${tableId}::uuid AND venue_id = ${principal.venueId}::uuid
+           AND deleted_at IS NULL
+           FOR NO KEY UPDATE`;
+      if (tables.length === 0) throw new AppError('NOT_FOUND');
+      const venue = await tx.venue.findUnique({
+        where: { id: principal.venueId },
+        select: { locationCheck: true },
+      });
+      if (venue?.locationCheck !== true) {
+        throw new AppError('CONFLICT', { details: { reason: 'location_not_checked' } });
+      }
+      const passed = await tx.guestSession.updateMany({
+        where: {
+          venueId: principal.venueId,
+          tableId,
+          status: 'ACTIVE',
+          expiresAt: { gt: now },
+          OR: [
+            { locationOutcome: null },
+            { locationOutcome: { in: ['OUTSIDE', 'REFUSED', 'UNAVAILABLE'] } },
+          ],
+        },
+        data: { locationOutcome: 'STAFF_ALLOWED', locationCheckedAt: now },
+      });
+      await this.audit.record(tx, {
+        venueId: principal.venueId,
+        actorType: 'STAFF',
+        actorUserId: principal.userId,
+        action: 'table.location_pass',
+        entityType: 'table',
+        entityId: tableId,
+        after: { sessions: passed.count },
+        meta,
+      });
+      return { sessions: passed.count };
+    });
+  }
+
   async list(principal: StaffPrincipal, query: ListOrdersQuery): Promise<OrderPage> {
     if (query.board === true) return this.board(principal, query);
     const statusFilter: Prisma.OrderWhereInput[] = [];

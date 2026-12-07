@@ -22,7 +22,6 @@ import {
   createTableSchema,
   type CreateTablesBatchInput,
   createTablesBatchSchema,
-  locationPassResultSchema,
   newQrCodeViewSchema,
   type RotateQrInput,
   rotateQrSchema,
@@ -197,25 +196,6 @@ export class TablesController {
     );
     res.setHeader('ETag', versionEtag(table.version));
     return table;
-  }
-
-  @Post(':tableId/location-pass')
-  @HttpCode(200)
-  @RequirePermission('table.ordering')
-  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
-  @ApiDoc({
-    tag: 'tables',
-    summary:
-      'Let the guests now at this table order without the location check (A-213 B15); waiters and the owner. Audited.',
-    response: locationPassResultSchema,
-    errors: ['NOT_FOUND', 'FORBIDDEN', 'CONFLICT'],
-  })
-  locationPass(
-    @CurrentActor() principal: VenueActor,
-    @Param('tableId', new UuidParamPipe()) tableId: string,
-    @Meta() meta: RequestMeta,
-  ): Promise<{ readonly sessions: number }> {
-    return this.tables.locationPass(principal, tableId, meta);
   }
 
   @Delete(':tableId')

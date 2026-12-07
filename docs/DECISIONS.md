@@ -4107,7 +4107,9 @@ false`, set when the order is created and never changed (trigger, like
       is sent as `{ outcome: "REFUSED" | "UNAVAILABLE" }`; the outcome
       `STAFF_ALLOWED` records the staff's pass; the pass is per table
       (`POST /venues/:venueId/tables/:tableId/location-pass`, `table.ordering`,
-      audited `table.location_pass` with the number of sessions only): it
+      audited `table.location_pass` with the number of sessions only; served
+      by the orders module, not the tables module: the modules the platform
+      reaches never touch guest sessions, a test reads them): it
       lets the guests at that table now order, a guest who scans later is
       asked as usual; the platform enters the venue's point as latitude and
       longitude (`double precision`; picking it by address would need a

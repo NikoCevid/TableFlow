@@ -836,59 +836,6 @@ export class TablesService {
   }
 
   /**
-   * A-213 B15: staff let the guests now at this table order without the
-   * location check (a guest in the café whose phone cannot tell, or will not
-   * say). Only sessions that are active now and not already cleared; a guest
-   * who scans later is asked as usual. Audited with the number of sessions,
-   * never anything about where anyone is. A venue that does not check:
-   * CONFLICT, nothing written.
-   */
-  async locationPass(
-    principal: VenueActor,
-    tableId: string,
-    meta: RequestMeta,
-  ): Promise<{ readonly sessions: number }> {
-    const now = this.clock.now();
-    return this.db.run(this.context(principal), async (tx) => {
-      await assertActorStillPermitted(tx, principal, 'table.ordering');
-      // The same lock as a guest's order: the pass and an order cannot cross.
-      await this.lockTable(tx, principal, tableId);
-      const table = await tx.table.findFirst({
-        where: { id: tableId, venueId: principal.venueId, deletedAt: null },
-        select: { id: true, venue: { select: { locationCheck: true } } },
-      });
-      if (table === null) throw new AppError('NOT_FOUND');
-      if (!table.venue.locationCheck) {
-        throw new AppError('CONFLICT', { details: { reason: 'location_not_checked' } });
-      }
-      const passed = await tx.guestSession.updateMany({
-        where: {
-          venueId: principal.venueId,
-          tableId,
-          status: 'ACTIVE',
-          expiresAt: { gt: now },
-          OR: [
-            { locationOutcome: null },
-            { locationOutcome: { in: ['OUTSIDE', 'REFUSED', 'UNAVAILABLE'] } },
-          ],
-        },
-        data: { locationOutcome: 'STAFF_ALLOWED', locationCheckedAt: now },
-      });
-      await this.audit.record(tx, {
-        venueId: principal.venueId,
-        actorType: actorTypeOf(principal),
-        actorUserId: principal.userId,
-        action: 'table.location_pass',
-        entityType: 'table',
-        entityId: tableId,
-        after: { sessions: passed.count },
-        meta,
-      });
-      return { sessions: passed.count };
-    });
-  }
-
-  /**
    * `table.changed` to the venue's staff (never to guests): every board reads
    * the table again (A-212 B). Last in the transaction: the venue's event
    * counter is its most contended row.
