@@ -14,6 +14,7 @@ import {
   signIn,
   sql,
   staffApi,
+  tableWithCode,
 } from './support.ts';
 
 /**
@@ -394,8 +395,9 @@ test('10. one ring per ticket; a ticket that waits too long rings again every 2 
   await openBoardAsWaiter(page);
   await page.getByTestId('sound-off').click();
   await expect(page.getByTestId('sound-off')).toBeHidden();
-  const a = await Guest.seat(3);
-  const b = await Guest.seat(4);
+  // Tables of their own: earlier specs of the chain replace the seeded codes.
+  const a = await Guest.seatAt((await tableWithCode(venueId, `R1-${stamp}`)).token);
+  const b = await Guest.seatAt((await tableWithCode(venueId, `R2-${stamp}`)).token);
   try {
     const first = await a.order();
     await expect(card(page, first.number)).toBeVisible();
