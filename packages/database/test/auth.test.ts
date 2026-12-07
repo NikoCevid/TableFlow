@@ -556,7 +556,7 @@ describe('auth_resolve_session()', () => {
     const memberId = uuidv7();
     const hash = randomTokenHash();
     await db.owner.query(
-      `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES ($1, $2, $3, 'WAITER')`,
+      `INSERT INTO venue_members (id, venue_id, user_id, roles) VALUES ($1, $2, $3, '{WAITER}')`,
       [memberId, a.venueId, userId],
     );
     await db.owner.query(
@@ -567,7 +567,7 @@ describe('auth_resolve_session()', () => {
     const requires = async () => (await resolve(hash))[0]?.role_requires_mfa as boolean;
 
     expect(await requires()).toBe(false);
-    await db.owner.query(`UPDATE venue_members SET role = 'OWNER' WHERE id = $1`, [memberId]);
+    await db.owner.query(`UPDATE venue_members SET roles = '{OWNER}' WHERE id = $1`, [memberId]);
     expect(await requires()).toBe(false);
     // A-195: a member cannot become a platform administrator; the membership goes first.
     await db.owner.query(`UPDATE venue_members SET deleted_at = now() WHERE id = $1`, [memberId]);

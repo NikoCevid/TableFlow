@@ -65,7 +65,7 @@ export class MembersController {
   @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
   @ApiDoc({
     tag: 'members',
-    summary: "Change a member's status (and, as owner, role)",
+    summary: "Change a member's status or roles (the platform only)",
     body: updateMemberSchema,
     response: memberChangeSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'LAST_OWNER'],

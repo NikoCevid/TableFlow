@@ -281,7 +281,7 @@ describe('responses match their documented schemas', () => {
     const invited = await setup
       .post(`${base}/invitations`)
       .set(browser)
-      .send({ email: 'new-waiter@example.test', role: 'WAITER', sendEmail: true });
+      .send({ email: 'new-waiter@example.test', roles: ['WAITER'], sendEmail: true });
     expect(invited.status).toBe(201);
     conforms(createdInvitationSchema, invited.body);
     conforms(z.array(invitationViewSchema), (await setup.get(`${base}/invitations`)).body);
@@ -294,7 +294,7 @@ describe('responses match their documented schemas', () => {
     await setup
       .post(`${base}/invitations`)
       .set(browser)
-      .send({ email: existing.email, role: 'WAITER', sendEmail: true });
+      .send({ email: existing.email, roles: ['WAITER'], sendEmail: true });
     await t.drain();
     const token = tokenFromLastEmail(t, existing.email);
     const asExisting = await signIn(t, existing.email);

@@ -6,7 +6,6 @@ import {
   PLATFORM_LINK_TTL_DAYS,
   canManageRole,
   normalizeRoles,
-  primaryRole,
   uuidv7,
 } from '@tableflow/shared';
 import type { MemberStatus, Role } from '@tableflow/types';
@@ -14,7 +13,6 @@ import {
   type CreateInvitationInput,
   type LoginLinkInput,
   type UpdateMemberInput,
-  requestedRoles,
 } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
@@ -38,8 +36,6 @@ export interface MemberView {
   readonly userId: string;
   readonly name: string;
   readonly email: string;
-  /** The primary role (OWNER, else WAITER), for older readers. */
-  readonly role: Role;
   /** Every role of the membership (A-213 B16). */
   readonly roles: readonly Role[];
   readonly status: MemberStatus;
@@ -49,7 +45,6 @@ export interface MemberView {
 export interface InvitationView {
   readonly id: string;
   readonly email: string;
-  readonly role: Role;
   readonly roles: readonly Role[];
   readonly createdAt: Date;
   readonly expiresAt: Date;
@@ -160,7 +155,6 @@ export class MembersService {
       userId: row.user.id,
       name: row.user.name,
       email: row.user.email,
-      role: primaryRole(row.roles),
       roles: row.roles,
       status: row.status,
       createdAt: row.createdAt,
@@ -191,7 +185,7 @@ export class MembersService {
         (platform ? PLATFORM_LINK_TTL_DAYS * 86_400_000 : INVITATION_TTL_DAYS * 86_400_000),
     );
     const invitationId = uuidv7();
-    const roles = normalizeRoles(requestedRoles(input) ?? []);
+    const roles = normalizeRoles(input.roles);
     if (roles.length === 0) throw new AppError('VALIDATION_FAILED');
 
     const venueName = await this.db.run(this.context(principal), async (tx) => {
@@ -274,7 +268,6 @@ export class MembersService {
     return {
       id: invitationId,
       email: input.email,
-      role: primaryRole(roles),
       roles,
       createdAt: now,
       expiresAt,
@@ -364,7 +357,6 @@ export class MembersService {
     );
     return rows.map((row) => ({
       ...row,
-      role: primaryRole(row.roles),
       expired: row.expiresAt <= now,
     }));
   }
@@ -490,7 +482,6 @@ export class MembersService {
     return {
       id: newId,
       email: issued.email,
-      role: primaryRole(issued.roles),
       roles: issued.roles,
       createdAt: now,
       expiresAt,
@@ -603,14 +594,13 @@ export class MembersService {
     memberId: string,
     input: UpdateMemberInput,
     meta: RequestMeta,
-  ): Promise<{ id: string; role: Role; roles: readonly Role[]; status: MemberStatus }> {
+  ): Promise<{ id: string; roles: readonly Role[]; status: MemberStatus }> {
     const result = await this.db.run(this.context(principal), async (tx) => {
       await this.lockVenue(tx, principal.venueId);
       const actorRoles = await this.currentRoles(tx, principal);
       const target = await this.target(tx, principal, memberId);
 
-      const asked = requestedRoles(input);
-      const roles = asked === undefined ? target.roles : normalizeRoles(asked);
+      const roles = input.roles === undefined ? target.roles : normalizeRoles(input.roles);
       const status = input.status ?? target.status;
       const rolesChange = !sameRoles(roles, target.roles);
       const statusChanges = status !== target.status;
@@ -685,7 +675,6 @@ export class MembersService {
     if (result.changed) this.realtime.endMember(result.id);
     return {
       id: result.id,
-      role: primaryRole(result.roles),
       roles: result.roles,
       status: result.status,
     };

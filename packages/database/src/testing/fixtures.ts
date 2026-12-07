@@ -125,8 +125,8 @@ export async function createVenueFixture(db: Queryable, label: string): Promise<
     ],
   );
   await db.query(
-    `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES
-       ($1, $7, $4, 'OWNER'), ($2, $7, $5, 'WAITER'), ($3, $7, $6, 'WAITER')`,
+    `INSERT INTO venue_members (id, venue_id, user_id, roles) VALUES
+       ($1, $7, $4, '{OWNER}'), ($2, $7, $5, '{WAITER}'), ($3, $7, $6, '{WAITER}')`,
     [
       f.ownerMemberId,
       f.secondWaiterMemberId,

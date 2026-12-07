@@ -250,7 +250,7 @@ export class AuthController {
   @ApiDoc({
     tag: 'auth',
     summary:
-      'What an invitation offers (venue name, role, until when), before accepting it; nothing else',
+      'What an invitation offers (venue name, roles, until when), before accepting it; nothing else',
     response: invitationPreviewSchema,
     body: invitationPreviewRequestSchema,
     errors: ['INVITATION_INVALID'],

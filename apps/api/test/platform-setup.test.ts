@@ -101,7 +101,7 @@ describe('the platform sets a venue up through its own routes', () => {
     const invited = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
-      .send({ email: 'second-owner@example.test', role: 'OWNER' });
+      .send({ email: 'second-owner@example.test', roles: ['OWNER'] });
     expect(invited.status, JSON.stringify(invited.body)).toBe(201);
 
     for (const action of [
@@ -129,12 +129,12 @@ describe('the platform sets a venue up through its own routes', () => {
 
   it('keeps the members rules: the last owner cannot be removed or demoted', async () => {
     const v = await venue();
-    const members = (await admin.get(`${v.url}/members`)).body as { id: string; role: string }[];
-    const owner = members.find((member) => member.role === 'OWNER');
+    const members = (await admin.get(`${v.url}/members`)).body as { id: string; roles: string[] }[];
+    const owner = members.find((member) => member.roles.includes('OWNER'));
     const demoted = await admin
       .patch(`${v.url}/members/${owner?.id ?? ''}`)
       .set(browser)
-      .send({ role: 'WAITER' });
+      .send({ roles: ['WAITER'] });
     expect(demoted.status).toBe(409);
     expect(demoted.body.error.code).toBe('LAST_OWNER');
     const removed = await admin.delete(`${v.url}/members/${owner?.id ?? ''}`).set(browser);

@@ -148,7 +148,7 @@ describe('MFA is mandatory only for platform administrators (A-192)', () => {
     const agent = await signIn(t, user.email);
     expect((await agent.get(`${API}/venues/${venue.venueId}`)).status).toBe(200);
 
-    await t.db.owner.query(`UPDATE venue_members SET role = 'OWNER' WHERE id = $1`, [memberId]);
+    await t.db.owner.query(`UPDATE venue_members SET roles = '{OWNER}' WHERE id = $1`, [memberId]);
     expect((await agent.get(`${API}/venues/${venue.venueId}`)).status).toBe(200);
     expect((await me(agent)).mfa.required).toBe(false);
   });
@@ -693,8 +693,8 @@ describe('accepting an invitation as an existing user (A-192: no step for a seco
 
     const token = 'I'.repeat(43);
     await t.db.owner.query(
-      `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-       VALUES ($1, $2, $3, 'OWNER', $4, $5, now() + interval '1 day')`,
+      `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at)
+       VALUES ($1, $2, $3, '{OWNER}', $4, $5, now() + interval '1 day')`,
       [uuidv7(), other.venueId, user.email, sha256Hex(token), other.owner.id],
     );
     const response = await agent
@@ -708,7 +708,7 @@ describe('accepting an invitation as an existing user (A-192: no step for a seco
       required: false,
     });
     expect(response.body.memberships).toContainEqual(
-      expect.objectContaining({ venueId: other.venueId, role: 'OWNER' }),
+      expect.objectContaining({ venueId: other.venueId, roles: ['OWNER'] }),
     );
     expect(response.body).toEqual(await me(agent));
   });

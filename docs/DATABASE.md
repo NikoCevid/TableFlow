@@ -530,12 +530,15 @@ venue directory by a folded part of the name or legal name.
 A-213 part B. `20261208120000_member_roles` (B16, the expand step): a
 membership and an invitation hold `roles member_role[]` (non-empty, each role
 once: CHECK `venue_members_roles_valid`, `venue_invitations_roles_valid` via
-`tf_roles_valid()`). The trigger `tf_roles_sync()` keeps the list sorted and
-the old `role` column equal to the primary role (OWNER if held, else WAITER);
-a writer that sets only `role` sets `roles` to that one role, so older code
-keeps working. `resolve_invitation()` also returns `roles`. Permissions are
-the union of the roles' (the application). The contract step, dropping
-`role`, is a later migration once nothing reads it.
+`tf_roles_valid()`). The trigger `tf_roles_sync()` kept the list sorted and
+the old `role` column equal to the primary role (OWNER if held, else WAITER)
+for one release. `resolve_invitation()` also returns `roles`. Permissions are
+the union of the roles' (the application).
+`20261209120000_member_roles_contract` (B16, the contract step): `role` is
+dropped from `venue_members` and `venue_invitations`, with `tf_roles_sync()`
+and `tf_primary_role()`; `tf_roles_sort()` keeps `roles` in catalogue order,
+each once; `resolve_invitation()` returns `roles` only. No staging or
+production ran the expand step, so nothing reads `role` any more.
 `20261208130000_location_check` (B15): the venue's setting
 (`location_check` default false, `latitude`, `longitude` double precision,
 both or neither, `location_radius_m` 50-1000 default 150; on only with a

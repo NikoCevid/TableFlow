@@ -144,8 +144,8 @@ async function populate(f: VenueFixture): Promise<string> {
       ],
     );
     await client.query(
-      `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-       VALUES ($1, $2, $3, 'WAITER', $4, $5, now() + interval '7 days')`,
+      `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at)
+       VALUES ($1, $2, $3, '{WAITER}', $4, $5, now() + interval '7 days')`,
       [uuidv7(), f.venueId, `invite-${uuidv7()}@example.test`, randomTokenHash(), f.ownerUserId],
     );
     const floorPlanId = uuidv7();
@@ -470,7 +470,7 @@ describe('a user context (no venue) sees only what belongs to the user', () => {
       `temp-${userId}@example.test`,
     ]);
     await db.owner.query(
-      `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES ($1, $2, $3, 'WAITER')`,
+      `INSERT INTO venue_members (id, venue_id, user_id, roles) VALUES ($1, $2, $3, '{WAITER}')`,
       [memberId, b.venueId, userId],
     );
     const visibleVenues = () =>
@@ -531,15 +531,15 @@ describe('writes cannot cross the tenant boundary', () => {
     [
       'venue_members',
       () => [
-        `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES ($1, $2, $3, 'OWNER')`,
+        `INSERT INTO venue_members (id, venue_id, user_id, roles) VALUES ($1, $2, $3, '{OWNER}')`,
         [uuidv7(), b.venueId, a.ownerUserId],
       ],
     ],
     [
       'venue_invitations',
       () => [
-        `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-         VALUES ($1, $2, 'evil@example.test', 'OWNER', $3, $4, now() + interval '7 days')`,
+        `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at)
+         VALUES ($1, $2, 'evil@example.test', '{OWNER}', $3, $4, now() + interval '7 days')`,
         [uuidv7(), b.venueId, randomTokenHash(), a.ownerUserId],
       ],
     ],
@@ -633,7 +633,7 @@ describe('writes cannot cross the tenant boundary', () => {
     ['categories', `active = false`],
     ['modifiers', `price_delta_gross = 0`],
     ['qr_codes', `image_storage_key = 'x'`],
-    ['venue_members', `role = 'WAITER'`],
+    ['venue_members', `roles = '{WAITER}'`],
     ['venue_invitations', `revoked_at = now()`],
     ['guest_sessions', `status = 'REVOKED'`],
     ['orders', `status = 'CANCELLED', version = version + 1`],
@@ -690,7 +690,7 @@ describe('writes cannot cross the tenant boundary', () => {
     // The owner of A is also a WAITER in B. In context A they must not promote themselves in B.
     const memberInB = uuidv7();
     await db.owner.query(
-      `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES ($1, $2, $3, 'WAITER')`,
+      `INSERT INTO venue_members (id, venue_id, user_id, roles) VALUES ($1, $2, $3, '{WAITER}')`,
       [memberInB, b.venueId, a.ownerUserId],
     );
     await inRolledBackContext(db.app, ctxA(), async (client) => {
@@ -698,16 +698,17 @@ describe('writes cannot cross the tenant boundary', () => {
       const visible = await client.query(`SELECT 1 FROM venue_members WHERE id = $1`, [memberInB]);
       expect(visible.rowCount).toBe(1);
       // ...but not writable.
-      const result = await client.query(`UPDATE venue_members SET role = 'OWNER' WHERE id = $1`, [
-        memberInB,
-      ]);
+      const result = await client.query(
+        `UPDATE venue_members SET roles = '{OWNER}' WHERE id = $1`,
+        [memberInB],
+      );
       expect(result.rowCount).toBe(0);
     });
-    const row = await db.owner.query<{ role: string }>(
-      `SELECT role FROM venue_members WHERE id = $1`,
+    const row = await db.owner.query<{ roles: string[] }>(
+      `SELECT roles::text[] AS roles FROM venue_members WHERE id = $1`,
       [memberInB],
     );
-    expect(row.rows[0]?.role).toBe('WAITER');
+    expect(row.rows[0]?.roles).toEqual(['WAITER']);
   });
 
   it('users: you can rename yourself, nobody else', async () => {
@@ -1204,11 +1205,14 @@ describe('SECURITY DEFINER lookups work without a context and open nothing', () 
     const tokenHash = randomTokenHash();
     const invitationId = uuidv7();
     await db.owner.query(
-      `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-       VALUES ($1, $2, 'resolve@example.test', 'WAITER', $3, $4, now() + interval '7 days')`,
+      `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at)
+       VALUES ($1, $2, 'resolve@example.test', '{WAITER}', $3, $4, now() + interval '7 days')`,
       [invitationId, a.venueId, tokenHash, a.ownerUserId],
     );
-    const result = await db.app.query(`SELECT * FROM resolve_invitation($1)`, [tokenHash]);
+    const result = await db.app.query(
+      `SELECT *, roles::text[] AS roles FROM resolve_invitation($1)`,
+      [tokenHash],
+    );
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toMatchObject({
       invitation_id: invitationId,
@@ -1216,7 +1220,7 @@ describe('SECURITY DEFINER lookups work without a context and open nothing', () 
       venue_name: 'Venue A',
       venue_status: 'ACTIVE',
       email: 'resolve@example.test',
-      role: 'WAITER',
+      roles: ['WAITER'],
       accepted_at: null,
       revoked_at: null,
     });
@@ -1373,8 +1377,8 @@ describe('platform functions require a platform administrator', () => {
     // Owner invitation in the SAME kind of transaction, with the new venue as context.
     await inContext(db.app, { venueId, userId: platformAdminId }, async (client) => {
       const invited = await client.query(
-        `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-         VALUES ($1, $2, 'owner@novi.example', 'OWNER', $3, $4, now() + interval '7 days')`,
+        `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at)
+         VALUES ($1, $2, 'owner@novi.example', '{OWNER}', $3, $4, now() + interval '7 days')`,
         [uuidv7(), venueId, randomTokenHash(), platformAdminId],
       );
       expect(invited.rowCount).toBe(1);

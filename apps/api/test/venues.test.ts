@@ -57,7 +57,7 @@ describe('GET /venues', () => {
     const response = await owner.get(`${API}/venues`);
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject([
-      { venueId: a.venueId, venueName: 'Venue A', role: 'OWNER' },
+      { venueId: a.venueId, venueName: 'Venue A', roles: ['OWNER'] },
     ]);
     expect(response.body).toHaveLength(1);
   });
@@ -411,7 +411,7 @@ describe('platform administration', () => {
       .set(browser)
       .send({ token, name: 'Novi Vlasnik', password: PASSWORD });
     expect(accepted.status).toBe(200);
-    expect(accepted.body.memberships).toMatchObject([{ venueId, role: 'OWNER' }]);
+    expect(accepted.body.memberships).toMatchObject([{ venueId, roles: ['OWNER'] }]);
 
     // The platform administrator sets the venue up (A-188) without becoming a
     // member of it, and never sees its orders.

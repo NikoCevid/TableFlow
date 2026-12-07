@@ -102,13 +102,13 @@ export async function pseudonymiseUser(
       `SELECT m.venue_id
          FROM venue_members AS m
          JOIN venues AS v ON v.id = m.venue_id
-        WHERE m.user_id = $1 AND m.role = 'OWNER' AND m.status = 'ACTIVE'
+        WHERE m.user_id = $1 AND 'OWNER' = ANY (m.roles) AND m.status = 'ACTIVE'
           AND m.deleted_at IS NULL AND v.status <> 'ARCHIVED'
           AND NOT EXISTS (
             SELECT 1 FROM venue_members AS other
               JOIN users AS u ON u.id = other.user_id
              WHERE other.venue_id = m.venue_id AND other.user_id <> m.user_id
-               AND other.role = 'OWNER' AND other.status = 'ACTIVE'
+               AND 'OWNER' = ANY (other.roles) AND other.status = 'ACTIVE'
                AND other.deleted_at IS NULL AND u.deleted_at IS NULL AND u.status = 'ACTIVE')
         ORDER BY m.venue_id
         FOR UPDATE OF m`,
@@ -222,7 +222,7 @@ export async function exportUser(db: pg.ClientBase, userId: string): Promise<Use
     exportedAt: new Date().toISOString(),
     user,
     memberships: await many(
-      `SELECT m.venue_id, v.name AS venue_name, m.role, m.status, m.created_at, m.updated_at, m.deleted_at
+      `SELECT m.venue_id, v.name AS venue_name, m.roles::text[] AS roles, m.status, m.created_at, m.updated_at, m.deleted_at
          FROM venue_members AS m JOIN venues AS v ON v.id = m.venue_id
         WHERE m.user_id = $1 ORDER BY m.created_at`,
     ),
@@ -243,7 +243,7 @@ export async function exportUser(db: pg.ClientBase, userId: string): Promise<Use
     ),
     invitationsReceived: (
       await db.query<Record<string, unknown>>(
-        `SELECT i.venue_id, v.name AS venue_name, i.role, i.created_at, i.expires_at,
+        `SELECT i.venue_id, v.name AS venue_name, i.roles::text[] AS roles, i.created_at, i.expires_at,
                 i.accepted_at, i.revoked_at
            FROM venue_invitations AS i JOIN venues AS v ON v.id = i.venue_id
           WHERE i.email = $1 OR i.accepted_by_user_id = $2 ORDER BY i.created_at`,
@@ -251,7 +251,7 @@ export async function exportUser(db: pg.ClientBase, userId: string): Promise<Use
       )
     ).rows,
     invitationsSent: await many(
-      `SELECT venue_id, email, role, created_at, accepted_at, revoked_at
+      `SELECT venue_id, email, roles::text[] AS roles, created_at, accepted_at, revoked_at
          FROM venue_invitations WHERE invited_by_user_id = $1 ORDER BY created_at`,
     ),
     auditEntries: await many(

@@ -360,7 +360,7 @@ describe('connections end when the right to them ends', () => {
         await s.platform.agent
           .patch(`${API}/venues/${s.venue.venueId}/members/${s.venue.secondWaiterMemberId}`)
           .set(browser)
-          .send({ role: 'OWNER' })
+          .send({ roles: ['OWNER'] })
       ).status,
     ).toBe(200);
     await eventually(() => promotedSocket.disconnects.length === 1, 3000, 'role change disconnect');

@@ -45,7 +45,7 @@ const invite = (agent: supertest.Agent, email: string, role: string, venueId = a
   agent
     .post(`${API}/venues/${venueId}/invitations`)
     .set(browser)
-    .send({ email, role, sendEmail: true });
+    .send({ email, roles: [role], sendEmail: true });
 const accept = (token: string, password = PASSWORD, name = 'Nova Osoba') =>
   t.request().post(`${API}/auth/invitations/accept`).set(browser).send({ token, name, password });
 
@@ -65,7 +65,6 @@ describe('POST /venues/:venueId/invitations', () => {
     expect(response.body).toEqual({
       id: expect.any(String),
       email,
-      role: 'WAITER',
       roles: ['WAITER'],
       createdAt: expect.any(String),
       expiresAt: expect.any(String),
@@ -147,17 +146,17 @@ describe('POST /venues/:venueId/invitations', () => {
     expect((await accept(first)).status).toBe(404);
     const accepted = await accept(second);
     expect(accepted.status).toBe(200);
-    expect(accepted.body.memberships[0].role).toBe('OWNER');
+    expect(accepted.body.memberships[0].roles).toEqual(['OWNER']);
   });
 
   it.each([
-    { email: 'not-an-email', role: 'WAITER' },
-    { email: 'x@example.test', role: 'GUEST' },
+    { email: 'not-an-email', roles: ['WAITER'] },
+    { email: 'x@example.test', roles: ['GUEST'] },
     // A-213: the two retired roles.
-    { email: 'x@example.test', role: 'MANAGER' },
-    { email: 'x@example.test', role: 'KITCHEN' },
+    { email: 'x@example.test', roles: ['MANAGER'] },
+    { email: 'x@example.test', roles: ['KITCHEN'] },
     { email: 'x@example.test' },
-    { email: 'x@example.test', role: 'WAITER', venueId: 'other' },
+    { email: 'x@example.test', roles: ['WAITER'], venueId: 'other' },
   ])('rejects %j', async (body) => {
     const response = await admin
       .post(`${API}/venues/${a.venueId}/invitations`)
@@ -243,7 +242,7 @@ describe('POST /auth/invitations/accept (new user)', () => {
     expect(sessionCookieOf(response)).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(response.body).toMatchObject({
       user: { email, name: 'Ana Anić', isPlatformAdmin: false },
-      memberships: [{ venueId: a.venueId, role: 'WAITER' }],
+      memberships: [{ venueId: a.venueId, roles: ['WAITER'] }],
     });
 
     // The password was hashed with Argon2id and the account works.
@@ -269,10 +268,10 @@ describe('POST /auth/invitations/accept (new user)', () => {
       .request()
       .post(`${API}/auth/invitations/accept`)
       .set(browser)
-      .send({ token, name: 'Sneaky', password: PASSWORD, role: 'OWNER' });
+      .send({ token, name: 'Sneaky', password: PASSWORD, roles: ['OWNER'] });
     expect(response.status).toBe(422);
     const honest = await accept(token);
-    expect(honest.body.memberships[0].role).toBe('WAITER');
+    expect(honest.body.memberships[0].roles).toEqual(['WAITER']);
   });
 
   it('works once', async () => {
@@ -374,7 +373,7 @@ describe('POST /auth/invitations/accept-existing (signed-in user)', () => {
       .set(browser)
       .send({ token });
     expect(response.status).toBe(200);
-    expect(response.body.memberships).toMatchObject([{ venueId: a.venueId, role: 'OWNER' }]);
+    expect(response.body.memberships).toMatchObject([{ venueId: a.venueId, roles: ['OWNER'] }]);
     expect((await agent.get(`${API}/venues/${a.venueId}/members`)).status).toBe(200);
   });
 
@@ -445,7 +444,7 @@ describe('POST /auth/invitations/accept-existing (signed-in user)', () => {
       .set(browser)
       .send({ token: second });
     expect(again.status).toBe(200);
-    expect(again.body.memberships).toMatchObject([{ role: 'WAITER' }]);
+    expect(again.body.memberships).toMatchObject([{ roles: ['WAITER'] }]);
   });
 });
 
@@ -477,7 +476,7 @@ describe("an invitation is only as good as its issuer's authority", () => {
     ((await admin.get(`${API}/venues/${a.venueId}/invitations`)).body as { email: string }[]).map(
       (row) => row.email,
     );
-  const patchMember = (memberId: string, body: Record<string, string>) =>
+  const patchMember = (memberId: string, body: Record<string, unknown>) =>
     admin.patch(`${API}/venues/${a.venueId}/members/${memberId}`).set(browser).send(body);
 
   it('removing a member revokes the invitations they issued: nobody returns through one', async () => {
@@ -528,7 +527,7 @@ describe("an invitation is only as good as its issuer's authority", () => {
     const second = await secondOwner();
     const forOwner = await issuedBy(second.user.id, 'OWNER');
     const forWaiter = await issuedBy(second.user.id, 'WAITER');
-    expect((await patchMember(second.memberId, { role: 'WAITER' })).status).toBe(200);
+    expect((await patchMember(second.memberId, { roles: ['WAITER'] })).status).toBe(200);
     expect(await pendingEmails()).not.toContain(forOwner.email);
     expect(await pendingEmails()).not.toContain(forWaiter.email);
     expect((await accept(forWaiter.token)).status).toBe(404);
@@ -537,8 +536,8 @@ describe("an invitation is only as good as its issuer's authority", () => {
   it('an unrelated change revokes nothing', async () => {
     const extra = await secondOwner();
     const { token } = await issuedBy(extra.user.id, 'WAITER');
-    expect((await patchMember(a.waiterMemberId, { role: 'OWNER' })).status).toBe(200);
-    expect((await patchMember(a.waiterMemberId, { role: 'WAITER' })).status).toBe(200);
+    expect((await patchMember(a.waiterMemberId, { roles: ['OWNER'] })).status).toBe(200);
+    expect((await patchMember(a.waiterMemberId, { roles: ['WAITER'] })).status).toBe(200);
     expect((await accept(token)).status).toBe(200);
   });
 
@@ -565,8 +564,8 @@ describe('pending invitations are capped per venue', () => {
     const c = await createVenue(t, 'Cap');
     // 49 pending and 5 expired ones (expired invitations do not count).
     await t.db.owner.query(
-      `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, created_at, expires_at)
-       SELECT gen_random_uuid(), $1, 'bulk' || g || '@example.test', 'WAITER',
+      `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, created_at, expires_at)
+       SELECT gen_random_uuid(), $1, 'bulk' || g || '@example.test', '{WAITER}',
               encode(sha256(('bulk' || g)::bytea), 'hex'), $2,
               CASE WHEN g <= 49 THEN now() ELSE now() - interval '30 days' END,
               CASE WHEN g <= 49 THEN now() + interval '30 days' ELSE now() - interval '20 days' END
@@ -621,8 +620,8 @@ describe('POST /auth/invitations/preview', () => {
       .set(browser)
       .send({ token });
     expect(preview.status).toBe(200);
-    expect(Object.keys(preview.body).sort()).toEqual(['expiresAt', 'role', 'roles', 'venueName']);
-    expect(preview.body).toMatchObject({ role: 'OWNER', roles: ['OWNER'] });
+    expect(Object.keys(preview.body).sort()).toEqual(['expiresAt', 'roles', 'venueName']);
+    expect(preview.body).toMatchObject({ roles: ['OWNER'] });
     const venue = await t.db.owner.query<{ name: string }>(
       'SELECT name FROM venues WHERE id = $1',
       [a.venueId],

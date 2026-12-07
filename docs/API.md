@@ -77,7 +77,6 @@ Several endpoints return the same object ("me"):
       "venueName": "Kafić Demo",
       "venueStatus": "ACTIVE",
       "memberId": "...",
-      "role": "WAITER",
       "roles": ["WAITER"],
       "permissions": [
         "venue.read",
@@ -209,7 +208,7 @@ lastPlatformChange: { at, action, entityType, actorName } | null }`. Counts
   their user row; the name comes from `audit_platform_actors()`).
 
 `POST /auth/invitations/preview { token }` (public, `acceptInvitationPerIp`): 200
-`{ venueName, role, expiresAt }` of a usable invitation, nothing else about the
+`{ venueName, roles, expiresAt }` of a usable invitation, nothing else about the
 venue; 404 `INVITATION_INVALID` for an unknown, used, revoked or expired one. The
 token travels in the body, never in a URL.
 
@@ -283,9 +282,9 @@ Rules enforced by the server:
 
 - **Several roles per membership** (A-213 B16): `roles` is a non-empty list
   of distinct roles; the membership may do what any of them may (the union).
-  Answers carry `roles` and, for older readers, `role` (the primary one:
-  OWNER if held). A request may still send a single `role` instead of
-  `roles` (not both).
+  Requests and answers carry `roles` only; the single `role` of the expand
+  step is gone (contract step, `20261209120000_member_roles_contract`): a
+  request that still sends `role` gets 422.
 - Changing roles needs `member.change_role` **and is the platform's only**:
   anyone else gets 403 (`required_permission: member.change_role`). Taking a
   role away ends that member's realtime connections at once. Audited as

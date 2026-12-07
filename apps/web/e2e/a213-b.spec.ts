@@ -87,12 +87,12 @@ test('B16-1. the platform ticks "Konobar" for an owner in "Osoblje i prijave"', 
   await expect(checks.getByRole('button', { name: 'Spremi uloge' })).toHaveCount(0);
 
   // The server stored both; the compatibility column keeps the primary role.
-  const stored = await query<{ roles: string; role: string }>(
-    `SELECT roles::text AS roles, role::text AS role FROM venue_members
+  const stored = await query<{ roles: string }>(
+    `SELECT roles::text AS roles FROM venue_members
       WHERE user_id = $1 AND deleted_at IS NULL`,
     [ownerWaiter.userId],
   );
-  expect(stored).toEqual([{ roles: '{OWNER,WAITER}', role: 'OWNER' }]);
+  expect(stored).toEqual([{ roles: '{OWNER,WAITER}' }]);
 
   // Not one role left: the page says so and offers nothing to save.
   const other = page

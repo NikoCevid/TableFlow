@@ -284,7 +284,7 @@ export async function extraWaiter(
   );
   if (copied.length !== 1) throw new Error('the seeded waiter has no password to copy');
   await sql(
-    `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES (tf_uuidv7(), $1, $2, 'WAITER')`,
+    `INSERT INTO venue_members (id, venue_id, user_id, roles) VALUES (tf_uuidv7(), $1, $2, '{WAITER}')`,
     [venueId, userId],
   );
   return { userId, email };
@@ -314,7 +314,7 @@ export async function extraUser(
   );
   if (kind === 'owner') {
     await sql(
-      `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES (tf_uuidv7(), $1, $2, 'OWNER')`,
+      `INSERT INTO venue_members (id, venue_id, user_id, roles) VALUES (tf_uuidv7(), $1, $2, '{OWNER}')`,
       [venue ?? (await demoVenueId()), userId],
     );
   }

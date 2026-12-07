@@ -53,8 +53,8 @@ const lastsAbout = (iso: string, ms: number) => {
 
 const members = async (venueId: string) =>
   (
-    await t.db.owner.query<{ email: string; role: string }>(
-      `SELECT u.email, m.role FROM venue_members m JOIN users u ON u.id = m.user_id
+    await t.db.owner.query<{ email: string; roles: string[] }>(
+      `SELECT u.email, m.roles::text[] AS roles FROM venue_members m JOIN users u ON u.id = m.user_id
         WHERE m.venue_id = $1 AND m.deleted_at IS NULL ORDER BY u.email`,
       [venueId],
     )
@@ -67,7 +67,7 @@ describe("the platform's invitations", () => {
     const invited = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
-      .send({ email: 'novi.konobar@example.test', role: 'WAITER' });
+      .send({ email: 'novi.konobar@example.test', roles: ['WAITER'] });
     expect(invited.status, JSON.stringify(invited.body)).toBe(201);
     const link = invited.body.setupLink as { url: string; expiresAt: string; emailed: boolean };
     expect(link.url).toMatch(/^http:\/\/localhost:3000\/invitation#token=[A-Za-z0-9_-]{43}$/);
@@ -95,7 +95,7 @@ describe("the platform's invitations", () => {
     expect(accepted.status).toBe(200);
     expect(await members(v.venueId)).toContainEqual({
       email: 'novi.konobar@example.test',
-      role: 'WAITER',
+      roles: ['WAITER'],
     });
     const audit = await t.db.owner.query<{ actor_type: string; actor_user_id: string }>(
       `SELECT actor_type, actor_user_id FROM audit_logs WHERE venue_id = $1 AND action = 'invitation.created'`,
@@ -109,7 +109,7 @@ describe("the platform's invitations", () => {
     const invited = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
-      .send({ email: 'mailom@example.test', role: 'WAITER', sendEmail: true });
+      .send({ email: 'mailom@example.test', roles: ['WAITER'], sendEmail: true });
     expect(invited.body.setupLink.emailed).toBe(true);
     await t.drain();
     const mail = t.emails.lastTo('mailom@example.test');
@@ -122,7 +122,7 @@ describe("the platform's invitations", () => {
     const invited = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
-      .send({ email: 'kasno@example.test', role: 'WAITER' });
+      .send({ email: 'kasno@example.test', roles: ['WAITER'] });
     t.clock.advance(7 * 24 * HOUR + 1000);
     const late = await t
       .request()
@@ -147,7 +147,7 @@ describe("the platform's invitations", () => {
     const invited = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
-      .send({ email, role: 'WAITER' });
+      .send({ email, roles: ['WAITER'] });
     expect(invited.status).toBe(201);
     const token = tokenOf(invited.body.setupLink.url as string);
     expect((await members(v.venueId)).map((m) => m.email)).not.toContain(email);
@@ -173,7 +173,7 @@ describe("the platform's invitations", () => {
       .set(browser)
       .send({ token });
     expect(ok.status).toBe(200);
-    expect(await members(v.venueId)).toContainEqual({ email, role: 'WAITER' });
+    expect(await members(v.venueId)).toContainEqual({ email, roles: ['WAITER'] });
   });
 
   it("the owner no longer invites (A-213): staff are the platform's to manage", async () => {
@@ -182,7 +182,7 @@ describe("the platform's invitations", () => {
     const refused = await owner
       .post(`${v.url}/invitations`)
       .set(browser)
-      .send({ email: 'od-vlasnika@example.test', role: 'WAITER' });
+      .send({ email: 'od-vlasnika@example.test', roles: ['WAITER'] });
     expect(refused.status).toBe(403);
     // The owner still sees who is invited.
     expect((await owner.get(`${v.url}/invitations`)).status).toBe(200);
@@ -352,7 +352,7 @@ describe('"Pošalji novi link" for a pending invitation (A-212)', () => {
     const first = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
-      .send({ email: 'ponovno@example.test', role: 'OWNER' });
+      .send({ email: 'ponovno@example.test', roles: ['OWNER'] });
     expect(first.status).toBe(201);
     const oldToken = tokenOf(first.body.setupLink.url as string);
 
@@ -361,7 +361,7 @@ describe('"Pošalji novi link" for a pending invitation (A-212)', () => {
       .set(browser)
       .send({});
     expect(again.status, JSON.stringify(again.body)).toBe(201);
-    expect(again.body).toMatchObject({ email: 'ponovno@example.test', role: 'OWNER' });
+    expect(again.body).toMatchObject({ email: 'ponovno@example.test', roles: ['OWNER'] });
     expect(again.body.id).not.toBe(first.body.id);
     const link = again.body.setupLink as { url: string; expiresAt: string; emailed: boolean };
     expect(link.url).toMatch(/^http:\/\/localhost:3000\/invitation#token=[A-Za-z0-9_-]{43}$/);
@@ -424,7 +424,7 @@ describe('"Pošalji novi link" for a pending invitation (A-212)', () => {
     const first = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
-      .send({ email: 'istekla@example.test', role: 'WAITER' });
+      .send({ email: 'istekla@example.test', roles: ['WAITER'] });
     await t.db.owner.query(
       `UPDATE venue_invitations SET created_at = now() - interval '8 days', expires_at = now() - interval '1 second' WHERE id = $1`,
       [first.body.id],
@@ -447,7 +447,7 @@ describe('"Pošalji novi link" for a pending invitation (A-212)', () => {
     const invited = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
-      .send({ email: 'osoblje@example.test', role: 'WAITER' });
+      .send({ email: 'osoblje@example.test', roles: ['WAITER'] });
     expect(invited.status).toBe(201);
     const again = await admin
       .post(`${v.url}/invitations/${invited.body.id as string}/reissue`)

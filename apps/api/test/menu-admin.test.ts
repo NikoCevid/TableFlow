@@ -1263,7 +1263,7 @@ describe('roles and tenants', () => {
         .send({ priceGross: 1 })
         .then((r) => r);
       await waitForBlockedStatement(t);
-      await blocker.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [
+      await blocker.query(`UPDATE venue_members SET roles = '{WAITER}' WHERE id = $1`, [
         venue.ownerMemberId,
       ]);
       await blocker.query('COMMIT');

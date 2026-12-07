@@ -494,9 +494,9 @@ describe('tenant isolation on every venue route', () => {
     const disabled = await createUser(t, 'disabled-member@example.test');
     const removed = await createUser(t, 'removed-member@example.test');
     await t.db.owner.query(
-      `INSERT INTO venue_members (id, venue_id, user_id, role, status, deleted_at) VALUES
-         (gen_random_uuid(), $1, $2, 'OWNER', 'DISABLED', NULL),
-         (gen_random_uuid(), $1, $3, 'OWNER', 'ACTIVE', now())`,
+      `INSERT INTO venue_members (id, venue_id, user_id, roles, status, deleted_at) VALUES
+         (gen_random_uuid(), $1, $2, '{OWNER}', 'DISABLED', NULL),
+         (gen_random_uuid(), $1, $3, '{OWNER}', 'ACTIVE', now())`,
       [a.venueId, disabled.id, removed.id],
     );
     for (const user of [disabled, removed]) {

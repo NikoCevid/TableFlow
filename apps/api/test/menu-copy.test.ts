@@ -368,7 +368,7 @@ describe('opening a venue from the wizard', () => {
       .post(`${API}/auth/invitations/preview`)
       .set(browser)
       .send({ token: tokenOf(second.body.setupLink.url as string) });
-    expect(fresh.body).toMatchObject({ venueName: 'Dvaput', role: 'OWNER' });
+    expect(fresh.body).toMatchObject({ venueName: 'Dvaput', roles: ['OWNER'] });
   });
 
   it('twice at the same moment: still one venue', async () => {

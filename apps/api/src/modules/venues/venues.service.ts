@@ -331,7 +331,6 @@ export class VenuesService {
             id: invitationId,
             venueId,
             email: ownerEmail,
-            role: 'OWNER',
             roles: ['OWNER'],
             tokenHash: sha256Hex(token),
             invitedByUserId: session.userId,

@@ -10,7 +10,6 @@ import {
   canRolesTransition,
   normalizeRoles,
   permissionsForRoles,
-  primaryRole,
   rolesHavePermission,
   canManageRole,
   canRoleTransition,
@@ -338,11 +337,5 @@ describe('several roles per membership (A-213 B16)', () => {
         },
       ),
     );
-  });
-
-  it('the primary role is OWNER when held, else WAITER', () => {
-    expect(primaryRole(['WAITER', 'OWNER'])).toBe('OWNER');
-    expect(primaryRole(['OWNER'])).toBe('OWNER');
-    expect(primaryRole(['WAITER'])).toBe('WAITER');
   });
 });

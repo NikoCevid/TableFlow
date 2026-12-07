@@ -1,4 +1,4 @@
-import { ROLES, type Role } from '@tableflow/types';
+import { ROLES } from '@tableflow/types';
 import { z } from 'zod';
 import { emailSchema, opaqueTokenSchema, singleLineText } from './primitives.ts';
 
@@ -63,9 +63,7 @@ export const createInvitationSchema = z
   .object({
     email: emailSchema,
     /** The roles the person gets (A-213 B16). */
-    roles: rolesSchema.optional(),
-    /** One role, as before B16; give `roles` or `role`, not both. */
-    role: z.enum(ROLES).optional(),
+    roles: rolesSchema,
     /**
      * A platform administrator's invitation (A-189) is shown as a link and a QR
      * code; this also mails it, when the platform's e-mail is set up. Staff
@@ -73,20 +71,7 @@ export const createInvitationSchema = z
      */
     sendEmail: z.boolean().optional(),
   })
-  .strict()
-  .refine((value) => (value.roles === undefined) !== (value.role === undefined), {
-    message: 'roles_or_role',
-    path: ['roles'],
-  });
-
-/** The roles an invitation or a change asks for: `roles`, or the one `role`. */
-export function requestedRoles(input: {
-  readonly roles?: readonly Role[] | undefined;
-  readonly role?: Role | undefined;
-}): readonly Role[] | undefined {
-  if (input.roles !== undefined) return input.roles;
-  return input.role === undefined ? undefined : [input.role];
-}
+  .strict();
 
 /** A new login link for a person (A-189). */
 export const loginLinkSchema = z.object({ sendEmail: z.boolean().optional() }).strict();
@@ -96,19 +81,10 @@ export const updateMemberSchema = z
   .object({
     /** The member's roles from now on (A-213 B16): giving and taking away roles. */
     roles: rolesSchema.optional(),
-    /** One role, as before B16; not together with `roles`. */
-    role: z.enum(ROLES).optional(),
     status: z.enum(['ACTIVE', 'DISABLED']).optional(),
   })
   .strict()
-  .refine((value) => value.role === undefined || value.roles === undefined, {
-    message: 'roles_or_role',
-    path: ['roles'],
-  })
-  .refine(
-    (value) => value.role !== undefined || value.roles !== undefined || value.status !== undefined,
-    'nothing_to_update',
-  );
+  .refine((value) => value.roles !== undefined || value.status !== undefined, 'nothing_to_update');
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

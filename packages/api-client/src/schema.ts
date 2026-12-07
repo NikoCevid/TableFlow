@@ -217,7 +217,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** What an invitation offers (venue name, role, until when), before accepting it; nothing else */
+    /** What an invitation offers (venue name, roles, until when), before accepting it; nothing else */
     post: operations['AuthController_previewInvitation'];
     delete?: never;
     options?: never;
@@ -377,7 +377,7 @@ export interface paths {
     delete: operations['MembersController_remove'];
     options?: never;
     head?: never;
-    /** Change a member's status (and, as owner, role) */
+    /** Change a member's status or roles (the platform only) */
     patch: operations['MembersController_update'];
     trace?: never;
   };
@@ -1586,8 +1586,6 @@ export interface operations {
               /** @enum {string} */
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
               memberId: string;
-              /** @enum {string} */
-              role: 'OWNER' | 'WAITER';
               roles: ('OWNER' | 'WAITER')[];
               permissions: (
                 | 'venue.read'
@@ -1712,8 +1710,6 @@ export interface operations {
               /** @enum {string} */
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
               memberId: string;
-              /** @enum {string} */
-              role: 'OWNER' | 'WAITER';
               roles: ('OWNER' | 'WAITER')[];
               permissions: (
                 | 'venue.read'
@@ -2187,8 +2183,6 @@ export interface operations {
         content: {
           'application/json': {
             venueName: string;
-            /** @enum {string} */
-            role: 'OWNER' | 'WAITER';
             roles: ('OWNER' | 'WAITER')[];
             /** Format: date-time */
             expiresAt: string;
@@ -2259,8 +2253,6 @@ export interface operations {
               /** @enum {string} */
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
               memberId: string;
-              /** @enum {string} */
-              role: 'OWNER' | 'WAITER';
               roles: ('OWNER' | 'WAITER')[];
               permissions: (
                 | 'venue.read'
@@ -2393,8 +2385,6 @@ export interface operations {
               /** @enum {string} */
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
               memberId: string;
-              /** @enum {string} */
-              role: 'OWNER' | 'WAITER';
               roles: ('OWNER' | 'WAITER')[];
               permissions: (
                 | 'venue.read'
@@ -2488,8 +2478,6 @@ export interface operations {
             /** @enum {string} */
             venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
             memberId: string;
-            /** @enum {string} */
-            role: 'OWNER' | 'WAITER';
             roles: ('OWNER' | 'WAITER')[];
             permissions: (
               | 'venue.read'
@@ -3155,8 +3143,6 @@ export interface operations {
             userId: string;
             name: string;
             email: string;
-            /** @enum {string} */
-            role: 'OWNER' | 'WAITER';
             roles: ('OWNER' | 'WAITER')[];
             /** @enum {string} */
             status: 'ACTIVE' | 'DISABLED';
@@ -3303,8 +3289,6 @@ export interface operations {
         'application/json': {
           roles?: ('OWNER' | 'WAITER')[];
           /** @enum {string} */
-          role?: 'OWNER' | 'WAITER';
-          /** @enum {string} */
           status?: 'ACTIVE' | 'DISABLED';
         };
       };
@@ -3318,8 +3302,6 @@ export interface operations {
         content: {
           'application/json': {
             id: string;
-            /** @enum {string} */
-            role: 'OWNER' | 'WAITER';
             roles: ('OWNER' | 'WAITER')[];
             /** @enum {string} */
             status: 'ACTIVE' | 'DISABLED';
@@ -3408,8 +3390,6 @@ export interface operations {
           'application/json': {
             id: string;
             email: string;
-            /** @enum {string} */
-            role: 'OWNER' | 'WAITER';
             roles: ('OWNER' | 'WAITER')[];
             /** Format: date-time */
             createdAt: string;
@@ -3474,9 +3454,7 @@ export interface operations {
       content: {
         'application/json': {
           email: string;
-          roles?: ('OWNER' | 'WAITER')[];
-          /** @enum {string} */
-          role?: 'OWNER' | 'WAITER';
+          roles: ('OWNER' | 'WAITER')[];
           sendEmail?: boolean;
         };
       };
@@ -3491,8 +3469,6 @@ export interface operations {
           'application/json': {
             id: string;
             email: string;
-            /** @enum {string} */
-            role: 'OWNER' | 'WAITER';
             roles: ('OWNER' | 'WAITER')[];
             /** Format: date-time */
             createdAt: string;
@@ -3617,8 +3593,6 @@ export interface operations {
           'application/json': {
             id: string;
             email: string;
-            /** @enum {string} */
-            role: 'OWNER' | 'WAITER';
             roles: ('OWNER' | 'WAITER')[];
             /** Format: date-time */
             createdAt: string;

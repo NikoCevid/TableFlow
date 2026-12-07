@@ -587,7 +587,7 @@ describe('moving an order along', () => {
         )
         .then((r) => r);
       await waitForBlockedStatement(t);
-      await blocker.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [
+      await blocker.query(`UPDATE venue_members SET roles = '{WAITER}' WHERE id = $1`, [
         s.venue.ownerMemberId,
       ]);
       await blocker.query('COMMIT');

@@ -197,14 +197,6 @@ export function normalizeRoles(roles: readonly Role[]): readonly Role[] {
   return ROLES.filter((role) => roles.includes(role));
 }
 
-/**
- * The one role older readers still see (`role` in API answers, the database's
- * compatibility column): OWNER when the membership holds it, else WAITER.
- */
-export function primaryRole(roles: readonly Role[]): Role {
-  return roles.includes('OWNER') ? 'OWNER' : 'WAITER';
-}
-
 /** A membership may do what ANY of its roles may: the union, never more. */
 export function rolesHavePermission(roles: readonly Role[], permission: Permission): boolean {
   return roles.some((role) => hasPermission(role, permission));

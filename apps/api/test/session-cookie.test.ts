@@ -121,7 +121,7 @@ describe('the staff session cookie where the browser can protect it', () => {
     const invited = await platform
       .post(`${API}/venues/${a.venueId}/invitations`)
       .set(browser)
-      .send({ email: user.email, role: 'WAITER', sendEmail: true });
+      .send({ email: user.email, roles: ['WAITER'], sendEmail: true });
     expect(invited.status).toBe(201);
     await t.drain();
     const token = tokenFromLastEmail(t, user.email);
@@ -138,7 +138,7 @@ describe('the staff session cookie where the browser can protect it', () => {
         .set({ Origin: ORIGIN, Cookie: cookie })
         .send({ token });
       expect(accepted.status).toBe(200);
-      expect(accepted.body.memberships).toMatchObject([{ venueId: a.venueId, role: 'WAITER' }]);
+      expect(accepted.body.memberships).toMatchObject([{ venueId: a.venueId, roles: ['WAITER'] }]);
     } finally {
       await app.close();
     }

@@ -149,12 +149,12 @@ describe('development seed', () => {
   });
 
   it('roles: owner and waiter are members (A-213: no manager); the platform admin is not a member anywhere', async () => {
-    const members = await db.owner.query<{ email: string; role: string }>(
-      `SELECT u.email, m.role FROM venue_members m JOIN users u ON u.id = m.user_id ORDER BY u.email`,
+    const members = await db.owner.query<{ email: string; roles: string[] }>(
+      `SELECT u.email, m.roles::text[] AS roles FROM venue_members m JOIN users u ON u.id = m.user_id ORDER BY u.email`,
     );
     expect(members.rows).toEqual([
-      { email: SEED_EMAILS.owner, role: 'OWNER' },
-      { email: SEED_EMAILS.waiter, role: 'WAITER' },
+      { email: SEED_EMAILS.owner, roles: ['OWNER'] },
+      { email: SEED_EMAILS.waiter, roles: ['WAITER'] },
     ]);
     const admins = await db.owner.query<{ email: string }>(
       `SELECT email FROM users WHERE is_platform_admin`,

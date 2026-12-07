@@ -40,8 +40,6 @@ export const membershipViewSchema = z
     venueName: z.string(),
     venueStatus: z.enum(VENUE_STATUSES),
     memberId: uuid,
-    /** The first of `roles` that matters most (OWNER, else WAITER): kept for older readers. */
-    role: z.enum(ROLES),
     /** Every role of the membership (A-213 B16); `permissions` is their union. */
     roles: z.array(z.enum(ROLES)),
     /** For hiding controls only; the server checks every permission again. */
@@ -356,7 +354,6 @@ export const memberViewSchema = z
     userId: uuid,
     name: z.string(),
     email: z.string(),
-    role: z.enum(ROLES),
     roles: z.array(z.enum(ROLES)),
     status: z.enum(MEMBER_STATUSES),
     createdAt: isoDateTime,
@@ -366,7 +363,6 @@ export const memberViewSchema = z
 export const memberChangeSchema = z
   .object({
     id: uuid,
-    role: z.enum(ROLES),
     roles: z.array(z.enum(ROLES)),
     status: z.enum(MEMBER_STATUSES),
   })
@@ -376,7 +372,6 @@ export const invitationViewSchema = z
   .object({
     id: uuid,
     email: z.string(),
-    role: z.enum(ROLES),
     roles: z.array(z.enum(ROLES)),
     createdAt: isoDateTime,
     expiresAt: isoDateTime,
@@ -386,12 +381,11 @@ export const invitationViewSchema = z
 
 /**
  * What an invitation offers, shown before accepting it: the venue's name, the
- * role and until when. Nothing else about the venue or who sent it.
+ * roles and until when. Nothing else about the venue or who sent it.
  */
 export const invitationPreviewSchema = z
   .object({
     venueName: z.string(),
-    role: z.enum(ROLES),
     roles: z.array(z.enum(ROLES)),
     expiresAt: isoDateTime,
   })

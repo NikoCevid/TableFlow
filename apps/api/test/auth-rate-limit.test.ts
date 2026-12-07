@@ -176,7 +176,7 @@ describe('rate limiting of invitations', () => {
       agent
         .post(`${API}/venues/${venue.venueId}/invitations`)
         .set(browser)
-        .send({ email: `rate${String(n)}@example.test`, role: 'WAITER', sendEmail: true });
+        .send({ email: `rate${String(n)}@example.test`, roles: ['WAITER'], sendEmail: true });
 
     expect((await invite(admin, 1)).status).toBe(201);
     expect((await invite(admin, 2)).status).toBe(201);

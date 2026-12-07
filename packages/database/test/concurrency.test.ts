@@ -308,8 +308,8 @@ describe('other single-winner operations', () => {
     const venue = await freshVenue();
     const invitationId = uuidv7();
     await db.owner.query(
-      `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-       VALUES ($1, $2, 'race@example.test', 'WAITER', $3, $4, now() + interval '7 days')`,
+      `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at)
+       VALUES ($1, $2, 'race@example.test', '{WAITER}', $3, $4, now() + interval '7 days')`,
       [invitationId, venue.venueId, randomTokenHash(), venue.ownerUserId],
     );
 
@@ -403,7 +403,7 @@ describe('a membership and the platform flag at the same moment (A-195)', () => 
   }
 
   const joins = (userId: string, venueId: string) =>
-    `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES ('${uuidv7()}', '${venueId}', '${userId}', 'WAITER')`;
+    `INSERT INTO venue_members (id, venue_id, user_id, roles) VALUES ('${uuidv7()}', '${venueId}', '${userId}', '{WAITER}')`;
   const promotes = (userId: string) =>
     `UPDATE users SET is_platform_admin = true WHERE id = '${userId}'`;
 

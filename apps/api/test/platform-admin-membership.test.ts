@@ -44,8 +44,8 @@ const tokenOf = (url: string) => /#token=([A-Za-z0-9_-]{43})$/.exec(url)?.[1] ??
 /** The administrator's membership rows in one venue, live or not. */
 const membershipsIn = async (venueId: string) =>
   (
-    await t.db.owner.query<{ role: string; status: string }>(
-      'SELECT role, status FROM venue_members WHERE user_id = $1 AND venue_id = $2',
+    await t.db.owner.query<{ roles: string[]; status: string }>(
+      'SELECT roles::text[] AS roles, status FROM venue_members WHERE user_id = $1 AND venue_id = $2',
       [adminId, venueId],
     )
   ).rows;
@@ -119,7 +119,7 @@ describe('a platform administrator never becomes a member of a venue', () => {
     const invited = await admin
       .post(`${API}/venues/${v.venueId}/invitations`)
       .set(browser)
-      .send({ email: ADMIN_EMAIL, role: 'WAITER', sendEmail: true });
+      .send({ email: ADMIN_EMAIL, roles: ['WAITER'], sendEmail: true });
     expect(invited.status, JSON.stringify(invited.body)).toBe(201);
     await t.drain();
     const mail = t.emails.lastTo(ADMIN_EMAIL);
@@ -134,7 +134,7 @@ describe('a platform administrator never becomes a member of a venue', () => {
     const invited = await admin
       .post(`${API}/venues/${v.venueId}/invitations`)
       .set(browser)
-      .send({ email: ADMIN_EMAIL, role: 'WAITER' });
+      .send({ email: ADMIN_EMAIL, roles: ['WAITER'] });
     expect(invited.status).toBe(201);
     await expectRefused(tokenOf(invited.body.setupLink.url as string), v.venueId);
   });
@@ -206,8 +206,8 @@ describe('the database refuses it from both sides (TF017)', () => {
     }
   }
 
-  const INSERT_MEMBER = `INSERT INTO venue_members (id, venue_id, user_id, role, status)
-                         VALUES ($1, $2, $3, 'WAITER', $4)`;
+  const INSERT_MEMBER = `INSERT INTO venue_members (id, venue_id, user_id, roles, status)
+                         VALUES ($1, $2, $3, '{WAITER}', $4)`;
 
   it('a membership of a platform administrator, of any status, by the runtime role or the owner role', async () => {
     counter += 1;
@@ -225,8 +225,8 @@ describe('the database refuses it from both sides (TF017)', () => {
     const v = await createVenue(t, `Baza${String(counter)}`);
     const memberId = uuidv7();
     await t.db.owner.query(
-      `INSERT INTO venue_members (id, venue_id, user_id, role, deleted_at)
-       VALUES ($1, $2, $3, 'WAITER', now())`,
+      `INSERT INTO venue_members (id, venue_id, user_id, roles, deleted_at)
+       VALUES ($1, $2, $3, '{WAITER}', now())`,
       [memberId, v.venueId, adminId],
     );
     expect(

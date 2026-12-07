@@ -87,12 +87,12 @@ test('the waiter opens the link on their own device and sets a password', async 
     await page.getByRole('button', { name: 'Prihvati pozivnicu' }).click();
     await expect(page.getByRole('heading', { name: 'Odaberite lokal' })).toBeVisible();
     await expect(page.getByText('Kafić Demo')).toBeVisible();
-    const [member] = await query<{ role: string }>(
-      `SELECT m.role FROM venue_members m JOIN users u ON u.id = m.user_id
+    const [member] = await query<{ roles: string }>(
+      `SELECT m.roles::text AS roles FROM venue_members m JOIN users u ON u.id = m.user_id
         WHERE u.email = $1 AND m.venue_id = $2`,
       [email, venueId],
     );
-    expect(member?.role).toBe('WAITER');
+    expect(member?.roles).toBe('{WAITER}');
   } finally {
     await device.close();
   }

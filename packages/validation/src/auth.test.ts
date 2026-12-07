@@ -8,7 +8,6 @@ import {
   mfaDisableSchema,
   mfaVerifySchema,
   resetPasswordSchema,
-  requestedRoles,
   updateMemberSchema,
 } from './auth.ts';
 import { createVenueSchema, platformVenuesQuerySchema, updateVenueSchema } from './venue.ts';
@@ -81,17 +80,18 @@ describe('MFA schemas', () => {
 describe('invitation and member schemas', () => {
   it('createInvitationSchema accepts the two staff roles and nothing else (A-213)', () => {
     for (const role of ['OWNER', 'WAITER']) {
-      expect(ok(createInvitationSchema, { email: 'new@example.com', role })).toBe(true);
+      expect(ok(createInvitationSchema, { email: 'new@example.com', roles: [role] })).toBe(true);
     }
     for (const role of ['MANAGER', 'KITCHEN', 'GUEST', 'PLATFORM_ADMIN', 'owner', '', undefined]) {
-      expect(ok(createInvitationSchema, { email: 'new@example.com', role })).toBe(false);
+      expect(ok(createInvitationSchema, { email: 'new@example.com', roles: [role] })).toBe(false);
     }
+    expect(ok(createInvitationSchema, { email: 'new@example.com' })).toBe(false);
     expect(
-      ok(createInvitationSchema, { email: 'new@example.com', role: 'WAITER', venueId: 'x' }),
+      ok(createInvitationSchema, { email: 'new@example.com', roles: ['WAITER'], venueId: 'x' }),
     ).toBe(false);
   });
 
-  it('several roles (A-213 B16): one or more, each once, `roles` or `role` but not both', () => {
+  it('several roles (A-213 B16): one or more, each once; the old single `role` is gone', () => {
     const email = 'new@example.com';
     expect(ok(createInvitationSchema, { email, roles: ['OWNER', 'WAITER'] })).toBe(true);
     expect(ok(createInvitationSchema, { email, roles: ['WAITER'] })).toBe(true);
@@ -105,13 +105,12 @@ describe('invitation and member schemas', () => {
       expect(ok(createInvitationSchema, { email, roles }), JSON.stringify(roles)).toBe(false);
     }
     expect(ok(createInvitationSchema, { email, roles: ['WAITER'], role: 'WAITER' })).toBe(false);
+    expect(ok(createInvitationSchema, { email, role: 'WAITER' })).toBe(false);
     expect(ok(updateMemberSchema, { roles: ['OWNER', 'WAITER'] })).toBe(true);
     expect(ok(updateMemberSchema, { roles: [] })).toBe(false);
     expect(ok(updateMemberSchema, { roles: ['OWNER'], role: 'OWNER' })).toBe(false);
     expect(ok(updateMemberSchema, { roles: ['WAITER'], status: 'ACTIVE' })).toBe(true);
-    expect(requestedRoles({ roles: ['WAITER', 'OWNER'] })).toEqual(['WAITER', 'OWNER']);
-    expect(requestedRoles({ role: 'OWNER' })).toEqual(['OWNER']);
-    expect(requestedRoles({})).toBeUndefined();
+    expect(ok(updateMemberSchema, { role: 'OWNER' })).toBe(false);
   });
 
   it('acceptInvitationSchema needs token, name and password', () => {
@@ -125,15 +124,15 @@ describe('invitation and member schemas', () => {
     ).toBe(false);
   });
 
-  it('updateMemberSchema needs at least one of role or status and refuses anything else', () => {
-    expect(ok(updateMemberSchema, { role: 'OWNER' })).toBe(true);
-    expect(ok(updateMemberSchema, { role: 'MANAGER' })).toBe(false);
+  it('updateMemberSchema needs at least one of roles or status and refuses anything else', () => {
+    expect(ok(updateMemberSchema, { roles: ['OWNER'] })).toBe(true);
+    expect(ok(updateMemberSchema, { roles: ['MANAGER'] })).toBe(false);
     expect(ok(updateMemberSchema, { status: 'DISABLED' })).toBe(true);
-    expect(ok(updateMemberSchema, { role: 'WAITER', status: 'ACTIVE' })).toBe(true);
+    expect(ok(updateMemberSchema, { roles: ['WAITER'], status: 'ACTIVE' })).toBe(true);
     expect(ok(updateMemberSchema, {})).toBe(false);
     expect(ok(updateMemberSchema, { status: 'DELETED' })).toBe(false);
-    expect(ok(updateMemberSchema, { role: 'OWNER', userId: 'x' })).toBe(false);
-    expect(ok(updateMemberSchema, { role: 'OWNER', venueId: 'x' })).toBe(false);
+    expect(ok(updateMemberSchema, { roles: ['OWNER'], userId: 'x' })).toBe(false);
+    expect(ok(updateMemberSchema, { roles: ['OWNER'], venueId: 'x' })).toBe(false);
   });
 });
 

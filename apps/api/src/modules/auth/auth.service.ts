@@ -6,7 +6,6 @@ import {
   PASSWORD_RESET_TTL_MINUTES,
   type Permission,
   permissionsForRoles,
-  primaryRole,
   uuidv7,
 } from '@tableflow/shared';
 import type { MfaState, Role, VenueStatus } from '@tableflow/types';
@@ -37,8 +36,6 @@ export interface MembershipView {
   readonly venueName: string;
   readonly venueStatus: VenueStatus;
   readonly memberId: string;
-  /** The primary role (OWNER, else WAITER), for older readers. */
-  readonly role: Role;
   /** Every role of the membership (A-213 B16). */
   readonly roles: readonly Role[];
   /** The union of the roles' permissions; for hiding controls only. The server re-checks every permission. */
@@ -284,7 +281,6 @@ export class AuthService {
       venueName: row.venue.name,
       venueStatus: row.venue.status,
       memberId: row.id,
-      role: primaryRole(row.roles),
       roles: row.roles,
       permissions: permissionsForRoles(row.roles),
     }));
@@ -511,14 +507,12 @@ export class AuthService {
   /** What a usable invitation offers: venue name, roles, until when; INVITATION_INVALID otherwise. */
   async previewInvitation(token: string): Promise<{
     venueName: string;
-    role: Role;
     roles: readonly Role[];
     expiresAt: Date;
   }> {
     const invitation = await this.usableInvitation(token);
     return {
       venueName: invitation.venue_name,
-      role: primaryRole(invitation.roles),
       roles: invitation.roles,
       expiresAt: invitation.expires_at,
     };

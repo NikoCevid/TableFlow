@@ -251,15 +251,12 @@ model VenueMember {
   id        String       @id @default(uuid(7)) @db.Uuid
   venueId   String       @map("venue_id") @db.Uuid
   userId    String       @map("user_id") @db.Uuid
-  /// Compatibility only (A-213 B16 expand step): the database keeps it equal to
-  /// the primary role of `roles`. Read `roles`; dropped in the contract step.
-  role      MemberRole   @default(WAITER)
   status    MemberStatus @default(ACTIVE)
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(3)
   /// Every role of the membership (A-213 B16): non-empty, each once (CHECK).
-  /// Last because the expand step added it to an existing table.
+  /// Last because it was added to an existing table (A-213 B16).
   roles     MemberRole[]
 
   venue Venue @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -277,8 +274,6 @@ model VenueInvitation {
   id               String     @id @default(uuid(7)) @db.Uuid
   venueId          String     @map("venue_id") @db.Uuid
   email            String
-  /// Compatibility only (A-213 B16): kept equal to the primary role of `roles`.
-  role             MemberRole   @default(WAITER)
   tokenHash        String     @unique @map("token_hash") @db.Char(64)
   invitedByUserId  String     @map("invited_by_user_id") @db.Uuid
   expiresAt        DateTime   @map("expires_at") @db.Timestamptz(3)

@@ -47,9 +47,9 @@ const count = async (sql: string, params: unknown[]) =>
 
 async function invite(email: string, invitedBy: string, accepted?: string) {
   await db.owner.query(
-    `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at,
+    `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at,
                                     accepted_at, accepted_by_user_id)
-     VALUES (tf_uuidv7(), $1, $2, 'WAITER', $3, $4, now() + interval '7 days', $5, $6)`,
+     VALUES (tf_uuidv7(), $1, $2, '{WAITER}', $3, $4, now() + interval '7 days', $5, $6)`,
     [
       venue.venueId,
       email,
@@ -76,7 +76,7 @@ describe('exportUser()', () => {
     const data = await exportUser(client, venue.secondWaiterUserId);
     expect(data.user).toMatchObject({ id: venue.secondWaiterUserId, email });
     expect(data.memberships).toEqual([
-      expect.objectContaining({ venue_id: venue.venueId, role: 'WAITER', status: 'ACTIVE' }),
+      expect.objectContaining({ venue_id: venue.venueId, roles: ['WAITER'], status: 'ACTIVE' }),
     ]);
     expect(data.sessions).toHaveLength(1);
     expect(data.credential).toHaveProperty('password_changed_at');
@@ -201,8 +201,8 @@ describe('pseudonymiseUser()', () => {
     const other = await createVenueFixture(db.owner, 'PrivacyPending');
     const email = await emailOf(other.waiterUserId);
     await db.owner.query(
-      `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-       VALUES (tf_uuidv7(), $1, $2, 'WAITER', $3, $4, now() + interval '7 days')`,
+      `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at)
+       VALUES (tf_uuidv7(), $1, $2, '{WAITER}', $3, $4, now() + interval '7 days')`,
       [venue.venueId, email, randomTokenHash(), venue.ownerUserId],
     );
     const report = await pseudonymiseUser(client, other.waiterUserId);

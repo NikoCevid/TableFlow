@@ -211,8 +211,8 @@ describe('cross-tenant references are physically impossible', () => {
       [uuidv7(), a.venueId, uuidv7()],
     );
     await db.owner.query(
-      `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-       VALUES ($1, $2, $3, 'WAITER', $4, $5, now() + interval '7 days')`,
+      `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at)
+       VALUES ($1, $2, $3, '{WAITER}', $4, $5, now() + interval '7 days')`,
       [uuidv7(), a.venueId, `${uuidv7()}@example.test`, randomTokenHash(), a.ownerUserId],
     );
 
@@ -298,7 +298,7 @@ describe('partial unique constraints', () => {
   });
 
   it('a user has at most one live membership per venue', async () => {
-    const insert = `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES ($1, $2, $3, 'WAITER')`;
+    const insert = `INSERT INTO venue_members (id, venue_id, user_id, roles) VALUES ($1, $2, $3, '{WAITER}')`;
     expect(await rejected(insert, [uuidv7(), a.venueId, a.waiterUserId])).toBe(E.UNIQUE_VIOLATION);
     await db.owner.query(insert, [uuidv7(), b.venueId, a.waiterUserId]); // other venue: fine
     await db.owner.query(`UPDATE venue_members SET deleted_at = now() WHERE id = $1`, [
@@ -308,8 +308,8 @@ describe('partial unique constraints', () => {
   });
 
   it('at most one pending invitation per email and venue', async () => {
-    const insert = `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-                    VALUES ($1, $2, 'new@example.test', 'WAITER', $3, $4, now() + interval '7 days')`;
+    const insert = `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at)
+                    VALUES ($1, $2, 'new@example.test', '{WAITER}', $3, $4, now() + interval '7 days')`;
     const first = uuidv7();
     await db.owner.query(insert, [first, a.venueId, randomTokenHash(), a.ownerUserId]);
     expect(await rejected(insert, [uuidv7(), a.venueId, randomTokenHash(), a.ownerUserId])).toBe(
@@ -603,25 +603,25 @@ describe('CHECK constraints', () => {
     [
       'invitation with an uppercase email',
       () => [
-        `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-         VALUES ($1, $2, 'New@Example.test', 'WAITER', $3, $4, now() + interval '7 days')`,
+        `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at)
+         VALUES ($1, $2, 'New@Example.test', '{WAITER}', $3, $4, now() + interval '7 days')`,
         [uuidv7(), a.venueId, hash(), a.ownerUserId],
       ],
     ],
     [
       'invitation accepted without an accepting user',
       () => [
-        `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at, accepted_at)
-         VALUES ($1, $2, 'check1@example.test', 'WAITER', $3, $4, now() + interval '7 days', now())`,
+        `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at, accepted_at)
+         VALUES ($1, $2, 'check1@example.test', '{WAITER}', $3, $4, now() + interval '7 days', now())`,
         [uuidv7(), a.venueId, hash(), a.ownerUserId],
       ],
     ],
     [
       'invitation both accepted and revoked',
       () => [
-        `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at,
+        `INSERT INTO venue_invitations (id, venue_id, email, roles, token_hash, invited_by_user_id, expires_at,
                                         accepted_at, accepted_by_user_id, revoked_at)
-         VALUES ($1, $2, 'check2@example.test', 'WAITER', $3, $4, now() + interval '7 days', now(), $4, now())`,
+         VALUES ($1, $2, 'check2@example.test', '{WAITER}', $3, $4, now() + interval '7 days', now(), $4, now())`,
         [uuidv7(), a.venueId, hash(), a.ownerUserId],
       ],
     ],

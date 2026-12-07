@@ -56,7 +56,6 @@ describe('POST /auth/login', () => {
           venueName: 'Venue A',
           venueStatus: 'ACTIVE',
           memberId: venue.waiterMemberId,
-          role: 'WAITER',
           roles: ['WAITER'],
           permissions: [
             'venue.read',

@@ -51,9 +51,9 @@ const remove = (agent: supertest.Agent, v: VenueWithUsers, memberId: string) =>
 
 async function stored(
   memberId: string,
-): Promise<{ role: string; status: string; deleted: boolean }> {
-  const result = await t.db.owner.query<{ role: string; status: string; deleted: boolean }>(
-    `SELECT role, status, deleted_at IS NOT NULL AS deleted FROM venue_members WHERE id = $1`,
+): Promise<{ roles: string[]; status: string; deleted: boolean }> {
+  const result = await t.db.owner.query<{ roles: string[]; status: string; deleted: boolean }>(
+    `SELECT roles::text[] AS roles, status, deleted_at IS NOT NULL AS deleted FROM venue_members WHERE id = $1`,
     [memberId],
   );
   const row = result.rows[0];
@@ -73,8 +73,8 @@ describe('GET /venues/:venueId/members', () => {
       const agent = await signIn(t, user.email);
       const response = await agent.get(`${API}/venues/${v.venueId}/members`);
       expect(response.status).toBe(200);
-      const rows = response.body as { email: string; role: string; status: string }[];
-      expect(rows.map((row) => [row.email, row.role, row.status]).sort()).toEqual(
+      const rows = response.body as { email: string; roles: string[]; status: string }[];
+      expect(rows.map((row) => [row.email, row.roles.join(','), row.status]).sort()).toEqual(
         [
           [v.owner.email, 'OWNER', 'ACTIVE'],
           [v.secondWaiter.email, 'WAITER', 'ACTIVE'],
@@ -106,16 +106,15 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     const v = await venue();
     const platform = await signIn(t, v.platform.email);
 
-    const promoted = await patch(platform, v, v.waiterMemberId, { role: 'OWNER' });
+    const promoted = await patch(platform, v, v.waiterMemberId, { roles: ['OWNER'] });
     expect(promoted.status).toBe(200);
     expect(promoted.body).toEqual({
       id: v.waiterMemberId,
-      role: 'OWNER',
       roles: ['OWNER'],
       status: 'ACTIVE',
     });
-    expect((await patch(platform, v, v.waiterMemberId, { role: 'WAITER' })).status).toBe(200);
-    expect(await stored(v.waiterMemberId)).toMatchObject({ role: 'WAITER' });
+    expect((await patch(platform, v, v.waiterMemberId, { roles: ['WAITER'] })).status).toBe(200);
+    expect(await stored(v.waiterMemberId)).toMatchObject({ roles: ['WAITER'] });
 
     const audit = await t.db.owner.query<{ before: unknown; after: unknown; actor_type: string }>(
       `SELECT before, after, actor_type FROM audit_logs
@@ -140,9 +139,11 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     const v = await venue();
     const platform = await signIn(t, v.platform.email);
     for (const role of ['MANAGER', 'KITCHEN']) {
-      expect((await patch(platform, v, v.waiterMemberId, { role })).status, role).toBe(422);
+      expect((await patch(platform, v, v.waiterMemberId, { roles: [role] })).status, role).toBe(
+        422,
+      );
     }
-    expect(await stored(v.waiterMemberId)).toMatchObject({ role: 'WAITER' });
+    expect(await stored(v.waiterMemberId)).toMatchObject({ roles: ['WAITER'] });
   });
 
   it("a role change takes effect on the member's very next request", async () => {
@@ -150,16 +151,16 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     const platform = await signIn(t, v.platform.email);
     const waiter = await signIn(t, v.waiter.email);
     expect((await waiter.get(`${API}/venues/${v.venueId}/members`)).status).toBe(403);
-    await patch(platform, v, v.waiterMemberId, { role: 'OWNER' });
+    await patch(platform, v, v.waiterMemberId, { roles: ['OWNER'] });
     expect((await waiter.get(`${API}/venues/${v.venueId}/members`)).status).toBe(200);
-    await patch(platform, v, v.waiterMemberId, { role: 'WAITER' });
+    await patch(platform, v, v.waiterMemberId, { roles: ['WAITER'] });
     expect((await waiter.get(`${API}/venues/${v.venueId}/members`)).status).toBe(403);
   });
 
   it('the owner manages no staff (A-213): no role change, no disabling, no removal', async () => {
     const v = await venue();
     const owner = await signIn(t, v.owner.email);
-    for (const body of [{ role: 'OWNER' }, { role: 'WAITER' }]) {
+    for (const body of [{ roles: ['OWNER'] }, { roles: ['WAITER'] }]) {
       const response = await patch(owner, v, v.waiterMemberId, body);
       expect(response.status, JSON.stringify(body)).toBe(403);
       expect(response.body.error.code).toBe('FORBIDDEN');
@@ -167,7 +168,7 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     expect((await patch(owner, v, v.waiterMemberId, { status: 'DISABLED' })).status).toBe(403);
     expect((await remove(owner, v, v.waiterMemberId)).status).toBe(403);
     expect(await stored(v.waiterMemberId)).toEqual({
-      role: 'WAITER',
+      roles: ['WAITER'],
       status: 'ACTIVE',
       deleted: false,
     });
@@ -210,7 +211,7 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     const v = await venue();
     const platform = await signIn(t, v.platform.email);
     for (const attempt of [
-      () => patch(platform, v, v.ownerMemberId, { role: 'WAITER' }),
+      () => patch(platform, v, v.ownerMemberId, { roles: ['WAITER'] }),
       () => patch(platform, v, v.ownerMemberId, { status: 'DISABLED' }),
       () => remove(platform, v, v.ownerMemberId),
     ]) {
@@ -219,7 +220,7 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
       expect(response.body.error.code).toBe('LAST_OWNER');
     }
     expect(await stored(v.ownerMemberId)).toEqual({
-      role: 'OWNER',
+      roles: ['OWNER'],
       status: 'ACTIVE',
       deleted: false,
     });
@@ -229,8 +230,8 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     const v = await venue();
     const second = await member(v, 'OWNER');
     const platform = await signIn(t, v.platform.email);
-    expect((await patch(platform, v, second.memberId, { role: 'WAITER' })).status).toBe(200);
-    expect((await patch(platform, v, v.ownerMemberId, { role: 'WAITER' })).body.error.code).toBe(
+    expect((await patch(platform, v, second.memberId, { roles: ['WAITER'] })).status).toBe(200);
+    expect((await patch(platform, v, v.ownerMemberId, { roles: ['WAITER'] })).body.error.code).toBe(
       'LAST_OWNER',
     );
   });
@@ -254,14 +255,14 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
       const otherPlatform = await signIn(t, v.platform.email);
 
       const responses = await Promise.all([
-        patch(platform, v, second.memberId, { role: 'WAITER' }),
-        patch(otherPlatform, v, v.ownerMemberId, { role: 'WAITER' }),
+        patch(platform, v, second.memberId, { roles: ['WAITER'] }),
+        patch(otherPlatform, v, v.ownerMemberId, { roles: ['WAITER'] }),
       ]);
       const statuses = responses.map((response) => response.status).sort();
       expect(statuses).toEqual([200, 409]);
 
       const owners = await t.db.owner.query<{ n: string }>(
-        `SELECT count(*) AS n FROM venue_members WHERE venue_id = $1 AND role = 'OWNER' AND status = 'ACTIVE' AND deleted_at IS NULL`,
+        `SELECT count(*) AS n FROM venue_members WHERE venue_id = $1 AND 'OWNER' = ANY (roles) AND status = 'ACTIVE' AND deleted_at IS NULL`,
         [v.venueId],
       );
       expect(owners.rows[0]?.n).toBe('1');
@@ -273,7 +274,7 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     const second = await member(v, 'OWNER');
     const agent = await signIn(t, second.email);
     expect((await agent.get(`${API}/venues/${v.venueId}/members`)).status).toBe(200);
-    await t.db.owner.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [
+    await t.db.owner.query(`UPDATE venue_members SET roles = '{WAITER}' WHERE id = $1`, [
       second.memberId,
     ]);
     expect((await agent.get(`${API}/venues/${v.venueId}/members`)).status).toBe(403);
@@ -292,9 +293,9 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
 
   it.each([
     {},
-    { role: 'GUEST' },
+    { roles: ['GUEST'] },
     { status: 'DELETED' },
-    { role: 'WAITER', userId: 'x' },
+    { roles: ['WAITER'], userId: 'x' },
     { venueId: 'x', status: 'ACTIVE' },
   ])('rejects body %j', async (body) => {
     const v = await venue();
@@ -306,7 +307,7 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     const v = await venue();
     const platform = await signIn(t, v.platform.email);
     expect(
-      (await patch(platform, v, v.waiterMemberId, { role: 'WAITER', status: 'ACTIVE' })).status,
+      (await patch(platform, v, v.waiterMemberId, { roles: ['WAITER'], status: 'ACTIVE' })).status,
     ).toBe(200);
     const audit = await t.db.owner.query(`SELECT 1 FROM audit_logs WHERE entity_id = $1`, [
       v.waiterMemberId,
@@ -323,7 +324,7 @@ describe('DELETE /venues/:venueId/members/:memberId', () => {
 
     expect((await remove(platform, v, v.waiterMemberId)).status).toBe(204);
     expect(await stored(v.waiterMemberId)).toEqual({
-      role: 'WAITER',
+      roles: ['WAITER'],
       status: 'ACTIVE',
       deleted: true,
     });
@@ -359,8 +360,8 @@ describe('DELETE /venues/:venueId/members/:memberId', () => {
 describe('several roles per member (A-213 B16)', () => {
   const roles = async (memberId: string) =>
     (
-      await t.db.owner.query<{ roles: string[]; role: string }>(
-        `SELECT roles::text[] AS roles, role FROM venue_members WHERE id = $1`,
+      await t.db.owner.query<{ roles: string[] }>(
+        `SELECT roles::text[] AS roles FROM venue_members WHERE id = $1`,
         [memberId],
       )
     ).rows[0];
@@ -373,11 +374,10 @@ describe('several roles per member (A-213 B16)', () => {
     // Stored once each, in catalogue order; `role` stays the primary one.
     expect(both.body).toEqual({
       id: v.ownerMemberId,
-      role: 'OWNER',
       roles: ['OWNER', 'WAITER'],
       status: 'ACTIVE',
     });
-    expect(await roles(v.ownerMemberId)).toEqual({ roles: ['OWNER', 'WAITER'], role: 'OWNER' });
+    expect(await roles(v.ownerMemberId)).toEqual({ roles: ['OWNER', 'WAITER'] });
 
     const owner = await signIn(t, v.owner.email);
     const me = (await owner.get(`${API}/auth/me`)).body as {
@@ -397,7 +397,7 @@ describe('several roles per member (A-213 B16)', () => {
 
     const back = await patch(platform, v, v.ownerMemberId, { roles: ['OWNER'] });
     expect(back.status).toBe(200);
-    expect(await roles(v.ownerMemberId)).toEqual({ roles: ['OWNER'], role: 'OWNER' });
+    expect(await roles(v.ownerMemberId)).toEqual({ roles: ['OWNER'] });
 
     const audit = await t.db.owner.query<{ before: unknown; after: unknown; actor_type: string }>(
       `SELECT before, after, actor_type FROM audit_logs
@@ -430,8 +430,8 @@ describe('several roles per member (A-213 B16)', () => {
     expect((await patch(owner, v, v.ownerMemberId, { roles: ['OWNER', 'WAITER'] })).status).toBe(
       403,
     );
-    expect(await roles(v.waiterMemberId)).toEqual({ roles: ['WAITER'], role: 'WAITER' });
-    expect(await roles(v.ownerMemberId)).toEqual({ roles: ['OWNER'], role: 'OWNER' });
+    expect(await roles(v.waiterMemberId)).toEqual({ roles: ['WAITER'] });
+    expect(await roles(v.ownerMemberId)).toEqual({ roles: ['OWNER'] });
   });
 
   it('the last owner keeps OWNER whatever else they hold; a second owner lets it go', async () => {
@@ -454,7 +454,7 @@ describe('several roles per member (A-213 B16)', () => {
       [second.memberId],
     );
     expect((await patch(platform, v, v.ownerMemberId, { roles: ['WAITER'] })).status).toBe(200);
-    expect(await roles(v.ownerMemberId)).toEqual({ roles: ['WAITER'], role: 'WAITER' });
+    expect(await roles(v.ownerMemberId)).toEqual({ roles: ['WAITER'] });
     expect((await patch(platform, v, second.memberId, { roles: ['WAITER'] })).body.error.code).toBe(
       'LAST_OWNER',
     );
@@ -471,7 +471,7 @@ describe('several roles per member (A-213 B16)', () => {
     ]) {
       expect((await patch(platform, v, v.waiterMemberId, body)).status).toBe(422);
     }
-    expect(await roles(v.waiterMemberId)).toEqual({ roles: ['WAITER'], role: 'WAITER' });
+    expect(await roles(v.waiterMemberId)).toEqual({ roles: ['WAITER'] });
   });
 
   it('an invitation carries several roles; the person accepts them all', async () => {
@@ -483,7 +483,7 @@ describe('several roles per member (A-213 B16)', () => {
       .set(browser)
       .send({ email, roles: ['WAITER', 'OWNER'] });
     expect(invited.status).toBe(201);
-    expect(invited.body).toMatchObject({ role: 'OWNER', roles: ['OWNER', 'WAITER'] });
+    expect(invited.body).toMatchObject({ roles: ['OWNER', 'WAITER'] });
     const token = new URL(invited.body.setupLink.url as string).hash.replace('#token=', '');
     const preview = await t.request().post(`${API}/auth/invitations/preview`).set(browser).send({
       token,
@@ -496,29 +496,34 @@ describe('several roles per member (A-213 B16)', () => {
       .send({ token, name: 'Oboje', password: PASSWORD });
     expect(accepted.status).toBe(200);
     expect(accepted.body.memberships).toMatchObject([
-      { venueId: v.venueId, role: 'OWNER', roles: ['OWNER', 'WAITER'] },
+      { venueId: v.venueId, roles: ['OWNER', 'WAITER'] },
     ]);
   });
 
-  it('the database keeps role and roles in step, stores a role once and refuses an empty set', async () => {
+  it('the database stores a role once, in catalogue order, and refuses an empty set; `role` is gone', async () => {
     const v = await venue();
-    // A writer of the previous release sets only `role`: the set follows.
-    await t.db.owner.query(`UPDATE venue_members SET role = 'OWNER' WHERE id = $1`, [
+    // The contract step dropped the single `role` from members and invitations.
+    const columns = await t.db.owner.query<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND column_name = 'role'
+          AND table_name IN ('venue_members', 'venue_invitations')`,
+    );
+    expect(columns.rows).toEqual([]);
+    await t.db.owner.query(`UPDATE venue_members SET roles = '{OWNER}' WHERE id = $1`, [
       v.waiterMemberId,
     ]);
-    expect(await roles(v.waiterMemberId)).toEqual({ roles: ['OWNER'], role: 'OWNER' });
-    // This release sets `roles`: `role` follows (the primary one).
+    expect(await roles(v.waiterMemberId)).toEqual({ roles: ['OWNER'] });
     await t.db.owner.query(
       `UPDATE venue_members SET roles = '{WAITER,OWNER}'::member_role[] WHERE id = $1`,
       [v.waiterMemberId],
     );
-    expect(await roles(v.waiterMemberId)).toEqual({ roles: ['OWNER', 'WAITER'], role: 'OWNER' });
+    expect(await roles(v.waiterMemberId)).toEqual({ roles: ['OWNER', 'WAITER'] });
     // A role twice is stored once; no role at all is refused.
     await t.db.owner.query(
       `UPDATE venue_members SET roles = '{WAITER,WAITER}'::member_role[] WHERE id = $1`,
       [v.waiterMemberId],
     );
-    expect(await roles(v.waiterMemberId)).toEqual({ roles: ['WAITER'], role: 'WAITER' });
+    expect(await roles(v.waiterMemberId)).toEqual({ roles: ['WAITER'] });
     await expect(
       t.db.owner.query(`UPDATE venue_members SET roles = '{}'::member_role[] WHERE id = $1`, [
         v.waiterMemberId,
