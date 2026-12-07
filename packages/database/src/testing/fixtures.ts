@@ -124,9 +124,19 @@ export async function createVenueFixture(db: Queryable, label: string): Promise<
       `waiter-${slug}@example.test`,
     ],
   );
+  // Migration tests build this fixture on older schemas too: before A-213 B16
+  // a membership had the single `role`, since its contract step only `roles`.
+  const hasRoles = await db.query(
+    `SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'venue_members' AND column_name = 'roles'`,
+  );
+  const [column, owner, waiter] =
+    hasRoles.rowCount === 1
+      ? ['roles', `'{OWNER}'`, `'{WAITER}'`]
+      : ['role', `'OWNER'`, `'WAITER'`];
   await db.query(
-    `INSERT INTO venue_members (id, venue_id, user_id, roles) VALUES
-       ($1, $7, $4, '{OWNER}'), ($2, $7, $5, '{WAITER}'), ($3, $7, $6, '{WAITER}')`,
+    `INSERT INTO venue_members (id, venue_id, user_id, ${column}) VALUES
+       ($1, $7, $4, ${owner}), ($2, $7, $5, ${waiter}), ($3, $7, $6, ${waiter})`,
     [
       f.ownerMemberId,
       f.secondWaiterMemberId,
