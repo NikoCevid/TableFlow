@@ -200,6 +200,10 @@ describe('venue schemas', () => {
     guestSessionTtlMinutes: 180,
     guestSessionIdleMinutes: 30,
     unacknowledgedAlertSeconds: 60,
+    locationCheck: false,
+    latitude: null,
+    longitude: null,
+    locationRadiusM: 150,
   };
 
   it('accepts valid settings and normalises the email', () => {
@@ -225,6 +229,13 @@ describe('venue schemas', () => {
     { acceptanceMode: 'SOMETIMES' },
     { timezone: 'Mars/Olympus' },
     { name: '' },
+    // A-213 B15: the venue's position and the radius.
+    { latitude: 90.0001 },
+    { longitude: -180.5 },
+    { latitude: '45.8' },
+    { locationRadiusM: 49 },
+    { locationRadiusM: 1001 },
+    { locationCheck: 'yes' },
   ])('rejects out-of-range setting %j', (override) => {
     expect(ok(venueSettingsSchema, { ...settings, ...override })).toBe(false);
   });

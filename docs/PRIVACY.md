@@ -28,6 +28,26 @@ is GDPR-compliant because it is built this way.
 | optional **free-text notes** (<= 280 characters): the order's and each line's | `orders.guest_note`, `order_item_notes`            | what the guest asks the staff for          | removed `ORDER_NOTE_RETENTION_DAYS` (default 30) after the order, or earlier on request (A-201); backups keep them until they expire. **EXTERNAL VALIDATION REQUIRED** (Q-19)    |
 | the session cookie (`__Host-tf_guest`)                                        | the guest's browser                                | strictly necessary for the function        | session lifetime                                                                                                                                                                 |
 
+**Location check (A-213 B15), per venue, off by default; only the platform
+turns it on.** Where it is on, the basket asks the guest once per session,
+before the first order (never to read the menu), with one sentence:
+"Provjeravamo samo jeste li u kafiću. Lokacija se ne sprema i ne dijeli,
+koristi se samo za ovu provjeru." and one button, "Dopusti lokaciju". The
+phone's position is sent once (`POST /guest/session/location`); the server
+computes the distance to the venue's point in memory and stores only the
+**outcome** (`inside`, `outside`, `refused`, `unavailable`, or
+`staff_allowed` when a waiter let the table through) and when, on the guest
+session (`guest_sessions.location_outcome`, `location_checked_at`), so it
+follows the session's retention above. There is no column a position could
+go into; it is not logged, not in the audit log, not returned. A test
+(`apps/api/test/location-check.test.ts`) sends unmistakable coordinates and
+looks for them in every row of every table and every log line. The venue's
+own point (`venues.latitude`, `longitude`) is the venue's data, entered by
+the platform. The site allows the browser's location to its own pages only
+(`Permissions-Policy: geolocation=(self)`). This describes what the software
+does; it is **not** a statement that the check is lawful or sufficient:
+**EXTERNAL VALIDATION REQUIRED** (open item 9) before any venue turns it on.
+
 A note is free text: a guest can write anything into it, including personal
 data and health data (an allergy, GDPR Art. 9). It is shown only to staff of
 that venue and to the guest who wrote it. Under each note field the guest
@@ -48,7 +68,7 @@ log records that it happened (code and count only).
 | sessions: token SHA-256, IP HMAC, user agent, times                                             | `user_sessions`                     | deleted 30 days after they ended (`cleanup_expired_auth`)                      |
 | security notifications (A-204, OWNER): kind, general kind of device, time; no IP, no user agent | `security_notifications`            | removed 30 days after the event                                                |
 | reset tokens (SHA-256)                                                                          | `password_reset_tokens`             | deleted 7 days after expiry                                                    |
-| invitations: invitee e-mail, role                                                               | `venue_invitations`                 | kept (history of who was invited); the address is replaced on pseudonymisation |
+| invitations: invitee e-mail, roles                                                              | `venue_invitations`                 | kept (history of who was invited); the address is replaced on pseudonymisation |
 | actions: who did what, IP HMAC, user agent                                                      | `audit_logs` (append-only)          | **no retention yet** (Q-01, Q-08)                                              |
 | accepted orders, status changes (user id)                                                       | `orders`, `order_status_history`    | with the order history                                                         |
 
@@ -123,3 +143,7 @@ Find the user id: platform administrator view, or as owner
 7. Cookies: only strictly necessary cookies are set (guest and staff
    session); confirm that no consent banner is needed.
 8. A CAPTCHA provider (Q-10) would be a new sub-processor that sees guests.
+9. The location check (A-213 B15): the lawful basis, the notice to guests
+   (the one sentence above is what the guest reads; whether it is enough is
+   not decided here), and the retention of the outcome. Built and off by
+   default; to be validated before any venue turns it on.

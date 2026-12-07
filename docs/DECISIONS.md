@@ -4084,9 +4084,9 @@ false`, set when the order is created and never changed (trigger, like
       say so and where the link is; after an invitation the page says it
       was not mailed, that the demo never mails (only logs, `docker logs`),
       and that the link is right there to copy or scan.
-  - **Part B, approved 2026-12-07 with conditions; 16 built (15 next).** What
-    was built, where it differs from the draft below, and the conditions it
-    meets:
+  - **Part B, approved 2026-12-07 with conditions and built (16 first, then
+    15).** What was built, where it differs from the draft below, and the
+    conditions it meets:
     - **16 built.** Expand step only: `venue_members.roles` and
       `venue_invitations.roles` (`member_role[]`, non-empty, each role once:
       CHECK `*_roles_valid`; a trigger keeps them sorted and keeps the old
@@ -4103,6 +4103,30 @@ false`, set when the order is created and never changed (trigger, like
       (and the primary `role`). The header's "Ploča za konobare" shows only
       for a membership holding WAITER. "Osoblje i prijave" shows a tick per
       role, for the platform only; "Spremi uloge" asks first.
+    - **15 built, off by default.** Differences from the draft: a refusal
+      is sent as `{ outcome: "REFUSED" | "UNAVAILABLE" }`; the outcome
+      `STAFF_ALLOWED` records the staff's pass; the pass is per table
+      (`POST /venues/:venueId/tables/:tableId/location-pass`, `table.ordering`,
+      audited `table.location_pass` with the number of sessions only): it
+      lets the guests at that table now order, a guest who scans later is
+      asked as usual; the platform enters the venue's point as latitude and
+      longitude (`double precision`; picking it by address would need a
+      geocoding provider, a new sub-processor); the site's
+      Permissions-Policy allows `geolocation=(self)` (this origin only,
+      never a frame of another; the policy is fixed when the document loads
+      and the guest reaches the basket by client navigation, so it cannot
+      be granted to the basket alone). Only the platform turns it on or
+      moves the point (the venue settings are its already; the service
+      refuses these fields to anyone else as a second line). The guest
+      reads one sentence, "Provjeravamo samo jeste li u kafiću. Lokacija se
+      ne sprema i ne dijeli, koristi se samo za ovu provjeru.", and one
+      button, "Dopusti lokaciju"; outside or unknown: say so, try again or
+      ask the waiter; blocked in the browser: three illustrated steps. A
+      test sends unmistakable coordinates and finds them in no row of any
+      table, no log line and no audit entry. **Nothing here claims legal
+      compliance: EXTERNAL VALIDATION REQUIRED (GDPR) stays** (below and
+      in section 4, docs/PRIVACY.md) and applies before any venue turns it
+      on.
   - **Part B, the draft as it was approved.**
     - **15. Checking that a guest is at the venue** (per venue, off by
       default). **EXTERNAL VALIDATION REQUIRED (GDPR):** a location is
@@ -4228,7 +4252,10 @@ either absent (Lite) or explicitly marked as unvalidated.
   default, A-201): the period, the lawful basis for keeping a note that may
   name an allergy (health data, Art. 9) that long, and the database backups
   (PITR), which keep a removed note until they expire.
-- **A guest's location** (A-213 part B 15, a draft): the lawful basis, the
-  notice and the retention of a location check before it is built.
+- **A guest's location** (A-213 part B 15, built and off by default): the
+  lawful basis, the notice to guests and the retention of a location check's
+  outcome, before any venue turns it on. Only the outcome is stored (on the
+  guest session, which follows `GUEST_SESSION_RETENTION_DAYS`); the
+  position is never stored.
 - **Retention period of guest session data** (`GUEST_SESSION_RETENTION_DAYS`,
   30 days by default, A-112) and of published realtime events.

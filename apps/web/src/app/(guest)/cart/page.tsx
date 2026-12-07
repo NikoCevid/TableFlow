@@ -2,6 +2,7 @@
 
 import { ApiError, callWithResponse } from '@tableflow/api-client';
 import { uuidv7 } from '@tableflow/shared';
+import type { LocationOutcome } from '@tableflow/types';
 import { Alert, Button, Icon, ProductImage, TextAreaField } from '@tableflow/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -9,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.tsx';
+import { LocationCheck } from '../../../components/guest/location-check.tsx';
 import { Opening } from '../../../components/guest/opening.tsx';
 import { QuantityStepper } from '../../../components/guest/quantity-stepper.tsx';
 import { API_ORIGIN, type GuestMenu, type GuestSession, api } from '../../../lib/api.ts';
@@ -27,6 +29,7 @@ import {
 } from '../../../lib/guest/order-problems.ts';
 import { orderRequest, priceCart } from '../../../lib/guest/pricing.ts';
 import { failureOutcome } from '../../../lib/guest/send-outcome.ts';
+import { needsLocation } from '../../../lib/guest/location.ts';
 import { localized } from '../../../lib/guest/text.ts';
 import { useMenuLocale } from '../../../lib/guest/use-locale.ts';
 import { useGuestMenu } from '../../../lib/guest/use-guest-menu.ts';
@@ -87,6 +90,13 @@ function Checkout({
   // An order whose outcome is unknown: resolved before anything else is sent.
   const [pending, setPending] = useState<PendingCheckout | null>(loadPending);
   const resolving = useRef(false);
+  // A-213 B15: what the location check said in this basket (the session
+  // keeps it too; a pass from staff shows when the session is read again).
+  const [reported, setReported] = useState<LocationOutcome | null>(null);
+  const location = needsLocation(session.location)
+    ? { ...session.location, outcome: reported ?? session.location.outcome }
+    : session.location;
+  const mustCheck = needsLocation(location);
 
   const priced = priceCart(menu, cart);
   // What the client shows. The server prices again; this is what the guest agrees to.
@@ -120,6 +130,10 @@ function Checkout({
       setNotice({ kind: 'message', text: t('cart.tooMany'), retry: false });
     } else if (reason === 'busy_try_again') {
       setNotice({ kind: 'message', text: t('cart.busy'), retry: true });
+    } else if (error instanceof ApiError && error.code === 'LOCATION_REQUIRED') {
+      // The venue started checking meanwhile: read the session, ask.
+      setReported(null);
+      void verify();
     } else if (error instanceof ApiError && error.code === 'ORDERING_PAUSED') {
       setNotice({ kind: 'message', text: t('cart.paused'), retry: false });
       reload();
@@ -392,6 +406,19 @@ function Checkout({
         >
           {t('cart.retry')}
         </Button>
+      ) : mustCheck ? (
+        <LocationCheck
+          outcome={location.outcome}
+          recheck={async () => {
+            const now = await verify();
+            return now !== null && !needsLocation(now.location);
+          }}
+          onOutcome={setReported}
+          onError={(error) => {
+            if (isSessionGone(error)) sessionEnded(error);
+            else setNotice({ kind: 'message', text: errorText(error), retry: false });
+          }}
+        />
       ) : (
         <Button
           block

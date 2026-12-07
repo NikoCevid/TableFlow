@@ -6,6 +6,7 @@ import {
   DOMAIN_EVENT_TYPES,
   MEDIA_STATUSES,
   MEMBER_STATUSES,
+  LOCATION_OUTCOMES,
   MFA_STATES,
   NOTE_REDACTION_REASONS,
   ORDER_STATUSES,
@@ -100,6 +101,11 @@ export const venueViewSchema = z
     guestSessionIdleMinutes: z.number().int(),
     unacknowledgedAlertSeconds: z.number().int(),
     orderingEnabled: z.boolean(),
+    /** A-213 B15: guests must be in the café to order; the venue's own position. */
+    locationCheck: z.boolean(),
+    latitude: z.number().nullable(),
+    longitude: z.number().nullable(),
+    locationRadiusM: z.number().int(),
     version: z.number().int(),
     createdAt: isoDateTime,
     updatedAt: isoDateTime,
@@ -236,8 +242,22 @@ export const guestSessionViewSchema = z
     expiresAt: isoDateTime,
     /** False while a manager has paused ordering on this table. */
     orderingEnabled: z.boolean(),
+    /**
+     * A-213 B15. `required`: the venue checks that guests are in the café
+     * before they order. `outcome`: this session's check so far (null: not
+     * asked yet). The guest's position is never part of any answer.
+     */
+    location: z
+      .object({ required: z.boolean(), outcome: z.enum(LOCATION_OUTCOMES).nullable() })
+      .strict(),
   })
   .strict();
+
+/** POST /guest/session/location: the outcome only, never the position. */
+export const guestLocationResultSchema = z.object({ outcome: z.enum(LOCATION_OUTCOMES) }).strict();
+
+/** POST /venues/:venueId/tables/:tableId/location-pass (A-213 B15). */
+export const locationPassResultSchema = z.object({ sessions: z.number().int() }).strict();
 
 export const guestMenuSchema = z
   .object({
@@ -663,6 +683,7 @@ export type OrderChangeDto = z.infer<typeof orderChangeSchema>;
 export type OrderNotesRedactionDto = z.infer<typeof orderNotesRedactionSchema>;
 export type EventPageDto = z.infer<typeof eventPageSchema>;
 export type GuestSessionViewDto = z.infer<typeof guestSessionViewSchema>;
+export type GuestLocationResultDto = z.infer<typeof guestLocationResultSchema>;
 export type GuestMenuDto = z.infer<typeof guestMenuSchema>;
 export type GuestOrderViewDto = z.infer<typeof guestOrderViewSchema>;
 export type VenueSetupDto = z.infer<typeof venueSetupSchema>;

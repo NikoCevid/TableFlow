@@ -15,6 +15,8 @@ export const ERROR_CODES = [
   'PRICE_CHANGED',
   'PRODUCT_UNAVAILABLE',
   'ORDERING_PAUSED',
+  /** A-213 B15: the venue checks that guests are in the café, and this session is not cleared. */
+  'LOCATION_REQUIRED',
   'IDEMPOTENCY_CONFLICT',
   'VERSION_CONFLICT',
   'INVALID_CREDENTIALS',
@@ -46,6 +48,7 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   PRICE_CHANGED: 409,
   PRODUCT_UNAVAILABLE: 409,
   ORDERING_PAUSED: 409,
+  LOCATION_REQUIRED: 403,
   IDEMPOTENCY_CONFLICT: 422,
   VERSION_CONFLICT: 409,
   INVALID_CREDENTIALS: 401,

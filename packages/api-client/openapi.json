@@ -2291,6 +2291,22 @@
                     "orderingEnabled": {
                       "type": "boolean"
                     },
+                    "locationCheck": {
+                      "type": "boolean"
+                    },
+                    "latitude": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "longitude": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "locationRadiusM": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -2327,6 +2343,10 @@
                     "guestSessionIdleMinutes",
                     "unacknowledgedAlertSeconds",
                     "orderingEnabled",
+                    "locationCheck",
+                    "latitude",
+                    "longitude",
+                    "locationRadiusM",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -2524,6 +2544,26 @@
                     "minimum": 10,
                     "maximum": 3600
                   },
+                  "locationCheck": {
+                    "type": "boolean"
+                  },
+                  "latitude": {
+                    "nullable": true,
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "longitude": {
+                    "nullable": true,
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  "locationRadiusM": {
+                    "type": "integer",
+                    "minimum": 50,
+                    "maximum": 1000
+                  },
                   "legalName": {
                     "nullable": true,
                     "type": "string",
@@ -2630,6 +2670,22 @@
                     "orderingEnabled": {
                       "type": "boolean"
                     },
+                    "locationCheck": {
+                      "type": "boolean"
+                    },
+                    "latitude": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "longitude": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "locationRadiusM": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -2666,6 +2722,10 @@
                     "guestSessionIdleMinutes",
                     "unacknowledgedAlertSeconds",
                     "orderingEnabled",
+                    "locationCheck",
+                    "latitude",
+                    "longitude",
+                    "locationRadiusM",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -3252,6 +3312,22 @@
                     "orderingEnabled": {
                       "type": "boolean"
                     },
+                    "locationCheck": {
+                      "type": "boolean"
+                    },
+                    "latitude": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "longitude": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "locationRadiusM": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -3288,6 +3364,10 @@
                     "guestSessionIdleMinutes",
                     "unacknowledgedAlertSeconds",
                     "orderingEnabled",
+                    "locationCheck",
+                    "latitude",
+                    "longitude",
+                    "locationRadiusM",
                     "version",
                     "createdAt",
                     "updatedAt"
@@ -11732,6 +11812,187 @@
           }
         ],
         "summary": "Pause or resume QR ordering on one table, nothing else; waiters too (A-212). Requires If-Match with the ETag of GET.",
+        "tags": [
+          "Tables",
+          "tables"
+        ]
+      }
+    },
+    "/api/v1/venues/{venueId}/tables/{tableId}/location-pass": {
+      "post": {
+        "operationId": "TablesController_locationPass",
+        "parameters": [
+          {
+            "name": "venueId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tableId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "sessions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Let the guests now at this table order without the location check (A-213 B15); waiters and the owner. Audited.",
         "tags": [
           "Tables",
           "tables"
@@ -33669,13 +33930,38 @@
                     },
                     "orderingEnabled": {
                       "type": "boolean"
+                    },
+                    "location": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "outcome": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "INSIDE",
+                            "OUTSIDE",
+                            "REFUSED",
+                            "UNAVAILABLE",
+                            "STAFF_ALLOWED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "required",
+                        "outcome"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
                     "venue",
                     "table",
                     "expiresAt",
-                    "orderingEnabled"
+                    "orderingEnabled",
+                    "location"
                   ],
                   "additionalProperties": false
                 }
@@ -33870,13 +34156,38 @@
                     },
                     "orderingEnabled": {
                       "type": "boolean"
+                    },
+                    "location": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "outcome": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "INSIDE",
+                            "OUTSIDE",
+                            "REFUSED",
+                            "UNAVAILABLE",
+                            "STAFF_ALLOWED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "required",
+                        "outcome"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
                     "venue",
                     "table",
                     "expiresAt",
-                    "orderingEnabled"
+                    "orderingEnabled",
+                    "location"
                   ],
                   "additionalProperties": false
                 }
@@ -33972,6 +34283,267 @@
           }
         ],
         "summary": "The table and venue of the current guest session",
+        "tags": [
+          "Guest",
+          "guest"
+        ]
+      }
+    },
+    "/api/v1/guest/session/location": {
+      "post": {
+        "operationId": "GuestController_location",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "latitude": {
+                        "type": "number",
+                        "minimum": -90,
+                        "maximum": 90
+                      },
+                      "longitude": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      },
+                      "accuracy": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1000000
+                      }
+                    },
+                    "required": [
+                      "latitude",
+                      "longitude",
+                      "accuracy"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "outcome": {
+                        "type": "string",
+                        "enum": [
+                          "REFUSED",
+                          "UNAVAILABLE"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "outcome"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "INSIDE",
+                        "OUTSIDE",
+                        "REFUSED",
+                        "UNAVAILABLE",
+                        "STAFF_ALLOWED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "outcome"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED | SESSION_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Check that the guest is in the venue (A-213 B15): the position the phone reports, or why there is none. Only the outcome is kept; the position is never stored, logged or returned.",
         "tags": [
           "Guest",
           "guest"
@@ -34699,6 +35271,47 @@
           },
           "401": {
             "description": "UNAUTHENTICATED | SESSION_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "LOCATION_REQUIRED",
             "content": {
               "application/json": {
                 "schema": {

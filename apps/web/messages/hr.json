@@ -17,6 +17,7 @@
     "PRICE_CHANGED": "Cijene su se promijenile.",
     "PRODUCT_UNAVAILABLE": "Neki artikli više nisu dostupni.",
     "ORDERING_PAUSED": "Naručivanje je trenutno pauzirano.",
+    "LOCATION_REQUIRED": "Ovaj kafić prima narudžbe samo od gostiju u kafiću.",
     "IDEMPOTENCY_CONFLICT": "Zahtjev je već poslan s drugim podacima.",
     "VERSION_CONFLICT": "Netko je u međuvremenu promijenio ovu narudžbu. Prikaz je osvježen; provjerite i pokušajte ponovno.",
     "INVALID_CREDENTIALS": "Pogrešan e-mail ili lozinka.",
@@ -241,7 +242,10 @@
         "pauseHint": "Gosti tada ne mogu naručiti preko QR koda; vide da trebaju pozvati konobara.",
         "resumeHint": "Gosti za ovim stolom trenutno ne mogu naručiti preko QR koda.",
         "paused": "Naručivanje na stolu {number} je pauzirano.",
-        "resumed": "Naručivanje na stolu {number} je ponovno uključeno."
+        "resumed": "Naručivanje na stolu {number} je ponovno uključeno.",
+        "locationPass": "Dopusti naručivanje bez lokacije (stol {number})",
+        "locationPassHint": "Za goste za ovim stolom kojima mobitel ne može potvrditi da su u kafiću. Vrijedi za goste koji su sada za stolom.",
+        "locationPassed": "{count, plural, =0 {Za stolom {number} nema gostiju koji čekaju provjeru.} one {Stol {number}: # gost može naručiti.} few {Stol {number}: # gosta mogu naručiti.} other {Stol {number}: # gostiju može naručiti.}}"
       },
       "hint": "Dodirnite stol za njegove narudžbe.",
       "resetView": "Vrati prikaz"
@@ -340,6 +344,20 @@
       "ruleOptional": "Neobavezno",
       "ruleOptionalMax": "Neobavezno · najviše {max}",
       "close": "Zatvori"
+    },
+    "location": {
+      "title": "Jeste li u kafiću?",
+      "intro": "Provjeravamo samo jeste li u kafiću. Lokacija se ne sprema i ne dijeli, koristi se samo za ovu provjeru.",
+      "allow": "Dopusti lokaciju",
+      "outside": "Izgleda da niste u kafiću. Ako jeste, pokušajte ponovno ili zamolite konobara da vam omogući narudžbu.",
+      "unavailable": "Lokaciju nije bilo moguće odrediti. Uključite lokaciju na mobitelu i pokušajte ponovno ili zamolite konobara da vam omogući narudžbu.",
+      "blockedTitle": "Lokacija je blokirana",
+      "blockedIntro": "Preglednik ne dopušta provjeru. Uključite je ovako:",
+      "step1": "Dodirnite ikonu lokota ili postavki pokraj adrese stranice.",
+      "step2": "Kod „Lokacija” odaberite „Dopusti”.",
+      "step3": "Vratite se ovdje i dodirnite „Pokušaj ponovno”.",
+      "askWaiter": "Ili zamolite konobara da vam omogući narudžbu.",
+      "retry": "Pokušaj ponovno"
     },
     "cart": {
       "title": "Košarica",
@@ -442,6 +460,8 @@
     "too_large": "Prevelika vrijednost.",
     "must_be_integer": "Mora biti cijeli broj.",
     "must_not_be_negative": "Ne smije biti negativno.",
+    "must_be_number": "Mora biti broj.",
+    "needs_position": "Za provjeru upišite položaj kafića (širinu i dužinu).",
     "must_be_boolean": "Neispravna vrijednost.",
     "control_characters": "Sadrži nedopuštene znakove.",
     "invisible_characters": "Sadrži nevidljive znakove (smjer teksta ili razmak nulte širine). Uklonite ih.",
@@ -751,6 +771,14 @@
       "cutoff": "Početak poslovnog dana",
       "cutoffHint": "Narudžbe prije ovog vremena pripadaju prethodnom danu (bar koji radi poslije ponoći).",
       "timezone": "Vremenska zona",
+      "location": "Provjera je li gost u kafiću",
+      "locationHint": "Uključeno: prije prve narudžbe gost dopušta lokaciju jednom, a poslužitelj provjerava je li unutar polumjera. Sprema se samo ishod, nikad položaj gosta. Konobar može goste za stolom pustiti i bez provjere. Zadano isključeno.",
+      "locationCheck": "Gosti moraju biti u kafiću da bi naručili",
+      "latitude": "Geografska širina kafića",
+      "latitudeHint": "Npr. 45.81315",
+      "longitude": "Geografska dužina kafića",
+      "longitudeHint": "Npr. 15.97705",
+      "radius": "Polumjer (metri)",
       "legal": "Pravni podaci",
       "legalName": "Pravni naziv (tvrtka)",
       "oib": "OIB",
@@ -920,7 +948,8 @@
         "ordering_changed": "promijenjeno naručivanje",
         "finished": "dovršeno („Dovršeno”)",
         "table_placed": "stol postavljen na tlocrt",
-        "table_removed": "stol uklonjen s tlocrta"
+        "table_removed": "stol uklonjen s tlocrta",
+        "location_pass": "dopušteno naručivanje bez provjere lokacije"
       },
       "platformActor": "Platforma ({name})"
     },

@@ -1,8 +1,11 @@
-import { Body, Controller, Get, Headers, Inject, Param, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Headers, Inject, Param, Post, Res } from '@nestjs/common';
 import type { Env } from '@tableflow/config';
 import {
   type CreateGuestSessionInput,
+  type GuestLocationInput,
   createGuestSessionSchema,
+  guestLocationResultSchema,
+  guestLocationSchema,
   guestMenuSchema,
   guestSessionViewSchema,
 } from '@tableflow/validation';
@@ -97,6 +100,28 @@ export class GuestController {
   })
   current(@CurrentGuest() guest: GuestPrincipal): Promise<GuestSessionView> {
     return this.sessions.view(guest);
+  }
+
+  @Post('session/location')
+  @GuestOnly()
+  @HttpCode(200)
+  @RateLimit(
+    { rule: 'guestLocationPerSession', by: 'guest', onLimiterFailure: 'closed' },
+    { rule: 'guestLocationPerIp', by: 'ip', onLimiterFailure: 'closed' },
+  )
+  @ApiDoc({
+    tag: 'guest',
+    summary:
+      'Check that the guest is in the venue (A-213 B15): the position the phone reports, or why there is none. Only the outcome is kept; the position is never stored, logged or returned.',
+    body: guestLocationSchema,
+    response: guestLocationResultSchema,
+    errors: ['UNAUTHENTICATED', 'SESSION_EXPIRED', 'CONFLICT', 'VALIDATION_FAILED', 'RATE_LIMITED'],
+  })
+  location(
+    @CurrentGuest() guest: GuestPrincipal,
+    @Body(new ZodPipe(guestLocationSchema)) body: GuestLocationInput,
+  ): Promise<{ readonly outcome: string }> {
+    return this.sessions.checkLocation(guest, body);
   }
 
   @Get('menu')

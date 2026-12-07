@@ -88,6 +88,16 @@ export function integerOrNull(value: string): number | null {
 }
 
 /**
+ * A decimal number as typed (a comma or a point), null when empty, NaN when
+ * not a number (validation then names the field). Coordinates (A-213 B15).
+ */
+export function decimalOrNull(value: string): number | null {
+  const trimmed = value.trim().replace(',', '.');
+  if (trimmed === '') return null;
+  return /^-?\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+}
+
+/**
  * The fields of `next` that differ from `current` (a PATCH sends only what
  * changed, so two people editing different fields do not undo each other).
  * Objects and arrays are compared by value.

@@ -44,10 +44,17 @@ const VENUE_SELECT = {
   guestSessionIdleMinutes: true,
   unacknowledgedAlertSeconds: true,
   orderingEnabled: true,
+  locationCheck: true,
+  latitude: true,
+  longitude: true,
+  locationRadiusM: true,
   version: true,
   createdAt: true,
   updatedAt: true,
 } as const;
+
+/** The location check of A-213 B15: the platform's alone, whoever else may edit settings. */
+const LOCATION_FIELDS = ['locationCheck', 'latitude', 'longitude', 'locationRadiusM'] as const;
 
 /** A venue as the platform administrator lists it: basic data only, nothing of its business. */
 export interface PlatformVenueView {
@@ -139,6 +146,31 @@ export class VenuesService {
           (value as unknown) !== undefined && before[field as keyof typeof before] !== value,
       );
       if (changed.length === 0) return before;
+
+      // A-213 B15: only the platform turns the location check on or moves the
+      // venue's position, even if a role ever gets `venue.update`.
+      const changesLocation = changed.some(([field]) =>
+        (LOCATION_FIELDS as readonly string[]).includes(field),
+      );
+      if (changesLocation && !('platform' in principal)) {
+        throw new AppError('FORBIDDEN', { details: { reason: 'platform_only' } });
+      }
+      // The check needs a position: both coordinates, and on only with them.
+      const merged = { ...before, ...Object.fromEntries(changed) };
+      if ((merged.latitude === null) !== (merged.longitude === null)) {
+        throw new AppError('VALIDATION_FAILED', {
+          details: {
+            issues: [
+              { path: merged.latitude === null ? 'latitude' : 'longitude', message: 'required' },
+            ],
+          },
+        });
+      }
+      if (merged.locationCheck && merged.latitude === null) {
+        throw new AppError('VALIDATION_FAILED', {
+          details: { issues: [{ path: 'locationCheck', message: 'needs_position' }] },
+        });
+      }
 
       const data = Object.fromEntries(changed) as UpdateVenueInput;
       const after = await tx.venue.update({

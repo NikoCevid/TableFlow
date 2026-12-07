@@ -6,6 +6,7 @@ import {
   FLOOR_PLAN_REVISION_KINDS,
   FLOOR_PLAN_STATES,
   GUEST_SESSION_STATUSES,
+  LOCATION_OUTCOMES,
   MEDIA_STATUSES,
   MEMBER_STATUSES,
   MFA_FACTOR_TYPES,
@@ -112,7 +113,7 @@ describe('parser sanity', () => {
       'venue_members',
       'venues',
     ]);
-    expect(expected.enums).toHaveLength(13);
+    expect(expected.enums).toHaveLength(14);
     expect(expected.previewFeatures).toContain('partialIndexes');
   });
 
@@ -171,6 +172,8 @@ describe('schema.prisma conventions', () => {
       ...expected.enums.map((entry) => entry.name),
       // A membership's roles (A-213 B16).
       'member_role[]',
+      // The venue's own position, degrees (A-213 B15). Never money: see below.
+      'double precision',
     ]);
     const offenders = expected.tables.flatMap((table) =>
       table.columns
@@ -279,6 +282,7 @@ describe('schema.prisma conventions', () => {
       member_status: [...MEMBER_STATUSES],
       qr_status: [...QR_STATUSES],
       guest_session_status: [...GUEST_SESSION_STATUSES],
+      location_outcome: [...LOCATION_OUTCOMES],
       media_status: [...MEDIA_STATUSES],
       order_status: [...ORDER_STATUSES],
       actor_type: [...ACTOR_TYPES],

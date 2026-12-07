@@ -1,6 +1,7 @@
 import { MAX_QR_GRACE_MINUTES, tableNumberRange } from '@tableflow/shared';
 import { z } from 'zod';
 import { opaqueTokenSchema, singleLineText, typeError } from './primitives.ts';
+import { coordinateSchema } from './venue.ts';
 
 /** Limits mirror the CHECK constraints on `tables`. */
 export const TABLE_LIMITS = {
@@ -118,6 +119,28 @@ export const createGuestSessionSchema = z
   })
   .strict();
 
+/**
+ * POST /guest/session/location (A-213 B15). Either the position the phone
+ * reported, used once to compute the distance and then dropped (never stored,
+ * logged or audited), or why there is none: the guest refused, or the phone
+ * could not tell. A validation failure names fields, never values.
+ */
+export const guestLocationSchema = z.union([
+  z
+    .object({
+      latitude: coordinateSchema(90),
+      longitude: coordinateSchema(180),
+      /** The phone's own accuracy, metres (the Geolocation API's `accuracy`). */
+      accuracy: z
+        .number(typeError('must_be_number'))
+        .min(0, 'must_not_be_negative')
+        .max(1_000_000, 'too_large'),
+    })
+    .strict(),
+  z.object({ outcome: z.enum(['REFUSED', 'UNAVAILABLE']) }).strict(),
+]);
+
+export type GuestLocationInput = z.infer<typeof guestLocationSchema>;
 export type CreateTableInput = z.infer<typeof createTableSchema>;
 export type UpdateTableInput = z.infer<typeof updateTableSchema>;
 export type CreateTablesBatchInput = z.infer<typeof createTablesBatchSchema>;

@@ -16,6 +16,11 @@ type PublishedTable = PublishedFloorPlans['tables'][number];
 export interface OrderingControl {
   readonly busy: boolean;
   readonly onChange: (table: PublishedTable, enabled: boolean) => void;
+  /**
+   * A-213 B15, only where the venue checks guests' location: let the guests
+   * now at this table order without it.
+   */
+  readonly onLocationPass?: ((table: PublishedTable) => void) | undefined;
 }
 
 /**
@@ -335,6 +340,21 @@ function TablePanel({
           <p className="meta">
             {info.orderingEnabled ? t('panel.pauseHint') : t('panel.resumeHint')}
           </p>
+          {ordering.onLocationPass === undefined ? null : (
+            <>
+              <Button
+                variant="secondary"
+                busy={ordering.busy}
+                data-testid="location-pass"
+                onClick={() => {
+                  ordering.onLocationPass?.(info);
+                }}
+              >
+                {t('panel.locationPass', { number })}
+              </Button>
+              <p className="meta">{t('panel.locationPassHint')}</p>
+            </>
+          )}
         </div>
       )}
       <p className="board-panel__foot meta">{t('panel.footer')}</p>

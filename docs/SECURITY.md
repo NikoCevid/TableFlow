@@ -124,6 +124,15 @@ Every route carries exactly one of:
 The permission matrix lives in one place, `packages/shared/src/permissions.ts`;
 its inline snapshot test is the reviewed specification.
 
+- The location check (A-213 B15): the guest's position is a request body
+  used once, in memory, to compute a distance; only the outcome is stored.
+  The route is a guest's, rate-limited per session and per address, failing
+  closed. A guest can send only a position or a reason (never claim to be
+  inside); a refused body is answered with field names, never values. The
+  venue's own setting is the platform's only. Staff let a table through by
+  `POST .../tables/:tableId/location-pass` (`table.ordering`, audited, the
+  count only). It raises the bar against ordering from outside, it is not
+  proof: a browser can be told any position.
 - `table.ordering` (A-212 B): the owner and the waiter may pause
   and resume QR ordering on one table through its own route
   (`PUT /venues/:venueId/tables/:tableId/ordering`, If-Match, body
@@ -531,7 +540,8 @@ a busy table would lock itself.
 - Tenant texts (names, notes, reasons) are rendered as text by React; there
   is no `dangerouslySetInnerHTML` anywhere.
 - Headers: see A-119 (CSP, `frame-ancestors 'none'`, HSTS on https,
-  `no-referrer`, Permissions-Policy). Pages are `noindex`.
+  `no-referrer`, Permissions-Policy: camera, microphone, payment, usb off;
+  geolocation for this origin only, A-213 B15). Pages are `noindex`.
 - The second-factor QR code is drawn in the browser from the enrolment
   answer; the secret is sent nowhere else.
 - Signing out only counts when the server confirms it (A-117).

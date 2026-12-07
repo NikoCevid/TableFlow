@@ -99,6 +99,8 @@ describe('POST /guest/sessions', () => {
       table: { number: '7', name: 'Kod prozora' },
       expiresAt: expect.any(String) as string,
       orderingEnabled: true,
+      // A-213 B15: off by default, nothing asked.
+      location: { required: false, outcome: null },
     });
     // Nothing a guest could later send back as an "authority".
     expect(JSON.stringify(response.body)).not.toMatch(

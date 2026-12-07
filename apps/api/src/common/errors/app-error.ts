@@ -17,6 +17,7 @@ const DEFAULT_MESSAGES: Readonly<Record<ErrorCode, string>> = {
   PRICE_CHANGED: 'Prices have changed.',
   PRODUCT_UNAVAILABLE: 'One or more products are not available.',
   ORDERING_PAUSED: 'Ordering is paused.',
+  LOCATION_REQUIRED: 'This venue takes orders only from guests in the venue.',
   IDEMPOTENCY_CONFLICT: 'This idempotency key was used with a different request.',
   VERSION_CONFLICT: 'The resource was changed by someone else.',
   INVALID_CREDENTIALS: 'Invalid e-mail or password.',

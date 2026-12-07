@@ -16,7 +16,14 @@ export const VENUE_LIMITS = {
   /** A guest session also ends after this long without activity (A-212 D). */
   guestSessionIdleMinutes: { min: 10, max: 180, default: 10 },
   unacknowledgedAlertSeconds: { min: 10, max: 3600, default: 60 },
+  /** Metres that count as "in the café" for the location check (A-213 B15). */
+  locationRadiusM: { min: 50, max: 1000, default: 150 },
 } as const;
+
+/** A coordinate in degrees within `limit` either way (zod numbers are finite). */
+export function coordinateSchema(limit: number) {
+  return z.number(typeError('must_be_number')).min(-limit, 'too_small').max(limit, 'too_large');
+}
 
 function bounded(limits: { readonly min: number; readonly max: number }) {
   return z
@@ -41,6 +48,15 @@ export const venueSettingsSchema = z
     guestSessionTtlMinutes: bounded(VENUE_LIMITS.guestSessionTtlMinutes),
     guestSessionIdleMinutes: bounded(VENUE_LIMITS.guestSessionIdleMinutes),
     unacknowledgedAlertSeconds: bounded(VENUE_LIMITS.unacknowledgedAlertSeconds),
+    /**
+     * A-213 B15: guests must be in the café to order. Off by default; on, it
+     * needs the venue's position (checked against the stored values by the
+     * service and a CHECK). The venue's own position, never a guest's.
+     */
+    locationCheck: z.boolean(typeError('must_be_boolean')),
+    latitude: coordinateSchema(90).nullable(),
+    longitude: coordinateSchema(180).nullable(),
+    locationRadiusM: bounded(VENUE_LIMITS.locationRadiusM),
   })
   .strict();
 

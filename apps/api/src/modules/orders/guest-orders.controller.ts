@@ -61,6 +61,7 @@ export class GuestOrdersController {
       'SESSION_EXPIRED',
       'VALIDATION_FAILED',
       'ORDERING_PAUSED',
+      'LOCATION_REQUIRED',
       'PRODUCT_UNAVAILABLE',
       'PRICE_CHANGED',
       'IDEMPOTENCY_CONFLICT',

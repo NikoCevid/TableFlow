@@ -209,6 +209,26 @@ export function OrdersBoardView({
       refreshPlans();
     }
   };
+  /** A-213 B15: the guests now at this table may order without the location check. */
+  const locationPass = async (table: { id: string; number: string }) => {
+    setPausing(true);
+    setFeedback(null);
+    try {
+      const passed = await call(
+        api().POST('/api/v1/venues/{venueId}/tables/{tableId}/location-pass', {
+          params: { path: { venueId, tableId: table.id } },
+        }),
+      );
+      setFeedback({
+        tone: 'success',
+        text: t('plan.panel.locationPassed', { number: table.number, count: passed.sessions }),
+      });
+    } catch (error) {
+      setFeedback({ tone: 'danger', text: errorText(error) });
+    } finally {
+      setPausing(false);
+    }
+  };
   const availability = useProductAvailability(venueId);
 
   const markSoldOut = (productId: string, name: string) => {
@@ -764,6 +784,12 @@ export function OrdersBoardView({
                       onChange: (table, enabled) => {
                         void setOrdering(table, enabled);
                       },
+                      onLocationPass:
+                        venue?.locationCheck === true
+                          ? (table) => {
+                              void locationPass(table);
+                            }
+                          : undefined,
                     }
                   : undefined
               }

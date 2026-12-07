@@ -67,6 +67,7 @@ const SCALARS: Record<string, string> = {
   Int: 'integer',
   BigInt: 'bigint',
   Boolean: 'boolean',
+  Float: 'double precision',
   Json: 'jsonb',
   DateTime: 'timestamp(3) without time zone',
 };

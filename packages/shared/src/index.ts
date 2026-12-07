@@ -1,6 +1,7 @@
 export * from './auth.ts';
 export * from './business-day.ts';
 export * from './guest.ts';
+export * from './location.ts';
 export * from './menu.ts';
 export * from './money.ts';
 export * from './oib.ts';

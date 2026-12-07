@@ -56,6 +56,7 @@ Always this envelope, never a stack trace or a submitted value:
 | `VERSION_CONFLICT`    |   409   | `If-Match` is stale: `details.current_version`, or `details.reason = "qr_code_changed"`                                                                                                         |
 | `QR_INVALID`          |   404   | the scanned code cannot be used (one answer for every reason)                                                                                                                                   |
 | `ORDERING_PAUSED`     |   409   | the code is valid, ordering is paused on that table                                                                                                                                             |
+| `LOCATION_REQUIRED`   |   403   | a venue that checks guests' location (A-213 B15) and this session is not inside nor let through by staff                                                                                        |
 | `USER_EXISTS`         |   409   | accepting an invitation as a new user when the e-mail already has an account                                                                                                                    |
 | `ALREADY_MEMBER`      |   409   | inviting or joining someone who is already a member                                                                                                                                             |
 | `LAST_OWNER`          |   409   | the change would leave the venue without an active owner                                                                                                                                        |
@@ -143,7 +144,11 @@ Notes:
 `contactPhone`, `timezone`, `acceptanceMode` (`AUTO` | `MANUAL`),
 `businessDayCutoffMinutes` (0-1439), `guestSessionTtlMinutes` (15-1440),
 `guestSessionIdleMinutes` (10-180, A-212 D),
-`unacknowledgedAlertSeconds` (10-3600), and, for owners only
+`unacknowledgedAlertSeconds` (10-3600), the location check of A-213 B15
+(`locationCheck`, `latitude` -90..90, `longitude` -180..180,
+`locationRadiusM` 50-1000, default off and 150; the platform's only, even if
+another role ever held `venue.update`: 403 `platform_only`; on needs both
+coordinates: 422 `locationCheck: needs_position`), and, for owners only
 (`venue.update_legal`), `legalName` and `oib`. A request that mixes an allowed
 and a forbidden field is refused as a whole. `status`, `currency` and `country`
 cannot be changed through this endpoint.
@@ -349,6 +354,13 @@ such active member of this venue; 409 `login_link_other_venues` or
   `If-Match`. Audited as `table.ordering_changed`. Seated guests keep their
   session and are told ordering is paused; a scan says so too
   (`ORDERING_PAUSED`).
+- `POST .../tables/:id/location-pass` (A-213 B15, `table.ordering`, limit
+  `staffWritePerUser`): the guests at this table now may order without the
+  location check (sessions active now and not already cleared become
+  `STAFF_ALLOWED`; a guest who scans later is asked as usual). 200
+  `{ sessions }`. Audited as `table.location_pass` with the count only. 409
+  `CONFLICT` `{ reason: "location_not_checked" }` where the venue does not
+  check; the platform gets 404.
 - Every change of a table (`PATCH`, `PUT .../ordering`) writes `table.changed`
   (staff only, payload `{ version }`): boards read the table again.
 - **The floor plan follows** (A-212 B). A table made here (`POST`, `batch`)
@@ -615,9 +627,28 @@ product (`imageId`).
   "venue": { "name": "Kafić Demo", "currency": "EUR" },
   "table": { "number": "7", "name": "Kod prozora" },
   "expiresAt": "2026-10-06T20:27:29.606Z",
-  "orderingEnabled": true
+  "orderingEnabled": true,
+  "location": { "required": false, "outcome": null }
 }
 ```
+
+**Location check** (A-213 B15, per venue, off by default; only the
+platform turns it on). `location.required`: the venue takes orders only from
+guests checked to be in it. `location.outcome`: this session's check so far
+(`INSIDE`, `OUTSIDE`, `REFUSED`, `UNAVAILABLE`, `STAFF_ALLOWED`, or null).
+
+- `POST /guest/session/location` (guest session; limits
+  `guestLocationPerSession`, `guestLocationPerIp`, both failing closed):
+  `{ latitude, longitude, accuracy }` (degrees, metres) or
+  `{ outcome: "REFUSED" | "UNAVAILABLE" }`. 200 `{ outcome }`. The server
+  computes the distance to the venue's point and keeps only the outcome and
+  when; the position is never stored, logged, audited or returned. An
+  accuracy coarser than the radius is `UNAVAILABLE`; the edge of the radius
+  is inside. A session already `INSIDE` or `STAFF_ALLOWED` keeps it (asked
+  once). 409 `CONFLICT` `{ reason: "location_not_checked" }` where the venue
+  does not check; 422 names fields, never values.
+- Reading the menu is never refused for it; `POST /guest/orders` answers 403
+  `LOCATION_REQUIRED` until the session is `INSIDE` or `STAFF_ALLOWED`.
 
 - The web app's `/t/<token>` page posts the token and then **replaces the URL**,
   so the token does not stay in the address bar or the history.
@@ -743,6 +774,8 @@ product (`imageId`).
 - 422 `VALIDATION_FAILED` with `{ reason: "invalid_selection", issues: [{ path: "items.N.modifierIds", message: "too_few" | "too_many" | "duplicate_modifier", groupId }] }`
   when a group rule is broken; `{ reason: "order_too_large" }` when the total
   would exceed what an order may be.
+- 403 `LOCATION_REQUIRED` (A-213 B15: the venue checks location and this
+  session is not cleared).
 - 409 `ORDERING_PAUSED` (paused on the table); 401 `SESSION_EXPIRED` (the
   session, its code, the table or the venue is no longer usable).
 - 409 `CONFLICT` `{ reason: "too_many_open_orders", scope: "session" | "table", limit }`:

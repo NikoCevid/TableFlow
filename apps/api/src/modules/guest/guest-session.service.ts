@@ -5,8 +5,12 @@ import {
   GUEST_SESSION_TOUCH_INTERVAL_SECONDS,
   type GuestSessionEndReason,
   isQrCodeUsable,
+  locationLetsOrder,
+  locationOutcomeFor,
   uuidv7,
 } from '@tableflow/shared';
+import type { LocationOutcome } from '@tableflow/types';
+import type { GuestLocationInput } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
 import type {
@@ -36,6 +40,11 @@ export interface GuestSessionView {
   readonly expiresAt: Date;
   /** False while a manager has paused ordering on this table. */
   readonly orderingEnabled: boolean;
+  /** A-213 B15: whether the venue checks that guests are in it, and this session's outcome. */
+  readonly location: {
+    readonly required: boolean;
+    readonly outcome: LocationOutcome | null;
+  };
 }
 
 export interface StartedGuestSession {
@@ -357,25 +366,88 @@ export class GuestSessionService {
 
   /** The guest's own table and venue, read inside the venue context of the session. */
   async view(guest: GuestPrincipal): Promise<GuestSessionView> {
-    const table = await this.db.run({ venueId: guest.venueId }, (tx) =>
-      tx.table.findFirst({
-        where: { id: guest.tableId, venueId: guest.venueId, deletedAt: null },
-        select: {
-          number: true,
-          name: true,
-          orderingEnabled: true,
-          venue: { select: { name: true, currency: true, orderingEnabled: true } },
-        },
-      }),
+    const [table, session] = await this.db.run({ venueId: guest.venueId }, (tx) =>
+      Promise.all([
+        tx.table.findFirst({
+          where: { id: guest.tableId, venueId: guest.venueId, deletedAt: null },
+          select: {
+            number: true,
+            name: true,
+            orderingEnabled: true,
+            venue: {
+              select: { name: true, currency: true, orderingEnabled: true, locationCheck: true },
+            },
+          },
+        }),
+        tx.guestSession.findFirst({
+          where: { id: guest.guestSessionId, venueId: guest.venueId },
+          select: { locationOutcome: true },
+        }),
+      ]),
     );
     // The session was valid a moment ago; the table was removed in between.
-    if (table === null) throw new AppError('SESSION_EXPIRED');
+    if (table === null || session === null) throw new AppError('SESSION_EXPIRED');
     return {
       venue: { name: table.venue.name, currency: table.venue.currency },
       table: { number: table.number, name: table.name },
       expiresAt: guest.expiresAt,
       // Paused for this table, or for the whole venue (A-172).
       orderingEnabled: table.orderingEnabled && table.venue.orderingEnabled,
+      location: { required: table.venue.locationCheck, outcome: session.locationOutcome },
     };
+  }
+
+  /**
+   * The location check of A-213 B15. The guest's phone reports where it is
+   * (or that the guest refused, or that it could not tell); the server
+   * computes the distance to the venue and keeps ONLY the outcome and when.
+   * The position is used in this function and nowhere else: it is not
+   * stored, not logged, not audited, not returned.
+   *
+   * Asked once per session: a session already inside, or let through by
+   * staff, keeps that outcome. One that was outside, refused or unavailable
+   * may ask again (rate limited). A venue that does not check answers
+   * CONFLICT and nothing is written.
+   */
+  async checkLocation(
+    guest: GuestPrincipal,
+    input: GuestLocationInput,
+  ): Promise<{ readonly outcome: LocationOutcome }> {
+    const now = this.clock.now();
+    return this.db.run({ venueId: guest.venueId }, async (tx) => {
+      const venue = await tx.venue.findUnique({
+        where: { id: guest.venueId },
+        select: { locationCheck: true, latitude: true, longitude: true, locationRadiusM: true },
+      });
+      if (venue === null) throw new AppError('SESSION_EXPIRED');
+      if (!venue.locationCheck || venue.latitude === null || venue.longitude === null) {
+        throw new AppError('CONFLICT', { details: { reason: 'location_not_checked' } });
+      }
+      const session = await tx.guestSession.findFirst({
+        where: { id: guest.guestSessionId, venueId: guest.venueId, status: 'ACTIVE' },
+        select: { locationOutcome: true },
+      });
+      if (session === null) throw new AppError('SESSION_EXPIRED');
+      if (locationLetsOrder(session.locationOutcome)) {
+        return { outcome: session.locationOutcome };
+      }
+      const outcome: LocationOutcome =
+        'outcome' in input
+          ? input.outcome
+          : locationOutcomeFor(
+              { latitude: venue.latitude, longitude: venue.longitude },
+              venue.locationRadiusM,
+              {
+                latitude: input.latitude,
+                longitude: input.longitude,
+                accuracyMetres: input.accuracy,
+              },
+            );
+      await tx.guestSession.updateMany({
+        where: { id: guest.guestSessionId, venueId: guest.venueId, status: 'ACTIVE' },
+        data: { locationOutcome: outcome, locationCheckedAt: now },
+      });
+      return { outcome };
+    });
   }
 }

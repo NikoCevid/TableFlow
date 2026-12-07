@@ -12,6 +12,7 @@ import {
   type FieldErrors,
   apiFieldErrors,
   check,
+  decimalOrNull,
   integerOrNull,
   textOrNull,
 } from '../../../../../../lib/admin/form.ts';
@@ -104,6 +105,10 @@ function SettingsForm({
       guestSessionTtlMinutes: integerOrNull(formText(form, 'guestSessionTtlMinutes')),
       guestSessionIdleMinutes: integerOrNull(formText(form, 'guestSessionIdleMinutes')),
       businessDayCutoffMinutes: fromClock(formText(form, 'businessDayCutoffMinutes')),
+      locationCheck: form.get('locationCheck') === 'on',
+      latitude: decimalOrNull(formText(form, 'latitude')),
+      longitude: decimalOrNull(formText(form, 'longitude')),
+      locationRadiusM: integerOrNull(formText(form, 'locationRadiusM')),
     };
     if (legal) {
       value.legalName = textOrNull(formText(form, 'legalName'));
@@ -255,6 +260,52 @@ function SettingsForm({
               defaultValue={toClock(venue.businessDayCutoffMinutes)}
               hint={ts('cutoffHint')}
               error={fieldError('businessDayCutoffMinutes')}
+            />
+          </div>
+        </fieldset>
+        <fieldset className="choice-group tf-stack admin-fieldset" data-testid="settings-location">
+          <legend>{ts('location')}</legend>
+          <p className="muted">{ts('locationHint')}</p>
+          <label className="tf-check">
+            <input
+              type="checkbox"
+              name="locationCheck"
+              defaultChecked={venue.locationCheck}
+              aria-describedby={
+                fieldError('locationCheck') === undefined ? undefined : 'location-check-error'
+              }
+            />
+            <span>{ts('locationCheck')}</span>
+          </label>
+          {fieldError('locationCheck') === undefined ? null : (
+            <p className="tf-field__error" id="location-check-error">
+              {fieldError('locationCheck')}
+            </p>
+          )}
+          <div className="form-grid">
+            <TextField
+              label={ts('latitude')}
+              name="latitude"
+              inputMode="decimal"
+              defaultValue={venue.latitude === null ? '' : String(venue.latitude)}
+              hint={ts('latitudeHint')}
+              error={fieldError('latitude')}
+            />
+            <TextField
+              label={ts('longitude')}
+              name="longitude"
+              inputMode="decimal"
+              defaultValue={venue.longitude === null ? '' : String(venue.longitude)}
+              hint={ts('longitudeHint')}
+              error={fieldError('longitude')}
+            />
+            <TextField
+              label={ts('radius')}
+              name="locationRadiusM"
+              inputMode="numeric"
+              defaultValue={String(venue.locationRadiusM)}
+              hint={`${String(VENUE_LIMITS.locationRadiusM.min)}–${String(VENUE_LIMITS.locationRadiusM.max)} m`}
+              error={fieldError('locationRadiusM')}
             />
           </div>
         </fieldset>

@@ -16,6 +16,7 @@ import { type GuestSession, api, call } from '../api.ts';
 import { reconnectGuestSocket } from '../use-realtime-socket.ts';
 import { type Cart, type CartAction, cartReducer, parseStoredCart } from './cart.ts';
 import { sessionEndReason } from './session-end.ts';
+import { sameLocation } from './location.ts';
 
 export type GuestSessionState =
   | { readonly status: 'loading' }
@@ -92,6 +93,15 @@ export function sameSession(a: GuestSession, b: GuestSession): boolean {
   );
 }
 
+/**
+ * Nothing the guest sees changed: the same session, and the same location
+ * check (A-213 B15: a pass from staff must show when the session is read
+ * again, though the guest is still at the same table).
+ */
+export function sameView(a: GuestSession, b: GuestSession): boolean {
+  return sameSession(a, b) && sameLocation(a.location, b.location);
+}
+
 /** The session ended: keep a reason already known (answers race each other). */
 function ended(
   current: GuestSessionState,
@@ -126,7 +136,7 @@ export function GuestProvider({ children }: { readonly children: ReactNode }) {
     try {
       const session = await call(api().GET('/api/v1/guest/session'));
       setState((current) =>
-        current.status === 'ready' && sameSession(current.session, session)
+        current.status === 'ready' && sameView(current.session, session)
           ? current
           : { status: 'ready', session },
       );

@@ -76,6 +76,12 @@ export interface RateLimits {
   readonly guestOrderCreatePerSession: RateLimitRule;
   readonly guestOrderCreatePerIp: RateLimitRule;
   /**
+   * The location check (A-213 B15): a guest outside may try again, a few
+   * times; the venue's Wi-Fi shares one address, so the address limit is wide.
+   */
+  readonly guestLocationPerSession: RateLimitRule;
+  readonly guestLocationPerIp: RateLimitRule;
+  /**
    * Opening a realtime connection, per client address (staff and guests share
    * a venue's Wi-Fi). Fails OPEN for staff sockets, CLOSED for guest sockets.
    */
@@ -114,5 +120,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   guestMediaPerIp: { limit: 6000, windowSeconds: MINUTE },
   guestOrderCreatePerSession: { limit: 10, windowSeconds: 10 * MINUTE },
   guestOrderCreatePerIp: { limit: 600, windowSeconds: 10 * MINUTE },
+  guestLocationPerSession: { limit: 10, windowSeconds: 10 * MINUTE },
+  guestLocationPerIp: { limit: 600, windowSeconds: 10 * MINUTE },
   realtimeConnectPerIp: { limit: 600, windowSeconds: MINUTE },
 };

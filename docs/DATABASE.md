@@ -536,3 +536,11 @@ a writer that sets only `role` sets `roles` to that one role, so older code
 keeps working. `resolve_invitation()` also returns `roles`. Permissions are
 the union of the roles' (the application). The contract step, dropping
 `role`, is a later migration once nothing reads it.
+`20261208130000_location_check` (B15): the venue's setting
+(`location_check` default false, `latitude`, `longitude` double precision,
+both or neither, `location_radius_m` 50-1000 default 150; on only with a
+position: CHECK `venues_location_check_needs_position`; the runtime role may
+update the four columns) and, on the guest session, the outcome of its check
+(`location_outcome`: INSIDE, OUTSIDE, REFUSED, UNAVAILABLE, STAFF_ALLOWED;
+`location_checked_at`; both or neither). There is no column for a guest's
+position.

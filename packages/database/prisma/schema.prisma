@@ -79,6 +79,17 @@ enum QrStatus {
   @@map("qr_status")
 }
 
+/// The outcome of a guest session's location check (A-213 B15). Never a position.
+enum LocationOutcome {
+  INSIDE
+  OUTSIDE
+  REFUSED
+  UNAVAILABLE
+  STAFF_ALLOWED
+
+  @@map("location_outcome")
+}
+
 enum GuestSessionStatus {
   ACTIVE
   EXPIRED
@@ -207,6 +218,13 @@ model Venue {
   orderingEnabled            Boolean        @default(true) @map("ordering_enabled")
   /// A guest session also ends after this long without activity (A-212 D). Last column: migration 20261205130000.
   guestSessionIdleMinutes    Int            @default(10) @map("guest_session_idle_minutes")
+  /// Guests must be in the café to order (A-213 B15). Off by default; the platform turns it on.
+  locationCheck              Boolean        @default(false) @map("location_check")
+  /// The venue's own position, for the check. Both or neither (CHECK).
+  latitude                   Float?
+  longitude                  Float?
+  /// Metres from the venue's position that count as in the café (50–1000).
+  locationRadiusM            Int            @default(150) @map("location_radius_m")
 
   members             VenueMember[]
   invitations         VenueInvitation[]
@@ -439,6 +457,9 @@ model GuestSession {
   createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   /// Why staff ended it (A-212 D): "nobody_at_table". Only on an ended session (a CHECK).
   endedReason String?           @map("ended_reason")
+  /// The outcome of the location check (A-213 B15); the guest's position is never stored.
+  locationOutcome   LocationOutcome? @map("location_outcome")
+  locationCheckedAt DateTime?        @map("location_checked_at") @db.Timestamptz(3)
 
   table         Table                @relation(fields: [venueId, tableId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   qrCode        QrCode               @relation(fields: [venueId, tableId, qrCodeId], references: [venueId, tableId, id], onDelete: Restrict, onUpdate: Restrict)

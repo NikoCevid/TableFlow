@@ -940,11 +940,18 @@ e2e:artifacts` packages api, worker and web exactly like the images
 
 ## A-213 part B
 
-- `apps/web/e2e/a213-b.spec.ts` (project `a212`).
+- `apps/web/e2e/a213-b.spec.ts` (project `a212`; its file name sorts before
+  `a213.spec.ts`, so it turns the location check off again in `afterAll`).
   B16: the platform ticks "Konobar" for an owner in "Osoblje i prijave" and
   saves (stored `{OWNER,WAITER}`, primary `role` OWNER; no role ticked: no
   save); that owner sees "Ploča za konobare" and the board opens; an owner
-  with OWNER only does not see it. Screenshots `B16-*` in
+  with OWNER only does not see it. B15 (Chromium's geolocation emulation on
+  a Pixel 7): the platform turns the check on with the venue's point; a guest
+  in the café sees one sentence and one button, taps "Dopusti lokaciju" and
+  orders; a guest 3 km away is told so, the waiter's pass lets the table
+  through and the guest orders after "Pokušaj ponovno"; a guest whose
+  browser refuses gets the three illustrated steps and no send button. axe
+  on each guest state. Screenshots `B16-*` and `B15-*` in
   `docs/design/screens/a213/<A213_SHOTS or run>/` (not committed).
 - API: `members.test.ts` (B16: the union through `/auth/me`, only the
   platform changes roles, last owner with mixed roles, invitations with
@@ -952,8 +959,19 @@ e2e:artifacts` packages api, worker and web exactly like the images
   `realtime.test.ts` (taking a role away ends the socket at once),
   `rbac.test.ts` (an OWNER + WAITER membership gets 403 exactly where
   neither role has the permission, generated per route; the union
-  property; the route snapshot).
+  property; the route snapshot with the two new routes),
+  `location-check.test.ts` (B15: off by default; only the platform turns it
+  on, only with a position; ordering refused with `LOCATION_REQUIRED` until
+  inside; outside, refused and vague do not count; asked once; a guest
+  cannot claim to be inside; the staff's pass per table, audited, not the
+  platform's; and the guest's coordinates found in no row of any table and
+  no log line, after valid and invalid reports).
 - Unit: `packages/shared/src/permissions.test.ts` (the union, property
-  tests and a snapshot of OWNER + WAITER),
-  `packages/validation` (roles).
-- Database: `schema-drift.test.ts` (enum lists allowed).
+  tests and a snapshot of OWNER + WAITER), `location.test.ts` (the radius
+  arithmetic: zero, symmetry, triangle inequality nearby, metres north,
+  inside/outside/unavailable, monotone in the radius),
+  `packages/validation` (roles and the location body), web
+  `lib/guest/location.test.ts` (refused vs unavailable, the exact text).
+- Database: `schema-drift.test.ts` (enum lists and `double precision`
+  allowed for these columns only), `rls.test.ts` (the runtime role may
+  update the four location columns of `venues`).

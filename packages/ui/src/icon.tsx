@@ -24,6 +24,7 @@ import {
   Leaf,
   LogOut,
   type LucideIcon,
+  MapPin,
   Maximize,
   Menu,
   MessageSquare,
@@ -109,6 +110,7 @@ const ICONS = {
   ban: Ban,
   warning: TriangleAlert,
   info: Info,
+  pin: MapPin,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

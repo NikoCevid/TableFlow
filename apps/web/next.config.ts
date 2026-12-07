@@ -22,8 +22,13 @@ const securityHeaders = [
   { key: 'Referrer-Policy', value: 'no-referrer' },
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
   {
+    // geolocation=(self) (A-213 B15): a venue may ask guests whether they are
+    // in the café before they order; only this origin's own pages may ask,
+    // never a frame of another. The policy is the document's, fixed when it
+    // loads, and the guest reaches the basket by client navigation: it cannot
+    // be granted to the basket alone.
     key: 'Permissions-Policy',
-    value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+    value: 'camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()',
   },
 ];
 

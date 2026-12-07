@@ -711,6 +711,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/tables/{tableId}/location-pass': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Let the guests now at this table order without the location check (A-213 B15); waiters and the owner. Audited. */
+    post: operations['TablesController_locationPass'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/tables/{tableId}/qr': {
     parameters: {
       query?: never;
@@ -1388,6 +1405,23 @@ export interface paths {
     get: operations['GuestController_current'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/guest/session/location': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Check that the guest is in the venue (A-213 B15): the position the phone reports, or why there is none. Only the outcome is kept; the position is never stored, logged or returned. */
+    post: operations['GuestController_location'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2526,6 +2560,10 @@ export interface operations {
             guestSessionIdleMinutes: number;
             unacknowledgedAlertSeconds: number;
             orderingEnabled: boolean;
+            locationCheck: boolean;
+            latitude: number | null;
+            longitude: number | null;
+            locationRadiusM: number;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -2604,6 +2642,10 @@ export interface operations {
           guestSessionTtlMinutes?: number;
           guestSessionIdleMinutes?: number;
           unacknowledgedAlertSeconds?: number;
+          locationCheck?: boolean;
+          latitude?: number | null;
+          longitude?: number | null;
+          locationRadiusM?: number;
           legalName?: string | null;
           oib?: string | null;
         };
@@ -2638,6 +2680,10 @@ export interface operations {
             guestSessionIdleMinutes: number;
             unacknowledgedAlertSeconds: number;
             orderingEnabled: boolean;
+            locationCheck: boolean;
+            latitude: number | null;
+            longitude: number | null;
+            locationRadiusM: number;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -2867,6 +2913,10 @@ export interface operations {
             guestSessionIdleMinutes: number;
             unacknowledgedAlertSeconds: number;
             orderingEnabled: boolean;
+            locationCheck: boolean;
+            latitude: number | null;
+            longitude: number | null;
+            locationRadiusM: number;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -6406,6 +6456,91 @@ export interface operations {
       };
       /** @description VALIDATION_FAILED */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  TablesController_locationPass: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        venueId: string;
+        tableId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            sessions: number;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -14523,6 +14658,11 @@ export interface operations {
             /** Format: date-time */
             expiresAt: string;
             orderingEnabled: boolean;
+            location: {
+              required: boolean;
+              /** @enum {string|null} */
+              outcome: 'INSIDE' | 'OUTSIDE' | 'REFUSED' | 'UNAVAILABLE' | 'STAFF_ALLOWED' | null;
+            };
           };
         };
       };
@@ -14615,11 +14755,132 @@ export interface operations {
             /** Format: date-time */
             expiresAt: string;
             orderingEnabled: boolean;
+            location: {
+              required: boolean;
+              /** @enum {string|null} */
+              outcome: 'INSIDE' | 'OUTSIDE' | 'REFUSED' | 'UNAVAILABLE' | 'STAFF_ALLOWED' | null;
+            };
           };
         };
       };
       /** @description UNAUTHENTICATED | SESSION_EXPIRED */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  GuestController_location: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json':
+          | {
+              latitude: number;
+              longitude: number;
+              accuracy: number;
+            }
+          | {
+              /** @enum {string} */
+              outcome: 'REFUSED' | 'UNAVAILABLE';
+            };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @enum {string} */
+            outcome: 'INSIDE' | 'OUTSIDE' | 'REFUSED' | 'UNAVAILABLE' | 'STAFF_ALLOWED';
+          };
+        };
+      };
+      /** @description UNAUTHENTICATED | SESSION_EXPIRED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
         headers: {
           [name: string]: unknown;
         };
@@ -15016,6 +15277,26 @@ export interface operations {
       };
       /** @description UNAUTHENTICATED | SESSION_EXPIRED */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description LOCATION_REQUIRED */
+      403: {
         headers: {
           [name: string]: unknown;
         };

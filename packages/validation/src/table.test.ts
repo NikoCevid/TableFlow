@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createGuestSessionSchema,
+  guestLocationSchema,
   createTableSchema,
   rotateQrSchema,
   updateTableSchema,
@@ -130,5 +131,42 @@ describe('createGuestSessionSchema', () => {
     { token: 'a'.repeat(43), venueId: 'x' },
   ])('rejects %j', (input) => {
     expect(createGuestSessionSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('guestLocationSchema (A-213 B15)', () => {
+  it('takes a position with its accuracy, or why there is none', () => {
+    const position = { latitude: 45.81, longitude: 15.97, accuracy: 12 };
+    expect(guestLocationSchema.parse(position)).toEqual(position);
+    expect(guestLocationSchema.parse({ outcome: 'REFUSED' })).toEqual({ outcome: 'REFUSED' });
+    expect(guestLocationSchema.parse({ outcome: 'UNAVAILABLE' })).toEqual({
+      outcome: 'UNAVAILABLE',
+    });
+  });
+
+  it.each([
+    {},
+    { latitude: 45.81, longitude: 15.97 },
+    { latitude: 91, longitude: 15.97, accuracy: 5 },
+    { latitude: 45.81, longitude: 15.97, accuracy: -1 },
+    { latitude: 45.81, longitude: 15.97, accuracy: 5, extra: 1 },
+    // A guest cannot claim to be inside, nor a pass from staff.
+    { outcome: 'INSIDE' },
+    { outcome: 'STAFF_ALLOWED' },
+    { latitude: 45.81, longitude: 15.97, accuracy: 5, outcome: 'REFUSED' },
+  ])('refuses %j', (input) => {
+    expect(guestLocationSchema.safeParse(input).success).toBe(false);
+  });
+
+  it('a refusal names fields, never the values sent', () => {
+    const result = guestLocationSchema.safeParse({
+      latitude: 45.123456789,
+      longitude: 915.987654321,
+      accuracy: 5,
+    });
+    expect(result.success).toBe(false);
+    expect(
+      JSON.stringify(result.error?.issues.map(({ path, message }) => ({ path, message }))),
+    ).not.toMatch(/123456789|987654321/);
   });
 });

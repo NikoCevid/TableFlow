@@ -36,6 +36,19 @@ export type QrStatus = (typeof QR_STATUSES)[number];
 export const GUEST_SESSION_STATUSES = ['ACTIVE', 'EXPIRED', 'REVOKED'] as const;
 export type GuestSessionStatus = (typeof GUEST_SESSION_STATUSES)[number];
 
+/**
+ * The outcome of a guest session's location check (A-213 B15). Only this is
+ * stored, never the guest's position. STAFF_ALLOWED: staff let it through.
+ */
+export const LOCATION_OUTCOMES = [
+  'INSIDE',
+  'OUTSIDE',
+  'REFUSED',
+  'UNAVAILABLE',
+  'STAFF_ALLOWED',
+] as const;
+export type LocationOutcome = (typeof LOCATION_OUTCOMES)[number];
+
 export const MEDIA_STATUSES = ['PENDING', 'READY', 'REJECTED'] as const;
 export type MediaStatus = (typeof MEDIA_STATUSES)[number];
 

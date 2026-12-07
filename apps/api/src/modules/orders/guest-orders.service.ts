@@ -6,6 +6,7 @@ import {
   type PricedLine,
   businessDate,
   isQrCodeUsable,
+  locationLetsOrder,
   priceOrder,
   uuidv7,
 } from '@tableflow/shared';
@@ -59,6 +60,7 @@ interface VenueRow {
   business_day_cutoff_minutes: number;
   acceptance_mode: AcceptanceMode;
   ordering_enabled: boolean;
+  location_check: boolean;
 }
 
 interface TableRow {
@@ -111,7 +113,7 @@ export class GuestOrdersService {
         // round, so the prices read below are one consistent state of the menu.
         const venues = await tx.$queryRaw<VenueRow[]>`
         SELECT status, currency, timezone, business_day_cutoff_minutes, acceptance_mode,
-               ordering_enabled
+               ordering_enabled, location_check
           FROM venues WHERE id = ${guest.venueId}::uuid FOR SHARE`;
         // Serialises orders of one table (the caps below are exact), and orders
         // with code rotation and session eviction (same lock).
@@ -148,6 +150,18 @@ export class GuestOrdersService {
         // The whole venue (operational fallback) or this table may be paused.
         if (!venue.ordering_enabled || !table.ordering_enabled) {
           throw new AppError('ORDERING_PAUSED');
+        }
+        // A-213 B15: the venue takes orders only from guests checked to be in
+        // it (or let through by staff). Read under the table lock above, so a
+        // pass from staff and this order cannot cross.
+        if (venue.location_check) {
+          const session = await tx.guestSession.findFirst({
+            where: { id: guest.guestSessionId, venueId: guest.venueId },
+            select: { locationOutcome: true },
+          });
+          if (!locationLetsOrder(session?.locationOutcome ?? null)) {
+            throw new AppError('LOCATION_REQUIRED');
+          }
         }
         await this.assertOpenOrderCaps(tx, guest);
 
