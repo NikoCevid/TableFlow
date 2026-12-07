@@ -7,7 +7,6 @@ import type { WorkerMetrics } from './metrics.ts';
 const CLEANUP_BATCH = 5000;
 /** Upper bound of loops per cleanup run, so one run cannot go on forever. */
 const MAX_CLEANUP_ROUNDS = 200;
-const ESCALATION_BATCH = 500;
 /** Orders per note redaction call (A-201 part 4): one short transaction each. */
 export const NOTE_REDACTION_BATCH = 500;
 /** Upper bound of calls per run; what is left waits for the next hour. */
@@ -17,15 +16,14 @@ const MAX_ANALYTICS_DAYS = 2000;
 /** Failures in a row after which a run stops (only failing days are left). */
 const MAX_FAILED_IN_A_ROW = 5;
 
-export type JobName = 'escalate' | 'cleanup' | 'reconcile' | 'analytics' | 'redactNotes';
+/**
+ * A-213: no `escalate` any more. An order nobody accepted is shown on the
+ * board as "Čeka N min" and rung again every two minutes; nobody above the
+ * waiter is told (there is no manager).
+ */
+export type JobName = 'cleanup' | 'reconcile' | 'analytics' | 'redactNotes';
 
-export const JOB_NAMES: readonly JobName[] = [
-  'escalate',
-  'cleanup',
-  'reconcile',
-  'analytics',
-  'redactNotes',
-];
+export const JOB_NAMES: readonly JobName[] = ['cleanup', 'reconcile', 'analytics', 'redactNotes'];
 
 export type JobResult = Readonly<Record<string, number | boolean>>;
 
@@ -50,8 +48,6 @@ export class MaintenanceJobs {
 
   run(name: JobName): Promise<JobResult> {
     switch (name) {
-      case 'escalate':
-        return this.escalate();
       case 'cleanup':
         return this.cleanup();
       case 'reconcile':
@@ -61,28 +57,6 @@ export class MaintenanceJobs {
       case 'redactNotes':
         return this.redactNotes();
     }
-  }
-
-  /** Orders nobody acknowledged in time: one `order.escalated` event each, once. */
-  async escalate(): Promise<JobResult> {
-    let escalated = 0;
-    for (;;) {
-      const batch = await this.db.escalate(ESCALATION_BATCH);
-      escalated += batch.length;
-      for (const escalation of batch) {
-        // A metric as a structured log line (no business data: ids only).
-        this.logger.warn(
-          {
-            metric: 'order_unacknowledged_escalated',
-            orderId: escalation.orderId,
-            venueId: escalation.venueId,
-          },
-          'order not acknowledged in time: escalated',
-        );
-      }
-      if (batch.length < ESCALATION_BATCH) break;
-    }
-    return { escalated };
   }
 
   /**

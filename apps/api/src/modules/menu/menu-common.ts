@@ -24,7 +24,7 @@ import {
 export async function lockMenu(
   tx: TransactionClient,
   principal: VenueActor,
-  permission: 'menu.write' | 'menu.availability' = 'menu.write',
+  permission: 'menu.write' | 'menu.availability' | 'menu.price' = 'menu.write',
 ): Promise<void> {
   await assertActorStillPermitted(tx, principal, permission, 'exclusive');
 }

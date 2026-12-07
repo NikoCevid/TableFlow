@@ -149,7 +149,7 @@ export class AuthService {
       if (cleared.count !== 1) return undefined;
 
       const created = await this.sessions.create(tx, user.user_id, meta);
-      // A-204: an OWNER or MANAGER is told of a sign-in from a new device.
+      // A-204: an OWNER is told of a sign-in from a new device.
       if (await this.notices.isNewDevice(tx, user.user_id, created.sessionId, meta, now)) {
         await this.notices.enqueue(tx, user.user_id, 'NEW_DEVICE', meta, now);
       }

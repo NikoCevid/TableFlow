@@ -4,7 +4,7 @@ import { Alert, Button, TextField } from '@tableflow/ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { type SubmitEvent, Suspense, useState } from 'react';
+import { type SubmitEvent, Suspense, useEffect, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
@@ -25,6 +25,25 @@ function LoginForm() {
   const next = useSearchParams().get('next');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // A-213: someone already signed in who lands here (a bookmark, the address
+  // bar's suggestion "/login?next=/venues", the back button) goes on at once.
+  // The form shows only when the server says there is no session.
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    call(api().GET('/api/v1/auth/me')).then(
+      (me) => {
+        if (!cancelled) router.replace(routeForStep(stepFor(me), next, homeFor(me)));
+      },
+      () => {
+        if (!cancelled) setChecking(false);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [router, next]);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,6 +61,16 @@ function LoginForm() {
       setError(failure);
       setBusy(false);
     }
+  }
+
+  if (checking) {
+    return (
+      <main id="content" className="auth-page" aria-busy="true">
+        <p className="muted" role="status">
+          {t('login.checking')}
+        </p>
+      </main>
+    );
   }
 
   return (

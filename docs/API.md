@@ -129,13 +129,14 @@ Notes:
 
 ## Venues
 
-| Method and path          | Access                 | Body / query                                                    | Success                                                                                |
-| ------------------------ | ---------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `GET /venues`            | signed in              |                                                                 | 200 list of the caller's active memberships                                            |
-| `GET /venues/:venueId`   | `venue.read`           |                                                                 | 200 venue, `ETag: "<version>"`                                                         |
-| `PATCH /venues/:venueId` | `venue.update`         | any subset of the settings, **`If-Match`**                      | 200 venue, new `ETag`                                                                  |
-| `POST /platform/venues`  | platform administrator | `{ id?, name, ownerEmail, sendEmail?, ...optional legal data }` | 201 `{ id, name, ownerInvitation, setupLink }`                                         |
-| `GET /platform/venues`   | platform administrator | `?limit=1..100&offset=0..&q=`                                   | 200 `[{ id, name, legalName, city, status, createdAt, tableCount, hasPublishedPlan }]` |
+| Method and path                 | Access                 | Body / query                                                    | Success                                                                                |
+| ------------------------------- | ---------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /venues`                   | signed in              |                                                                 | 200 list of the caller's active memberships                                            |
+| `GET /venues/:venueId`          | `venue.read`           |                                                                 | 200 venue, `ETag: "<version>"`                                                         |
+| `PATCH /venues/:venueId`        | `venue.update`         | any subset of the settings, **`If-Match`**                      | 200 venue, new `ETag`                                                                  |
+| `PUT /venues/:venueId/ordering` | `venue.ordering`       | `{ orderingEnabled }`, **`If-Match`**                           | 200 venue, new `ETag`                                                                  |
+| `POST /platform/venues`         | platform administrator | `{ id?, name, ownerEmail, sendEmail?, ...optional legal data }` | 201 `{ id, name, ownerInvitation, setupLink }`                                         |
+| `GET /platform/venues`          | platform administrator | `?limit=1..100&offset=0..&q=`                                   | 200 `[{ id, name, legalName, city, status, createdAt, tableCount, hasPublishedPlan }]` |
 
 `PATCH` fields: `name`, `address`, `city`, `postalCode`, `contactEmail`,
 `contactPhone`, `timezone`, `acceptanceMode` (`AUTO` | `MANUAL`),
@@ -182,10 +183,19 @@ audit log) answers them 404, as for anyone outside the venue.
 - `GET /platform/venues?q=` searches names (a case-insensitive part of the name,
   plain text, at most 80 characters) and gives each venue's live tables and
   whether a floor plan is published.
-- `GET /venues/:venueId/setup` (`venue.update`: owner, manager, platform): what
+- `PUT /venues/:venueId/ordering` (A-213, limit `staffWritePerUser`): "Zaustavi
+  naručivanje" for the whole venue, and nothing else (any other field is 422).
+  OWNER and WAITER (`venue.ordering`); the platform gets 404. Already so: 200,
+  nothing written, whatever the `If-Match`. Audited and sent to staff and
+  guests as `venue.ordering_changed`; a guest's new order is refused as on a
+  paused table. Since A-213 `PATCH` (`venue.update`) is the platform's only,
+  the guest-session times included.
+- `GET /platform/venues?q=` matches a part of the name or the legal name,
+  ignoring case and Croatian diacritics (`tf_fold`, A-213).
+- `GET /venues/:venueId/setup` (`venue.update`: the platform): what
   the venue has for being set up, `{ menu: { categories, products, soldOut,
 unpriced, modifierGroups }, tables: { total, withCode }, floorPlans: { total, published,
-drafts }, staff: { OWNER, MANAGER, WAITER, KITCHEN, pendingInvitations },
+drafts }, staff: { OWNER, WAITER, pendingInvitations },
 lastPlatformChange: { at, action, entityType, actorName } | null }`. Counts
   only; the last change is the newest PLATFORM entry of the venue's audit log.
 - In `GET /venues/:venueId/audit`, a PLATFORM entry carries `actor` with the
@@ -259,16 +269,17 @@ The people then use `POST /auth/invitations/preview` and
 | `GET .../members`                      | `member.read`    |                                     | 200 list                            |
 | `PATCH .../members/:memberId`          | `member.disable` | `{ role?, status? }` (at least one) | 200 `{ id, role, status }`          |
 | `DELETE .../members/:memberId`         | `member.disable` |                                     | 204 (soft delete)                   |
-| `GET .../invitations`                  | `member.invite`  |                                     | 200 pending invitations, no tokens  |
+| `GET .../invitations`                  | `member.read`    |                                     | 200 pending invitations, no tokens  |
 | `POST .../invitations`                 | `member.invite`  | `{ email, role, sendEmail? }`       | 201 invitation, `setupLink` (A-189) |
 | `DELETE .../invitations/:invitationId` | `member.invite`  |                                     | 204                                 |
 
 Rules enforced by the server:
 
 - Changing a `role` additionally needs `member.change_role` (OWNER).
-- An actor manages only roles below their own reach: OWNER everyone, MANAGER
-  only WAITER and KITCHEN. This applies to inviting, revoking an invitation,
-  disabling, enabling and removing.
+- Since A-213 the roles are OWNER and WAITER, and staff is the platform's:
+  only it holds `member.invite`, `member.disable` and `member.change_role`.
+  The owner reads members and pending invitations (`member.read`); a waiter
+  gets 403.
 - Nobody changes or removes their own membership.
 - The last active OWNER cannot be removed, demoted or disabled (`LAST_OWNER`).
 - A new invitation for an e-mail replaces the pending one. At most 50
@@ -312,7 +323,7 @@ such active member of this venue; 409 `login_link_other_venues` or
 - `active: false` makes the table non-existent for guests (its code answers
   like an unknown one, its sessions are suspended). `orderingEnabled: false`
   pauses ordering on that table only.
-- A table view has `hasActiveQrCode` and no code details; those need `qr.manage`.
+- A table view has `hasActiveQrCode` and no code details; those need `qr.read`.
   `awaitingFloorPlan: true`: made on the floor plan editor and inactive until the
   plan is published (A-186).
 - Creating a table also creates its QR code. The response's `qrCode.url`
@@ -324,8 +335,7 @@ such active member of this venue; 409 `login_link_other_venues` or
 - A venue has at most 500 live tables (409, `too_many_tables`).
 - `PUT .../tables/:id/ordering` (A-212 B, limit `staffWritePerUser`): pause or
   resume QR ordering on one table, and nothing else; any other field is 422.
-  `table.ordering` is held by OWNER, MANAGER and WAITER (not KITCHEN, not the
-  platform: 404). Already so: 200 as it is, nothing written, whatever the
+  `table.ordering` is held by OWNER and WAITER (not the platform: 404). Already so: 200 as it is, nothing written, whatever the
   `If-Match`. Audited as `table.ordering_changed`. Seated guests keep their
   session and are told ordering is paused; a scan says so too
   (`ORDERING_PAUSED`).
@@ -369,7 +379,8 @@ such active member of this venue; 409 `login_link_other_venues` or
 
 ## QR codes (`/venues/:venueId/tables/:tableId/qr`)
 
-All need `qr.manage` (OWNER, MANAGER).
+Reading a code and its image needs `qr.read` (the owner and the platform);
+issuing, rotating and revoking need `qr.manage` (the platform, A-213).
 
 | Method and path      | Body / headers                               | Success                                                           |
 | -------------------- | -------------------------------------------- | ----------------------------------------------------------------- |
@@ -767,15 +778,15 @@ A-182 is gone; an accepted order stays until "Dovršeno").
   now. Show only those buttons; the server checks again.
 - Order flow (A-182): `PENDING → CONFIRMED | CANCELLED`, and an accepted order
   can only be cancelled, with a `reason`. An older order in IN_PREPARATION or
-  READY can only be cancelled too: OWNER/MANAGER only. KITCHEN only looks. The
+  READY can only be cancelled too: OWNER only. The
   database state machine still knows every status; the API does not make the
   other steps. `reason` and `reasonCode` are accepted only with
   `to: "CANCELLED"`. Delivering (CONFIRMED → DELIVERED, A-212 C) is never
   one order on this route: "Dovršeno" delivers a table's accepted orders
   together (below); `to: "DELIVERED"` here is 409 `INVALID_TRANSITION`.
 - **"Dovršeno"** (A-212 C), `POST /venues/:venueId/tables/:tableId/finish`
-  with an `Idempotency-Key` (422 without), limit `orderWritePerUser`, OWNER,
-  MANAGER and WAITER (`order.transition`; the platform and another venue's
+  with an `Idempotency-Key` (422 without), limit `orderWritePerUser`, OWNER
+  and WAITER (`order.transition`; the platform and another venue's
   staff get 404). In one transaction:
   - every accepted order of the table (CONFIRMED; an older IN_PREPARATION goes
     through READY) becomes DELIVERED, each its own version step and history
@@ -804,7 +815,7 @@ A-182 is gone; an accepted order stays until "Dovršeno").
   codes).
 - **Removing the notes** (A-201 part 4), `POST .../notes/redact`: removes the
   order's `guestNote` and every `items[].note`, on the guest's request, in
-  any status (DELIVERED and CANCELLED too). OWNER and MANAGER only
+  any status (DELIVERED and CANCELLED too). OWNER only
   (`order.notes.redact`; a platform administrator gets 404, as for every order
   route). It is **not a status change**: no `If-Match`, the version and the
   ETag stay, no outbox event (the board shows it on its next read), so a
@@ -832,8 +843,9 @@ A-182 is gone; an accepted order stays until "Dovršeno").
   cancellation, an audit entry, all in one transaction.
 - Rate limit `orderWritePerUser` 1200 / 10 min (fails open).
 
-- Staff orders also carry `escalatedAt` (null until the worker escalated the
-  order, A-111). An escalation does not change the order's version.
+- Staff orders also carry `escalatedAt`: history only. The worker escalated
+  orders until A-213; nothing does now, so it is null for every new order.
+  The board shows "Čeka N min" from `createdAt` and the venue's alert time.
 - Staff orders carry `cancelledFrom`: for a CANCELLED order, the status it
   was cancelled from, read from its status history. `PENDING` means it was
   rejected before anyone accepted it; any other status means it was cancelled
@@ -856,12 +868,11 @@ A-182 is gone; an accepted order stays until "Dovršeno").
   orders.
 - Events: `{ type, id, version, seq }` with `type` one of `order.created`,
   `order.confirmed`, `order.preparing`, `order.ready`, `order.delivered`,
-  `order.cancelled`, `order.acknowledged`, `order.escalated` (and the
+  `order.cancelled`, `order.acknowledged` (`order.escalated` until A-213; and the
   venue's own events, such as `table.changed` and `table.finished`, staff
   only; the orders of a finished table come with their own
   `order.delivered`). Fetch the order
-  if `version` is newer than the one you have (an escalation keeps the
-  version: fetch when your copy has no `escalatedAt`).
+  if `version` is newer than the one you have.
 
 ### Socket.IO
 
@@ -871,8 +882,7 @@ A-182 is gone; an accepted order stays until "Dovršeno").
 - Namespace `/staff`, with `auth: { venueId }`: an active member with
   `order.read` and a satisfied second factor. Namespace `/guest`: a live guest
   session. The root namespace is refused.
-- Server to client: `event` (the shape above; guests get no `seq` and no
-  escalations, and only their own orders) and `ended` (`{ code }`, right
+- Server to client: `event` (the shape above; guests get no `seq`, and only their own orders) and `ended` (`{ code }`, right
   before the server disconnects). Clients send nothing; anything sent is
   ignored.
 - A refused handshake arrives as `connect_error` with `data.code`
@@ -905,13 +915,18 @@ years 2000-2099.
 
 ## Roles and permissions
 
-| Permission                                                                                                                                                         | OWNER | MANAGER | WAITER | KITCHEN |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---: | :-----: | :----: | :-----: |
-| `venue.read`, `table.read`, `menu.read`, `menu.availability`, `order.read`, `order.transition`                                                                     |  yes  |   yes   |  yes   |   yes   |
-| `table.ordering` (A-212 B)                                                                                                                                         |  yes  |   yes   |  yes   |   no    |
-| `venue.update`, `member.read`, `member.invite`, `member.disable`, `table.write`, `qr.manage`, `menu.write`, `order.cancel_started`, `audit.read`, `analytics.read` |  yes  |   yes   |   no   |   no    |
-| `venue.update_legal`, `member.change_role`                                                                                                                         |  yes  |   no    |   no   |   no    |
+| Permission                                                                                                                              | OWNER | WAITER | Platform (setup) |
+| --------------------------------------------------------------------------------------------------------------------------------------- | :---: | :----: | :--------------: |
+| `venue.read`, `table.read`, `menu.read`, `menu.availability`                                                                            |  yes  |  yes   |       yes        |
+| `venue.ordering`, `table.ordering`, `order.read`, `order.transition`                                                                    |  yes  |  yes   |        no        |
+| `member.read`, `qr.read`                                                                                                                |  yes  |   no   |       yes        |
+| `menu.price`, `order.cancel_started`, `order.notes.redact`, `audit.read`, `analytics.read`                                              |  yes  |   no   |        no        |
+| `venue.update`, `venue.update_legal`, `member.invite`, `member.disable`, `member.change_role`, `table.write`, `qr.manage`, `menu.write` |  no   |   no   |       yes        |
 
+Since A-213 there are two roles (MANAGER and KITCHEN were converted to
+WAITER). The owner sees everything of the evening and changes only a price,
+sold out, a table's and the venue's ordering, and notes on request; setting
+the venue up is the platform's, which never sees orders, guests or analytics.
 The source of truth is `packages/shared/src/permissions.ts`.
 
 ## Not in this phase

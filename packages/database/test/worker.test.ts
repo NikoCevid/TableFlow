@@ -153,7 +153,6 @@ describe('the worker role itself', () => {
     for (const statement of [
       'SELECT * FROM worker_outbox_claim(10, 10)',
       "SELECT worker_outbox_mark_published('{}'::uuid[])",
-      'SELECT * FROM worker_escalate_unacknowledged_orders(10)',
       'SELECT * FROM worker_cleanup_guest_sessions(30, 10)',
       'SELECT worker_cleanup_idempotency_keys(10)',
       'SELECT worker_cleanup_outbox(24, 10)',
@@ -169,8 +168,6 @@ describe('the worker role itself', () => {
     'SELECT * FROM worker_outbox_claim(10, 1001)',
     'SELECT * FROM worker_outbox_claim(NULL, 10)',
     'SELECT worker_outbox_mark_published(NULL)',
-    'SELECT * FROM worker_escalate_unacknowledged_orders(NULL)',
-    'SELECT * FROM worker_escalate_unacknowledged_orders(0)',
     'SELECT * FROM worker_cleanup_guest_sessions(0, 10)',
     'SELECT * FROM worker_cleanup_guest_sessions(30, 0)',
     'SELECT worker_cleanup_idempotency_keys(0)',
@@ -337,130 +334,28 @@ describe('outbox relay', () => {
   });
 });
 
-describe('escalation of unacknowledged orders', () => {
-  const escalate = (limit = 100) =>
-    db.worker
-      .query<{ order_id: string; venue_id: string; seq: string }>(
-        'SELECT * FROM worker_escalate_unacknowledged_orders($1)',
-        [limit],
-      )
-      .then((result) => result.rows);
-
-  it('escalates exactly the open, unacknowledged orders older than the venue alert, once, with an event', async () => {
-    await drain();
-    const a = await venue();
-    await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 60 WHERE id = $1', [
-      a.venueId,
-    ]);
-    const pending = await insertOrder(db.owner, a, { ageSeconds: 61 });
-    const autoConfirmed = await insertOrder(db.owner, a, { ageSeconds: 61 });
-    await db.owner.query(`UPDATE orders SET status = 'CONFIRMED', version = 1 WHERE id = $1`, [
-      autoConfirmed.orderId,
-    ]);
-    const acknowledged = await insertOrder(db.owner, a, { ageSeconds: 61 });
-    await db.owner.query(
-      `UPDATE orders SET status = 'CONFIRMED', version = 1, acknowledged_at = now(),
-              acknowledged_by_user_id = $2 WHERE id = $1`,
-      [acknowledged.orderId, a.waiterUserId],
+describe('escalation of unacknowledged orders (gone since A-213)', () => {
+  it('the function is gone: nobody is escalated to any more', async () => {
+    const exists = await db.owner.query(
+      `SELECT 1 FROM pg_proc WHERE proname = 'worker_escalate_unacknowledged_orders'`,
     );
-    const cancelled = await insertOrder(db.owner, a, { ageSeconds: 61 });
-    const recent = await insertOrder(db.owner, a, { ageSeconds: 30 });
-    await db.owner.query(
-      `UPDATE orders SET status = 'CANCELLED', version = 1, cancel_reason_code = 'ASK_STAFF' WHERE id = $1`,
-      [cancelled.orderId],
-    );
-    const seqBefore = Number(
-      (
-        await db.owner.query<{ last_seq: string }>(
-          'SELECT last_seq FROM venue_event_counters WHERE venue_id = $1',
-          [a.venueId],
-        )
-      ).rows[0]?.last_seq ?? 0,
-    );
-
-    // Due: the two open, unacknowledged orders older than 60 s (not the 30 s one).
-    const due = (await escalate()).filter((row) => row.venue_id === a.venueId);
-    expect(due.map((row) => row.order_id).sort()).toEqual(
-      [pending.orderId, autoConfirmed.orderId].sort(),
-    );
-    expect(due.map((row) => row.order_id)).not.toContain(recent.orderId);
-    expect(due.map((row) => Number(row.seq)).sort()).toEqual([seqBefore + 1, seqBefore + 2]);
-
-    // Once.
-    expect((await escalate()).filter((row) => row.venue_id === a.venueId)).toEqual([]);
-
-    const events = await db.owner.query<{
-      type: string;
-      aggregate_type: string;
-      aggregate_id: string;
-      payload: unknown;
-      published_at: Date | null;
-    }>(
-      `SELECT type, aggregate_type, aggregate_id, payload, published_at FROM outbox_events
-        WHERE venue_id = $1 AND type = 'order.escalated' ORDER BY seq`,
-      [a.venueId],
-    );
-    expect(events.rows).toHaveLength(2);
-    expect(events.rows.find((row) => row.aggregate_id === pending.orderId)).toMatchObject({
-      aggregate_type: 'order',
-      payload: { version: 0, status: 'PENDING' },
-      published_at: null,
-    });
-    expect(events.rows.find((row) => row.aggregate_id === autoConfirmed.orderId)).toMatchObject({
-      payload: { version: 1, status: 'CONFIRMED' },
-    });
-    // The orders themselves are untouched.
-    const orders = await db.owner.query<{ version: number }>(
-      'SELECT version FROM orders WHERE id = ANY($1::uuid[]) ORDER BY id',
-      [[pending.orderId, autoConfirmed.orderId]],
-    );
-    expect(orders.rows.map((row) => row.version).sort()).toEqual([0, 1]);
+    expect(exists.rowCount).toBe(0);
   });
 
-  it('uses each venue its own alert time, and skips venues that are not active', async () => {
-    const quick = await venue();
-    const slow = await venue();
-    const suspended = await venue();
-    await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = $1', [
-      quick.venueId,
-    ]);
-    await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 600 WHERE id = $1', [
-      slow.venueId,
-    ]);
-    await db.owner.query(
-      `UPDATE venues SET unacknowledged_alert_seconds = 10, status = 'SUSPENDED' WHERE id = $1`,
-      [suspended.venueId],
-    );
-    for (const f of [quick, slow, suspended]) await insertOrder(db.owner, f, { ageSeconds: 30 });
-    const venues = new Set((await escalate()).map((row) => row.venue_id));
-    expect(venues.has(quick.venueId)).toBe(true);
-    expect(venues.has(slow.venueId)).toBe(false);
-    expect(venues.has(suspended.venueId)).toBe(false);
-  });
-
-  it('two workers at once escalate every order exactly once', async () => {
-    const a = await venue();
-    await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = $1', [
-      a.venueId,
-    ]);
-    for (let n = 0; n < 20; n += 1) await insertOrder(db.owner, a, { ageSeconds: 60 });
-    const runs = await Promise.all([escalate(), escalate(), escalate(), escalate()]);
-    const mine = runs.flat().filter((row) => row.venue_id === a.venueId);
-    expect(mine).toHaveLength(20);
-    expect(new Set(mine.map((row) => row.order_id)).size).toBe(20);
-    expect(new Set(mine.map((row) => row.seq)).size).toBe(20);
-  });
-
-  it('escalations are visible to the API only inside their venue, and nobody can change them', async () => {
+  it('earlier escalations (history) are visible to the API only inside their venue, and nobody can change them', async () => {
     const a = await venue();
     const b = await venue();
-    await db.owner.query(
-      'UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = ANY($1::uuid[])',
-      [[a.venueId, b.venueId]],
-    );
     const orderA = await insertOrder(db.owner, a, { ageSeconds: 60 });
     const orderB = await insertOrder(db.owner, b, { ageSeconds: 60 });
-    await escalate();
+    for (const order of [
+      [orderA.orderId, a.venueId],
+      [orderB.orderId, b.venueId],
+    ]) {
+      await db.owner.query(
+        `INSERT INTO order_escalations (order_id, venue_id, escalated_at) VALUES ($1, $2, now())`,
+        order,
+      );
+    }
     const seen = await inContext(db.app, { venueId: a.venueId }, (client) =>
       client.query<{ order_id: string }>('SELECT order_id FROM order_escalations'),
     );

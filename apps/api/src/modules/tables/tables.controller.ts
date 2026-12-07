@@ -222,7 +222,7 @@ export class TablesController {
   // ---- QR codes -------------------------------------------------------------
 
   @Get(':tableId/qr')
-  @RequirePermission('qr.manage')
+  @RequirePermission('qr.read')
   @ApiDoc({
     tag: 'qr',
     summary: 'The working QR codes of a table (never the token)',
@@ -295,7 +295,7 @@ export class TablesController {
   }
 
   @Get(':tableId/qr/image')
-  @RequirePermission('qr.manage')
+  @RequirePermission('qr.read')
   @ApiDoc({
     tag: 'qr',
     summary: 'Download the PNG of the active QR code (contains the token: staff only)',

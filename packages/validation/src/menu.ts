@@ -99,6 +99,10 @@ export const productAvailabilitySchema = z
   .object({ available: z.boolean(typeError('must_be_boolean')) })
   .strict();
 
+/** PUT /venues/:venueId/products/:productId/price: the price only (the owner, A-213). */
+export const productPriceSchema = z.object({ priceGross: productFields.priceGross }).strict();
+export type ProductPriceInput = z.infer<typeof productPriceSchema>;
+
 /** GET /venues/:venueId/products: optionally only the products of one category. */
 export const listProductsQuerySchema = z.object({ categoryId: uuidSchema.optional() }).strict();
 

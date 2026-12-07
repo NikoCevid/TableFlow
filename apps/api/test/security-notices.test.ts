@@ -17,6 +17,7 @@ import {
   WEB_ORIGIN,
   browser,
   createTestApp,
+  addMember,
   createUser,
   createVenue,
   totpCode,
@@ -54,6 +55,13 @@ beforeEach(async () => {
   await t.drain();
   t.emails.clear();
 });
+
+/** A further OWNER of the venue, with credentials (A-213: owners are told; no MANAGER). */
+const secondOwner = async () => {
+  const user = await createUser(t, `owner2-${String(counter)}@example.test`, 'Drugi vlasnik');
+  await addMember(t, venue.venueId, user.id, 'OWNER');
+  return user;
+};
 
 const login = async (email: string, userAgent: string, ip: string, password = PASSWORD) => {
   const agent = t.request();
@@ -104,7 +112,7 @@ describe('a sign-in from a new device', () => {
   });
 
   it('a session older than 30 days does not make a device known', async () => {
-    const email = venue.manager.email;
+    const email = (await secondOwner()).email;
     await login(email, CHROME_WINDOWS, '203.0.113.11');
     // The application's clock decides what "within 30 days" is.
     t.clock.advance(31 * 86_400_000);
@@ -112,8 +120,8 @@ describe('a sign-in from a new device', () => {
     expect(notices(email)).toHaveLength(2);
   });
 
-  it('a waiter and the kitchen get nothing', async () => {
-    for (const person of [venue.waiter, venue.kitchen]) {
+  it('waiters get nothing', async () => {
+    for (const person of [venue.waiter, venue.secondWaiter]) {
       await login(person.email, CHROME_WINDOWS, '203.0.113.12');
       expect(notices(person.email)).toEqual([]);
     }
@@ -180,7 +188,7 @@ describe('a changed password and a second factor turned on or off', () => {
   });
 
   it('a second factor turned on and off', async () => {
-    const email = venue.manager.email;
+    const email = (await secondOwner()).email;
     const { agent } = await login(email, FIREFOX_WINDOWS, '203.0.113.21');
     t.emails.clear();
     const start = await agent.post(`${API}/auth/mfa/enroll/start`).set(browser);
@@ -347,7 +355,7 @@ describe('delivery', () => {
 
   it('a request never waits for, nor fails with, the mail', async () => {
     t.emails.failNext = true;
-    const { response } = await login(venue.manager.email, SAFARI_IPHONE, '203.0.113.31');
+    const { response } = await login((await secondOwner()).email, SAFARI_IPHONE, '203.0.113.31');
     expect(response.status).toBe(200);
   });
 });

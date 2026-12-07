@@ -32,7 +32,7 @@ async function venue(): Promise<VenueWithUsers> {
 
 async function member(
   v: VenueWithUsers,
-  role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN',
+  role: 'OWNER' | 'WAITER',
 ): Promise<TestUser & { memberId: string }> {
   counter += 1;
   const user = await createUser(t, `extra${counter}@example.test`, `Extra ${counter}`);
@@ -60,10 +60,15 @@ async function stored(
   return row;
 }
 
+/**
+ * A-213: two roles, and staff is the platform's. The owner SEES the staff; the
+ * platform invites, changes roles, disables and removes. The last owner rule
+ * stays.
+ */
 describe('GET /venues/:venueId/members', () => {
-  it('lists members for owner and manager', async () => {
+  it('lists members for the owner and the platform', async () => {
     const v = await venue();
-    for (const user of [v.owner, v.manager]) {
+    for (const user of [v.owner, v.platform]) {
       const agent = await signIn(t, user.email);
       const response = await agent.get(`${API}/venues/${v.venueId}/members`);
       expect(response.status).toBe(200);
@@ -71,25 +76,24 @@ describe('GET /venues/:venueId/members', () => {
       expect(rows.map((row) => [row.email, row.role, row.status]).sort()).toEqual(
         [
           [v.owner.email, 'OWNER', 'ACTIVE'],
-          [v.manager.email, 'MANAGER', 'ACTIVE'],
+          [v.secondWaiter.email, 'WAITER', 'ACTIVE'],
           [v.waiter.email, 'WAITER', 'ACTIVE'],
-          [v.kitchen.email, 'KITCHEN', 'ACTIVE'],
         ].sort(),
       );
       expect(JSON.stringify(response.body)).not.toMatch(/password|hash|token/i);
     }
   });
 
-  it('does not list removed members, and hides the list from waiters and kitchen staff', async () => {
+  it('does not list removed members, and hides the list from waiters', async () => {
     const v = await venue();
     await t.db.owner.query(`UPDATE venue_members SET deleted_at = now() WHERE id = $1`, [
-      v.kitchenMemberId,
+      v.secondWaiterMemberId,
     ]);
     const owner = await signIn(t, v.owner.email);
     const rows = (await owner.get(`${API}/venues/${v.venueId}/members`)).body as {
       email: string;
     }[];
-    expect(rows.map((row) => row.email)).not.toContain(v.kitchen.email);
+    expect(rows.map((row) => row.email)).not.toContain(v.secondWaiter.email);
 
     const waiter = await signIn(t, v.waiter.email);
     expect((await waiter.get(`${API}/venues/${v.venueId}/members`)).status).toBe(403);
@@ -97,83 +101,77 @@ describe('GET /venues/:venueId/members', () => {
 });
 
 describe('PATCH /venues/:venueId/members/:memberId', () => {
-  it('an owner changes roles in every direction', async () => {
+  it('the platform changes roles in both directions, audited as the platform', async () => {
     const v = await venue();
-    const owner = await signIn(t, v.owner.email);
+    const platform = await signIn(t, v.platform.email);
 
-    const promoted = await patch(owner, v, v.waiterMemberId, { role: 'MANAGER' });
+    const promoted = await patch(platform, v, v.waiterMemberId, { role: 'OWNER' });
     expect(promoted.status).toBe(200);
-    expect(promoted.body).toEqual({ id: v.waiterMemberId, role: 'MANAGER', status: 'ACTIVE' });
+    expect(promoted.body).toEqual({ id: v.waiterMemberId, role: 'OWNER', status: 'ACTIVE' });
+    expect((await patch(platform, v, v.waiterMemberId, { role: 'WAITER' })).status).toBe(200);
+    expect(await stored(v.waiterMemberId)).toMatchObject({ role: 'WAITER' });
 
-    expect((await patch(owner, v, v.managerMemberId, { role: 'KITCHEN' })).status).toBe(200);
-    expect((await patch(owner, v, v.kitchenMemberId, { role: 'OWNER' })).status).toBe(200);
-    expect(await stored(v.kitchenMemberId)).toMatchObject({ role: 'OWNER' });
-
-    const audit = await t.db.owner.query<{ before: unknown; after: unknown }>(
-      `SELECT before, after FROM audit_logs WHERE action = 'member.role_changed' AND entity_id = $1`,
+    const audit = await t.db.owner.query<{ before: unknown; after: unknown; actor_type: string }>(
+      `SELECT before, after, actor_type FROM audit_logs
+        WHERE action = 'member.role_changed' AND entity_id = $1 ORDER BY id`,
       [v.waiterMemberId],
     );
-    expect(audit.rows).toEqual([{ before: { role: 'WAITER' }, after: { role: 'MANAGER' } }]);
+    expect(audit.rows).toEqual([
+      { before: { role: 'WAITER' }, after: { role: 'OWNER' }, actor_type: 'PLATFORM' },
+      { before: { role: 'OWNER' }, after: { role: 'WAITER' }, actor_type: 'PLATFORM' },
+    ]);
   });
 
-  it("a role change takes effect on the member's very next request", async () => {
+  it('MANAGER and KITCHEN no longer exist: a role change to them is 422', async () => {
     const v = await venue();
-    const owner = await signIn(t, v.owner.email);
-    const waiter = await signIn(t, v.waiter.email);
-    expect((await waiter.get(`${API}/venues/${v.venueId}/members`)).status).toBe(403);
-    await patch(owner, v, v.waiterMemberId, { role: 'MANAGER' });
-    expect((await waiter.get(`${API}/venues/${v.venueId}/members`)).status).toBe(200);
-    await patch(owner, v, v.waiterMemberId, { role: 'WAITER' });
-    expect((await waiter.get(`${API}/venues/${v.venueId}/members`)).status).toBe(403);
-  });
-
-  it('privilege escalation: a manager cannot change any role, not even of a waiter', async () => {
-    const v = await venue();
-    const manager = await signIn(t, v.manager.email);
-    for (const role of ['MANAGER', 'OWNER', 'KITCHEN']) {
-      const response = await patch(manager, v, v.waiterMemberId, { role });
-      expect(response.status, role).toBe(403);
-      expect(response.body.error.details).toEqual({ required_permission: 'member.change_role' });
+    const platform = await signIn(t, v.platform.email);
+    for (const role of ['MANAGER', 'KITCHEN']) {
+      expect((await patch(platform, v, v.waiterMemberId, { role })).status, role).toBe(422);
     }
     expect(await stored(v.waiterMemberId)).toMatchObject({ role: 'WAITER' });
   });
 
-  it('privilege escalation: a manager cannot touch an owner or another manager at all', async () => {
+  it("a role change takes effect on the member's very next request", async () => {
     const v = await venue();
-    const otherManager = await member(v, 'MANAGER');
-    const manager = await signIn(t, v.manager.email);
-    for (const targetId of [v.ownerMemberId, otherManager.memberId]) {
-      for (const body of [{ status: 'DISABLED' }, { role: 'WAITER' }]) {
-        const response = await patch(manager, v, targetId, body);
-        expect(response.status).toBe(403);
-      }
-      expect((await remove(manager, v, targetId)).status).toBe(403);
+    const platform = await signIn(t, v.platform.email);
+    const waiter = await signIn(t, v.waiter.email);
+    expect((await waiter.get(`${API}/venues/${v.venueId}/members`)).status).toBe(403);
+    await patch(platform, v, v.waiterMemberId, { role: 'OWNER' });
+    expect((await waiter.get(`${API}/venues/${v.venueId}/members`)).status).toBe(200);
+    await patch(platform, v, v.waiterMemberId, { role: 'WAITER' });
+    expect((await waiter.get(`${API}/venues/${v.venueId}/members`)).status).toBe(403);
+  });
+
+  it('the owner manages no staff (A-213): no role change, no disabling, no removal', async () => {
+    const v = await venue();
+    const owner = await signIn(t, v.owner.email);
+    for (const body of [{ role: 'OWNER' }, { role: 'WAITER' }]) {
+      const response = await patch(owner, v, v.waiterMemberId, body);
+      expect(response.status, JSON.stringify(body)).toBe(403);
+      expect(response.body.error.code).toBe('FORBIDDEN');
     }
-    expect(await stored(v.ownerMemberId)).toEqual({
-      role: 'OWNER',
-      status: 'ACTIVE',
-      deleted: false,
-    });
-    expect(await stored(otherManager.memberId)).toEqual({
-      role: 'MANAGER',
+    expect((await patch(owner, v, v.waiterMemberId, { status: 'DISABLED' })).status).toBe(403);
+    expect((await remove(owner, v, v.waiterMemberId)).status).toBe(403);
+    expect(await stored(v.waiterMemberId)).toEqual({
+      role: 'WAITER',
       status: 'ACTIVE',
       deleted: false,
     });
   });
 
-  it('a manager disables and re-enables a waiter; a disabled member loses access at once', async () => {
+  it('the platform disables and re-enables a waiter; a disabled member loses access at once', async () => {
     const v = await venue();
-    const manager = await signIn(t, v.manager.email);
+    const platform = await signIn(t, v.platform.email);
     const waiter = await signIn(t, v.waiter.email);
     expect((await waiter.get(`${API}/venues/${v.venueId}`)).status).toBe(200);
 
-    const disabled = await patch(manager, v, v.waiterMemberId, { status: 'DISABLED' });
+    const disabled = await patch(platform, v, v.waiterMemberId, { status: 'DISABLED' });
     expect(disabled.status).toBe(200);
     // Indistinguishable from a venue that does not exist.
     expect((await waiter.get(`${API}/venues/${v.venueId}`)).status).toBe(404);
     expect((await waiter.get(`${API}/auth/me`)).body.memberships).toEqual([]);
 
-    expect((await patch(manager, v, v.waiterMemberId, { status: 'ACTIVE' })).status).toBe(200);
+    expect((await patch(platform, v, v.waiterMemberId, { status: 'ACTIVE' })).status).toBe(200);
     expect((await waiter.get(`${API}/venues/${v.venueId}`)).status).toBe(200);
 
     const audit = await t.db.owner.query<{ action: string }>(
@@ -183,42 +181,24 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     expect(audit.rows.map((row) => row.action)).toEqual(['member.disabled', 'member.enabled']);
   });
 
-  it('waiters and kitchen staff cannot change anyone', async () => {
+  it('waiters cannot change anyone, themselves included', async () => {
     const v = await venue();
-    for (const user of [v.waiter, v.kitchen]) {
+    for (const user of [v.waiter, v.secondWaiter]) {
       const agent = await signIn(t, user.email);
-      expect((await patch(agent, v, v.kitchenMemberId, { status: 'DISABLED' })).status).toBe(403);
+      expect((await patch(agent, v, v.secondWaiterMemberId, { status: 'DISABLED' })).status).toBe(
+        403,
+      );
       expect((await remove(agent, v, v.waiterMemberId)).status).toBe(403);
     }
   });
 
-  it('nobody changes their own role or status, or removes themselves', async () => {
-    const v = await venue();
-    await member(v, 'OWNER'); // a second owner, so this is about "self", not "last owner"
-    const owner = await signIn(t, v.owner.email);
-    const manager = await signIn(t, v.manager.email);
-
-    for (const [agent, memberId] of [
-      [owner, v.ownerMemberId],
-      [manager, v.managerMemberId],
-    ] as const) {
-      for (const body of [{ status: 'DISABLED' }, { role: 'WAITER' }, { role: 'OWNER' }]) {
-        const response = await patch(agent, v, memberId, body);
-        expect(response.status, JSON.stringify(body)).toBe(403);
-      }
-      expect((await remove(agent, v, memberId)).status).toBe(403);
-    }
-    const self = await patch(owner, v, v.ownerMemberId, { status: 'DISABLED' });
-    expect(self.body.error.details).toEqual({ reason: 'cannot_change_own_membership' });
-  });
-
   it('the last owner cannot be demoted, disabled or removed (LAST_OWNER)', async () => {
     const v = await venue();
-    const owner = await signIn(t, v.owner.email);
+    const platform = await signIn(t, v.platform.email);
     for (const attempt of [
-      () => patch(owner, v, v.ownerMemberId, { role: 'MANAGER' }),
-      () => patch(owner, v, v.ownerMemberId, { status: 'DISABLED' }),
-      () => remove(owner, v, v.ownerMemberId),
+      () => patch(platform, v, v.ownerMemberId, { role: 'WAITER' }),
+      () => patch(platform, v, v.ownerMemberId, { status: 'DISABLED' }),
+      () => remove(platform, v, v.ownerMemberId),
     ]) {
       const response = await attempt();
       expect(response.status).toBe(409);
@@ -231,12 +211,12 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     });
   });
 
-  it('with two owners one can remove the other; the remaining one is then the last', async () => {
+  it('with two owners one may be demoted; the remaining one is then the last', async () => {
     const v = await venue();
     const second = await member(v, 'OWNER');
-    const owner = await signIn(t, v.owner.email);
-    expect((await patch(owner, v, second.memberId, { role: 'MANAGER' })).status).toBe(200);
-    expect((await patch(owner, v, v.ownerMemberId, { role: 'MANAGER' })).body.error.code).toBe(
+    const platform = await signIn(t, v.platform.email);
+    expect((await patch(platform, v, second.memberId, { role: 'WAITER' })).status).toBe(200);
+    expect((await patch(platform, v, v.ownerMemberId, { role: 'WAITER' })).body.error.code).toBe(
       'LAST_OWNER',
     );
   });
@@ -247,25 +227,24 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     await t.db.owner.query(`UPDATE venue_members SET status = 'DISABLED' WHERE id = $1`, [
       second.memberId,
     ]);
-    const owner = await signIn(t, v.owner.email);
-    // The only ACTIVE owner tries to leave: refused even though another (disabled) owner row exists.
-    expect((await remove(owner, v, v.ownerMemberId)).body.error.code).toBe('LAST_OWNER');
+    const platform = await signIn(t, v.platform.email);
+    // The only ACTIVE owner: refused even though another (disabled) owner row exists.
+    expect((await remove(platform, v, v.ownerMemberId)).body.error.code).toBe('LAST_OWNER');
   });
 
-  it('two owners demoting each other at the same time: the venue keeps an owner', async () => {
+  it('both owners demoted at the same time: the venue keeps an owner', async () => {
     for (let round = 0; round < 5; round += 1) {
       const v = await venue();
       const second = await member(v, 'OWNER');
-      const first = await signIn(t, v.owner.email);
-      const other = await signIn(t, second.email);
+      const platform = await signIn(t, v.platform.email);
+      const otherPlatform = await signIn(t, v.platform.email);
 
       const responses = await Promise.all([
-        patch(first, v, second.memberId, { role: 'WAITER' }),
-        patch(other, v, v.ownerMemberId, { role: 'WAITER' }),
+        patch(platform, v, second.memberId, { role: 'WAITER' }),
+        patch(otherPlatform, v, v.ownerMemberId, { role: 'WAITER' }),
       ]);
       const statuses = responses.map((response) => response.status).sort();
-      expect(statuses[0]).toBe(200);
-      expect([403, 409]).toContain(statuses[1]); // the loser acted with a role it no longer holds
+      expect(statuses).toEqual([200, 409]);
 
       const owners = await t.db.owner.query<{ n: string }>(
         `SELECT count(*) AS n FROM venue_members WHERE venue_id = $1 AND role = 'OWNER' AND status = 'ACTIVE' AND deleted_at IS NULL`,
@@ -275,25 +254,24 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     }
   });
 
-  it('a manager demoted mid-flight cannot use the old role for one more change', async () => {
+  it('an owner demoted mid-flight cannot use the old role for one more read of the staff', async () => {
     const v = await venue();
-    const manager = await signIn(t, v.manager.email);
-    expect((await manager.get(`${API}/venues/${v.venueId}/members`)).status).toBe(200);
+    const second = await member(v, 'OWNER');
+    const agent = await signIn(t, second.email);
+    expect((await agent.get(`${API}/venues/${v.venueId}/members`)).status).toBe(200);
     await t.db.owner.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [
-      v.managerMemberId,
+      second.memberId,
     ]);
-    const response = await patch(manager, v, v.kitchenMemberId, { status: 'DISABLED' });
-    expect(response.status).toBe(403);
-    expect(await stored(v.kitchenMemberId)).toMatchObject({ status: 'ACTIVE' });
+    expect((await agent.get(`${API}/venues/${v.venueId}/members`)).status).toBe(403);
   });
 
   it('unknown, malformed and foreign member ids are all "not found"', async () => {
     const v = await venue();
     const other = await venue();
-    const owner = await signIn(t, v.owner.email);
+    const platform = await signIn(t, v.platform.email);
     for (const id of ['0199c2f4-7a10-7c3e-9b1d-2f6a4c8e1b07', 'not-a-uuid', other.waiterMemberId]) {
-      expect((await patch(owner, v, id, { status: 'DISABLED' })).status, id).toBe(404);
-      expect((await remove(owner, v, id)).status, id).toBe(404);
+      expect((await patch(platform, v, id, { status: 'DISABLED' })).status, id).toBe(404);
+      expect((await remove(platform, v, id)).status, id).toBe(404);
     }
     expect(await stored(other.waiterMemberId)).toMatchObject({ status: 'ACTIVE', deleted: false });
   });
@@ -306,15 +284,15 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
     { venueId: 'x', status: 'ACTIVE' },
   ])('rejects body %j', async (body) => {
     const v = await venue();
-    const owner = await signIn(t, v.owner.email);
-    expect((await patch(owner, v, v.waiterMemberId, body)).status).toBe(422);
+    const platform = await signIn(t, v.platform.email);
+    expect((await patch(platform, v, v.waiterMemberId, body)).status).toBe(422);
   });
 
   it('a no-op change writes no audit row', async () => {
     const v = await venue();
-    const owner = await signIn(t, v.owner.email);
+    const platform = await signIn(t, v.platform.email);
     expect(
-      (await patch(owner, v, v.waiterMemberId, { role: 'WAITER', status: 'ACTIVE' })).status,
+      (await patch(platform, v, v.waiterMemberId, { role: 'WAITER', status: 'ACTIVE' })).status,
     ).toBe(200);
     const audit = await t.db.owner.query(`SELECT 1 FROM audit_logs WHERE entity_id = $1`, [
       v.waiterMemberId,
@@ -326,30 +304,32 @@ describe('PATCH /venues/:venueId/members/:memberId', () => {
 describe('DELETE /venues/:venueId/members/:memberId', () => {
   it('soft-deletes: access ends at once, the row stays, the change is audited', async () => {
     const v = await venue();
-    const manager = await signIn(t, v.manager.email);
+    const platform = await signIn(t, v.platform.email);
     const waiter = await signIn(t, v.waiter.email);
 
-    expect((await remove(manager, v, v.waiterMemberId)).status).toBe(204);
+    expect((await remove(platform, v, v.waiterMemberId)).status).toBe(204);
     expect(await stored(v.waiterMemberId)).toEqual({
       role: 'WAITER',
       status: 'ACTIVE',
       deleted: true,
     });
     expect((await waiter.get(`${API}/venues/${v.venueId}`)).status).toBe(404);
-    expect((await remove(manager, v, v.waiterMemberId)).status).toBe(404); // already gone
+    expect((await remove(platform, v, v.waiterMemberId)).status).toBe(404); // already gone
 
     const audit = await t.db.owner.query<{
       action: string;
       before: unknown;
       actor_user_id: string;
-    }>(`SELECT action, before, actor_user_id FROM audit_logs WHERE entity_id = $1`, [
+      actor_type: string;
+    }>(`SELECT action, before, actor_user_id, actor_type FROM audit_logs WHERE entity_id = $1`, [
       v.waiterMemberId,
     ]);
     expect(audit.rows).toEqual([
       {
         action: 'member.removed',
         before: { role: 'WAITER', status: 'ACTIVE' },
-        actor_user_id: v.manager.id,
+        actor_user_id: v.platform.id,
+        actor_type: 'PLATFORM',
       },
     ]);
     // The user account itself is untouched: they can still sign in (and belong to other venues).

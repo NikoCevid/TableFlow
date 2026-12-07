@@ -26,6 +26,7 @@ import {
   revokeQr,
   rotateQr,
   scan,
+  setTableOrdering,
   sessionCookieOf,
   setCookieHeader,
   signIn,
@@ -36,15 +37,15 @@ import {
 let t: TestApp;
 let a: VenueWithUsers;
 let b: VenueWithUsers;
-let owner: supertest.Agent;
-let otherOwner: supertest.Agent;
+let admin: supertest.Agent;
+let otherAdmin: supertest.Agent;
 
 beforeAll(async () => {
   t = await createTestApp({ database: 'guest_sessions' });
   a = await createVenue(t, 'A');
   b = await createVenue(t, 'B');
-  owner = await signIn(t, a.owner.email);
-  otherOwner = await signIn(t, b.owner.email);
+  admin = await signIn(t, a.platform.email);
+  otherAdmin = await signIn(t, b.platform.email);
 });
 
 afterAll(async () => {
@@ -55,7 +56,7 @@ const current = (agent: supertest.Agent) => agent.get(`${API}/guest/session`);
 const patchTable = async (
   table: CreatedTable,
   body: Record<string, unknown>,
-  agent = owner,
+  agent = admin,
   venueId = a.venueId,
 ) => {
   const url = `${API}/venues/${venueId}/tables/${table.id}`;
@@ -90,7 +91,7 @@ const comparable = (response: supertest.Response) => {
 
 describe('POST /guest/sessions', () => {
   it('starts a session from a scanned token and says where the guest is, without any id', async () => {
-    const table = await createTable(owner, a.venueId, { number: '7', name: 'Kod prozora' });
+    const table = await createTable(admin, a.venueId, { number: '7', name: 'Kod prozora' });
     const response = await scan(t, table.token);
     expect(response.status).toBe(201);
     expect(response.body).toEqual({
@@ -107,7 +108,7 @@ describe('POST /guest/sessions', () => {
   });
 
   it('sets an HttpOnly, SameSite=Lax, host-only cookie that expires with the session', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const response = await scan(t, table.token);
     const header = setCookieHeader(response);
     expect(header).toMatch(/^tf_guest=[A-Za-z0-9_-]{43};/);
@@ -125,7 +126,7 @@ describe('POST /guest/sessions', () => {
   });
 
   it('stores only the SHA-256 of the cookie and the IP as an HMAC; the TTL comes from the venue', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const response = await scan(t, table.token);
     const cookie = guestCookieOf(response) ?? '';
     const rows = await sessionsOf(table);
@@ -148,19 +149,19 @@ describe('POST /guest/sessions', () => {
   });
 
   it('uses the venue setting for the session length', async () => {
-    const etag = (await otherOwner.get(`${API}/venues/${b.venueId}`)).headers.etag ?? '';
-    await otherOwner
+    const etag = (await otherAdmin.get(`${API}/venues/${b.venueId}`)).headers.etag ?? '';
+    await otherAdmin
       .patch(`${API}/venues/${b.venueId}`)
       .set(browser)
       .set('If-Match', etag)
       .send({ guestSessionTtlMinutes: 30 });
-    const table = await createTable(otherOwner, b.venueId);
+    const table = await createTable(otherAdmin, b.venueId);
     expect((await scan(t, table.token)).status).toBe(201);
     expect((await sessionsOf(table))[0]?.ttl_minutes).toBe(30);
   });
 
   it('scanning the same code again reuses the session instead of minting another', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const guest = t.request();
     const first = await scan(t, table.token, guest);
     const again = await scan(t, table.token, guest);
@@ -171,8 +172,8 @@ describe('POST /guest/sessions', () => {
   });
 
   it('scanning another table asks first (409 other_table); confirmed, it moves the guest there', async () => {
-    const first = await createTable(owner, a.venueId, { number: 'First' });
-    const second = await createTable(owner, a.venueId, { number: 'Second' });
+    const first = await createTable(admin, a.venueId, { number: 'First' });
+    const second = await createTable(admin, a.venueId, { number: 'Second' });
     const guest = t.request();
     const atFirst = await scan(t, first.token, guest);
     const asked = await scan(t, second.token, guest);
@@ -196,15 +197,15 @@ describe('POST /guest/sessions', () => {
     expect(await sessionsOf(second)).toHaveLength(1);
     // Another venue's table is "another table" too.
     const elsewhere = await createVenue(t, 'Elsewhere');
-    const elsewhereOwner = await signIn(t, elsewhere.owner.email);
-    const far = await createTable(elsewhereOwner, elsewhere.venueId);
+    const elsewhereAdmin = await signIn(t, elsewhere.platform.email);
+    const far = await createTable(elsewhereAdmin, elsewhere.venueId);
     expect((await scan(t, far.token, guest)).status).toBe(409);
     // A browser without a session is never asked.
     expect((await scan(t, far.token)).status).toBe(201);
   });
 
   it('two guests at one table have independent sessions', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const ana = t.request();
     const ivan = t.request();
     const anaScan = await scan(t, table.token, ana);
@@ -237,15 +238,15 @@ describe('POST /guest/sessions', () => {
 
 describe('no enumeration: every unusable code gets the same answer', () => {
   it('unknown, rotated, revoked, inactive table, deleted table, suspended venue', async () => {
-    const rotated = await createTable(owner, a.venueId);
-    expect((await rotateQr(owner, a.venueId, rotated.id)).status).toBe(201);
-    const revoked = await createTable(owner, a.venueId);
-    expect((await revokeQr(owner, a.venueId, revoked.id)).status).toBe(204);
-    const inactive = await createTable(owner, a.venueId, { active: false });
-    const deleted = await createTable(owner, a.venueId);
-    expect((await deleteTable(owner, a.venueId, deleted.id)).status).toBe(204);
+    const rotated = await createTable(admin, a.venueId);
+    expect((await rotateQr(admin, a.venueId, rotated.id)).status).toBe(201);
+    const revoked = await createTable(admin, a.venueId);
+    expect((await revokeQr(admin, a.venueId, revoked.id)).status).toBe(204);
+    const inactive = await createTable(admin, a.venueId, { active: false });
+    const deleted = await createTable(admin, a.venueId);
+    expect((await deleteTable(admin, a.venueId, deleted.id)).status).toBe(204);
     const c = await createVenue(t, 'Suspended');
-    const suspended = await createTable(await signIn(t, c.owner.email), c.venueId);
+    const suspended = await createTable(await signIn(t, c.platform.email), c.venueId);
     await t.db.owner.query(`UPDATE venues SET status = 'SUSPENDED' WHERE id = $1`, [c.venueId]);
     // A staff session token and a guest session token are not QR tokens either.
     const staffToken = sessionCookieOf(
@@ -255,7 +256,7 @@ describe('no enumeration: every unusable code gets the same answer', () => {
         .set(browser)
         .send({ email: a.waiter.email, password: PASSWORD }),
     );
-    const live = await createTable(owner, a.venueId);
+    const live = await createTable(admin, a.venueId);
     const guestToken = guestCookieOf(await scan(t, live.token));
 
     const answers = [];
@@ -282,7 +283,7 @@ describe('no enumeration: every unusable code gets the same answer', () => {
   it('a deleted table is refused even if its code were somehow still ACTIVE (defence in depth)', async () => {
     // Deleting through the API revokes the code. Here the row is marked deleted
     // behind the API's back, leaving an ACTIVE code that points at a dead table.
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const guest = t.request();
     expect((await scan(t, table.token, guest)).status).toBe(201);
     await t.db.owner.query(`UPDATE tables SET deleted_at = now() WHERE id = $1`, [table.id]);
@@ -293,7 +294,7 @@ describe('no enumeration: every unusable code gets the same answer', () => {
   });
 
   it('an inactive table works again when it is reactivated', async () => {
-    const table = await createTable(owner, a.venueId, { active: false });
+    const table = await createTable(admin, a.venueId, { active: false });
     expect((await scan(t, table.token)).status).toBe(404);
     await patchTable(table, { active: true });
     expect((await scan(t, table.token)).status).toBe(201);
@@ -302,7 +303,7 @@ describe('no enumeration: every unusable code gets the same answer', () => {
 
 describe('ordering paused on a table', () => {
   it('a new scan is told so (the holder of a valid code is not lied to); no session is created', async () => {
-    const table = await createTable(owner, a.venueId, { orderingEnabled: false });
+    const table = await createTable(admin, a.venueId, { orderingEnabled: false });
     const response = await scan(t, table.token);
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe('ORDERING_PAUSED');
@@ -311,14 +312,15 @@ describe('ordering paused on a table', () => {
   });
 
   it('a guest already seated keeps the session and sees that ordering is paused', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const guest = t.request();
     await scan(t, table.token, guest);
-    await patchTable(table, { orderingEnabled: false });
+    const waiter = await signIn(t, a.waiter.email);
+    expect((await setTableOrdering(waiter, a.venueId, table.id, false)).status).toBe(200);
     const paused = await current(guest);
     expect(paused.status).toBe(200);
     expect(paused.body.orderingEnabled).toBe(false);
-    await patchTable(table, { orderingEnabled: true });
+    expect((await setTableOrdering(waiter, a.venueId, table.id, true)).status).toBe(200);
     expect((await current(guest)).body.orderingEnabled).toBe(true);
   });
 });
@@ -354,7 +356,7 @@ describe('GET /guest/session', () => {
   });
 
   it('a guest cookie in the STAFF cookie opens nothing', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const cookie = guestCookieOf(await scan(t, table.token)) ?? '';
     for (const path of [
       '/auth/me',
@@ -368,9 +370,9 @@ describe('GET /guest/session', () => {
   });
 
   it('shows the guest their own table, whatever else exists', async () => {
-    const mine = await createTable(owner, a.venueId, { number: 'Mine' });
-    await createTable(owner, a.venueId, { number: 'Other' });
-    await createTable(otherOwner, b.venueId, { number: 'Mine' });
+    const mine = await createTable(admin, a.venueId, { number: 'Mine' });
+    await createTable(admin, a.venueId, { number: 'Other' });
+    await createTable(otherAdmin, b.venueId, { number: 'Mine' });
     const guest = t.request();
     await scan(t, mine.token, guest);
     const response = await current(guest);
@@ -388,19 +390,20 @@ describe('GET /guest/session', () => {
 
 describe('session lifetime', () => {
   it('ends after the venue TTL (SESSION_EXPIRED, cookie cleared) and activity does not extend it', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const guest = t.request();
     const started = await scan(t, table.token, guest);
     const expiresAt = (started.body as { expiresAt: string }).expiresAt;
 
-    // Active the whole time: every 20 minutes for almost three hours.
-    for (let minutes = 20; minutes < 180; minutes += 20) {
-      t.clock.advanceMinutes(20);
+    // Active the whole time (within the 10 idle minutes, A-213): every 5 minutes
+    // for almost three hours.
+    for (let minutes = 5; minutes < 180; minutes += 5) {
+      t.clock.advanceMinutes(5);
       const response = await current(guest);
       expect(response.status, `after ${String(minutes)} minutes`).toBe(200);
       expect(response.body.expiresAt).toBe(expiresAt);
     }
-    t.clock.advanceMinutes(21);
+    t.clock.advanceMinutes(6);
     const expired = await current(guest);
     expect(expired.status).toBe(401);
     expect(expired.body.error.code).toBe('SESSION_EXPIRED');
@@ -413,7 +416,7 @@ describe('session lifetime', () => {
   });
 
   it('writes last_seen_at at most once a minute (A-212 D: the idle limit is measured from it)', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const guest = t.request();
     await scan(t, table.token, guest);
     const lastSeen = async () =>
@@ -433,7 +436,7 @@ describe('session lifetime', () => {
   });
 
   it('deactivating the table suspends its sessions; a suspended venue ends them', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const guest = t.request();
     const cookie = guestCookieOf(await scan(t, table.token, guest)) ?? '';
     const withCookie = () =>
@@ -452,8 +455,8 @@ describe('session lifetime', () => {
     expect((await withCookie()).status).toBe(200);
 
     const c = await createVenue(t, 'Closing');
-    const closingOwner = await signIn(t, c.owner.email);
-    const theirTable = await createTable(closingOwner, c.venueId);
+    const closingAdmin = await signIn(t, c.platform.email);
+    const theirTable = await createTable(closingAdmin, c.venueId);
     const theirGuest = t.request();
     await scan(t, theirTable.token, theirGuest);
     expect((await current(theirGuest)).status).toBe(200);
@@ -478,7 +481,7 @@ describe('live sessions per code are bounded in the database (whatever the rate 
       },
     });
     venue = await createVenue(capped, 'A');
-    staff = await signIn(capped, venue.owner.email);
+    staff = await signIn(capped, venue.platform.email);
   });
 
   afterAll(async () => {
@@ -716,7 +719,7 @@ describe('live sessions per code are bounded in the database (whatever the rate 
 
 describe('a scan that loses a race with a rotation creates nothing', () => {
   it('the code is checked again under the table lock', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     // Hold the table row: the scan resolves its (still valid) token and then
     // waits for the lock. Meanwhile the code is revoked.
     const blocker = await t.db.owner.connect();
@@ -743,7 +746,7 @@ describe('a scan that loses a race with a rotation creates nothing', () => {
 
 describe('a session that cannot be shown is not handed out', () => {
   it('no cookie is set when the answer fails after the session was created', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const sessions = t.app.get(GuestSessionService);
     const spy = vi.spyOn(sessions, 'view').mockRejectedValueOnce(new AppError('SESSION_EXPIRED'));
     const response = await scan(t, table.token);
@@ -756,7 +759,7 @@ describe('a session that cannot be shown is not handed out', () => {
 describe('the guest cookie where the browser can protect it', () => {
   it('is named __Host-tf_guest over HTTPS without a cookie domain, and only that name is read', async () => {
     const origin = 'https://app.tableflow.example';
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const app = await createApp({
       env: { ...t.env, appEnv: 'staging', secureCookies: true, webOrigin: origin },
       prisma: t.prisma,
@@ -794,7 +797,7 @@ describe('the guest cookie where the browser can protect it', () => {
 
   it('with a cookie domain configured the prefix cannot be used, and is not', async () => {
     const origin = 'https://app.tableflow.example';
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const app = await createApp({
       env: {
         ...t.env,
@@ -844,7 +847,7 @@ describe('rate limiting of guest endpoints', () => {
       },
     });
     venue = await createVenue(limited, 'A');
-    staff = await signIn(limited, venue.owner.email);
+    staff = await signIn(limited, venue.platform.email);
   });
 
   afterAll(async () => {
@@ -960,7 +963,7 @@ describe('when the rate limiter itself is down', () => {
     const app = closedApp();
     {
       const venue = await createVenue(app, 'A');
-      const staff = await signIn(app, venue.owner.email);
+      const staff = await signIn(app, venue.platform.email);
       const table = await createTable(staff, venue.venueId);
       const seated = app.request();
       expect((await scan(app, table.token, seated)).status).toBe(201);
@@ -1009,7 +1012,7 @@ describe('logging', () => {
     const app = loggedApp();
     {
       const venue = await createVenue(app, 'A');
-      const staff = await signIn(app, venue.owner.email);
+      const staff = await signIn(app, venue.platform.email);
       const table = await createTable(staff, venue.venueId);
       const guest = app.request();
       const scanned = await scan(app, table.token, guest);

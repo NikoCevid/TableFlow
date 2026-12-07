@@ -156,6 +156,11 @@
   box-sizing: border-box;
 }
 
+/* `hidden` wins over any layout class (a flex row of actions stays hidden). */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
@@ -200,6 +205,16 @@ input[type='radio'] {
   outline: 3px solid var(--tf-focus);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--tf-focus-inner);
+}
+
+/*
+ * A-213, 7: the ring is for the keyboard. After a tap or a click (the page
+ * marks <html data-input="pointer">, see the web app's FocusModality) a
+ * focused field or a dialog's first button shows no ring; Tab brings it back.
+ */
+html[data-input='pointer'] :focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

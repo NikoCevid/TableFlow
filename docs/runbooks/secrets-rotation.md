@@ -68,7 +68,7 @@ factor (EXTERNAL decision on notification: docs/PRIVACY.md).
 ## Revoking sessions
 
 A lost tablet or a suspected stolen session: the user changes their
-password (all their other sessions end), or a manager disables the member.
+password (all their other sessions end), or the platform disables the member (A-213: staff is the platform's).
 To end every session of a user at once without that (owner role, `ops`
 image, with an audit note in the incident log):
 

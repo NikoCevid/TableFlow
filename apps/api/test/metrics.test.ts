@@ -38,8 +38,8 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
 describe('API metrics', () => {
   it('count orders, refusals, transitions, sign-in failures and request durations by pattern', async () => {
-    const manager = await signIn(t, a.manager.email);
-    const guest = await seatGuest(t, manager, a.venueId);
+    const manager = await signIn(t, a.owner.email);
+    const guest = await seatGuest(t, a.venueId);
     const placed = await placeOrder(guest.agent, {
       items: [{ productId: a.secondProductId, quantity: 1 }],
       expectedTotal: 320,

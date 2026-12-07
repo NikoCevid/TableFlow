@@ -46,6 +46,26 @@ export function homeFor(me: { readonly user: Pick<Me['user'], 'isPlatformAdmin'>
   return me.user.isPlatformAdmin ? ROUTES.platform : ROUTES.venues;
 }
 
+/**
+ * "Lokali" in the header (A-213): only for someone with a choice to make, a
+ * member of more than one venue; a platform administrator's is the console.
+ */
+export function showsVenuesLink(me: {
+  readonly user: Pick<Me['user'], 'isPlatformAdmin'>;
+  readonly memberships: readonly unknown[];
+}): boolean {
+  return me.user.isPlatformAdmin || me.memberships.length > 1;
+}
+
+/**
+ * The header's way to the waiter's board, from the administration (A-213):
+ * only for someone who is a WAITER of that venue. An owner is not (until one
+ * person may hold both roles, A-213 part B 16); the platform never sees orders.
+ */
+export function showsBoardLink(role: Me['memberships'][number]['role'] | null): boolean {
+  return role === 'WAITER';
+}
+
 export function routeForStep(
   step: StaffStep,
   next: string | null,

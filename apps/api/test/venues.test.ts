@@ -16,7 +16,7 @@ let t: TestApp;
 let a: VenueWithUsers;
 let b: VenueWithUsers;
 let owner: supertest.Agent;
-let manager: supertest.Agent;
+let admin: supertest.Agent;
 let waiter: supertest.Agent;
 
 beforeAll(async () => {
@@ -24,7 +24,7 @@ beforeAll(async () => {
   a = await createVenue(t, 'A');
   b = await createVenue(t, 'B');
   owner = await signIn(t, a.owner.email);
-  manager = await signIn(t, a.manager.email);
+  admin = await signIn(t, a.platform.email);
   waiter = await signIn(t, a.waiter.email);
 });
 
@@ -71,7 +71,7 @@ describe('GET /venues', () => {
 
 describe('GET /venues/:venueId', () => {
   it('returns the venue with its Lite defaults to every role', async () => {
-    for (const agent of [owner, manager, waiter]) {
+    for (const agent of [owner, admin, waiter]) {
       const response = await agent.get(`${API}/venues/${a.venueId}`);
       expect(response.status).toBe(200);
       expect(response.body).toMatchObject({
@@ -104,8 +104,8 @@ describe('GET /venues/:venueId', () => {
 });
 
 describe('PATCH /venues/:venueId', () => {
-  it('a manager updates operational settings; the audit row holds exactly what changed', async () => {
-    const response = await patchVenue(manager, {
+  it('the platform updates operational settings; the audit row holds exactly what changed', async () => {
+    const response = await patchVenue(admin, {
       name: 'Kafić Novi',
       acceptanceMode: 'AUTO',
       guestSessionTtlMinutes: 120,
@@ -133,7 +133,7 @@ describe('PATCH /venues/:venueId', () => {
         action: 'venue.updated',
         before: { name: 'Venue A', acceptanceMode: 'MANUAL', guestSessionTtlMinutes: 180 },
         after: { name: 'Kafić Novi', acceptanceMode: 'AUTO', guestSessionTtlMinutes: 120 },
-        actor_user_id: a.manager.id,
+        actor_user_id: a.platform.id,
       },
     ]);
   });
@@ -143,7 +143,7 @@ describe('PATCH /venues/:venueId', () => {
       version: number;
       name: string;
     };
-    const response = await patchVenue(owner, { name: before.name });
+    const response = await patchVenue(admin, { name: before.name });
     expect(response.status).toBe(200);
     expect(response.body.version).toBe(before.version);
     const audit = await t.db.owner.query<{ n: string }>(
@@ -153,21 +153,24 @@ describe('PATCH /venues/:venueId', () => {
     expect(audit.rows[0]?.n).toBe('1');
   });
 
-  it('legal identity (legal name, OIB) is owner-only', async () => {
-    const asManager = await patchVenue(manager, { legalName: 'Lažno d.o.o.' });
-    expect(asManager.status).toBe(403);
-    expect(asManager.body.error.details).toEqual({ required_permission: 'venue.update_legal' });
-    // A mixed request is refused as a whole: the harmless field is not applied either.
-    const mixed = await patchVenue(manager, { city: 'Split', oib: '18683136487' });
-    expect(mixed.status).toBe(403);
+  it('the owner changes no settings, legal identity included (A-213: the platform does)', async () => {
+    for (const body of [
+      { name: 'Vlasnikov naziv' },
+      { guestSessionIdleMinutes: 30 },
+      { legalName: 'Lažno d.o.o.' },
+      { city: 'Split', oib: '18683136487' },
+    ]) {
+      const response = await patchVenue(owner, body);
+      expect(response.status, JSON.stringify(body)).toBe(403);
+    }
     expect((await owner.get(`${API}/venues/${a.venueId}`)).body.city).toBeNull();
 
-    const asOwner = await patchVenue(owner, {
+    const asPlatform = await patchVenue(admin, {
       legalName: 'Demo ugostiteljstvo d.o.o.',
       oib: '18683136487',
     });
-    expect(asOwner.status).toBe(200);
-    expect(asOwner.body).toMatchObject({
+    expect(asPlatform.status).toBe(200);
+    expect(asPlatform.body).toMatchObject({
       legalName: 'Demo ugostiteljstvo d.o.o.',
       oib: '18683136487',
     });
@@ -176,6 +179,19 @@ describe('PATCH /venues/:venueId', () => {
       [a.venueId],
     );
     expect(audit.rows[0]?.action).toBe('venue.legal_updated');
+  });
+
+  it('guest sessions: 10 idle minutes by default, set by the platform only (A-213)', async () => {
+    const fresh = await createVenue(t, 'IdleDefault');
+    const row = await t.db.owner.query<{ guest_session_idle_minutes: number }>(
+      `SELECT guest_session_idle_minutes FROM venues WHERE id = $1`,
+      [fresh.venueId],
+    );
+    expect(row.rows[0]?.guest_session_idle_minutes).toBe(10);
+    const changed = await patchVenue(admin, { guestSessionIdleMinutes: 15 });
+    expect(changed.status).toBe(200);
+    expect(changed.body.guestSessionIdleMinutes).toBe(15);
+    expect((await patchVenue(admin, { guestSessionIdleMinutes: 10 })).status).toBe(200);
   });
 
   it('waiters cannot update the venue', async () => {
@@ -192,7 +208,7 @@ describe('PATCH /venues/:venueId', () => {
     { acceptanceMode: 'MAYBE' },
     {},
   ])('rejects invalid settings %j', async (body) => {
-    expect((await patchVenue(owner, body)).status).toBe(422);
+    expect((await patchVenue(admin, body)).status).toBe(422);
   });
 
   it.each([
@@ -203,7 +219,7 @@ describe('PATCH /venues/:venueId', () => {
     { version: 99 },
     { createdAt: 'now' },
   ])('refuses to accept the platform-controlled field %j', async (body) => {
-    const response = await patchVenue(owner, { name: 'Still Valid', ...body });
+    const response = await patchVenue(admin, { name: 'Still Valid', ...body });
     expect(response.status).toBe(422);
     const venue = (await owner.get(`${API}/venues/${a.venueId}`)).body as {
       status: string;
@@ -230,7 +246,7 @@ describe('PATCH /venues/:venueId', () => {
 
   it('If-Match is required and must name exactly one version', async () => {
     const before = (await owner.get(`${API}/venues/${a.venueId}`)).body as { name: string };
-    const missing = await owner
+    const missing = await admin
       .patch(`${API}/venues/${a.venueId}`)
       .set(browser)
       .send({ name: 'No Precondition' });
@@ -240,7 +256,7 @@ describe('PATCH /venues/:venueId', () => {
       details: { issues: [{ path: 'headers.if-match', message: 'required' }] },
     });
     for (const header of ['*', 'W/"1"', '"1", "2"', '1', '"-1"', '"1.5"', '"abc"', '""']) {
-      const response = await patchVenue(owner, { name: 'Bad Precondition' }, a.venueId, header);
+      const response = await patchVenue(admin, { name: 'Bad Precondition' }, a.venueId, header);
       expect(response.status, header).toBe(422);
       expect(response.body.error.details.issues, header).toEqual([
         { path: 'headers.if-match', message: 'invalid' },
@@ -250,13 +266,13 @@ describe('PATCH /venues/:venueId', () => {
   });
 
   it('a write based on a stale read is refused with VERSION_CONFLICT and changes nothing', async () => {
-    const stale = await etagOf(owner);
-    const first = await patchVenue(owner, { address: 'Ilica 1' }, a.venueId, stale);
+    const stale = await etagOf(admin);
+    const first = await patchVenue(admin, { address: 'Ilica 1' }, a.venueId, stale);
     expect(first.status).toBe(200);
     expect(first.headers.etag).toBe(`"${String(first.body.version)}"`);
     expect(first.headers.etag).not.toBe(stale);
 
-    const second = await patchVenue(manager, { address: 'Vlaška 2' }, a.venueId, stale);
+    const second = await patchVenue(admin, { address: 'Vlaška 2' }, a.venueId, stale);
     expect(second.status).toBe(409);
     expect(second.body.error).toMatchObject({
       code: 'VERSION_CONFLICT',
@@ -265,7 +281,7 @@ describe('PATCH /venues/:venueId', () => {
     expect((await owner.get(`${API}/venues/${a.venueId}`)).body.address).toBe('Ilica 1');
 
     // Re-read, then retry: accepted.
-    const retried = await patchVenue(manager, { address: 'Vlaška 2' });
+    const retried = await patchVenue(admin, { address: 'Vlaška 2' });
     expect(retried.status).toBe(200);
     expect(retried.body.address).toBe('Vlaška 2');
   });
@@ -274,8 +290,8 @@ describe('PATCH /venues/:venueId', () => {
     const before = (await owner.get(`${API}/venues/${a.venueId}`)).body as { version: number };
     const etag = `"${String(before.version)}"`;
     const responses = await Promise.all([
-      patchVenue(owner, { city: 'Zagreb' }, a.venueId, etag),
-      patchVenue(manager, { contactPhone: '+385 1 234 5678' }, a.venueId, etag),
+      patchVenue(admin, { city: 'Zagreb' }, a.venueId, etag),
+      patchVenue(admin, { contactPhone: '+385 1 234 5678' }, a.venueId, etag),
     ]);
     expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
     const after = (await owner.get(`${API}/venues/${a.venueId}`)).body as { version: number };
@@ -286,7 +302,7 @@ describe('PATCH /venues/:venueId', () => {
     const response = await patchVenue(waiter, { name: 'Hacked' }, a.venueId, '"999999"');
     expect(response.status).toBe(403);
     expect(JSON.stringify(response.body)).not.toContain('current_version');
-    const legal = await patchVenue(manager, { oib: '18683136487' }, a.venueId, '"999999"');
+    const legal = await patchVenue(owner, { oib: '18683136487' }, a.venueId, '"999999"');
     expect(legal.status).toBe(403);
     expect(JSON.stringify(legal.body)).not.toContain('current_version');
   });
@@ -323,7 +339,7 @@ describe('platform administration', () => {
   });
 
   it('only a platform administrator can create or list venues', async () => {
-    for (const agent of [owner, manager, waiter]) {
+    for (const agent of [owner, waiter]) {
       expect((await agent.get(`${API}/platform/venues`)).status).toBe(403);
       const response = await agent
         .post(`${API}/platform/venues`)

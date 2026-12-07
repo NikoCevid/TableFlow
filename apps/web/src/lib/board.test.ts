@@ -4,7 +4,6 @@ import {
   EMPTY_BOARD,
   acceptTicket,
   alarmingOrders,
-  arrivals,
   boardReducer,
   closedAs,
   columns,
@@ -12,6 +11,7 @@ import {
   isCurrent,
   isUnattended,
   minutesSince,
+  ticketSounds,
   ticketStep,
 } from './board.ts';
 import { order } from './testing/orders.ts';
@@ -257,45 +257,64 @@ describe('minutesSince', () => {
   });
 });
 
-describe('arrivals: the chime of a new order (A-212)', () => {
+describe('ticketSounds: once per ticket (A-213, 10)', () => {
   const loaded = (...orders: ReturnType<typeof order>[]) =>
     boardReducer(EMPTY_BOARD, { type: 'replace', orders });
+  const at = (minutes: number) => Date.parse('2026-10-10T18:00:00.000Z') + minutes * 60_000;
+  const table = (id: string) => ({ id, number: id, name: null });
+  const ALERT = 60;
 
-  it('nothing before the first complete load, and nothing FOR it', () => {
-    const waiting = order();
-    expect(arrivals(null, EMPTY_BOARD)).toEqual({ fresh: [], seen: null });
-    const first = arrivals(null, loaded(waiting));
-    expect(first.fresh).toEqual([]);
-    expect(first.seen?.has(waiting.id)).toBe(true);
+  it('nothing before the first complete load; what is open at it is not new', () => {
+    expect(ticketSounds(null, EMPTY_BOARD, at(0), ALERT)).toEqual({ cues: [], ledger: null });
+    const first = ticketSounds(null, loaded(order()), at(0), ALERT);
+    expect(first.cues).toEqual([]);
+    expect(first.ledger?.size).toBe(1);
   });
 
-  it('a new unattended order chimes once; the same order again does not', () => {
-    const old = order();
-    const seen = arrivals(null, loaded(old)).seen;
-    const incoming = order();
-    const state = boardReducer(loaded(old), { type: 'upsert', order: incoming });
-    const next = arrivals(seen, state);
-    expect(next.fresh).toEqual([incoming.id]);
-    const accepted = { ...incoming, version: 1, status: 'CONFIRMED' as const, acknowledgedAt: 'x' };
+  it('a new ticket sounds once; another order of the same table does not sound again', () => {
+    let { ledger } = ticketSounds(null, loaded(), at(0), ALERT);
+    const a = order({ table: table('t1') });
+    let step = ticketSounds(ledger, loaded(a), at(0), ALERT);
+    expect(step.cues).toEqual([{ tableId: 't1', kind: 'new' }]);
+    ledger = step.ledger;
+    step = ticketSounds(ledger, loaded(a, order({ table: table('t1') })), at(0), ALERT);
+    expect(step.cues).toEqual([]);
+    // Another table is another ticket.
+    step = ticketSounds(step.ledger, loaded(a, order({ table: table('t2') })), at(0), ALERT);
+    expect(step.cues).toEqual([{ tableId: 't2', kind: 'new' }]);
+  });
+
+  it('overdue: once at the threshold, then every 2 minutes until it is dealt with', () => {
+    const a = order({ table: table('t1') });
+    let { ledger } = ticketSounds(null, loaded(), at(0), ALERT);
+    const cuesAt = (minutes: number, state = loaded(a)) => {
+      const step = ticketSounds(ledger, state, at(minutes), ALERT);
+      ledger = step.ledger;
+      return step.cues.map((cue) => cue.kind);
+    };
+    expect(cuesAt(0)).toEqual(['new']);
+    expect(cuesAt(0.5)).toEqual([]);
+    expect(cuesAt(1)).toEqual(['overdue']);
+    expect(cuesAt(2)).toEqual([]);
+    expect(cuesAt(2.9)).toEqual([]);
+    expect(cuesAt(3)).toEqual(['overdue']);
+    expect(cuesAt(5)).toEqual(['overdue']);
+    // Accepted: the ticket closes and is silent.
+    const accepted = { ...a, version: 1, status: 'CONFIRMED' as const, acknowledgedAt: 'x' };
+    expect(cuesAt(7, loaded(accepted))).toEqual([]);
+    expect(ledger?.size).toBe(0);
+    // The same table orders again: a new ticket.
     expect(
-      arrivals(next.seen, boardReducer(state, { type: 'upsert', order: accepted })).fresh,
-    ).toEqual([]);
+      cuesAt(
+        8,
+        loaded(accepted, order({ table: table('t1'), createdAt: new Date(at(8)).toISOString() })),
+      ),
+    ).toEqual(['new']);
   });
 
-  it('an order that arrives already dealt with (cancelled, acknowledged) does not chime', () => {
-    const seen = arrivals(null, loaded()).seen;
-    const cancelled = order({ status: 'CANCELLED', allowedTransitions: [] });
-    const seenBySomeone = order({
-      status: 'CONFIRMED',
-      acknowledgedAt: '2026-10-10T18:00:10.000Z',
-    });
-    expect(arrivals(seen, loaded(cancelled, seenBySomeone)).fresh).toEqual([]);
-  });
-
-  it('two new orders in one reload (after a reconnect) are both named', () => {
-    const seen = arrivals(null, loaded()).seen;
-    const a = order();
-    const b = order();
-    expect(arrivals(seen, loaded(a, b)).fresh).toEqual([a.id, b.id]);
+  it('a ticket already overdue when the board opens sounds as overdue at once', () => {
+    expect(ticketSounds(null, loaded(order()), at(5), ALERT).cues).toEqual([
+      { tableId: '0192f000-0000-7000-8000-ffffffffffff', kind: 'overdue' },
+    ]);
   });
 });

@@ -27,13 +27,13 @@ export const SECURITY_NOTICE_LEASE_MS = 5 * 60_000;
 const MAX_PER_RUN = 500;
 
 /**
- * Security notifications by e-mail for OWNER and MANAGER (A-204, the
- * compensating control of A-192: they need no second factor).
+ * Security notifications by e-mail for an OWNER (A-204, the compensating
+ * control of A-192: they need no second factor; A-213: the only role left
+ * beside the waiter).
  *
  * - Written in the transaction of their event (a transactional outbox in
  *   `security_notifications`), so a notification exists exactly when the
- *   event happened. Only for a person who is an active OWNER or MANAGER of
- *   some venue.
+ *   event happened. Only for a person who is an active OWNER of some venue.
  * - Sent after the commit, in the background; a sweep every minute takes
  *   what is left (claim with a 5-minute lease, at least once, given up after
  *   5 attempts or a day).
@@ -68,7 +68,7 @@ export class SecurityNotices implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Writes a notification in the caller's transaction (context: the user),
-   * for an active OWNER or MANAGER only. Answers whether one was written.
+   * for an active OWNER only. Answers whether one was written.
    */
   async enqueue(
     tx: TransactionClient,
@@ -83,7 +83,7 @@ export class SecurityNotices implements OnModuleInit, OnModuleDestroy {
        WHERE EXISTS (
          SELECT 1 FROM venue_members AS m
           WHERE m.user_id = ${userId}::uuid AND m.status = 'ACTIVE' AND m.deleted_at IS NULL
-            AND m.role IN ('OWNER', 'MANAGER'))`;
+            AND m.role = 'OWNER')`;
     return written === 1;
   }
 

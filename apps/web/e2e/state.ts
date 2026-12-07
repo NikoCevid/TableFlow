@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 export interface SeedState {
   readonly password: string;
   readonly owner: string;
-  readonly manager: string;
   readonly platformAdmin: string;
   readonly waiter: string;
   readonly tokens: readonly { readonly table: string; readonly token: string }[];

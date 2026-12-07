@@ -21,10 +21,9 @@ let t: TestApp;
 let a: VenueWithUsers;
 let b: VenueWithUsers;
 let owner: supertest.Agent;
-let manager: supertest.Agent;
+let admin: supertest.Agent;
 let waiter: supertest.Agent;
-let kitchen: supertest.Agent;
-let otherOwner: supertest.Agent;
+let secondWaiter: supertest.Agent;
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -33,10 +32,9 @@ beforeAll(async () => {
   a = await createVenue(t, 'A');
   b = await createVenue(t, 'B');
   owner = await signIn(t, a.owner.email);
-  manager = await signIn(t, a.manager.email);
+  admin = await signIn(t, a.platform.email);
   waiter = await signIn(t, a.waiter.email);
-  kitchen = await signIn(t, a.kitchen.email);
-  otherOwner = await signIn(t, b.owner.email);
+  secondWaiter = await signIn(t, a.secondWaiter.email);
 });
 
 afterAll(async () => {
@@ -86,7 +84,7 @@ const auditOf = async (entityId: string) =>
 
 describe('POST /venues/:venueId/tables', () => {
   it('creates a table with defaults and its QR code; the QR URL is returned once', async () => {
-    const response = await post(manager, { number: '  7 ' });
+    const response = await post(admin, { number: '  7 ' });
     expect(response.status).toBe(201);
     const { table, qrCode } = response.body as {
       table: Record<string, unknown> & { id: string };
@@ -127,9 +125,9 @@ describe('POST /venues/:venueId/tables', () => {
     expect(qrCode.tokenPrefix).toBe(token.slice(0, 8));
 
     // The token is nowhere afterwards: not in the table view, not in the code view.
-    const again = await getTable(manager, table.id);
+    const again = await getTable(admin, table.id);
     expect(JSON.stringify(again.body)).not.toContain(token);
-    const codes = await manager.get(`${tablesUrl()}/${table.id}/qr`);
+    const codes = await admin.get(`${tablesUrl()}/${table.id}/qr`);
     expect(codes.status).toBe(200);
     expect(JSON.stringify(codes.body)).not.toContain(token);
     expect(JSON.stringify(codes.body)).not.toContain(sha256Hex(token));
@@ -137,7 +135,7 @@ describe('POST /venues/:venueId/tables', () => {
   });
 
   it('stores only the SHA-256 of the token and a short prefix', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const rows = await t.db.owner.query(
       `SELECT token_hash, token_prefix, status, image_storage_key, venue_id FROM qr_codes WHERE table_id = $1`,
       [table.id],
@@ -161,14 +159,14 @@ describe('POST /venues/:venueId/tables', () => {
   });
 
   it('keeps the QR image in private storage, as a PNG, under the venue', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const stored = t.storage.objects.get(qrImageKey(a.venueId, table.qrCodeId));
     expect(stored?.contentType).toBe('image/png');
     expect(stored?.body.subarray(0, 8).equals(PNG_SIGNATURE)).toBe(true);
   });
 
   it('writes audit rows for the table and for the code, without the token', async () => {
-    const response = await post(manager, { number: 'Audit 1', name: 'Kod prozora', capacity: 4 });
+    const response = await post(admin, { number: 'Audit 1', name: 'Kod prozora', capacity: 4 });
     const { table, qrCode } = response.body as {
       table: { id: string };
       qrCode: { id: string; url: string; tokenPrefix: string };
@@ -185,7 +183,7 @@ describe('POST /venues/:venueId/tables', () => {
           active: true,
           orderingEnabled: true,
         },
-        actor_user_id: a.manager.id,
+        actor_user_id: a.platform.id,
         venue_id: a.venueId,
       },
     ]);
@@ -195,7 +193,7 @@ describe('POST /venues/:venueId/tables', () => {
         action: 'qr.created',
         before: null,
         after: { table_id: table.id, token_prefix: qrCode.tokenPrefix },
-        actor_user_id: a.manager.id,
+        actor_user_id: a.platform.id,
         venue_id: a.venueId,
       },
     ]);
@@ -203,7 +201,7 @@ describe('POST /venues/:venueId/tables', () => {
   });
 
   it('accepts every optional field', async () => {
-    const response = await post(owner, {
+    const response = await post(admin, {
       number: 'Šank 1',
       name: 'Šank',
       capacity: 6,
@@ -224,8 +222,8 @@ describe('POST /venues/:venueId/tables', () => {
 
   it('a number can be used by one live table of the venue only', async () => {
     const images = t.storage.objects.size;
-    expect((await post(owner, { number: 'Dup' })).status).toBe(201);
-    const duplicate = await post(owner, { number: 'Dup' });
+    expect((await post(admin, { number: 'Dup' })).status).toBe(201);
+    const duplicate = await post(admin, { number: 'Dup' });
     expect(duplicate.status).toBe(409);
     expect(duplicate.body.error).toMatchObject({
       code: 'CONFLICT',
@@ -234,14 +232,14 @@ describe('POST /venues/:venueId/tables', () => {
     // The image prepared for the refused table was discarded.
     expect(t.storage.objects.size).toBe(images + 1);
     // Another venue may use the same number.
-    expect((await post(otherOwner, { number: 'Dup' }, b.venueId)).status).toBe(201);
+    expect((await post(admin, { number: 'Dup' }, b.venueId)).status).toBe(201);
   });
 
   it('two simultaneous creations of the same number: exactly one table', async () => {
     const images = t.storage.objects.size;
     const responses = await Promise.all([
-      post(owner, { number: 'Race' }),
-      post(manager, { number: 'Race' }),
+      post(admin, { number: 'Race' }),
+      post(admin, { number: 'Race' }),
     ]);
     expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
     const rows = await t.db.owner.query(
@@ -255,12 +253,12 @@ describe('POST /venues/:venueId/tables', () => {
   it('if the image cannot be stored, nothing is created', async () => {
     const before = await t.db.owner.query(`SELECT 1 FROM tables WHERE venue_id = $1`, [a.venueId]);
     t.storage.failNextPut = true;
-    const response = await post(owner, { number: 'NoImage' });
+    const response = await post(admin, { number: 'NoImage' });
     expect(response.status).toBe(500);
     expect(response.body.error).toMatchObject({ code: 'INTERNAL_ERROR', details: {} });
     const after = await t.db.owner.query(`SELECT 1 FROM tables WHERE venue_id = $1`, [a.venueId]);
     expect(after.rowCount).toBe(before.rowCount);
-    expect((await post(owner, { number: 'NoImage' })).status).toBe(201);
+    expect((await post(admin, { number: 'NoImage' })).status).toBe(201);
   });
 
   it.each([
@@ -274,11 +272,11 @@ describe('POST /venues/:venueId/tables', () => {
     { number: '1', version: 5 },
     { number: '1', token: 'x'.repeat(43) },
   ])('rejects %j', async (body) => {
-    expect((await post(owner, body)).status).toBe(422);
+    expect((await post(admin, body)).status).toBe(422);
   });
 
-  it('waiters and kitchen staff cannot create tables', async () => {
-    for (const agent of [waiter, kitchen]) {
+  it('waiters and the owner cannot create tables', async () => {
+    for (const agent of [waiter, secondWaiter, owner]) {
       const response = await post(agent, { number: 'Nope' });
       expect(response.status).toBe(403);
     }
@@ -289,8 +287,8 @@ describe('POST /venues/:venueId/tables', () => {
 
 describe('GET tables', () => {
   it('every role lists the tables of its venue; no code details are included', async () => {
-    const table = await createTable(owner, a.venueId, { name: 'Listed' });
-    for (const agent of [owner, manager, waiter, kitchen]) {
+    const table = await createTable(admin, a.venueId, { name: 'Listed' });
+    for (const agent of [owner, admin, waiter, secondWaiter]) {
       const response = await agent.get(tablesUrl());
       expect(response.status).toBe(200);
       const listed = (response.body as { id: string; hasActiveQrCode: boolean }[]).find(
@@ -305,15 +303,15 @@ describe('GET tables', () => {
   });
 
   it('lists only the tables of the venue in the path', async () => {
-    const mine = await createTable(owner, a.venueId);
-    const theirs = await createTable(otherOwner, b.venueId);
+    const mine = await createTable(admin, a.venueId);
+    const theirs = await createTable(admin, b.venueId);
     const ids = ((await owner.get(tablesUrl())).body as { id: string }[]).map((row) => row.id);
     expect(ids).toContain(mine.id);
     expect(ids).not.toContain(theirs.id);
   });
 
   it('GET one returns the version as an ETag', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const response = await getTable(waiter, table.id);
     expect(response.status).toBe(200);
     expect(response.headers.etag).toBe('"0"');
@@ -321,11 +319,11 @@ describe('GET tables', () => {
   });
 
   it('a table of another venue does not exist here, whichever venue is named in the path', async () => {
-    const theirs = await createTable(otherOwner, b.venueId);
+    const theirs = await createTable(admin, b.venueId);
     // Own venue in the path, foreign table id: must not be found.
     expect((await getTable(owner, theirs.id)).status).toBe(404);
-    expect((await patch(owner, theirs.id, { name: 'Taken over' }, '"0"')).status).toBe(404);
-    expect((await remove(owner, theirs.id)).status).toBe(404);
+    expect((await patch(admin, theirs.id, { name: 'Taken over' }, '"0"')).status).toBe(404);
+    expect((await remove(admin, theirs.id)).status).toBe(404);
     // Foreign venue in the path: not a member.
     expect((await getTable(owner, theirs.id, b.venueId)).status).toBe(404);
     const row = await t.db.owner.query<{ name: string | null; deleted_at: Date | null }>(
@@ -344,8 +342,8 @@ describe('GET tables', () => {
 
 describe('PATCH /venues/:venueId/tables/:tableId', () => {
   it('updates fields, bumps the version, and audits exactly what changed', async () => {
-    const table = await createTable(owner, a.venueId, { name: 'Before', capacity: 2 });
-    const response = await patch(manager, table.id, {
+    const table = await createTable(admin, a.venueId, { name: 'Before', capacity: 2 });
+    const response = await patch(admin, table.id, {
       name: 'After',
       area: 'Terasa',
       capacity: 2, // unchanged
@@ -364,23 +362,23 @@ describe('PATCH /venues/:venueId/tables/:tableId', () => {
         action: 'table.updated',
         before: { name: 'Before', area: null },
         after: { name: 'After', area: 'Terasa' },
-        actor_user_id: a.manager.id,
+        actor_user_id: a.platform.id,
         venue_id: a.venueId,
       },
     ]);
   });
 
   it('a change that changes nothing keeps the version and writes no audit row', async () => {
-    const table = await createTable(owner, a.venueId, { name: 'Same' });
-    const response = await patch(owner, table.id, { name: 'Same', active: true });
+    const table = await createTable(admin, a.venueId, { name: 'Same' });
+    const response = await patch(admin, table.id, { name: 'Same', active: true });
     expect(response.status).toBe(200);
     expect(response.body.version).toBe(0);
     expect(await auditOf(table.id)).toHaveLength(1);
   });
 
   it('If-Match is required; a stale one changes nothing', async () => {
-    const table = await createTable(owner, a.venueId);
-    const missing = await owner
+    const table = await createTable(admin, a.venueId);
+    const missing = await admin
       .patch(`${tablesUrl()}/${table.id}`)
       .set(browser)
       .send({ name: 'No precondition' });
@@ -389,8 +387,8 @@ describe('PATCH /venues/:venueId/tables/:tableId', () => {
       { path: 'headers.if-match', message: 'required' },
     ]);
 
-    expect((await patch(owner, table.id, { name: 'First' }, '"0"')).status).toBe(200);
-    const stale = await patch(manager, table.id, { name: 'Second' }, '"0"');
+    expect((await patch(admin, table.id, { name: 'First' }, '"0"')).status).toBe(200);
+    const stale = await patch(admin, table.id, { name: 'Second' }, '"0"');
     expect(stale.status).toBe(409);
     expect(stale.body.error).toMatchObject({
       code: 'VERSION_CONFLICT',
@@ -400,19 +398,19 @@ describe('PATCH /venues/:venueId/tables/:tableId', () => {
   });
 
   it('two simultaneous edits based on the same read: exactly one applies', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const responses = await Promise.all([
-      patch(owner, table.id, { name: 'One' }, '"0"'),
-      patch(manager, table.id, { name: 'Two' }, '"0"'),
+      patch(admin, table.id, { name: 'One' }, '"0"'),
+      patch(admin, table.id, { name: 'Two' }, '"0"'),
     ]);
     expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
     expect((await getTable(owner, table.id)).body.version).toBe(1);
   });
 
   it('renaming to a number that is taken is refused', async () => {
-    const first = await createTable(owner, a.venueId);
-    const second = await createTable(owner, a.venueId);
-    const response = await patch(owner, second.id, { number: first.number });
+    const first = await createTable(admin, a.venueId);
+    const second = await createTable(admin, a.venueId);
+    const response = await patch(admin, second.id, { number: first.number });
     expect(response.status).toBe(409);
     expect(response.body.error.details).toEqual({ reason: 'table_number_taken' });
     expect((await getTable(owner, second.id)).body).toMatchObject({
@@ -421,10 +419,11 @@ describe('PATCH /venues/:venueId/tables/:tableId', () => {
     });
   });
 
-  it('waiters and kitchen staff cannot update, also not to pause ordering', async () => {
-    const table = await createTable(owner, a.venueId);
-    for (const agent of [waiter, kitchen]) {
+  it('waiters and the owner cannot update, also not to pause ordering', async () => {
+    const table = await createTable(admin, a.venueId);
+    for (const agent of [waiter, secondWaiter, owner]) {
       expect((await patch(agent, table.id, { orderingEnabled: false })).status).toBe(403);
+      expect((await patch(agent, table.id, { name: 'Renamed' })).status).toBe(403);
     }
     expect((await getTable(owner, table.id)).body.orderingEnabled).toBe(true);
   });
@@ -437,19 +436,19 @@ describe('PATCH /venues/:venueId/tables/:tableId', () => {
     { deletedAt: null },
     { venueId: 'x' },
   ])('rejects %j', async (body) => {
-    const table = await createTable(owner, a.venueId);
-    expect((await patch(owner, table.id, body)).status).toBe(422);
+    const table = await createTable(admin, a.venueId);
+    expect((await patch(admin, table.id, body)).status).toBe(422);
   });
 });
 
 describe('DELETE /venues/:venueId/tables/:tableId', () => {
   it('soft-deletes: the table disappears, its code and image die, the number is free again', async () => {
-    const table = await createTable(owner, a.venueId, { number: 'Reuse' });
+    const table = await createTable(admin, a.venueId, { number: 'Reuse' });
     expect((await scan(t, table.token)).status).toBe(201);
     const imageKey = qrImageKey(a.venueId, table.qrCodeId);
     expect(t.storage.objects.has(imageKey)).toBe(true);
 
-    expect((await remove(manager, table.id)).status).toBe(204);
+    expect((await remove(admin, table.id)).status).toBe(204);
 
     expect((await getTable(owner, table.id)).status).toBe(404);
     const ids = ((await owner.get(tablesUrl())).body as { id: string }[]).map((row) => row.id);
@@ -478,25 +477,25 @@ describe('DELETE /venues/:venueId/tables/:tableId', () => {
     });
 
     // The number can be used again, by a new table with a new code.
-    const reused = await createTable(owner, a.venueId, { number: 'Reuse' });
+    const reused = await createTable(admin, a.venueId, { number: 'Reuse' });
     expect(reused.id).not.toBe(table.id);
     expect(reused.token).not.toBe(table.token);
     // Deleting twice: it no longer exists.
-    expect((await remove(manager, table.id)).status).toBe(404);
+    expect((await remove(admin, table.id)).status).toBe(404);
   });
 
   it('If-Match is required; a table that changed since it was read is not deleted', async () => {
-    const table = await createTable(owner, a.venueId);
-    const missing = await owner.delete(`${tablesUrl()}/${table.id}`).set(browser);
+    const table = await createTable(admin, a.venueId);
+    const missing = await admin.delete(`${tablesUrl()}/${table.id}`).set(browser);
     expect(missing.status).toBe(422);
     expect(missing.body.error.details.issues).toEqual([
       { path: 'headers.if-match', message: 'required' },
     ]);
-    expect((await remove(owner, table.id, a.venueId, '*')).status).toBe(422);
+    expect((await remove(admin, table.id, a.venueId, '*')).status).toBe(422);
 
     // Someone renames the table; a delete based on the old read is refused.
-    expect((await patch(manager, table.id, { name: 'Renamed meanwhile' })).status).toBe(200);
-    const stale = await remove(owner, table.id, a.venueId, '"0"');
+    expect((await patch(admin, table.id, { name: 'Renamed meanwhile' })).status).toBe(200);
+    const stale = await remove(admin, table.id, a.venueId, '"0"');
     expect(stale.status).toBe(409);
     expect(stale.body.error).toMatchObject({
       code: 'VERSION_CONFLICT',
@@ -504,15 +503,15 @@ describe('DELETE /venues/:venueId/tables/:tableId', () => {
     });
     expect((await getTable(owner, table.id)).status).toBe(200);
     expect((await scan(t, table.token)).status).toBe(201);
-    expect((await remove(owner, table.id, a.venueId, '"1"')).status).toBe(204);
+    expect((await remove(admin, table.id, a.venueId, '"1"')).status).toBe(204);
   });
 
   it('a guest who was sitting at the table loses the session', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     const guest = t.request();
     expect((await scan(t, table.token, guest)).status).toBe(201);
     expect((await guest.get(`${API}/guest/session`)).status).toBe(200);
-    expect((await remove(owner, table.id)).status).toBe(204);
+    expect((await remove(admin, table.id)).status).toBe(204);
     const after = await guest.get(`${API}/guest/session`);
     expect(after.status).toBe(401);
     expect(after.body.error.code).toBe('SESSION_EXPIRED');
@@ -521,7 +520,7 @@ describe('DELETE /venues/:venueId/tables/:tableId', () => {
   it('is refused while the table has an order that is not finished', async () => {
     // The fixture's own table and guest session (created directly in the database).
     const order = await insertOrder(t.db.owner, a);
-    const refused = await remove(owner, a.tableId);
+    const refused = await remove(admin, a.tableId);
     expect(refused.status).toBe(409);
     expect(refused.body.error.details).toEqual({ reason: 'table_has_open_orders' });
     expect((await getTable(owner, a.tableId)).status).toBe(200);
@@ -537,25 +536,27 @@ describe('DELETE /venues/:venueId/tables/:tableId', () => {
       'UPDATE orders SET acknowledged_at = now(), version = version + 1 WHERE id = $1',
       [accepted.orderId],
     );
-    expect((await remove(owner, a.tableId)).status).toBe(409);
+    expect((await remove(admin, a.tableId)).status).toBe(409);
     t.clock.advanceMinutes(240);
-    expect((await remove(owner, a.tableId)).status).toBe(409);
+    expect((await remove(admin, a.tableId)).status).toBe(409);
     expect(await transitionOrder(t.db.owner, accepted.orderId, 'CONFIRMED', 'DELIVERED', 2)).toBe(
       1,
     );
-    expect((await remove(owner, a.tableId)).status).toBe(204);
+    expect((await remove(admin, a.tableId)).status).toBe(204);
   });
 
   it('a failing image clean-up does not fail the request', async () => {
-    const table = await createTable(owner, a.venueId);
+    const table = await createTable(admin, a.venueId);
     t.storage.failNextDelete = true;
-    expect((await remove(owner, table.id)).status).toBe(204);
+    expect((await remove(admin, table.id)).status).toBe(204);
     expect((await scan(t, table.token)).status).toBe(404);
   });
 
-  it('waiters and kitchen staff cannot delete tables', async () => {
-    const table = await createTable(owner, a.venueId);
-    for (const agent of [waiter, kitchen]) expect((await remove(agent, table.id)).status).toBe(403);
+  it('waiters and the owner cannot delete tables', async () => {
+    const table = await createTable(admin, a.venueId);
+    for (const agent of [waiter, secondWaiter, owner]) {
+      expect((await remove(agent, table.id)).status).toBe(403);
+    }
     expect((await getTable(owner, table.id)).status).toBe(200);
   });
 });
@@ -563,7 +564,7 @@ describe('DELETE /venues/:venueId/tables/:tableId', () => {
 describe('a venue has at most 500 live tables', () => {
   it('the 501st is refused; deleted tables do not count', async () => {
     const c = await createVenue(t, 'Cap');
-    const capOwner = await signIn(t, c.owner.email);
+    const capAdmin = await signIn(t, c.platform.email);
     const existing = await t.db.owner.query<{ n: string }>(
       `SELECT count(*) AS n FROM tables WHERE venue_id = $1 AND deleted_at IS NULL`,
       [c.venueId],
@@ -581,16 +582,16 @@ describe('a venue has at most 500 live tables', () => {
       [c.venueId],
     );
 
-    const last = await createTable(capOwner, c.venueId); // the 500th
+    const last = await createTable(capAdmin, c.venueId); // the 500th
     const images = t.storage.objects.size;
-    const refused = await post(capOwner, { number: 'one-too-many' }, c.venueId);
+    const refused = await post(capAdmin, { number: 'one-too-many' }, c.venueId);
     expect(refused.status).toBe(409);
     expect(refused.body.error.details).toEqual({ reason: 'too_many_tables', limit: 500 });
     expect(t.storage.objects.size).toBe(images);
 
-    expect((await remove(capOwner, last.id, c.venueId)).status).toBe(204);
-    expect((await post(capOwner, { number: 'fits-again' }, c.venueId)).status).toBe(201);
-    expect(((await capOwner.get(tablesUrl(c.venueId))).body as unknown[]).length).toBe(500);
+    expect((await remove(capAdmin, last.id, c.venueId)).status).toBe(204);
+    expect((await post(capAdmin, { number: 'fits-again' }, c.venueId)).status).toBe(201);
+    expect(((await capAdmin.get(tablesUrl(c.venueId))).body as unknown[]).length).toBe(500);
   });
 });
 
@@ -601,7 +602,7 @@ describe('POST /venues/:venueId/tables/batch: "Dodaj još jedan" and "Dodaj viš
     const v = await createVenue(t, `Batch${String(counter)}`);
     // Start from no tables: the fixture's own are removed (none has an order).
     await t.db.owner.query(`UPDATE tables SET deleted_at = now() WHERE venue_id = $1`, [v.venueId]);
-    return { v, agent: await signIn(t, v.owner.email) };
+    return { v, agent: await signIn(t, v.platform.email) };
   };
   const batch = (
     agent: supertest.Agent,
@@ -766,8 +767,10 @@ describe('POST /venues/:venueId/tables/batch: "Dodaj još jedan" and "Dodaj viš
       .send({ kind: 'next' });
     expect(keyless.status).toBe(422);
     expect((await batch(waiter, a.venueId, { kind: 'next' })).status).toBe(403);
-    expect((await batch(kitchen, a.venueId, { kind: 'next' })).status).toBe(403);
-    expect((await batch(agent, b.venueId, { kind: 'next' })).status).toBe(404);
+    expect((await batch(secondWaiter, a.venueId, { kind: 'next' })).status).toBe(403);
+    expect((await batch(owner, a.venueId, { kind: 'next' })).status).toBe(403);
+    // The owner of venue A, naming venue B.
+    expect((await batch(owner, b.venueId, { kind: 'next' })).status).toBe(404);
     expect(await numbers(v.venueId)).toEqual([]);
   });
 });

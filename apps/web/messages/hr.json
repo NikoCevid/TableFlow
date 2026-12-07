@@ -40,7 +40,8 @@
     "email": "E-mail",
     "password": "Lozinka",
     "submit": "Prijava",
-    "retryIn": "Pokušajte ponovno za {seconds} s."
+    "retryIn": "Pokušajte ponovno za {seconds} s.",
+    "checking": "Provjera prijave…"
   },
   "mfa": {
     "verifyTitle": "Potvrda prijave",
@@ -68,9 +69,7 @@
     "none": "Niste aktivni član nijednog lokala.",
     "role": {
       "OWNER": "Vlasnik",
-      "MANAGER": "Voditelj",
-      "WAITER": "Konobar",
-      "KITCHEN": "Kuhinja / šank"
+      "WAITER": "Konobar"
     },
     "inactive": "Lokal nije aktivan",
     "open": "Otvori narudžbe",
@@ -137,7 +136,7 @@
     "cancelReason": "Interna napomena",
     "cancelCode": "Gost vidi",
     "unseen": "Nitko još nije vidio",
-    "escalated": "Eskalirano",
+    "waitingFor": "Čeka {minutes} min",
     "alarmCard": "Čeka predugo!",
     "action": {
       "CONFIRMED": "Prihvati",
@@ -244,7 +243,8 @@
         "paused": "Naručivanje na stolu {number} je pauzirano.",
         "resumed": "Naručivanje na stolu {number} je ponovno uključeno."
       },
-      "hint": "Dodirnite stol za njegove narudžbe."
+      "hint": "Dodirnite stol za njegove narudžbe.",
+      "resetView": "Vrati prikaz"
     },
     "navLabel": "Ploča",
     "stats": {
@@ -257,7 +257,20 @@
       "tablesHint": "na tlocrtu sada"
     },
     "home": "Moji lokali",
-    "soundOffBanner": "Zvuk isključen — dodirnite za uključivanje"
+    "soundOffBanner": "Zvuk isključen — dodirnite za uključivanje",
+    "venueOrdering": {
+      "pause": "Zaustavi naručivanje",
+      "resume": "Uključi naručivanje",
+      "bannerTitle": "Naručivanje je zaustavljeno.",
+      "pauseTitle": "Zaustaviti naručivanje za cijeli lokal?",
+      "pauseBody": "Gosti više neće moći slati narudžbe preko QR koda ni za jedan stol; vidjet će poruku da naruče kod konobara. Narudžbe koje su već poslane ostaju na ploči.",
+      "pauseConfirm": "Da, zaustavi",
+      "resumeTitle": "Ponovno uključiti naručivanje?",
+      "resumeBody": "Gosti ponovno mogu naručivati preko QR koda (osim za stolove koji su pauzirani pojedinačno).",
+      "resumeConfirm": "Da, uključi",
+      "paused": "Naručivanje je zaustavljeno za cijeli lokal.",
+      "resumed": "Naručivanje je ponovno uključeno."
+    }
   },
   "guest": {
     "landing": {
@@ -489,6 +502,7 @@
     "noAccess": "Za administraciju ovog lokala nemate ovlasti.",
     "nav": {
       "overview": "Pregled",
+      "live": "Tlocrt uživo",
       "menu": "Meni",
       "tables": "Stolovi i QR",
       "staff": "Zaposlenici",
@@ -689,10 +703,11 @@
       "reissueTitle": "Poslati novi link za {email}?",
       "reissueBody": "Dosadašnji link odmah prestaje vrijediti. Novi link vrijedi 7 dana i može se iskoristiti jednom.",
       "reissued": "Novi link za {email} poslan je e-mailom; stari više ne vrijedi.",
+      "notPending": "Ta pozivnica više nije na čekanju: prihvaćena je, opozvana ili je u međuvremenu poslan novi link. Popis je osvježen.",
       "noInvitations": "Nema pozivnica na čekanju.",
       "invitePlatform": "Dodaj i prikaži link",
       "invitedLink": "Pozivnica za {email} je izdana. Link i QR kod prikazuju se samo sada.",
-      "sendEmail": "Pošalji i e-mailom (ako je e-mail podešen)",
+      "sendEmail": "Pošalji i e-mailom (ako je e-mail podešen; u demo okruženju se ne šalje)",
       "awaiting": "Čeka prihvat",
       "loginLink": "Nova prijava",
       "loginLinkTitle": "Nova prijava za {name}?",
@@ -709,7 +724,7 @@
         "copied": "Kopirano.",
         "valid": "Vrijedi do {time}, može se iskoristiti jednom.",
         "emailed": "Poslan je i e-mailom.",
-        "notEmailed": "Nije poslan e-mailom.",
+        "notEmailed": "Nije poslan e-mailom: slanje nije označeno ili e-mail nije podešen. U demo okruženju e-mailovi se nikad ne šalju, samo se zapisuju u dnevnik API-ja (docker logs). Link je ovdje: kopirajte ga osobi ili neka skenira QR kod.",
         "close": "Zatvori",
         "done": "Gotovo"
       }
@@ -737,8 +752,9 @@
       "legal": "Pravni podaci",
       "legalName": "Pravni naziv (tvrtka)",
       "oib": "OIB",
-      "legalHint": "Mijenja samo vlasnik. Ne koristi se za račune (TableFlow ne izdaje račune).",
-      "legalReadOnly": "Pravne podatke može mijenjati samo vlasnik."
+      "legalHint": "Mijenja samo administrator platforme. Ne koristi se za račune (TableFlow ne izdaje račune).",
+      "legalReadOnly": "Pravne podatke mijenja samo administrator platforme.",
+      "readOnly": "Postavke lokala, pa i trajanje sesije gosta, mijenja samo administrator platforme. Ovdje ih vidite."
     },
     "orders": {
       "title": "Narudžbe",
@@ -905,6 +921,11 @@
         "table_removed": "stol uklonjen s tlocrta"
       },
       "platformActor": "Platforma ({name})"
+    },
+    "live": {
+      "title": "Tlocrt uživo",
+      "hint": "Stolovi kao na ploči konobara: slobodni, nove narudžbe, koliko čekaju i prihvaćene. Samo za pregled: narudžbe prihvaćaju konobari.",
+      "noPlan": "Lokal još nema objavljen tlocrt. Postavlja ga platforma."
     }
   },
   "account": {
@@ -1012,9 +1033,7 @@
         "staff": "Osoblje",
         "role": {
           "OWNER": "Vlasnici: {count}",
-          "MANAGER": "Voditelji: {count}",
-          "WAITER": "Konobari: {count}",
-          "KITCHEN": "Kuhinja: {count}"
+          "WAITER": "Konobari: {count}"
         },
         "pending": "Pozivnice na čekanju: {count}",
         "lastChange": "Zadnja promjena platforme",

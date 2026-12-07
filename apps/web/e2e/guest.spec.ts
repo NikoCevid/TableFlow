@@ -201,45 +201,45 @@ test.describe('guest', () => {
       await staffContext.close();
     }
 
-    // The guest asks for it to be removed; the manager does it, after a confirmation.
+    // The guest asks for it to be removed; the owner does it, after a confirmation.
     // The administration is a desk tool: a desk-sized window.
-    const managerContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    const manager = await managerContext.newPage();
+    const ownerContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const owner = await ownerContext.newPage();
     try {
-      await signIn(manager, seed.manager);
-      await expect(manager).toHaveURL(/\/venues$/);
-      await manager.getByRole('link', { name: 'Administracija' }).click();
-      await manager
+      await signIn(owner, seed.owner);
+      await expect(owner).toHaveURL(/\/venues$/);
+      await owner.getByRole('link', { name: 'Administracija' }).click();
+      await owner
         .getByRole('navigation', { name: 'Administracija lokala' })
         .getByRole('link', { name: 'Narudžbe' })
         .click();
-      const row = manager.locator(`[data-testid="admin-order-row"][data-order-id="${orderId}"]`);
+      const row = owner.locator(`[data-testid="admin-order-row"][data-order-id="${orderId}"]`);
       await row.getByRole('button', { name: 'Detalji' }).click();
-      const detail = manager.getByTestId('admin-order-detail');
+      const detail = owner.getByTestId('admin-order-detail');
       await expect(detail.getByTestId('line-note')).toContainText(marker);
-      await manager.getByTestId('redact-notes').click();
-      const confirm = manager.getByRole('dialog', {
+      await owner.getByTestId('redact-notes').click();
+      const confirm = owner.getByRole('dialog', {
         name: `Obrisati napomene narudžbe #${String(number)}?`,
       });
       await expect(confirm).toContainText('To se ne može poništiti.');
-      await expectAccessible(manager);
-      await manager.screenshot({ path: shot('25-admin-notes-redact.png') });
+      await expectAccessible(owner);
+      await owner.screenshot({ path: shot('25-admin-notes-redact.png') });
       await confirm.getByTestId('redact-notes-confirm').click();
       await expect(detail.getByTestId('notes-redacted')).toHaveText(
         'Napomena uklonjena (na zahtjev)',
       );
       await expect(detail).not.toContainText(marker);
-      await expect(manager.getByTestId('redact-notes')).toHaveCount(0);
+      await expect(owner.getByTestId('redact-notes')).toHaveCount(0);
       // Settled, so the table's cap of open orders stays free for the next spec.
-      await manager.getByRole('dialog').getByRole('button', { name: 'Odbij' }).click();
-      await manager
+      await owner.getByRole('dialog').getByRole('button', { name: 'Odbij' }).click();
+      await owner
         .getByRole('dialog')
         .getByLabel('Narudžba je poslana dvaput, jednu smo otkazali.')
         .check();
-      await manager.getByRole('dialog').getByRole('button', { name: 'Da, odbij' }).click();
+      await owner.getByRole('dialog').getByRole('button', { name: 'Da, odbij' }).click();
       await expect(detail).toContainText('Otkazana');
     } finally {
-      await managerContext.close();
+      await ownerContext.close();
     }
 
     // The guest's page reads the order again: no note. Nothing in the database either.
@@ -531,7 +531,7 @@ test.describe('guest', () => {
     await scan(page, 3);
     // The session is in place (not only the URL) before it is ended.
     await expect(page.getByText('Stol 4')).toBeVisible();
-    // The waiter's manager replaces the table's code: the session ends with it.
+    // The platform replaces the table's code: the session ends with it.
     await sql(
       `UPDATE qr_codes SET status = 'REVOKED' WHERE status = 'ACTIVE'
           AND table_id = (SELECT id FROM tables WHERE number = '4' AND deleted_at IS NULL)`,

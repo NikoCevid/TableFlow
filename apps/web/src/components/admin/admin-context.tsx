@@ -42,9 +42,22 @@ export function useAdmin(): AdminContextValue {
   return value;
 }
 
-/** May these hands invite, disable or re-role `target`? The platform manages every role. */
+/**
+ * May these hands invite, disable or re-role `target`? The platform manages
+ * every role; a member only with the staff permissions, which since A-213 no
+ * role of a venue holds (the owner sees the staff, read-only).
+ */
 export function mayManageRole(access: AdminAccess, target: Role): boolean {
-  return access.role === null || canManageRole(access.role, target);
+  if (access.role === null) return true;
+  const staffWrite: readonly Permission[] = [
+    'member.invite',
+    'member.disable',
+    'member.change_role',
+  ];
+  return (
+    staffWrite.some((permission) => access.permissions.includes(permission)) &&
+    canManageRole(access.role, target)
+  );
 }
 
 const at = (venueId: string, path = '') => `/venues/${encodeURIComponent(venueId)}/admin${path}`;
@@ -53,6 +66,7 @@ const workspace = (venueId: string, path = '') =>
 
 export const ADMIN_ROUTES = {
   overview: (venueId: string) => at(venueId),
+  live: (venueId: string) => at(venueId, '/live'),
   menu: (venueId: string) => at(venueId, '/menu'),
   tables: (venueId: string) => at(venueId, '/tables'),
   printQr: (venueId: string) => at(venueId, '/tables/print'),

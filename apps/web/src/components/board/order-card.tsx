@@ -125,10 +125,17 @@ export function OrderCard({
           <span>{failed}</span>
         </p>
       )}
-      {unseen || order.escalatedAt !== null ? (
+      {unseen || alarming ? (
         <p>
           {unseen ? <Badge tone="warning">{t('unseen')}</Badge> : null}{' '}
-          {order.escalatedAt === null ? null : <Badge tone="danger">{t('escalated')}</Badge>}
+          {/* How long it has waited, as on the floor plan (A-213: no "Eskalirano"). */}
+          {alarming ? (
+            <Badge tone="danger">
+              <span data-testid="order-waiting">
+                {t('waitingFor', { minutes: minutesSince(order.createdAt, now) })}
+              </span>
+            </Badge>
+          ) : null}
         </p>
       ) : null}
       {alarming ? <span className="tf-visually-hidden">{t('alarmCard')}</span> : null}

@@ -233,25 +233,62 @@ export function isUnattended(order: Pick<StaffOrder, 'status' | 'acknowledgedAt'
   return order.status === 'PENDING' || order.acknowledgedAt === null;
 }
 
+/** How often a ticket that has waited too long sounds again (A-213, 10): every 2 minutes. */
+export const ALARM_REPEAT_MS = 120_000;
+
+/** What the board remembers of an open ticket's sound: when it last sounded as overdue. */
+export interface TicketSound {
+  readonly alarmedAt: number | null;
+}
+
+/** Open tickets (unattended orders by table) and their sound; null before the first load. */
+export type SoundLedger = ReadonlyMap<string, TicketSound>;
+
+/** Why a ticket sounds: it has just arrived, or it has waited too long. */
+export interface TicketSoundCue {
+  readonly tableId: string;
+  readonly kind: 'new' | 'overdue';
+}
+
 /**
- * Orders that have just arrived (A-212): unattended ones the board did not
- * know before. `seen` holds every id the board has had; null until the first
- * complete load, which only fills it (what is already there when the board
- * opens is not "new"). Returns the ids to chime for and what is seen now.
+ * The board's sounds, ONCE PER TICKET (A-213, 10). A ticket is a table's
+ * unattended orders; it opens with the first of them and closes when none is
+ * left. It sounds:
+ *
+ * - once when it opens (another order joining it does not sound again);
+ * - once when it has waited too long (any of its orders past the venue's
+ *   threshold), then every ALARM_REPEAT_MS until it is dealt with.
+ *
+ * Tickets already open at the first complete load do not sound as new (they
+ * are not "new" to the waiter who opens the board) but do as overdue.
+ * Returns what sounds now and the ledger to keep.
  */
-export function arrivals(
-  seen: ReadonlySet<string> | null,
+export function ticketSounds(
+  ledger: SoundLedger | null,
   state: BoardState,
-): { readonly fresh: readonly string[]; readonly seen: ReadonlySet<string> | null } {
-  if (!state.loaded) return { fresh: [], seen };
-  const ids = new Set(seen ?? []);
-  const fresh: string[] = [];
+  now: number,
+  alertSeconds: number,
+): { readonly cues: readonly TicketSoundCue[]; readonly ledger: SoundLedger | null } {
+  if (!state.loaded) return { cues: [], ledger };
+  const open = new Map<string, boolean>(); // table -> overdue
   for (const order of state.orders.values()) {
-    if (ids.has(order.id)) continue;
-    ids.add(order.id);
-    if (seen !== null && isUnattended(order)) fresh.push(order.id);
+    if (!isUnattended(order)) continue;
+    const overdue = isAlarming(order, now, alertSeconds);
+    open.set(order.table.id, (open.get(order.table.id) ?? false) || overdue);
   }
-  return { fresh, seen: ids };
+  const cues: TicketSoundCue[] = [];
+  const next = new Map<string, TicketSound>();
+  for (const [tableId, overdue] of open) {
+    const known = ledger?.get(tableId);
+    if (ledger !== null && known === undefined) cues.push({ tableId, kind: 'new' });
+    let alarmedAt = known?.alarmedAt ?? null;
+    if (overdue && (alarmedAt === null || now - alarmedAt >= ALARM_REPEAT_MS)) {
+      cues.push({ tableId, kind: 'overdue' });
+      alarmedAt = now;
+    }
+    next.set(tableId, { alarmedAt });
+  }
+  return { cues, ledger: next };
 }
 
 /** Unattended for at least the venue's alarm threshold: the alarm sounds. */

@@ -8,8 +8,10 @@ import {
   type SeatedGuest,
   type TestApp,
   type VenueWithUsers,
+  addMember,
   browser,
   createTestApp,
+  createUser,
   createVenue,
   placeOrder,
   seatGuest,
@@ -33,9 +35,10 @@ afterAll(async () => {
 interface Scene {
   readonly venue: VenueWithUsers;
   readonly owner: supertest.Agent;
-  readonly manager: supertest.Agent;
   readonly waiter: supertest.Agent;
-  readonly kitchen: supertest.Agent;
+  readonly secondWaiter: supertest.Agent;
+  /** The platform administrator: never sees orders (A-188). */
+  readonly platform: supertest.Agent;
   readonly guest: SeatedGuest;
   /** Places an order (a cappuccino, 320) and returns its id. */
   order(quantity?: number, guest?: SeatedGuest): Promise<string>;
@@ -56,10 +59,10 @@ async function scene(): Promise<Scene> {
   const s: Scene = {
     venue,
     owner,
-    manager: await signIn(t, venue.manager.email),
     waiter: await signIn(t, venue.waiter.email),
-    kitchen: await signIn(t, venue.kitchen.email),
-    guest: await seatGuest(t, owner, venue.venueId),
+    secondWaiter: await signIn(t, venue.secondWaiter.email),
+    platform: await signIn(t, venue.platform.email),
+    guest: await seatGuest(t, venue.venueId),
     async order(quantity = 1, guest = s.guest) {
       const response = await placeOrder(guest.agent, {
         items: [{ productId: venue.secondProductId, quantity }],
@@ -110,15 +113,14 @@ describe('reading orders', () => {
     const second = await s.order(2);
     const expected: Record<string, string[]> = {
       owner: ['CONFIRMED', 'CANCELLED'],
-      manager: ['CONFIRMED', 'CANCELLED'],
       waiter: ['CONFIRMED', 'CANCELLED'],
-      kitchen: [],
+      secondWaiter: ['CONFIRMED', 'CANCELLED'],
     };
+    expect((await s.platform.get(`${API}/venues/${s.venue.venueId}/orders`)).status).toBe(404);
     for (const [role, agent] of Object.entries({
       owner: s.owner,
-      manager: s.manager,
       waiter: s.waiter,
-      kitchen: s.kitchen,
+      secondWaiter: s.secondWaiter,
     })) {
       const list = await agent.get(`${API}/venues/${s.venue.venueId}/orders`);
       expect(list.status).toBe(200);
@@ -153,7 +155,7 @@ describe('reading orders', () => {
   it('one order with its history and its version as ETag', async () => {
     const s = await scene();
     const id = await s.order();
-    const response = await s.kitchen.get(s.path(id));
+    const response = await s.secondWaiter.get(s.path(id));
     expect(response.status).toBe(200);
     expect(response.headers.etag).toBe('"0"');
     expect(response.body.history).toEqual([
@@ -171,7 +173,7 @@ describe('reading orders', () => {
 
   it('filters by status, by "active", by business day and by table, and pages by cursor', async () => {
     const s = await scene();
-    const other = await seatGuest(t, s.owner, s.venue.venueId);
+    const other = await seatGuest(t, s.venue.venueId);
     const a = await s.order();
     const b = await s.order();
     const c = await s.order(1, other);
@@ -334,7 +336,7 @@ describe('moving an order along', () => {
 
     // The steps the state machine still knows are not part of the flow, for anyone.
     for (const [agent, to] of [
-      [s.kitchen, 'IN_PREPARATION'],
+      [s.secondWaiter, 'IN_PREPARATION'],
       [s.owner, 'IN_PREPARATION'],
       [s.waiter, 'DELIVERED'],
     ] as const) {
@@ -342,8 +344,6 @@ describe('moving an order along', () => {
       expect(refused.status, to).toBe(409);
       expect(refused.body.error.code).toBe('INVALID_TRANSITION');
     }
-    const kitchenRefused = await s.move(s.kitchen, id, { to: 'IN_PREPARATION' }, '"1"');
-    expect(kitchenRefused.body.error.details).toMatchObject({ allowed: [] });
 
     expect(
       (await historyOf(id)).map((h) => [h.from_status, h.to_status, h.actor_type, h.actor_user_id]),
@@ -360,14 +360,14 @@ describe('moving an order along', () => {
     expect(seqs).toEqual([...seqs].sort((x, y) => x - y));
   });
 
-  it('an older order further along can only be cancelled, and it stays a manager decision', async () => {
+  it("an older order further along can only be cancelled, and it stays the owner's decision", async () => {
     const s = await scene();
     const id = await s.order();
     await s.move(s.waiter, id, { to: 'CONFIRMED' }, '"0"');
     expect(await transitionOrder(t.db.owner, id, 'CONFIRMED', 'IN_PREPARATION', 1)).toBe(1);
-    expect((await s.manager.get(s.path(id))).body.allowedTransitions).toEqual(['CANCELLED']);
+    expect((await s.owner.get(s.path(id))).body.allowedTransitions).toEqual(['CANCELLED']);
     expect((await s.waiter.get(s.path(id))).body.allowedTransitions).toEqual([]);
-    expect((await s.move(s.kitchen, id, { to: 'READY' }, '"2"')).status).toBe(409);
+    expect((await s.move(s.secondWaiter, id, { to: 'READY' }, '"2"')).status).toBe(409);
     expect(
       (
         await s.move(s.waiter, id, {
@@ -379,7 +379,7 @@ describe('moving an order along', () => {
     ).toBe(403);
     expect(
       (
-        await s.move(s.manager, id, {
+        await s.move(s.owner, id, {
           to: 'CANCELLED',
           reasonCode: 'ASK_STAFF',
           reason: 'Gost otišao',
@@ -441,15 +441,13 @@ describe('moving an order along', () => {
   it('what each role may do', async () => {
     const s = await scene();
     const id = await s.order();
-    // The kitchen does not accept orders.
-    const kitchenConfirm = await s.move(s.kitchen, id, { to: 'CONFIRMED' });
-    expect(kitchenConfirm.status).toBe(403);
-    expect(kitchenConfirm.body.error.details).toEqual({
-      reason: 'transition_not_allowed_for_role',
-    });
-    expect((await s.move(s.kitchen, id, { to: 'CANCELLED', reasonCode: 'ASK_STAFF' })).status).toBe(
-      403,
-    );
+    // The platform does not see orders, let alone move them (A-188).
+    const byPlatform = await s.platform
+      .post(`${s.path(id)}/transitions`)
+      .set(browser)
+      .set('If-Match', '"0"')
+      .send({ to: 'CONFIRMED' });
+    expect(byPlatform.status).toBe(404);
     await s.move(s.waiter, id, { to: 'CONFIRMED' });
     // Cancelling an accepted order takes a reason.
     const noReason = await s.move(s.waiter, id, { to: 'CANCELLED', reasonCode: 'ASK_STAFF' });
@@ -503,7 +501,7 @@ describe('moving an order along', () => {
     const s = await scene();
     const id = await s.order();
     const responses = await Promise.all(
-      [s.owner, s.manager, s.waiter, s.owner].map((agent) =>
+      [s.owner, s.secondWaiter, s.waiter, s.owner].map((agent) =>
         s.move(agent, id, { to: 'CONFIRMED' }, '"0"'),
       ),
     );
@@ -521,7 +519,7 @@ describe('moving an order along', () => {
       const id = await s.order();
       const [confirm, cancel] = await Promise.all([
         s.move(s.waiter, id, { to: 'CONFIRMED' }, '"0"'),
-        s.move(s.manager, id, { to: 'CANCELLED', reasonCode: 'ASK_STAFF' }, '"0"'),
+        s.move(s.owner, id, { to: 'CANCELLED', reasonCode: 'ASK_STAFF' }, '"0"'),
       ]);
       const outcomes = [confirm.status, cancel.status].sort();
       expect(outcomes).toEqual([200, 409]);
@@ -567,11 +565,14 @@ describe('moving an order along', () => {
     expect((await eventsOf(id)).map((e) => e.type)).toEqual(['order.created', 'order.confirmed']);
   });
 
-  it('a manager demoted in the middle of a cancellation does not get it through', async () => {
+  it('an owner demoted in the middle of a cancellation does not get it through', async () => {
     const s = await scene();
     const id = await s.order();
     await s.move(s.waiter, id, { to: 'CONFIRMED' });
-    // An older order in preparation: cancelling it stays a manager decision.
+    // A second owner, so the first may become a waiter (the last owner stays).
+    const extra = await createUser(t, `second-owner-${s.venue.venueId}@example.test`);
+    await addMember(t, s.venue.venueId, extra.id, 'OWNER');
+    // An older order in preparation: cancelling it stays the owner's decision.
     expect(await transitionOrder(t.db.owner, id, 'CONFIRMED', 'IN_PREPARATION', 1)).toBe(1);
     const blocker = await t.db.owner.connect();
     try {
@@ -579,7 +580,7 @@ describe('moving an order along', () => {
       await blocker.query('SELECT 1 FROM venues WHERE id = $1 FOR UPDATE', [s.venue.venueId]);
       const pending = s
         .move(
-          s.manager,
+          s.owner,
           id,
           { to: 'CANCELLED', reasonCode: 'ASK_STAFF', reason: 'Gost otišao' },
           '"2"',
@@ -587,7 +588,7 @@ describe('moving an order along', () => {
         .then((r) => r);
       await waitForBlockedStatement(t);
       await blocker.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [
-        s.venue.managerMemberId,
+        s.venue.ownerMemberId,
       ]);
       await blocker.query('COMMIT');
       const response = await pending;
@@ -846,22 +847,22 @@ describe('acknowledging', () => {
     expect((await s.owner.get(s.path(id))).body.acknowledgedBy.id).toBe(s.venue.waiter.id);
   });
 
-  it('kitchen staff may acknowledge too', async () => {
+  it('any waiter may acknowledge', async () => {
     const s = await scene();
     await auto(s);
     const id = await s.order();
-    const seen = await s.kitchen
+    const seen = await s.secondWaiter
       .post(`${s.path(id)}/acknowledge`)
       .set(browser)
       .set('If-Match', '"1"');
     expect(seen.status).toBe(200);
-    expect(seen.body.order.acknowledgedBy.id).toBe(s.venue.kitchen.id);
+    expect(seen.body.order.acknowledgedBy.id).toBe(s.venue.secondWaiter.id);
   });
 
   it('a PENDING order is not "seen": it is accepted or rejected, by anyone', async () => {
     const s = await scene();
     const id = await s.order();
-    for (const agent of [s.waiter, s.kitchen, s.owner]) {
+    for (const agent of [s.waiter, s.secondWaiter, s.owner]) {
       const response = await agent
         .post(`${s.path(id)}/acknowledge`)
         .set(browser)
@@ -929,8 +930,7 @@ describe('rate limit of order changes', () => {
     {
       const venue = await createVenue(limited, 'Rate');
       const waiter = await signIn(limited, venue.waiter.email);
-      const owner = await signIn(limited, venue.owner.email);
-      const guest = await seatGuest(limited, owner, venue.venueId);
+      const guest = await seatGuest(limited, venue.venueId);
       const id = (
         await placeOrder(guest.agent, {
           items: [{ productId: venue.secondProductId, quantity: 1 }],

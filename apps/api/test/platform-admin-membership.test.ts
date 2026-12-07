@@ -112,14 +112,14 @@ async function expectRefused(token: string, venueId: string): Promise<void> {
 }
 
 describe('a platform administrator never becomes a member of a venue', () => {
-  it("through the owner's invitation: created as any other (nothing given away), never accepted", async () => {
+  it('through a mailed invitation: created as any other (nothing given away), never accepted', async () => {
     counter += 1;
     const v = await createVenue(t, `Clan${String(counter)}`);
-    const owner = await signIn(t, v.owner.email);
-    const invited = await owner
+    // Staff are invited by the platform since A-213; mailed when asked for.
+    const invited = await admin
       .post(`${API}/venues/${v.venueId}/invitations`)
       .set(browser)
-      .send({ email: ADMIN_EMAIL, role: 'MANAGER', sendEmail: true });
+      .send({ email: ADMIN_EMAIL, role: 'WAITER', sendEmail: true });
     expect(invited.status, JSON.stringify(invited.body)).toBe(201);
     await t.drain();
     const mail = t.emails.lastTo(ADMIN_EMAIL);

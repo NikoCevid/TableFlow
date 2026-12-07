@@ -295,6 +295,49 @@ export class ProductsService {
     });
   }
 
+  /**
+   * A product's price, nothing else (A-213: the owner's one change of the
+   * menu). With If-Match: the owner may have read the price a while ago, and a
+   * stale price must not overwrite a newer one. The same price again changes
+   * nothing and writes nothing. Audited as `product.price_changed`, as a price
+   * changed by the platform's editor. Orders already sent keep their own price.
+   */
+  async setPrice(
+    principal: VenueActor,
+    productId: string,
+    priceGross: number,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<ProductView> {
+    try {
+      return await this.db.run(context(principal), async (tx) => {
+        await lockMenu(tx, principal, 'menu.price');
+        const row = await this.find(tx, principal, productId);
+        if (row === null) throw new AppError('NOT_FOUND');
+        const current = toProductView(principal.venueId, row);
+        if (current.priceGross === priceGross) return current;
+        if (row.version !== expectedVersion) throw versionConflict(row.version);
+        await tx.product.updateMany({
+          where: { id: productId, venueId: principal.venueId, deletedAt: null },
+          data: { priceGross, version: { increment: 1 } },
+        });
+        await this.audit.record(tx, {
+          ...staffAudit(principal, meta),
+          action: 'product.price_changed',
+          entityType: 'product',
+          entityId: productId,
+          before: { priceGross: current.priceGross },
+          after: { priceGross },
+        });
+        const after = await this.find(tx, principal, productId);
+        if (after === null) throw new AppError('NOT_FOUND');
+        return toProductView(principal.venueId, after);
+      });
+    } catch (error) {
+      throw this.translate(error);
+    }
+  }
+
   /** Tells the boards and the guests of the venue to read the menu again. */
   private async announceAvailability(
     tx: TransactionClient,

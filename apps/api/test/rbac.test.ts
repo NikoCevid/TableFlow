@@ -63,9 +63,7 @@ beforeAll(async () => {
   routes = listRoutes(t.app);
 
   agents.OWNER = await signIn(t, a.owner.email);
-  agents.MANAGER = await signIn(t, a.manager.email);
   agents.WAITER = await signIn(t, a.waiter.email);
-  agents.KITCHEN = await signIn(t, a.kitchen.email);
   outsider = await signIn(t, b.owner.email);
   platformAdmin = await signIn(
     t,
@@ -146,7 +144,7 @@ describe('policy coverage (deny by default)', () => {
           "GET /venues/:venueId/categories/:categoryId": "permission(menu.read)",
           "GET /venues/:venueId/events": "permission(order.read)",
           "GET /venues/:venueId/floor-plans": "permission(table.read)",
-          "GET /venues/:venueId/invitations": "permission(member.invite)",
+          "GET /venues/:venueId/invitations": "permission(member.read)",
           "GET /venues/:venueId/media": "permission(menu.read)",
           "GET /venues/:venueId/media/:mediaId": "permission(menu.read)",
           "GET /venues/:venueId/media/:mediaId/content": "permission(menu.read)",
@@ -162,8 +160,8 @@ describe('policy coverage (deny by default)', () => {
           "GET /venues/:venueId/setup": "permission(venue.update)",
           "GET /venues/:venueId/tables": "permission(table.read)",
           "GET /venues/:venueId/tables/:tableId": "permission(table.read)",
-          "GET /venues/:venueId/tables/:tableId/qr": "permission(qr.manage)",
-          "GET /venues/:venueId/tables/:tableId/qr/image": "permission(qr.manage)",
+          "GET /venues/:venueId/tables/:tableId/qr": "permission(qr.read)",
+          "GET /venues/:venueId/tables/:tableId/qr/image": "permission(qr.read)",
           "PATCH /platform/catalog/categories/:categoryId": "platform_admin limits[catalogWritePerUser/user]",
           "PATCH /platform/catalog/items/:itemId": "platform_admin limits[catalogWritePerUser/user]",
           "PATCH /platform/venues/:venueId/floor-plans/:planId": "platform_admin limits[floorPlanWritePerUser/user]",
@@ -221,6 +219,8 @@ describe('policy coverage (deny by default)', () => {
           "PUT /platform/catalog/images/:imageId/content": "platform_admin limits[catalogWritePerUser/user]",
           "PUT /platform/venues/:venueId/floor-plans/:planId/draft": "platform_admin limits[floorPlanWritePerUser/user]",
           "PUT /venues/:venueId/media/:mediaId/content": "permission(menu.write) limits[mediaWritePerUser/user]",
+          "PUT /venues/:venueId/ordering": "permission(venue.ordering) limits[staffWritePerUser/user]",
+          "PUT /venues/:venueId/products/:productId/price": "permission(menu.price) limits[menuWritePerUser/user]",
           "PUT /venues/:venueId/tables/:tableId/ordering": "permission(table.ordering) limits[staffWritePerUser/user]",
         }
       `);
@@ -358,7 +358,8 @@ describe('every non-public route requires a session', () => {
 describe('staff and guests are separate worlds', () => {
   /** A guest cookie for table 1 of venue A, minted the way a scan does. */
   async function guestAgent(): Promise<supertest.Agent> {
-    const created = await agents.OWNER.post(`${API}/venues/${a.venueId}/tables`)
+    const created = await platformAdmin
+      .post(`${API}/venues/${a.venueId}/tables`)
       .set(browser)
       .send({ number: `G${String(Date.now() % 100_000)}` });
     expect(created.status).toBe(201);
@@ -420,15 +421,23 @@ describe('tenant isolation on every venue route', () => {
     }
   });
 
-  it('setting a venue up, a platform administrator gets exactly what its owner gets (A-188)', async () => {
+  it('setting a venue up, a platform administrator gets what its owner gets, and the setup the owner may not do (A-188, A-213)', async () => {
     const open = venueRoutes().filter(
       (route) => route.policy?.kind === 'permission' && platformMayUse(route.policy.permission),
     );
     expect(open.length).toBeGreaterThan(30);
     for (const route of open) {
+      if (route.policy?.kind !== 'permission') continue;
       const owner = await send(agents.OWNER, route, a.venueId);
       const platform = await send(platformAdmin, route, a.venueId);
-      expect(platform.status, label(route)).toBe(owner.status);
+      if (hasPermission('OWNER', route.policy.permission)) {
+        expect(platform.status, label(route)).toBe(owner.status);
+      } else {
+        // Menu, tables, QR, staff, settings: the platform's alone since A-213.
+        expect(owner.status, label(route)).toBe(403);
+        // Allowed (a 404 here is the random id of the thing, not the venue).
+        expect(platform.status, label(route)).not.toBe(403);
+      }
     }
   });
 
@@ -443,6 +452,7 @@ describe('tenant isolation on every venue route', () => {
       'member.change_role',
       'table.read',
       'table.write',
+      'qr.read',
       'qr.manage',
       'menu.read',
       'menu.write',
@@ -492,7 +502,7 @@ describe('tenant isolation on every venue route', () => {
       `SELECT count(*) AS n FROM venue_members WHERE venue_id = $1 AND status = 'ACTIVE' AND deleted_at IS NULL`,
       [b.venueId],
     );
-    expect(members.rows[0]?.n).toBe('4');
+    expect(members.rows[0]?.n).toBe('3');
     expect(
       (await t.db.owner.query(`SELECT 1 FROM venue_invitations WHERE venue_id = $1`, [b.venueId]))
         .rowCount,
@@ -515,9 +525,9 @@ describe('the permission matrix is enforced on every venue route', () => {
     }
   });
 
-  it('the generated cases really include both outcomes for the lower roles', () => {
+  it('the generated cases really include both outcomes for each role (A-213: the owner too)', () => {
     const permissionRoutes = routes.filter((route) => route.policy?.kind === 'permission');
-    for (const role of ['WAITER', 'KITCHEN'] as const) {
+    for (const role of ['OWNER', 'WAITER'] as const) {
       const allowed = permissionRoutes.filter(
         (route) =>
           route.policy?.kind === 'permission' && hasPermission(role, route.policy.permission),
@@ -532,13 +542,7 @@ describe('platform routes', () => {
   it('non-administrators get 403, whatever their venue role', async () => {
     const platformRoutes = routes.filter((route) => route.policy?.kind === 'platform_admin');
     for (const route of platformRoutes) {
-      for (const agent of [
-        agents.OWNER,
-        agents.MANAGER,
-        agents.WAITER,
-        agents.KITCHEN,
-        noMemberships,
-      ]) {
+      for (const agent of [agents.OWNER, agents.WAITER, noMemberships]) {
         const response = await send(agent, route, a.venueId);
         expect(response.status, label(route)).toBe(403);
       }

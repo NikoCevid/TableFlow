@@ -19,9 +19,9 @@ kao prije TableFlowa i ništa ne morate naknadno upisivati.
 
 ## Što napraviti (2 minute)
 
-1. **Zaustavite naručivanje preko QR koda** (vlasnik ili manager):
-   admin → **Pregled** → **"Zaustavi naručivanje preko QR koda"** → **"Da,
-   zaustavi"**. Gosti tada na mobitelu vide da naruče kod konobara, a na
+1. **Zaustavite naručivanje preko QR koda** (vlasnik ili konobar):
+   na ploči **"Zaustavi naručivanje"** → potvrda (vlasnik može i u admin →
+   **Pregled**). Gosti tada na mobitelu vide da naruče kod konobara, a na
    ploči piše da je naručivanje zaustavljeno.
    Ako se admin ne može otvoriti, preskočite ovaj korak.
 2. **Postavite karticu "Naručite kod konobara"** na šank ili na stolove
@@ -37,7 +37,7 @@ kao prije TableFlowa i ništa ne morate naknadno upisivati.
 1. Otvorite ploču i pogledajte narudžbe koje čekaju ili su u pripremi.
    Narudžbe koje ste u međuvremenu poslužili na stari način **otkažite**
    (razlog npr. "posluženo tijekom smetnje"; otkazivanje narudžbe koja je
-   već u pripremi ili spremna smije samo vlasnik ili manager).
+   već u pripremi ili spremna smije samo vlasnik).
 2. Ponovno uključite naručivanje: admin → **Pregled** → **"Ponovno uključi
    naručivanje"** → **"Da, uključi"**. Stolovi koje ste pauzirali
    pojedinačno ostaju pauzirani dok ih ne uključite na stranici Stolovi.

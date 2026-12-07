@@ -30,6 +30,7 @@ import { reencryptMfaSecrets } from '../src/ops/mfa-reencrypt.ts';
 import { prismaEngineUrl } from '../src/ops/prisma-url.ts';
 import { UserPrivacyError, exportUser, pseudonymiseUser } from '../src/ops/user-privacy.ts';
 import { restoreDrill } from '../src/ops/restore-drill.ts';
+import { convertRetiredRoles, describeRetiredRoles } from '../src/ops/retired-roles.ts';
 
 /**
  * Operations tool of a deployment (the `ops` image; phase 12). Always runs as
@@ -113,7 +114,12 @@ function blocking(report: InspectionReport): boolean {
   return report.findings.some((finding) => finding.check !== 'integrity');
 }
 
-async function migrate(url: string): Promise<number> {
+async function migrate(url: string, appEnv: AppEnv): Promise<number> {
+  // A-213: retired roles become WAITER in development and test only; elsewhere
+  // the migration refuses and says why.
+  const retired = await withOwner(url, (client) => convertRetiredRoles(client, appEnv));
+  const line = describeRetiredRoles(retired, appEnv);
+  if (line !== null) print(line);
   await prismaMigrateDeploy(url);
   const report = await withOwner(url, (client) => inspectDatabase(client));
   print({ ...report, snapshot: undefined });
@@ -320,7 +326,7 @@ async function main(): Promise<number> {
   }
   switch (command as Command) {
     case 'migrate':
-      return migrate(env.databaseMigrationUrl);
+      return migrate(env.databaseMigrationUrl, env.appEnv);
     case 'verify':
       return verify(env.databaseMigrationUrl, args);
     case 'restore-drill':

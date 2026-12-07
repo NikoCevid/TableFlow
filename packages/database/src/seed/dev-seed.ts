@@ -31,13 +31,11 @@ export const SEED_IDS = {
   venue: id(1, 1),
   users: {
     owner: id(2, 1),
-    manager: id(2, 2),
     waiter: id(2, 3),
     platformAdmin: id(2, 9),
   },
   members: {
     owner: id(3, 1),
-    manager: id(3, 2),
     waiter: id(3, 3),
   },
   table: (number: number) => id(4, number),
@@ -50,7 +48,6 @@ export const SEED_IDS = {
 
 export const SEED_EMAILS = {
   owner: 'owner@kafic-demo.test',
-  manager: 'manager@kafic-demo.test',
   waiter: 'waiter@kafic-demo.test',
   platformAdmin: 'admin@tableflow.test',
 } as const;
@@ -209,12 +206,6 @@ export async function seedDevelopmentData(
         isPlatformAdmin: false,
       },
       {
-        id: SEED_IDS.users.manager,
-        email: SEED_EMAILS.manager,
-        name: 'Voditelj Demo',
-        isPlatformAdmin: false,
-      },
-      {
         id: SEED_IDS.users.waiter,
         email: SEED_EMAILS.waiter,
         name: 'Konobar Demo',
@@ -240,7 +231,6 @@ export async function seedDevelopmentData(
 
     const members = [
       { id: SEED_IDS.members.owner, userId: SEED_IDS.users.owner, role: 'OWNER' },
-      { id: SEED_IDS.members.manager, userId: SEED_IDS.users.manager, role: 'MANAGER' },
       { id: SEED_IDS.members.waiter, userId: SEED_IDS.users.waiter, role: 'WAITER' },
     ] as const;
     for (const member of members) {

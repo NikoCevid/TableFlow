@@ -67,9 +67,13 @@ export const createTablesBatchSchema = z.discriminatedUnion('kind', [
     }),
 ]);
 
-/** PATCH /venues/:venueId/tables/:tableId. Any subset, at least one field. Needs If-Match. */
+/**
+ * PATCH /venues/:venueId/tables/:tableId. Any subset, at least one field. Needs
+ * If-Match. Not the pause (A-213): that is the evening's switch, PUT .../ordering.
+ */
+const { orderingEnabled: _pause, ...settableFields } = tableFields;
 export const updateTableSchema = z
-  .object(tableFields)
+  .object(settableFields)
   .partial()
   .strict()
   .refine(

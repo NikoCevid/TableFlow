@@ -17,10 +17,11 @@ export function randomTokenHash(): string {
 export interface VenueFixture {
   readonly venueId: string;
   readonly ownerUserId: string;
-  readonly managerUserId: string;
+  /** A second waiter (A-213: MANAGER is gone; was the manager). */
+  readonly secondWaiterUserId: string;
   readonly waiterUserId: string;
   readonly ownerMemberId: string;
-  readonly managerMemberId: string;
+  readonly secondWaiterMemberId: string;
   readonly waiterMemberId: string;
   readonly tableId: string;
   readonly secondTableId: string;
@@ -85,10 +86,10 @@ export async function createVenueFixture(db: Queryable, label: string): Promise<
   const f: VenueFixture = {
     venueId: uuidv7(),
     ownerUserId: uuidv7(),
-    managerUserId: uuidv7(),
+    secondWaiterUserId: uuidv7(),
     waiterUserId: uuidv7(),
     ownerMemberId: uuidv7(),
-    managerMemberId: uuidv7(),
+    secondWaiterMemberId: uuidv7(),
     waiterMemberId: uuidv7(),
     tableId: uuidv7(),
     secondTableId: uuidv7(),
@@ -113,25 +114,25 @@ export async function createVenueFixture(db: Queryable, label: string): Promise<
 
   await db.query(
     `INSERT INTO users (id, email, name) VALUES
-       ($1, $4, 'Owner'), ($2, $5, 'Manager'), ($3, $6, 'Waiter')`,
+       ($1, $4, 'Owner'), ($2, $5, 'Second Waiter'), ($3, $6, 'Waiter')`,
     [
       f.ownerUserId,
-      f.managerUserId,
+      f.secondWaiterUserId,
       f.waiterUserId,
       `owner-${slug}@example.test`,
-      `manager-${slug}@example.test`,
+      `waiter2-${slug}@example.test`,
       `waiter-${slug}@example.test`,
     ],
   );
   await db.query(
     `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES
-       ($1, $7, $4, 'OWNER'), ($2, $7, $5, 'MANAGER'), ($3, $7, $6, 'WAITER')`,
+       ($1, $7, $4, 'OWNER'), ($2, $7, $5, 'WAITER'), ($3, $7, $6, 'WAITER')`,
     [
       f.ownerMemberId,
-      f.managerMemberId,
+      f.secondWaiterMemberId,
       f.waiterMemberId,
       f.ownerUserId,
-      f.managerUserId,
+      f.secondWaiterUserId,
       f.waiterUserId,
       f.venueId,
     ],

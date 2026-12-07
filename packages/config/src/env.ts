@@ -747,7 +747,6 @@ const workerSchema = z
     WORKER_RELAY_INTERVAL_MS: integer(50, 10_000, 250),
     WORKER_RELAY_BATCH: integer(1, 1000, 200),
     WORKER_RELAY_PER_VENUE: integer(1, 1000, 50),
-    WORKER_ESCALATION_INTERVAL_SECONDS: integer(1, 60, 5),
     WORKER_CLEANUP_INTERVAL_MINUTES: integer(1, 1440, 60),
     WORKER_ANALYTICS_INTERVAL_SECONDS: integer(10, 3600, 60),
     WORKER_OUTBOX_ALERT_SECONDS: integer(5, 3600, 30),
@@ -790,7 +789,6 @@ export interface WorkerEnv {
   readonly relayIntervalMs: number;
   readonly relayBatch: number;
   readonly relayPerVenue: number;
-  readonly escalationIntervalSeconds: number;
   readonly cleanupIntervalMinutes: number;
   /** How often changed business days are aggregated (analytics freshness). */
   readonly analyticsIntervalSeconds: number;
@@ -833,7 +831,6 @@ export function loadWorkerEnv(
     relayIntervalMs: env.WORKER_RELAY_INTERVAL_MS,
     relayBatch: env.WORKER_RELAY_BATCH,
     relayPerVenue: env.WORKER_RELAY_PER_VENUE,
-    escalationIntervalSeconds: env.WORKER_ESCALATION_INTERVAL_SECONDS,
     cleanupIntervalMinutes: env.WORKER_CLEANUP_INTERVAL_MINUTES,
     analyticsIntervalSeconds: env.WORKER_ANALYTICS_INTERVAL_SECONDS,
     outboxAlertSeconds: env.WORKER_OUTBOX_ALERT_SECONDS,

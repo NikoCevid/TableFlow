@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALARM_SOUND, ARRIVAL_SOUND, type AudioOutput, play } from './alarm-sound.ts';
+import { type AudioOutput, ORDER_SOUND, play } from './alarm-sound.ts';
 
 /** A fake output that records what would be played. */
 function output(state: AudioContextState) {
@@ -42,34 +42,27 @@ function output(state: AudioContextState) {
   return { fake: fake as unknown as AudioOutput, played };
 }
 
-describe('the board sounds (A-212)', () => {
-  it('play only while the sound is on (the context runs)', () => {
+describe('the board sound (A-212, A-213)', () => {
+  it('plays only while the sound is on (the context runs)', () => {
     for (const state of ['suspended', 'closed'] as const) {
       const { fake, played } = output(state);
-      play(fake, ARRIVAL_SOUND);
-      play(fake, ALARM_SOUND);
+      play(fake, ORDER_SOUND);
       expect(played).toEqual([]);
     }
-    play(null, ARRIVAL_SOUND);
+    play(null, ORDER_SOUND);
   });
 
-  it('a new order and an order waiting too long sound clearly different', () => {
-    const arrival = output('running');
-    play(arrival.fake, ARRIVAL_SOUND);
-    const alarm = output('running');
-    play(alarm.fake, ALARM_SOUND);
-    expect(arrival.played.map((tone) => tone.wave)).toEqual(['sine', 'sine']);
-    expect(alarm.played.map((tone) => tone.wave)).toEqual(['square', 'square', 'square']);
-    // Different notes, rhythm and loudness, not only a different waveform.
-    const notes = (sound: typeof ALARM_SOUND) => sound.tones.map((tone) => tone.frequency);
-    expect(notes(ARRIVAL_SOUND)).not.toEqual(notes(ALARM_SOUND));
-    expect(notes(ARRIVAL_SOUND).some((note) => notes(ALARM_SOUND).includes(note))).toBe(false);
-    expect(ARRIVAL_SOUND.tones).toHaveLength(2);
-    expect(ARRIVAL_SOUND.peak).toBeLessThan(ALARM_SOUND.peak);
+  it('is loud: near full gain, louder than the soft chime of A-212 (0.3)', () => {
+    const { fake, played } = output('running');
+    play(fake, ORDER_SOUND);
+    expect(played.map((tone) => tone.wave)).toEqual(['triangle', 'triangle', 'triangle']);
+    expect(played.map((tone) => tone.frequency)).toEqual([1047, 1319, 1568]);
+    for (const tone of played) expect(tone.peak).toBeGreaterThanOrEqual(0.8);
+    expect(ORDER_SOUND.peak).toBeLessThanOrEqual(1);
   });
 
-  it('the chime is short (under half a second): it never masks the alarm', () => {
-    const end = Math.max(...ARRIVAL_SOUND.tones.map((tone) => tone.offset + tone.duration));
-    expect(end).toBeLessThanOrEqual(0.5);
+  it('is short (under a second): one ring per ticket, never a drone', () => {
+    const end = Math.max(...ORDER_SOUND.tones.map((tone) => tone.offset + tone.duration));
+    expect(end).toBeLessThanOrEqual(1);
   });
 });

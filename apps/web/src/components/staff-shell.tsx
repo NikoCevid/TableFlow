@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 import type { Me } from '../lib/api.ts';
-import { ROUTES, homeFor } from '../lib/navigation.ts';
+import { ROUTES, homeFor, showsVenuesLink } from '../lib/navigation.ts';
 import { type StaffSession, signOut, useStaffSession } from '../lib/use-staff-session.ts';
 import { useErrorText } from './error-text.tsx';
 
@@ -114,9 +114,11 @@ export function StaffAccount({ me }: { readonly me: Me }) {
         {initials}
       </span>
       <span className="staff-account__name">{me.user.name}</span>
-      <Link className="tf-button tf-button--ghost" href={homeFor(me)}>
-        {t('nav.venues')}
-      </Link>
+      {showsVenuesLink(me) ? (
+        <Link className="tf-button tf-button--ghost" href={homeFor(me)}>
+          {t('nav.venues')}
+        </Link>
+      ) : null}
       <Button
         variant="secondary"
         busy={leaving}

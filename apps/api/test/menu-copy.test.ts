@@ -31,12 +31,11 @@ beforeAll(async () => {
   adminId = user.id;
   admin = await signIn(t, user.email);
   source = await createVenue(t, 'Izvor');
-  // The source's first product gets a picture.
-  const owner = await signIn(t, source.owner.email);
-  const image = await uploadImage(owner, source.venueId);
+  // The source's first product gets a picture (the platform sets menus up, A-213).
+  const image = await uploadImage(admin, source.venueId);
   imageId = image.id;
-  const product = await owner.get(`${API}/venues/${source.venueId}/products/${source.productId}`);
-  const pictured = await owner
+  const product = await admin.get(`${API}/venues/${source.venueId}/products/${source.productId}`);
+  const pictured = await admin
     .patch(`${API}/venues/${source.venueId}/products/${source.productId}`)
     .set(browser)
     .set('If-Match', `"${String(product.body.version as number)}"`)

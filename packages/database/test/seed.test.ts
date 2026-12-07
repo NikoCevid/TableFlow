@@ -90,9 +90,9 @@ describe('development seed', () => {
     const result = await seedDevelopmentData(prisma, 'test');
     expect(result.venueId).toBe(SEED_IDS.venue);
     expect(await rowCounts()).toEqual({
-      users: 4,
+      users: 3,
       venues: 1,
-      venue_members: 3,
+      venue_members: 2,
       venue_invitations: 0,
       tables: 8,
       qr_codes: 8,
@@ -112,7 +112,7 @@ describe('development seed', () => {
       order_number_counters: 0,
       outbox_events: 0,
       audit_logs: 0,
-      user_credentials: 4,
+      user_credentials: 3,
       user_sessions: 0,
       mfa_factors: 0,
       mfa_recovery_codes: 0,
@@ -148,12 +148,11 @@ describe('development seed', () => {
     expect(group.rows.map((row) => row.hr)).toEqual(['Mlijeko']);
   });
 
-  it('roles: owner, manager, waiter are members; the platform admin is not a member anywhere', async () => {
+  it('roles: owner and waiter are members (A-213: no manager); the platform admin is not a member anywhere', async () => {
     const members = await db.owner.query<{ email: string; role: string }>(
       `SELECT u.email, m.role FROM venue_members m JOIN users u ON u.id = m.user_id ORDER BY u.email`,
     );
     expect(members.rows).toEqual([
-      { email: SEED_EMAILS.manager, role: 'MANAGER' },
       { email: SEED_EMAILS.owner, role: 'OWNER' },
       { email: SEED_EMAILS.waiter, role: 'WAITER' },
     ]);
@@ -201,7 +200,7 @@ describe('development seed', () => {
     );
     expect(credential.rows[0]).toMatchObject({ failed_attempts: 0, locked_until: null });
     expect(await verify(credential.rows[0]?.password_hash ?? '', SEED_DEV_PASSWORD)).toBe(true);
-    expect((await rowCounts()).user_credentials).toBe(4);
+    expect((await rowCounts()).user_credentials).toBe(3);
   });
 
   it('is idempotent: a second run changes no row count and no identity', async () => {

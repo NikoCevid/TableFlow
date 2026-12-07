@@ -31,6 +31,7 @@ import {
   integerOrNull,
   textOrNull,
 } from '../../../../../../lib/admin/form.ts';
+import { can } from '../../../../../../lib/admin/permissions.ts';
 import { qrIfMatch, qrImageUrl } from '../../../../../../lib/admin/urls.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
 import { formText } from '../../../../../../lib/form.ts';
@@ -47,7 +48,13 @@ export default function TablesPage() {
   const t = useTranslations();
   const tt = useTranslations('admin.tables');
   const errorText = useErrorText();
-  const { venueId, routes } = useAdmin();
+  const { venueId, routes, access } = useAdmin();
+  // A-213: tables and QR codes are set up by the platform. The owner sees them,
+  // shows and prints a code, and pauses ordering on a table (as a waiter can).
+  const mayWrite = can(access, 'table.write');
+  const mayManageQr = can(access, 'qr.manage');
+  const mayPause = can(access, 'table.ordering');
+  const mayReadQr = mayManageQr || can(access, 'qr.read');
   const { state, reload, reloaded } = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}/tables', { params: { path: { venueId } } })),
     [venueId],
@@ -140,37 +147,62 @@ export default function TablesPage() {
     setBusyId(null);
   };
 
+  // Pausing has its own narrow route (A-212 B): the owner and the waiter.
+  const setOrdering = async (table: TableView, orderingEnabled: boolean) => {
+    setNotice(null);
+    setBusyId(table.id);
+    try {
+      await call(
+        api().PUT('/api/v1/venues/{venueId}/tables/{tableId}/ordering', {
+          params: { ...path(table.id), header: { 'If-Match': ifMatch(table.version) } },
+          body: { orderingEnabled },
+        }),
+      );
+    } catch (error) {
+      const conflict = error instanceof ApiError && error.code === 'VERSION_CONFLICT';
+      setNotice({ ok: false, text: conflict ? t('common.conflict') : errorText(error) });
+    }
+    await reloaded();
+    setBusyId(null);
+  };
+
   return (
     <section>
       <div className="admin-section__head">
         <h2 className="admin-title">{tt('title')}</h2>
         <div className="row-actions">
-          <Link className="tf-button tf-button--secondary" href={routes.printQr(venueId)}>
-            {tt('print')}
-          </Link>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setRangeOpen(true);
-            }}
-          >
-            {tt('addMany')}
-          </Button>
-          <Button
-            variant="secondary"
-            busy={addingNext}
-            title={tt('addAnotherHint')}
-            onClick={() => void addNext()}
-          >
-            {tt('addAnother')}
-          </Button>
-          <Button
-            onClick={() => {
-              setEditing('new');
-            }}
-          >
-            {tt('add')}
-          </Button>
+          {mayReadQr ? (
+            <Link className="tf-button tf-button--secondary" href={routes.printQr(venueId)}>
+              {tt('print')}
+            </Link>
+          ) : null}
+          {mayWrite ? (
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setRangeOpen(true);
+                }}
+              >
+                {tt('addMany')}
+              </Button>
+              <Button
+                variant="secondary"
+                busy={addingNext}
+                title={tt('addAnotherHint')}
+                onClick={() => void addNext()}
+              >
+                {tt('addAnother')}
+              </Button>
+              <Button
+                onClick={() => {
+                  setEditing('new');
+                }}
+              >
+                {tt('add')}
+              </Button>
+            </>
+          ) : null}
         </div>
       </div>
       {notice === null ? null : (
@@ -236,21 +268,25 @@ export default function TablesPage() {
                 <td>
                   <fieldset className="row-actions" disabled={busyId === table.id}>
                     <legend className="tf-visually-hidden">{table.number}</legend>
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setEditing(table);
-                      }}
-                    >
-                      {t('common.edit')}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => void patch(table, { orderingEnabled: !table.orderingEnabled })}
-                    >
-                      {table.orderingEnabled ? tt('pause') : tt('resume')}
-                    </Button>
-                    {table.active ? (
+                    {mayWrite ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setEditing(table);
+                        }}
+                      >
+                        {t('common.edit')}
+                      </Button>
+                    ) : null}
+                    {mayPause ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() => void setOrdering(table, !table.orderingEnabled)}
+                      >
+                        {table.orderingEnabled ? tt('pause') : tt('resume')}
+                      </Button>
+                    ) : null}
+                    {!mayWrite ? null : table.active ? (
                       <Button
                         variant="secondary"
                         onClick={() => {
@@ -267,23 +303,27 @@ export default function TablesPage() {
                         {tt('activate')}
                       </Button>
                     )}
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setIssued(null);
-                        setQrOf(table);
-                      }}
-                    >
-                      {tt('qr')}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        setPending({ kind: 'delete', table });
-                      }}
-                    >
-                      {t('common.delete')}
-                    </Button>
+                    {mayReadQr ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setIssued(null);
+                          setQrOf(table);
+                        }}
+                      >
+                        {tt('qr')}
+                      </Button>
+                    ) : null}
+                    {mayWrite ? (
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setPending({ kind: 'delete', table });
+                        }}
+                      >
+                        {t('common.delete')}
+                      </Button>
+                    ) : null}
                   </fieldset>
                 </td>
               </tr>
@@ -317,6 +357,7 @@ export default function TablesPage() {
       />
       <QrDialog
         table={qrOf}
+        mayManage={mayManageQr}
         onClose={() => {
           setQrOf(null);
         }}
@@ -630,11 +671,14 @@ function TableDialog({
 
 function QrDialog({
   table,
+  mayManage,
   onClose,
   onRotate,
   onRevoke,
 }: {
   readonly table: TableView | null;
+  /** Replace or revoke the code: the platform's (A-213); the owner only shows and prints it. */
+  readonly mayManage: boolean;
   readonly onClose: () => void;
   readonly onRotate: (table: TableView, qr: TableQr) => void;
   readonly onRevoke: (table: TableView, qr: TableQr) => void;
@@ -708,7 +752,7 @@ function QrDialog({
                   </a>
                 </>
               )}
-              <div className="row-actions">
+              <div className="row-actions" hidden={!mayManage}>
                 <Button
                   onClick={() => {
                     onRotate(table, qr);

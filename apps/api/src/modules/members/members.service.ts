@@ -74,9 +74,9 @@ interface TargetMember {
  *
  * Rules (all enforced here, on the server):
  *  - nobody changes their own role or status, or removes themselves;
- *  - an actor may only manage roles `canManageRole` allows: OWNER everyone,
- *    MANAGER only WAITER and KITCHEN (no privilege escalation);
- *  - changing a role needs `member.change_role` (OWNER);
+ *  - an actor may only manage roles `canManageRole` allows (no privilege
+ *    escalation); since A-213 only the platform holds `member.invite`,
+ *    `member.disable` and `member.change_role`, so staff is the platform's;
  *  - the last active OWNER can never be removed, demoted or disabled;
  *  - an invitation is only as good as its issuer's authority: when a member is
  *    removed, disabled or demoted, the pending invitations they could no longer

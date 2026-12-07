@@ -1234,7 +1234,7 @@ describe('compare-and-swap on orders.version', () => {
     expect(
       await rejected(
         `UPDATE orders SET acknowledged_by_user_id = $2, version = version + 1 WHERE id = $1`,
-        [orderId, a.managerUserId],
+        [orderId, a.secondWaiterUserId],
       ),
     ).toBe(E.IMMUTABLE_COLUMN);
     expect(

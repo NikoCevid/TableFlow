@@ -200,11 +200,16 @@ describe('venue schemas', () => {
     guestSessionTtlMinutes: 180,
     guestSessionIdleMinutes: 30,
     unacknowledgedAlertSeconds: 60,
-    orderingEnabled: true,
   };
 
   it('accepts valid settings and normalises the email', () => {
     expect(venueSettingsSchema.parse(settings).contactEmail).toBe('info@kafic.example');
+  });
+
+  it("does not pause the venue's ordering: that has its own route (A-213)", () => {
+    expect(venueSettingsSchema.safeParse({ ...settings, orderingEnabled: false }).success).toBe(
+      false,
+    );
   });
 
   it.each([

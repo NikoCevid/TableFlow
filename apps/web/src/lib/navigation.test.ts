@@ -1,6 +1,15 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { ROUTES, homeFor, routeForStep, safeNextPath, stepFor, withNext } from './navigation.ts';
+import {
+  ROUTES,
+  homeFor,
+  routeForStep,
+  safeNextPath,
+  showsBoardLink,
+  showsVenuesLink,
+  stepFor,
+  withNext,
+} from './navigation.ts';
 
 describe('safeNextPath', () => {
   it.each([
@@ -84,5 +93,25 @@ describe('the home of a signed-in user (A-212)', () => {
     expect(routeForStep('ready', '/platform/catalog', homeFor(admin))).toBe('/platform/catalog');
     expect(routeForStep('ready', '//evil', homeFor(admin))).toBe(ROUTES.platform);
     expect(routeForStep('mfa-verify', null, homeFor(admin))).toBe(ROUTES.mfaVerify);
+  });
+});
+
+describe('the header (A-213)', () => {
+  const me = (isPlatformAdmin: boolean, memberships: number) => ({
+    user: { isPlatformAdmin },
+    memberships: Array.from({ length: memberships }, () => ({})),
+  });
+
+  it('"Lokali" only for a member of more than one venue (or the platform: its console)', () => {
+    expect(showsVenuesLink(me(false, 1))).toBe(false);
+    expect(showsVenuesLink(me(false, 0))).toBe(false);
+    expect(showsVenuesLink(me(false, 2))).toBe(true);
+    expect(showsVenuesLink(me(true, 0))).toBe(true);
+  });
+
+  it("the waiter's board from the administration only for a WAITER of that venue", () => {
+    expect(showsBoardLink('WAITER')).toBe(true);
+    expect(showsBoardLink('OWNER')).toBe(false);
+    expect(showsBoardLink(null)).toBe(false);
   });
 });

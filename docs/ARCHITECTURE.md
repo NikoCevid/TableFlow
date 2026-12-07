@@ -15,8 +15,8 @@ apps/
               Socket.IO gateway (realtime)                   EXISTS
   web/        Next.js: staff sign-in, waiter board           EXISTS
               guest UI (phase 7), admin UI (phase 8)
-  worker/     outbox relay, BullMQ jobs (escalation,        EXISTS
-              retention, reconciler)
+  worker/     outbox relay, BullMQ jobs (retention,         EXISTS
+              reconciler, analytics)
 packages/
   types/      error codes, domain enums, realtime event shape      EXISTS
   shared/     money, order state machine, RBAC, OIB, uuidv7,       EXISTS
@@ -171,8 +171,8 @@ changes never alter an existing order.
 ```
 PENDING        -> CONFIRMED | CANCELLED
 CONFIRMED      -> IN_PREPARATION | CANCELLED
-IN_PREPARATION -> READY | CANCELLED      (CANCELLED: MANAGER+, reason mandatory)
-READY          -> DELIVERED | CANCELLED  (CANCELLED: MANAGER+, reason mandatory)
+IN_PREPARATION -> READY | CANCELLED      (CANCELLED: OWNER, reason mandatory)
+READY          -> DELIVERED | CANCELLED  (CANCELLED: OWNER, reason mandatory)
 DELIVERED, CANCELLED are terminal
 ```
 
@@ -232,7 +232,7 @@ API transaction ──> outbox_events (seq per venue) ──> worker relay ─�
 
 `apps/worker` is a separate process with its own environment
 (`WORKER_DATABASE_URL`, worker role): the relay loop, BullMQ job schedulers
-(escalation, retention, reconciler, analytics) with retries and a dead-letter set, a
+(retention, reconciler, analytics; escalation removed in A-213) with retries and a dead-letter set, a
 health endpoint (`/health`, `/ready` on `WORKER_HEALTH_PORT`) and graceful
 shutdown. It can do nothing in the database except call the `worker_*`
 functions (A-106); every time is the database's (A-107).

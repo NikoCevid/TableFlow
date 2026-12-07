@@ -4,8 +4,11 @@
  * schema drift test).
  */
 
-/** Staff roles inside one venue. GUEST is a principal type, not an RBAC role. */
-export const ROLES = ['OWNER', 'MANAGER', 'WAITER', 'KITCHEN'] as const;
+/**
+ * Staff roles inside one venue (A-213: only these two; MANAGER and KITCHEN were
+ * removed). GUEST is a principal type, not an RBAC role.
+ */
+export const ROLES = ['OWNER', 'WAITER'] as const;
 export type Role = (typeof ROLES)[number];
 
 /** LOCKED: the published layout is fixed. UNLOCKED: a draft is being edited (A-183). */

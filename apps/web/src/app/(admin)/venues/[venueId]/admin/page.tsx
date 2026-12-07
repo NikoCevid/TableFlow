@@ -145,7 +145,8 @@ function Stat({
 /**
  * Stops (or resumes) QR ordering for the whole venue: the operational fallback
  * when nobody can watch the board (A-172). Always asks first; the server
- * decides whether the user may (venue.update).
+ * decides whether the user may (venue.ordering: the owner and the waiters,
+ * A-213; never the platform).
  */
 function OrderingSwitch() {
   const to = useTranslations('admin.overview');
@@ -176,7 +177,7 @@ function OrderingSwitch() {
     setError(null);
     try {
       await call(
-        api().PATCH('/api/v1/venues/{venueId}', {
+        api().PUT('/api/v1/venues/{venueId}/ordering', {
           params: { path: { venueId }, header: { 'If-Match': ifMatch(current.version) } },
           body: { orderingEnabled: !enabled },
         }),
@@ -197,7 +198,7 @@ function OrderingSwitch() {
           <strong>{to('pausedTitle')}</strong> {to('pausedBody')}
         </Alert>
       )}
-      {access.permissions.includes('venue.update') ? (
+      {access.permissions.includes('venue.ordering') ? (
         <div className="row-actions">
           <Button
             variant={enabled ? 'danger' : 'primary'}

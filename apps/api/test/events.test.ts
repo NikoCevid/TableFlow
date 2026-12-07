@@ -11,7 +11,6 @@ import {
   placeOrder,
   seatGuest,
   signIn,
-  escalateWhenDue,
 } from './support/harness.ts';
 
 let t: TestApp;
@@ -38,9 +37,8 @@ interface Scene {
 async function scene(): Promise<Scene> {
   counter += 1;
   const venue = await createVenue(t, `Events${String(counter)}`);
-  const owner = await signIn(t, venue.owner.email);
   const waiter = await signIn(t, venue.waiter.email);
-  const guest = await seatGuest(t, owner, venue.venueId);
+  const guest = await seatGuest(t, venue.venueId);
   return {
     venue,
     waiter,
@@ -142,25 +140,6 @@ describe('GET /venues/:venueId/events (catch-up)', () => {
     expect((await s.events('?after=2')).body).toMatchObject({ reset: false });
     expect((await s.events('?after=2')).body.events).toHaveLength(1);
   });
-
-  it('escalations appear as events and on the order', async () => {
-    const s = await scene();
-    await t.db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = $1', [
-      s.venue.venueId,
-    ]);
-    const id = await s.order();
-    expect(
-      (await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders/${id}`)).body,
-    ).toMatchObject({ escalatedAt: null });
-    await escalateWhenDue(t, id);
-    expect((await s.events('?after=1')).body.events).toEqual([
-      { type: 'order.escalated', id, version: 0, seq: 2 },
-    ]);
-    const order = await s.waiter.get(`${API}/venues/${s.venue.venueId}/orders/${id}`);
-    expect(order.body.escalatedAt).toEqual(expect.any(String));
-    // The order itself did not change.
-    expect(order.body.version).toBe(0);
-  }, 30_000);
 
   it('a hole in the middle of the history is a `reset` too, never a silent skip', async () => {
     const s = await scene();

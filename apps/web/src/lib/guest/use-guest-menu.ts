@@ -52,6 +52,12 @@ export function useGuestMenu(): { readonly state: MenuState; readonly refresh: (
   const connection = useGuestSocket({
     onEvent: (event) => {
       if (event.type === 'product.availability_changed') refresh();
+      // The venue stopped or resumed QR ordering (A-213): the session says which.
+      if (event.type === 'venue.ordering_changed') {
+        verify().catch(() => {
+          sessionEnded();
+        });
+      }
     },
     onConnected: refresh,
     onEnded: (code) => {

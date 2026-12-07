@@ -10,11 +10,22 @@ import { canTransition, requiresManagerApproval } from './order-state.ts';
  * permissions.test.ts holds an inline snapshot of the whole matrix; that
  * snapshot is the reviewed specification. Changing this file must show up as a
  * snapshot diff in code review.
+ *
+ * A-213: two roles, OWNER and WAITER. The owner sees everything of the venue
+ * and runs the evening (prices, sold out, pauses, notes on request); setting
+ * the venue up (menu, tables and QR codes, staff, settings) is the platform's
+ * alone (PLATFORM_SETUP_PERMISSIONS).
  */
 export const PERMISSIONS = [
   'venue.read',
+  /** The venue's settings, guest sessions included (A-213: the platform's only). */
   'venue.update',
   'venue.update_legal',
+  /**
+   * Only `venues.ordering_enabled`: stop or resume QR ordering for the whole
+   * venue (A-213). Owner and waiter; not the platform.
+   */
+  'venue.ordering',
   'member.read',
   'member.invite',
   'member.disable',
@@ -23,12 +34,16 @@ export const PERMISSIONS = [
   'table.write',
   /**
    * Only `tables.ordering_enabled`: pause or resume QR ordering on one table
-   * (A-212 B). Waiters too; not the kitchen, not the platform.
+   * (A-212 B). Owner and waiter; not the platform.
    */
   'table.ordering',
+  /** See a table's working code and download it to print (A-213): the owner too. */
+  'qr.read',
   'qr.manage',
   'menu.read',
   'menu.write',
+  /** Only a product's price, with If-Match and audited (A-213). The owner. */
+  'menu.price',
   /** Only `products.available`: sold out or back on offer, nothing else (A-184). */
   'menu.availability',
   'order.read',
@@ -42,39 +57,32 @@ export const PERMISSIONS = [
 
 export type Permission = (typeof PERMISSIONS)[number];
 
-const EVERYONE: readonly Permission[] = [
+/** Everyone who works the floor: the board, orders, sold out, pauses. */
+const FLOOR: readonly Permission[] = [
   'venue.read',
+  'venue.ordering',
   'table.read',
+  'table.ordering',
   'menu.read',
   'menu.availability',
   'order.read',
   'order.transition',
 ];
 
-/** Who serves the tables: pausing ordering on one is their call (A-212 B). */
-const FLOOR: readonly Permission[] = ['table.ordering'];
-
-const MANAGEMENT: readonly Permission[] = [
-  'venue.update',
+/** What the owner has beyond the floor: seeing everything, a price, notes on request. */
+const OWNER_ONLY: readonly Permission[] = [
   'member.read',
-  'member.invite',
-  'member.disable',
-  'table.write',
-  'qr.manage',
-  'menu.write',
+  'qr.read',
+  'menu.price',
   'order.cancel_started',
   'order.notes.redact',
   'audit.read',
   'analytics.read',
 ];
 
-const OWNER_ONLY: readonly Permission[] = ['venue.update_legal', 'member.change_role'];
-
 const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> = {
-  OWNER: new Set([...EVERYONE, ...FLOOR, ...MANAGEMENT, ...OWNER_ONLY]),
-  MANAGER: new Set([...EVERYONE, ...FLOOR, ...MANAGEMENT]),
-  WAITER: new Set([...EVERYONE, ...FLOOR]),
-  KITCHEN: new Set(EVERYONE),
+  OWNER: new Set([...FLOOR, ...OWNER_ONLY]),
+  WAITER: new Set(FLOOR),
 };
 
 export function isRole(value: unknown): value is Role {
@@ -96,10 +104,12 @@ export function permissionsFor(role: Role): readonly Permission[] {
 
 /**
  * What a platform administrator may do on a venue they are not a member of
- * (A-188): set it up. Its data, settings (legal ones too), staff, tables and QR
- * codes, the menu with its prices and images. NEVER orders, guests, guest
- * sessions, events, analytics or the audit log: those permissions are not here,
- * so every route that needs them stays a 404 for the platform.
+ * (A-188, A-213): set it up. Its data, settings (legal ones and the guest
+ * sessions' too), staff, tables and QR codes, the menu with its prices and
+ * images. NEVER orders, guests, guest sessions, events, analytics or the
+ * audit log: those permissions are not here, so every route that needs them
+ * stays a 404 for the platform. Nor the evening's switches (pausing a table or
+ * the venue): those are the venue's own.
  */
 export const PLATFORM_SETUP_PERMISSIONS: readonly Permission[] = [
   'venue.read',
@@ -111,6 +121,7 @@ export const PLATFORM_SETUP_PERMISSIONS: readonly Permission[] = [
   'member.change_role',
   'table.read',
   'table.write',
+  'qr.read',
   'qr.manage',
   'menu.read',
   'menu.write',
@@ -134,38 +145,30 @@ export function roleRequiresMfa(role: Role): boolean {
 
 /**
  * May `actor` invite, disable, remove or re-role a member whose role is (or
- * would become) `target`? Prevents privilege escalation:
- *   OWNER   manages every role;
- *   MANAGER manages WAITER and KITCHEN only;
- *   WAITER and KITCHEN manage nobody.
+ * would become) `target`? Prevents privilege escalation. Since A-213 nobody in
+ * a venue holds `member.invite` or `member.change_role` (the platform manages
+ * staff), so this is a second line only:
+ *   OWNER  manages every role;
+ *   WAITER manages nobody.
  *
- * This is the role-level rule only. The caller must additionally hold the
- * matching permission, must not act on themselves, and must not remove the
- * last OWNER; those checks live in the members service.
+ * The caller must additionally hold the matching permission, must not act on
+ * themselves, and must not remove the last OWNER; those checks live in the
+ * members service.
  */
-export function canManageRole(actor: Role, target: Role): boolean {
-  if (actor === 'OWNER') return true;
-  if (actor === 'MANAGER') return target === 'WAITER' || target === 'KITCHEN';
-  return false;
+export function canManageRole(actor: Role, _target: Role): boolean {
+  return actor === 'OWNER';
 }
 
 /**
  * May a staff member with `role` move an order from `from` to `to`?
- *   KITCHEN: only CONFIRMED -> IN_PREPARATION and IN_PREPARATION -> READY;
- *   WAITER:  every valid transition except cancelling a started order;
- *   MANAGER, OWNER: every valid transition.
+ *   WAITER: every valid transition except cancelling a started order;
+ *   OWNER:  every valid transition.
  * Always false for transitions the state machine does not allow.
  */
 export function canRoleTransition(role: Role, from: OrderStatus, to: OrderStatus): boolean {
   if (!canTransition(from, to)) return false;
   if (!hasPermission(role, 'order.transition')) return false;
   if (requiresManagerApproval(from, to)) return hasPermission(role, 'order.cancel_started');
-  if (role === 'KITCHEN') {
-    return (
-      (from === 'CONFIRMED' && to === 'IN_PREPARATION') ||
-      (from === 'IN_PREPARATION' && to === 'READY')
-    );
-  }
   return true;
 }
 

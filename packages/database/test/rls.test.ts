@@ -429,7 +429,7 @@ describe('a venue context sees exactly its own venue', () => {
     await inContext(db.app, { venueId: a.venueId }, async (client) => {
       const users = await client.query<{ id: string }>(`SELECT id FROM users ORDER BY id`);
       expect(users.rows.map((row) => row.id)).toEqual(
-        [a.ownerUserId, a.managerUserId, a.waiterUserId].sort(),
+        [a.ownerUserId, a.secondWaiterUserId, a.waiterUserId].sort(),
       );
     });
   });
@@ -904,7 +904,6 @@ describe('least privilege of the runtime role', () => {
       { name: 'worker_cleanup_guest_sessions', ...W },
       { name: 'worker_cleanup_idempotency_keys', ...W },
       { name: 'worker_cleanup_outbox', ...W },
-      { name: 'worker_escalate_unacknowledged_orders', ...W },
       // Phase 13 (A-173): counts for the metrics endpoint, no row data.
       { name: 'worker_operational_stats', ...W },
       { name: 'worker_outbox_backlog', ...W },
@@ -1206,7 +1205,7 @@ describe('SECURITY DEFINER lookups work without a context and open nothing', () 
     const invitationId = uuidv7();
     await db.owner.query(
       `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-       VALUES ($1, $2, 'resolve@example.test', 'MANAGER', $3, $4, now() + interval '7 days')`,
+       VALUES ($1, $2, 'resolve@example.test', 'WAITER', $3, $4, now() + interval '7 days')`,
       [invitationId, a.venueId, tokenHash, a.ownerUserId],
     );
     const result = await db.app.query(`SELECT * FROM resolve_invitation($1)`, [tokenHash]);
@@ -1217,7 +1216,7 @@ describe('SECURITY DEFINER lookups work without a context and open nothing', () 
       venue_name: 'Venue A',
       venue_status: 'ACTIVE',
       email: 'resolve@example.test',
-      role: 'MANAGER',
+      role: 'WAITER',
       accepted_at: null,
       revoked_at: null,
     });
@@ -1578,7 +1577,7 @@ describe("the platform's catalogue (A-194): a platform administrator's only", ()
       ),
     );
 
-  it('tf_is_platform_admin: false without a context, for an owner, a manager and a disabled administrator; true for an active one', async () => {
+  it('tf_is_platform_admin: false without a context, for an owner, a waiter and a disabled administrator; true for an active one', async () => {
     const disabledId = uuidv7();
     await db.owner.query(
       `INSERT INTO users (id, email, name, is_platform_admin, status)
@@ -1595,16 +1594,16 @@ describe("the platform's catalogue (A-194): a platform administrator's only", ()
     expect(await ask({})).toBe(false);
     expect(await ask({ venueId: '', userId: '' })).toBe(false);
     expect(await ask({ venueId: a.venueId, userId: a.ownerUserId })).toBe(false);
-    expect(await ask({ venueId: a.venueId, userId: a.managerUserId })).toBe(false);
+    expect(await ask({ venueId: a.venueId, userId: a.secondWaiterUserId })).toBe(false);
     expect(await ask({ userId: disabledId })).toBe(false);
     expect(await ask({ userId: platformAdminId })).toBe(true);
 
-    // Without a context, as an owner, a manager or a disabled administrator:
+    // Without a context, as an owner, a waiter or a disabled administrator:
     // not one row of the catalogue, and nothing can be written to it.
     for (const context of [
       {},
       { venueId: a.venueId, userId: a.ownerUserId },
-      { venueId: a.venueId, userId: a.managerUserId },
+      { venueId: a.venueId, userId: a.secondWaiterUserId },
       { userId: a.ownerUserId },
       { userId: disabledId },
     ]) {

@@ -88,7 +88,7 @@ type Gesture =
 
 /**
  * A floor plan on the screen. Pan with one finger (or the mouse) on the floor,
- * zoom with two fingers or the wheel. Editable: drag an element to move it, its
+ * zoom with two fingers or the wheel; `lockedView`: two fingers only. Editable: drag an element to move it, its
  * corner handle to resize it and its top handle to turn it; one finished gesture
  * is one `onChange`. Read-only: nothing moves, a table can still be tapped.
  */
@@ -105,6 +105,7 @@ export function PlanCanvas({
   onChange,
   onPlace,
   selectable = false,
+  lockedView = false,
   ref,
 }: {
   readonly document: FloorPlanDocument;
@@ -122,6 +123,12 @@ export function PlanCanvas({
   readonly onPlace?: (at: Point) => void;
   /** Read-only, and its tables can be tapped (or chosen by keyboard): `onSelect` gets them. */
   readonly selectable?: boolean;
+  /**
+   * The waiter's board (A-213, 8): the view does not move by accident. One
+   * finger (or the mouse) only selects; two fingers zoom and move it; the
+   * wheel zooms only as a pinch (with Ctrl, as a trackpad's pinch sends it).
+   */
+  readonly lockedView?: boolean;
   readonly ref?: Ref<PlanCanvasHandle>;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -294,6 +301,8 @@ export function PlanCanvas({
     if (!current.moved && distance(point, current.startScreen) < TAP_SLOP_PX) return;
     current.moved = true;
     if (current.kind === 'pan') {
+      // Locked: a finger that slides is not a tap, and moves nothing either.
+      if (lockedView) return;
       touched.current = true;
       setViewport({
         ...current.startViewport,
@@ -371,6 +380,7 @@ export function PlanCanvas({
 
   const onWheel = (event: WheelEvent<SVGSVGElement>) => {
     if (viewport === null) return;
+    if (lockedView && !event.ctrlKey && !event.metaKey) return;
     const factor = Math.exp(-event.deltaY * 0.0015);
     touched.current = true;
     setViewport(zoomAt(viewport, factor, screenPoint(event.clientX, event.clientY)));
@@ -387,7 +397,7 @@ export function PlanCanvas({
   return (
     <div
       ref={box}
-      className={`plan-canvas tf-fp-canvas${armed ? ' plan-canvas--armed' : ''}`}
+      className={`plan-canvas tf-fp-canvas${armed ? ' plan-canvas--armed' : ''}${lockedView ? ' plan-canvas--locked' : ''}`}
       role="region"
       aria-label={label}
     >

@@ -54,13 +54,12 @@ async function main(): Promise<void> {
   const state: SeedState = {
     password: password ?? '',
     owner: email('owner') ?? '',
-    manager: email('manager') ?? '',
     platformAdmin: email('platformAdmin') ?? '',
     waiter: email('waiter') ?? '',
     tokens,
   };
   if (
-    [state.password, state.owner, state.manager, state.platformAdmin, state.waiter].includes('') ||
+    [state.password, state.owner, state.platformAdmin, state.waiter].includes('') ||
     tokens.length < 3
   ) {
     throw new Error('the seed output did not contain the expected users and QR codes');

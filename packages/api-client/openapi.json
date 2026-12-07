@@ -161,9 +161,7 @@
                             "type": "string",
                             "enum": [
                               "OWNER",
-                              "MANAGER",
-                              "WAITER",
-                              "KITCHEN"
+                              "WAITER"
                             ]
                           },
                           "permissions": {
@@ -174,6 +172,7 @@
                                 "venue.read",
                                 "venue.update",
                                 "venue.update_legal",
+                                "venue.ordering",
                                 "member.read",
                                 "member.invite",
                                 "member.disable",
@@ -181,9 +180,11 @@
                                 "table.read",
                                 "table.write",
                                 "table.ordering",
+                                "qr.read",
                                 "qr.manage",
                                 "menu.read",
                                 "menu.write",
+                                "menu.price",
                                 "menu.availability",
                                 "order.read",
                                 "order.transition",
@@ -424,9 +425,7 @@
                             "type": "string",
                             "enum": [
                               "OWNER",
-                              "MANAGER",
-                              "WAITER",
-                              "KITCHEN"
+                              "WAITER"
                             ]
                           },
                           "permissions": {
@@ -437,6 +436,7 @@
                                 "venue.read",
                                 "venue.update",
                                 "venue.update_legal",
+                                "venue.ordering",
                                 "member.read",
                                 "member.invite",
                                 "member.disable",
@@ -444,9 +444,11 @@
                                 "table.read",
                                 "table.write",
                                 "table.ordering",
+                                "qr.read",
                                 "qr.manage",
                                 "menu.read",
                                 "menu.write",
+                                "menu.price",
                                 "menu.availability",
                                 "order.read",
                                 "order.transition",
@@ -1368,9 +1370,7 @@
                       "type": "string",
                       "enum": [
                         "OWNER",
-                        "MANAGER",
-                        "WAITER",
-                        "KITCHEN"
+                        "WAITER"
                       ]
                     },
                     "expiresAt": {
@@ -1566,9 +1566,7 @@
                             "type": "string",
                             "enum": [
                               "OWNER",
-                              "MANAGER",
-                              "WAITER",
-                              "KITCHEN"
+                              "WAITER"
                             ]
                           },
                           "permissions": {
@@ -1579,6 +1577,7 @@
                                 "venue.read",
                                 "venue.update",
                                 "venue.update_legal",
+                                "venue.ordering",
                                 "member.read",
                                 "member.invite",
                                 "member.disable",
@@ -1586,9 +1585,11 @@
                                 "table.read",
                                 "table.write",
                                 "table.ordering",
+                                "qr.read",
                                 "qr.manage",
                                 "menu.read",
                                 "menu.write",
+                                "menu.price",
                                 "menu.availability",
                                 "order.read",
                                 "order.transition",
@@ -1869,9 +1870,7 @@
                             "type": "string",
                             "enum": [
                               "OWNER",
-                              "MANAGER",
-                              "WAITER",
-                              "KITCHEN"
+                              "WAITER"
                             ]
                           },
                           "permissions": {
@@ -1882,6 +1881,7 @@
                                 "venue.read",
                                 "venue.update",
                                 "venue.update_legal",
+                                "venue.ordering",
                                 "member.read",
                                 "member.invite",
                                 "member.disable",
@@ -1889,9 +1889,11 @@
                                 "table.read",
                                 "table.write",
                                 "table.ordering",
+                                "qr.read",
                                 "qr.manage",
                                 "menu.read",
                                 "menu.write",
+                                "menu.price",
                                 "menu.availability",
                                 "order.read",
                                 "order.transition",
@@ -2057,9 +2059,7 @@
                         "type": "string",
                         "enum": [
                           "OWNER",
-                          "MANAGER",
-                          "WAITER",
-                          "KITCHEN"
+                          "WAITER"
                         ]
                       },
                       "permissions": {
@@ -2070,6 +2070,7 @@
                             "venue.read",
                             "venue.update",
                             "venue.update_legal",
+                            "venue.ordering",
                             "member.read",
                             "member.invite",
                             "member.disable",
@@ -2077,9 +2078,11 @@
                             "table.read",
                             "table.write",
                             "table.ordering",
+                            "qr.read",
                             "qr.manage",
                             "menu.read",
                             "menu.write",
+                            "menu.price",
                             "menu.availability",
                             "order.read",
                             "order.transition",
@@ -2455,9 +2458,6 @@
                     "minimum": 10,
                     "maximum": 3600
                   },
-                  "orderingEnabled": {
-                    "type": "boolean"
-                  },
                   "legalName": {
                     "nullable": true,
                     "type": "string",
@@ -2779,7 +2779,7 @@
             "cookie": []
           }
         ],
-        "summary": "Update venue settings (legal fields: owner only). Requires If-Match with the ETag of GET.",
+        "summary": "Update venue settings, legal ones and the guest sessions included (the platform, A-213). Requires If-Match with the ETag of GET.",
         "tags": [
           "Venues",
           "venues"
@@ -2900,17 +2900,7 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "MANAGER": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
                         "WAITER": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "KITCHEN": {
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
@@ -2923,9 +2913,7 @@
                       },
                       "required": [
                         "OWNER",
-                        "MANAGER",
                         "WAITER",
-                        "KITCHEN",
                         "pendingInvitations"
                       ],
                       "additionalProperties": false
@@ -3060,6 +3048,360 @@
           }
         ],
         "summary": "What the venue has for being set up (counts) and the last change of the platform (A-188)",
+        "tags": [
+          "Venues",
+          "venues"
+        ]
+      }
+    },
+    "/api/v1/venues/{venueId}/ordering": {
+      "put": {
+        "operationId": "VenuesController_setOrdering",
+        "parameters": [
+          {
+            "name": "venueId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The ETag (version) of the resource as last read, e.g. \"3\".",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "orderingEnabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "orderingEnabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "legalName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "oib": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "address": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "city": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "postalCode": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "country": {
+                      "type": "string"
+                    },
+                    "timezone": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "contactEmail": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "contactPhone": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ACTIVE",
+                        "SUSPENDED",
+                        "ARCHIVED"
+                      ]
+                    },
+                    "acceptanceMode": {
+                      "type": "string",
+                      "enum": [
+                        "AUTO",
+                        "MANUAL"
+                      ]
+                    },
+                    "businessDayCutoffMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "guestSessionTtlMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "guestSessionIdleMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "unacknowledgedAlertSeconds": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "orderingEnabled": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "legalName",
+                    "oib",
+                    "address",
+                    "city",
+                    "postalCode",
+                    "country",
+                    "timezone",
+                    "currency",
+                    "contactEmail",
+                    "contactPhone",
+                    "status",
+                    "acceptanceMode",
+                    "businessDayCutoffMinutes",
+                    "guestSessionTtlMinutes",
+                    "guestSessionIdleMinutes",
+                    "unacknowledgedAlertSeconds",
+                    "orderingEnabled",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Stop or resume QR ordering for the whole venue, nothing else; the owner and waiters (A-213). Requires If-Match with the ETag of GET.",
         "tags": [
           "Venues",
           "venues"
@@ -3456,9 +3798,7 @@
                         "type": "string",
                         "enum": [
                           "OWNER",
-                          "MANAGER",
-                          "WAITER",
-                          "KITCHEN"
+                          "WAITER"
                         ]
                       },
                       "status": {
@@ -3618,9 +3958,7 @@
                     "type": "string",
                     "enum": [
                       "OWNER",
-                      "MANAGER",
-                      "WAITER",
-                      "KITCHEN"
+                      "WAITER"
                     ]
                   },
                   "status": {
@@ -3652,9 +3990,7 @@
                       "type": "string",
                       "enum": [
                         "OWNER",
-                        "MANAGER",
-                        "WAITER",
-                        "KITCHEN"
+                        "WAITER"
                       ]
                     },
                     "status": {
@@ -4007,9 +4343,7 @@
                         "type": "string",
                         "enum": [
                           "OWNER",
-                          "MANAGER",
-                          "WAITER",
-                          "KITCHEN"
+                          "WAITER"
                         ]
                       },
                       "createdAt": {
@@ -4163,9 +4497,7 @@
                     "type": "string",
                     "enum": [
                       "OWNER",
-                      "MANAGER",
-                      "WAITER",
-                      "KITCHEN"
+                      "WAITER"
                     ]
                   },
                   "sendEmail": {
@@ -4200,9 +4532,7 @@
                       "type": "string",
                       "enum": [
                         "OWNER",
-                        "MANAGER",
-                        "WAITER",
-                        "KITCHEN"
+                        "WAITER"
                       ]
                     },
                     "createdAt": {
@@ -4491,9 +4821,7 @@
                       "type": "string",
                       "enum": [
                         "OWNER",
-                        "MANAGER",
-                        "WAITER",
-                        "KITCHEN"
+                        "WAITER"
                       ]
                     },
                     "createdAt": {
@@ -10491,9 +10819,6 @@
                   },
                   "active": {
                     "type": "boolean"
-                  },
-                  "orderingEnabled": {
-                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
@@ -13315,9 +13640,6 @@
                     "maxLength": 80
                   },
                   "active": {
-                    "type": "boolean"
-                  },
-                  "orderingEnabled": {
                     "type": "boolean"
                   }
                 },
@@ -25271,6 +25593,405 @@
         ]
       }
     },
+    "/api/v1/venues/{venueId}/products/{productId}/price": {
+      "put": {
+        "operationId": "ProductsController_setPrice",
+        "parameters": [
+          {
+            "name": "venueId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The ETag (version) of the resource as last read, e.g. \"3\".",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "priceGross": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000000
+                  }
+                },
+                "required": [
+                  "priceGross"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "categoryId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "name": {
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "hr": {
+                          "type": "string"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "it": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hr"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "imageId": {
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "imagePath": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "priceGross": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "sortOrder": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "modifierGroupIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      }
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "categoryId",
+                    "name",
+                    "description",
+                    "imageId",
+                    "imagePath",
+                    "priceGross",
+                    "active",
+                    "available",
+                    "sortOrder",
+                    "modifierGroupIds",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT | VERSION_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message",
+                        "details",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code. Translate this, not the message."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "English text for developers and logs."
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Change a product's price and nothing else: the owner (A-213). Requires If-Match with the product's ETag; audited. The same price again changes nothing.",
+        "tags": [
+          "Products",
+          "menu"
+        ]
+      }
+    },
     "/api/v1/venues/{venueId}/modifier-groups": {
       "get": {
         "operationId": "ModifierGroupsController_list",
@@ -31899,7 +32620,8 @@
                               "floor_plan.changed",
                               "product.availability_changed",
                               "table.changed",
-                              "table.finished"
+                              "table.finished",
+                              "venue.ordering_changed"
                             ]
                           },
                           "id": {

@@ -10,6 +10,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Res,
 } from '@nestjs/common';
@@ -30,6 +31,8 @@ import {
   type ProductAvailabilityInput,
   productAvailabilitySchema,
   productAvailabilityViewSchema,
+  type ProductPriceInput,
+  productPriceSchema,
   productViewSchema,
   staffMenuSchema,
   type UpdateCategoryInput,
@@ -302,6 +305,38 @@ export class ProductsController {
     @Meta() meta: RequestMeta,
   ) {
     return this.products.setAvailability(principal, productId, body.available, meta);
+  }
+
+  @Put(':productId/price')
+  @RequirePermission('menu.price')
+  @RateLimit(WRITE_LIMIT)
+  @ApiDoc({
+    ifMatch: true,
+    tag: 'menu',
+    summary:
+      "Change a product's price and nothing else: the owner (A-213). Requires If-Match with the product's ETag; audited. The same price again changes nothing.",
+    body: productPriceSchema,
+    response: productViewSchema,
+    errors: CHANGE_ERRORS,
+  })
+  async setPrice(
+    @CurrentActor() principal: VenueActor,
+    @Param('productId', new UuidParamPipe()) productId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Body(new ZodPipe(productPriceSchema)) body: ProductPriceInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ProductView> {
+    return withEtag(
+      res,
+      await this.products.setPrice(
+        principal,
+        productId,
+        body.priceGross,
+        requireIfMatchVersion(ifMatch),
+        meta,
+      ),
+    );
   }
 
   @Delete(':productId')

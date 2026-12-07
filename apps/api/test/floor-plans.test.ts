@@ -193,7 +193,7 @@ describe('the life of a floor plan', () => {
       },
     ]);
     // Every role reads it.
-    for (const email of [s.venue.manager.email, s.venue.kitchen.email, s.venue.owner.email]) {
+    for (const email of [s.venue.waiter.email, s.venue.secondWaiter.email, s.venue.owner.email]) {
       expect((await staffView(s, await signIn(t, email))).plans).toHaveLength(1);
     }
 
@@ -513,14 +513,14 @@ describe('real tables', () => {
     ]);
   });
 
-  it('a waiting table the owner switches on waits no more: switched off again, a publication leaves it off', async () => {
+  it('a waiting table the platform switches on waits no more: switched off again, a publication leaves it off', async () => {
     const s = await scene();
     const tableId = await s.tableFor();
     const url = `${API}/venues/${s.venue.venueId}/tables/${tableId}`;
-    const on = await s.owner.patch(url).set(browser).set('If-Match', '"0"').send({ active: true });
+    const on = await platform.patch(url).set(browser).set('If-Match', '"0"').send({ active: true });
     expect(on.status).toBe(200);
     expect(on.body).toMatchObject({ active: true, awaitingFloorPlan: false });
-    const off = await s.owner
+    const off = await platform
       .patch(url)
       .set(browser)
       .set('If-Match', '"1"')
@@ -569,7 +569,7 @@ describe('real tables', () => {
 
   it('a table with an order in play cannot be deleted, not by a platform administrator either', async () => {
     const s = await scene();
-    const guest = await seatGuest(t, s.owner, s.venue.venueId);
+    const guest = await seatGuest(t, s.venue.venueId);
     const placed = await placeOrder(guest.agent, {
       items: [{ productId: s.venue.secondProductId, quantity: 1 }],
       expectedTotal: 320,
@@ -590,8 +590,8 @@ describe('real tables', () => {
     const plan = await s.plan();
     const saved = await s.save(plan.id, plan.version, [tableElement(stays), tableElement(goes)]);
     const published = await s.act(plan.id, 'publish', saved.body.version as number);
-    // By the owner, through the venue's own route (version 1: the publication switched it on).
-    const removed = await s.owner
+    // By the platform (tables are its since A-213), through the venue's own route (version 1: the publication switched it on).
+    const removed = await platform
       .delete(`${API}/venues/${s.venue.venueId}/tables/${goes}`)
       .set(browser)
       .set('If-Match', '"1"');
@@ -606,7 +606,7 @@ describe('real tables', () => {
       action: 'floor_plan.table_removed',
       actor_type: 'SYSTEM',
       actor_user_id: null,
-      after: { table_id: goes, published_number: 2, in_draft: false, caused_by: s.venue.owner.id },
+      after: { table_id: goes, published_number: 2, in_draft: false, caused_by: platformId },
     });
 
     const current = await platform.get(`${s.base}/${plan.id}`);
@@ -726,12 +726,7 @@ describe('who may do what', () => {
     const s = await scene();
     const tableId = await s.tableFor();
     const plan = await s.published(tableId);
-    for (const email of [
-      s.venue.owner.email,
-      s.venue.manager.email,
-      s.venue.waiter.email,
-      s.venue.kitchen.email,
-    ]) {
+    for (const email of [s.venue.owner.email, s.venue.waiter.email, s.venue.secondWaiter.email]) {
       const agent = await signIn(t, email);
       const writes = [
         agent.post(s.base).set(browser).send({ name: 'Moj' }),
@@ -796,7 +791,7 @@ describe('who may do what', () => {
 
   it('the administrator reads nothing of the orders, guests, events, analytics or audit of the venue (A-188)', async () => {
     const s = await scene();
-    const guest = await seatGuest(t, s.owner, s.venue.venueId);
+    const guest = await seatGuest(t, s.venue.venueId);
     const placed = await placeOrder(guest.agent, {
       items: [{ productId: s.venue.secondProductId, quantity: 1 }],
       expectedTotal: 320,
@@ -856,7 +851,7 @@ describe('who may do what', () => {
 describe('a venue without a floor plan', () => {
   it('works as before: an empty answer, and the tables are untouched', async () => {
     const s = await scene();
-    const table = await createTable(s.owner, s.venue.venueId);
+    const table = await createTable(platform, s.venue.venueId);
     expect(await staffView(s)).toEqual({ plans: [], tables: [] });
     expect((await s.owner.get(`${API}/venues/${s.venue.venueId}/tables/${table.id}`)).status).toBe(
       200,
@@ -876,9 +871,9 @@ describe('a table made in "Stolovi i QR" is on the floor plan at once (A-212 B)'
     shape?: string;
   }
 
-  /** A table of the venue made by the owner (no published plan yet: not placed). */
+  /** A table of the venue made by the platform (no published plan yet: not placed). */
   const ownTable = async (s: Scene, body: Record<string, unknown>) => {
-    const response = await s.owner
+    const response = await platform
       .post(`${API}/venues/${s.venue.venueId}/tables`)
       .set(browser)
       .send(body);
@@ -901,13 +896,13 @@ describe('a table made in "Stolovi i QR" is on the floor plan at once (A-212 B)'
       )
     ).rows.map((row) => row.type);
   const batch = (s: Scene, body: Record<string, unknown>) =>
-    s.owner
+    platform
       .post(`${API}/venues/${s.venue.venueId}/tables/batch`)
       .set(browser)
       .set('Idempotency-Key', uuidv7())
       .send(body);
 
-  /** A published plan "Unutra" with one table of the area "Unutra", made by the owner. */
+  /** A published plan "Unutra" with one table of the area "Unutra", made by the platform. */
   async function withPlan(s: Scene) {
     const first = await ownTable(s, { number: 'U1', area: 'Unutra', capacity: 4 });
     const plan = await s.plan('Unutra');
@@ -940,7 +935,7 @@ describe('a table made in "Stolovi i QR" is on the floor plan at once (A-212 B)'
         published_number: 2,
         in_draft: false,
         in_new_tables_zone: false,
-        caused_by: s.venue.owner.id,
+        caused_by: platformId,
       },
     });
     expect((await events(s, plan.id)).slice(before.length)).toEqual(['floor_plan.changed']);
@@ -1048,7 +1043,7 @@ describe('a table made in "Stolovi i QR" is on the floor plan at once (A-212 B)'
     const { plan, first } = await withPlan(s);
     const unlocked = await s.act(plan.id, 'unlock', plan.version);
     expect(unlocked.status).toBe(200);
-    const removed = await s.owner
+    const removed = await platform
       .delete(`${API}/venues/${s.venue.venueId}/tables/${first.id}`)
       .set(browser)
       .set('If-Match', '"0"');

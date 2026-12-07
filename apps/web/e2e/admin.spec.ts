@@ -6,9 +6,9 @@ import {
   demoVenueId,
   enrolMfa,
   expectAccessible,
+  extraUser,
   randomToken,
   seed,
-  sha256Hex,
   signIn,
   sql,
   tableWithCode,
@@ -27,10 +27,13 @@ const dialog = (page: Page) => page.getByRole('dialog');
 const notice = (page: Page) => page.locator('.tf-alert[role="status"]');
 
 /**
- * The manager administers the demo venue: one signed-in page through the
- * whole story (a TOTP code can be used only once, so no second sign-in).
+ * The owner looks after the demo venue (A-213): sees everything, changes a
+ * price and "sold out", pauses a table or the whole venue, removes a guest's
+ * note on request. Setting the venue up (menu, tables, QR, staff, settings)
+ * is the platform's: see "the platform sets the venue up" below. One
+ * signed-in page through the whole story.
  */
-test.describe.serial('venue administration (manager)', () => {
+test.describe.serial('venue administration (owner)', () => {
   let context: BrowserContext;
   let page: Page;
   let adminUrl = '';
@@ -45,8 +48,8 @@ test.describe.serial('venue administration (manager)', () => {
     await context.close();
   });
 
-  test('the manager reaches the administration with a password alone (A-192)', async () => {
-    await signIn(page, seed.manager);
+  test('the owner reaches the administration with a password alone (A-192)', async () => {
+    await signIn(page, seed.owner);
     await expect(page).toHaveURL(/\/venues$/);
     await page.getByRole('link', { name: 'Administracija' }).click();
     await expect(page).toHaveURL(/\/venues\/[0-9a-f-]{36}\/admin$/);
@@ -59,110 +62,61 @@ test.describe.serial('venue administration (manager)', () => {
       'href',
       '/account',
     );
+    // A-213: an owner (not a waiter here) has no way to the waiter's board in the header.
+    await expect(page.getByRole('link', { name: 'Ploča za konobare' })).toHaveCount(0);
     adminUrl = page.url();
     await expectAccessible(page);
   });
 
-  test('menu: categories and products with server-side prices, images and confirmations', async () => {
+  test('menu: the owner changes a price and "sold out", and nothing else', async () => {
     await nav(page, 'Meni').click();
     await expect(page.getByRole('heading', { name: 'Meni', level: 2 })).toBeVisible();
     await expectAccessible(page);
+    await expect(page.getByRole('button', { name: 'Nova kategorija' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Novi proizvod' })).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Nova kategorija' }).click();
-    await dialog(page).getByLabel('Naziv (hrvatski)').fill('E2E Kolači');
-    await dialog(page).getByRole('button', { name: 'Spremi' }).click();
-    const category = page.getByTestId('menu-category').filter({
-      has: page.getByRole('heading', { name: 'E2E Kolači' }),
-    });
-    await expect(category).toBeVisible();
+    const row = page.locator('[data-testid="menu-product"]').first();
+    await expect(row.getByRole('button', { name: 'Uredi' })).toHaveCount(0);
+    await expect(row.getByRole('button', { name: 'Sakrij' })).toHaveCount(0);
+    await expect(row.getByRole('button', { name: 'Obriši' })).toHaveCount(0);
 
     // A price that is not an amount never leaves the browser.
-    await category.getByRole('button', { name: 'Novi proizvod' }).click();
-    await dialog(page).getByLabel('Naziv (hrvatski)').fill('Kremšnita');
-    await dialog(page)
-      .getByLabel(/^Cijena/)
-      .fill('tri eura');
-    await dialog(page).getByRole('button', { name: 'Spremi' }).click();
-    await expect(dialog(page).getByText('Upišite iznos, npr. 3,50.')).toBeVisible();
-
-    await dialog(page)
-      .getByLabel(/^Cijena/)
-      .fill('3,20');
-    await dialog(page).getByLabel('Učitaj sliku').setInputFiles({
-      name: 'kremsnita.png',
-      mimeType: 'image/png',
-      buffer: PNG,
-    });
-    await expect(dialog(page).locator('img.thumb')).toBeVisible();
-    await expectAccessible(page);
-    await dialog(page).getByRole('button', { name: 'Spremi' }).click();
-    await expect(dialog(page)).toBeHidden();
-
-    const row = page.locator('[data-testid="menu-product"][data-name="Kremšnita"]');
-    // The price is edited right in the list (A-188): it is the field's value.
-    await expect(row.getByTestId('price-input')).toHaveValue('3,20');
-    await expect(row.locator('img.thumb')).toBeVisible();
-
-    await row.getByRole('button', { name: 'Uredi' }).click();
-    await expect(dialog(page).getByLabel(/^Cijena/)).toHaveValue('3,20');
-    await dialog(page)
-      .getByLabel(/^Cijena/)
-      .fill('3,50');
-    await dialog(page).getByRole('button', { name: 'Spremi' }).click();
-    await expect(row.getByTestId('price-input')).toHaveValue('3,50');
+    const price = row.getByTestId('price-input');
+    const before = await price.inputValue();
+    await price.fill('tri eura');
+    await price.press('Enter');
+    await expect(price).toHaveAttribute('aria-invalid', 'true');
+    await price.fill('9,90');
+    await price.press('Enter');
+    await expect(notice(page)).toContainText('Cijena');
+    await expect(price).toHaveValue('9,90');
+    await price.fill(before);
+    await price.press('Enter');
+    await expect(price).toHaveValue(before);
 
     await row.getByRole('button', { name: 'Označi rasprodano' }).click();
     await expect(row.getByText('Rasprodano', { exact: true })).toBeVisible();
-
-    // Hiding asks first.
-    await row.getByRole('button', { name: 'Sakrij' }).click();
-    await expect(dialog(page)).toContainText('Sakriti proizvod „Kremšnita” iz menija?');
-    await dialog(page).getByRole('button', { name: 'Sakrij' }).click();
-    await expect(row.getByText('Skriveno', { exact: true })).toBeVisible();
-
-    // What guests see is the server's menu: the hidden product is not on it.
-    const guest = await Guest.seat(7);
-    try {
-      const menu = await (await guest.api.get(`${API}/guest/menu`)).text();
-      expect(menu).not.toContain('Kremšnita');
-    } finally {
-      await guest.dispose();
-    }
+    await row.getByRole('button', { name: 'Označi dostupno' }).click();
+    await expect(row.getByText('Rasprodano', { exact: true })).toHaveCount(0);
   });
 
-  test('tables: create, issue and replace the QR code, pause ordering', async () => {
+  test('tables: the owner sees them and their codes, pauses one; sets nothing up', async () => {
     await nav(page, 'Stolovi i QR').click();
-    await page.getByRole('button', { name: 'Novi stol' }).click();
-    await dialog(page).getByLabel('Broj stola').fill('E2E-1');
-    await dialog(page).getByRole('button', { name: 'Spremi' }).click();
-    await expect(notice(page)).toContainText('Novi QR kod je izdan');
-    const row = page.locator('[data-testid="table-row"][data-number="E2E-1"]');
-    await expect(row).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Novi stol' })).toHaveCount(0);
     await expectAccessible(page);
+    const row = page.locator('[data-testid="table-row"]').first();
+    await expect(row.getByRole('button', { name: 'Uredi' })).toHaveCount(0);
+    await expect(row.getByRole('button', { name: 'Obriši' })).toHaveCount(0);
 
-    const activeCode = async () => {
-      await row.getByRole('button', { name: 'QR kod' }).click();
-      await expect(dialog(page).getByRole('img', { name: 'QR kod E2E-1' })).toBeVisible();
-      return (
-        (await dialog(page)
-          .getByText(/^Aktivan \(…/)
-          .textContent()) ?? ''
-      );
-    };
-    const before = await activeCode();
-    await expect(notice(page)).toHaveCount(0);
-    await dialog(page).getByRole('button', { name: 'Zamijeni QR kod' }).click();
-    await expect(dialog(page)).toContainText('Zamijeniti QR kod stola E2E-1?');
-    await expectAccessible(page);
-    await dialog(page).getByRole('button', { name: 'Zamijeni QR kod' }).click();
-    await expect(dialog(page)).toBeHidden();
-    await expect(notice(page)).toContainText('Novi QR kod je izdan');
-    // Another code is now the active one.
-    expect(await activeCode()).not.toBe(before);
+    await row.getByRole('button', { name: 'QR kod' }).click();
+    await expect(dialog(page).getByRole('img', { name: /^QR kod / })).toBeVisible();
+    await expect(dialog(page).getByRole('button', { name: 'Zamijeni QR kod' })).toBeHidden();
     await dialog(page).getByRole('button', { name: 'Zatvori' }).click();
 
     await row.getByRole('button', { name: 'Pauziraj naručivanje' }).click();
     await expect(row.getByText('Pauzirano', { exact: true })).toBeVisible();
+    await row.getByRole('button', { name: 'Omogući naručivanje' }).click();
+    await expect(row.getByText('Pauzirano', { exact: true })).toHaveCount(0);
   });
 
   test('printing the QR codes prints the sheet only, without the frame (A-191 e)', async () => {
@@ -179,104 +133,23 @@ test.describe.serial('venue administration (manager)', () => {
     }
   });
 
-  test('staff: invite (only roles the manager may give), accept, change password, disable', async ({
-    browser,
-  }) => {
+  test('staff: the owner sees who works here and who is invited; manages nobody', async () => {
+    await page.goto(adminUrl);
     await nav(page, 'Zaposlenici').click();
-    const ownerRow = page.locator(`[data-testid="member-row"][data-email="${seed.owner}"]`);
-    await expect(ownerRow).toBeVisible();
-    // A manager cannot touch an owner.
-    await expect(ownerRow.getByRole('button')).toHaveCount(0);
-    await expect(ownerRow.getByRole('combobox')).toHaveCount(0);
-
-    const roles = page.getByRole('combobox', { name: 'Uloga', exact: true });
-    await expect(roles.locator('option')).toHaveText(['Konobar', 'Kuhinja / šank']);
-    const email = 'novi.konobar@kafic-demo.test';
-    await page.getByLabel('E-mail osobe').fill(email);
-    await page.getByRole('button', { name: 'Pozovi' }).click();
-    await expect(notice(page)).toHaveText(`Pozivnica je poslana na ${email}.`);
-    await expect(page.getByRole('rowheader', { name: email })).toBeVisible();
+    const waiterRow = page.locator(`[data-testid="member-row"][data-email="${seed.waiter}"]`);
+    await expect(waiterRow).toBeVisible();
+    await expect(waiterRow.getByRole('button')).toHaveCount(0);
+    await expect(waiterRow.getByRole('combobox')).toHaveCount(0);
+    await expect(page.getByLabel('E-mail osobe')).toHaveCount(0);
     await expectAccessible(page);
-
-    // The e-mail is not reachable here: give the pending invitation a token we know.
-    const token = randomToken();
-    await sql(
-      `UPDATE venue_invitations SET token_hash = $1
-        WHERE email = $2 AND accepted_at IS NULL AND revoked_at IS NULL`,
-      [sha256Hex(token), email],
-    );
-
-    const invitedContext = await browser.newContext();
-    const invited = await invitedContext.newPage();
-    try {
-      await invited.goto(`/invitation#token=${token}`);
-      // The token is taken out of the address bar at once.
-      await expect(invited).toHaveURL(/\/invitation$/);
-      await expectAccessible(invited);
-      await invited.getByLabel('Vaše ime').fill('Novi Konobar');
-      await invited.getByLabel('Nova lozinka').fill('konobar-lozinka-1');
-      await invited.getByLabel('Ponovite novu lozinku').fill('konobar-lozinka-2');
-      await invited.getByRole('button', { name: 'Prihvati pozivnicu' }).click();
-      await expect(invited.getByText('Lozinke se ne podudaraju.')).toBeVisible();
-      await invited.getByLabel('Ponovite novu lozinku').fill('konobar-lozinka-1');
-      await invited.getByRole('button', { name: 'Prihvati pozivnicu' }).click();
-      await expect(invited).toHaveURL(/\/venues$/);
-      await expect(invited.getByText('Kafić Demo')).toBeVisible();
-
-      await invited.getByRole('link', { name: 'Moj račun' }).click();
-      await expect(invited.getByLabel('Trenutna lozinka')).toBeVisible();
-      await expectAccessible(invited);
-      await invited.getByLabel('Trenutna lozinka').fill('konobar-lozinka-1');
-      await invited.getByLabel('Nova lozinka').fill('konobar-lozinka-3');
-      await invited.getByLabel('Ponovite novu lozinku').fill('konobar-lozinka-3');
-      await invited.getByRole('button', { name: 'Promjena lozinke' }).click();
-      await expect(invited.locator('.tf-alert[role="status"]')).toHaveText(
-        'Lozinka je promijenjena. Ostali uređaji su odjavljeni.',
-      );
-    } finally {
-      await invitedContext.close();
-    }
-
-    await page.reload();
-    const member = page.locator(`[data-testid="member-row"][data-email="${email}"]`);
-    await expect(member).toContainText('Novi Konobar');
-    await member.getByRole('button', { name: 'Onemogući' }).click();
-    await expect(dialog(page)).toContainText('Onemogućiti Novi Konobar?');
-    await dialog(page).getByRole('button', { name: 'Onemogući' }).click();
-    await expect(member.getByText('Onemogućen', { exact: true })).toBeVisible();
-
-    // A second invitation, revoked after confirming.
-    await page.getByLabel('E-mail osobe').fill('kuhinja@kafic-demo.test');
-    await page
-      .getByRole('combobox', { name: 'Uloga', exact: true })
-      .selectOption({ label: 'Kuhinja / šank' });
-    await page.getByRole('button', { name: 'Pozovi' }).click();
-    await expect(page.getByRole('rowheader', { name: 'kuhinja@kafic-demo.test' })).toBeVisible();
-    await page.getByRole('button', { name: 'Opozovi' }).click();
-    await expect(dialog(page)).toContainText('Opozvati pozivnicu za kuhinja@kafic-demo.test?');
-    await dialog(page).getByRole('button', { name: 'Opozovi' }).click();
-    await expect(page.getByText('Nema pozivnica na čekanju.')).toBeVisible();
   });
 
-  test('settings: saves only changes, legal data is the owner’s, a concurrent change is explained', async () => {
+  test('settings: the owner reads them; only the platform changes them', async () => {
     await nav(page, 'Postavke').click();
-    await expect(page.getByLabel('OIB')).toHaveAttribute('readonly', '');
-    await expect(page.getByText('Pravne podatke može mijenjati samo vlasnik.')).toBeVisible();
+    await expect(page.locator('.settings-read-only')).toBeVisible();
+    await expect(page.getByLabel('Kontakt telefon')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Spremi' })).toHaveCount(0);
     await expectAccessible(page);
-
-    await page.getByLabel('Kontakt telefon').fill('+385 1 234 5678');
-    await page.getByRole('button', { name: 'Spremi' }).click();
-    await expect(notice(page)).toHaveText('Spremljeno.');
-
-    // Someone else changes the venue meanwhile.
-    await sql(
-      `UPDATE venues SET contact_phone = '+385 1 000 0000', version = version + 1
-        WHERE name = 'Kafić Demo'`,
-    );
-    await page.getByLabel('Grad').fill('Split');
-    await page.getByRole('button', { name: 'Spremi' }).click();
-    await expect(alert(page)).toContainText('Netko je u međuvremenu promijenio ove podatke');
-    await expect(page.getByLabel('Kontakt telefon')).toHaveValue('+385 1 000 0000');
   });
 
   test('orders: filters, detail with history, rejecting asks first', async () => {
@@ -346,15 +219,16 @@ test.describe.serial('venue administration (manager)', () => {
     await nav(page, 'Zapisnik promjena').click();
     await page.getByRole('combobox', { name: 'Vrsta promjene' }).selectOption({ label: 'Stolovi' });
     await page.getByRole('button', { name: 'Prikaži' }).click();
-    const created = page.locator('[data-testid="audit-row"][data-action="table.created"]');
-    await expect(created.first()).toBeVisible();
     await expect(
       page.locator('[data-testid="audit-row"]:not([data-action^="table."])'),
     ).toHaveCount(0);
     await expectAccessible(page);
-    const updated = page.locator('[data-testid="audit-row"][data-action="table.updated"]').first();
-    await expect(updated).toContainText('Stolovi: izmijenjeno');
-    await updated.getByRole('button', { name: 'Detalji' }).click();
+    // The owner's pause above, with what it was before.
+    const paused = page
+      .locator('[data-testid="audit-row"][data-action="table.ordering_changed"]')
+      .first();
+    await expect(paused).toBeVisible();
+    await paused.getByRole('button', { name: 'Detalji' }).click();
     const detail = page.getByTestId('audit-detail');
     await expect(detail).toContainText('Prije');
     await expect(detail).toContainText('orderingEnabled');
@@ -412,6 +286,144 @@ test.describe.serial('venue administration (manager)', () => {
     } finally {
       await waiterContext.close();
     }
+  });
+});
+
+/**
+ * The platform sets the venue up (A-213): menu with images, tables and their
+ * QR codes, settings. In its workspace, which shows the venue's own pages.
+ */
+test.describe.serial('the platform sets the venue up', () => {
+  let context: BrowserContext;
+  let page: Page;
+  let workspace = '';
+
+  test.beforeAll(async ({ browser }) => {
+    context = await browser.newContext();
+    page = await context.newPage();
+    const admin = await extraUser('platform', `adm${String(Date.now())}`);
+    await signIn(page, admin.email);
+    await enrolMfa(page);
+    workspace = `/platform/venues/${await demoVenueId()}`;
+  });
+  test.afterAll(async () => {
+    await context.close();
+  });
+
+  test('menu: categories and products with server-side prices, images and confirmations', async () => {
+    await page.goto(`${workspace}/menu`);
+    await expect(page.getByRole('heading', { name: 'Meni', level: 2 })).toBeVisible();
+    await expectAccessible(page);
+
+    await page.getByRole('button', { name: 'Nova kategorija' }).click();
+    await dialog(page).getByLabel('Naziv (hrvatski)').fill('E2E Kolači');
+    await dialog(page).getByRole('button', { name: 'Spremi' }).click();
+    const category = page.getByTestId('menu-category').filter({
+      has: page.getByRole('heading', { name: 'E2E Kolači' }),
+    });
+    await expect(category).toBeVisible();
+
+    // A price that is not an amount never leaves the browser.
+    await category.getByRole('button', { name: 'Novi proizvod' }).click();
+    await dialog(page).getByLabel('Naziv (hrvatski)').fill('Kremšnita');
+    await dialog(page)
+      .getByLabel(/^Cijena/)
+      .fill('tri eura');
+    await dialog(page).getByRole('button', { name: 'Spremi' }).click();
+    await expect(dialog(page).getByText('Upišite iznos, npr. 3,50.')).toBeVisible();
+
+    await dialog(page)
+      .getByLabel(/^Cijena/)
+      .fill('3,20');
+    await dialog(page).getByLabel('Učitaj sliku').setInputFiles({
+      name: 'kremsnita.png',
+      mimeType: 'image/png',
+      buffer: PNG,
+    });
+    await expect(dialog(page).locator('img.thumb')).toBeVisible();
+    await expectAccessible(page);
+    await dialog(page).getByRole('button', { name: 'Spremi' }).click();
+    await expect(dialog(page)).toBeHidden();
+
+    const row = page.locator('[data-testid="menu-product"][data-name="Kremšnita"]');
+    // The price is edited right in the list (A-188): it is the field's value.
+    await expect(row.getByTestId('price-input')).toHaveValue('3,20');
+    await expect(row.locator('img.thumb')).toBeVisible();
+
+    await row.getByRole('button', { name: 'Uredi' }).click();
+    await expect(dialog(page).getByLabel(/^Cijena/)).toHaveValue('3,20');
+    await dialog(page)
+      .getByLabel(/^Cijena/)
+      .fill('3,50');
+    await dialog(page).getByRole('button', { name: 'Spremi' }).click();
+    await expect(row.getByTestId('price-input')).toHaveValue('3,50');
+
+    // Hiding asks first.
+    await row.getByRole('button', { name: 'Sakrij' }).click();
+    await expect(dialog(page)).toContainText('Sakriti proizvod „Kremšnita” iz menija?');
+    await dialog(page).getByRole('button', { name: 'Sakrij' }).click();
+    await expect(row.getByText('Skriveno', { exact: true })).toBeVisible();
+
+    // What guests see is the server's menu: the hidden product is not on it.
+    const guest = await Guest.seat(7);
+    try {
+      const menu = await (await guest.api.get(`${API}/guest/menu`)).text();
+      expect(menu).not.toContain('Kremšnita');
+    } finally {
+      await guest.dispose();
+    }
+  });
+
+  test('tables: create, issue and replace the QR code', async () => {
+    await page.goto(`${workspace}/tables`);
+    await page.getByRole('button', { name: 'Novi stol' }).click();
+    await dialog(page).getByLabel('Broj stola').fill('E2E-1');
+    await dialog(page).getByRole('button', { name: 'Spremi' }).click();
+    await expect(notice(page)).toContainText('Novi QR kod je izdan');
+    const row = page.locator('[data-testid="table-row"][data-number="E2E-1"]');
+    await expect(row).toBeVisible();
+    // Pausing is the venue's own (owner, waiter): not the platform's (A-212 B).
+    await expect(row.getByRole('button', { name: 'Pauziraj naručivanje' })).toHaveCount(0);
+    await expectAccessible(page);
+
+    const activeCode = async () => {
+      await row.getByRole('button', { name: 'QR kod' }).click();
+      await expect(dialog(page).getByRole('img', { name: 'QR kod E2E-1' })).toBeVisible();
+      return (
+        (await dialog(page)
+          .getByText(/^Aktivan \(…/)
+          .textContent()) ?? ''
+      );
+    };
+    const before = await activeCode();
+    await expect(notice(page)).toHaveCount(0);
+    await dialog(page).getByRole('button', { name: 'Zamijeni QR kod' }).click();
+    await expect(dialog(page)).toContainText('Zamijeniti QR kod stola E2E-1?');
+    await expectAccessible(page);
+    await dialog(page).getByRole('button', { name: 'Zamijeni QR kod' }).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(notice(page)).toContainText('Novi QR kod je izdan');
+    // Another code is now the active one.
+    expect(await activeCode()).not.toBe(before);
+    await dialog(page).getByRole('button', { name: 'Zatvori' }).click();
+  });
+
+  test('settings: saves only changes, a concurrent change is explained', async () => {
+    await page.goto(`${workspace}/settings`);
+    await expectAccessible(page);
+    await page.getByLabel('Kontakt telefon').fill('+385 1 234 5678');
+    await page.getByRole('button', { name: 'Spremi' }).click();
+    await expect(notice(page)).toHaveText('Spremljeno.');
+
+    // Someone else changes the venue meanwhile.
+    await sql(
+      `UPDATE venues SET contact_phone = '+385 1 000 0000', version = version + 1
+        WHERE name = 'Kafić Demo'`,
+    );
+    await page.getByLabel('Grad').fill('Split');
+    await page.getByRole('button', { name: 'Spremi' }).click();
+    await expect(alert(page)).toContainText('Netko je u međuvremenu promijenio ove podatke');
+    await expect(page.getByLabel('Kontakt telefon')).toHaveValue('+385 1 000 0000');
   });
 });
 

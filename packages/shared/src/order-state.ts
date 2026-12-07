@@ -46,14 +46,14 @@ export function isTerminal(status: OrderStatus): boolean {
   return TRANSITIONS[status].length === 0;
 }
 
-/** Statuses in which preparation has started: cancelling is a manager decision. */
+/** Statuses in which preparation has started: cancelling is the owner's decision. */
 const STARTED: readonly OrderStatus[] = ['IN_PREPARATION', 'READY'];
 
 /** Statuses of an order the venue has already accepted. */
 const ACCEPTED: readonly OrderStatus[] = ['CONFIRMED', 'IN_PREPARATION', 'READY'];
 
 /**
- * True when the transition may only be performed by MANAGER or OWNER:
+ * True when the transition may only be performed by the OWNER:
  * cancelling an order whose preparation has already started.
  */
 export function requiresManagerApproval(from: OrderStatus, to: OrderStatus): boolean {

@@ -132,7 +132,7 @@ function useOnline(): boolean {
 }
 
 /** Something besides the orders changed: read it again. */
-export type VenueChange = 'product' | 'floor_plan' | 'table' | 'reload';
+export type VenueChange = 'product' | 'floor_plan' | 'table' | 'venue' | 'reload';
 
 export function useOrdersBoard(
   venueId: string,
@@ -204,6 +204,8 @@ export function useOrdersBoard(
           if (event.type === 'product.availability_changed') venueChange.current?.('product');
           else if (event.type === 'floor_plan.changed') venueChange.current?.('floor_plan');
           else if (event.type === 'table.changed') venueChange.current?.('table');
+          // Ordering stopped or resumed for the whole venue (A-213), on any device.
+          else if (event.type === 'venue.ordering_changed') venueChange.current?.('venue');
         },
         reloaded() {
           venueChange.current?.('reload');

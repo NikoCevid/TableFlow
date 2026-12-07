@@ -290,7 +290,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Update venue settings (legal fields: owner only). Requires If-Match with the ETag of GET. */
+    /** Update venue settings, legal ones and the guest sessions included (the platform, A-213). Requires If-Match with the ETag of GET. */
     patch: operations['VenuesController_update'];
     trace?: never;
   };
@@ -304,6 +304,23 @@ export interface paths {
     /** What the venue has for being set up (counts) and the last change of the platform (A-188) */
     get: operations['VenuesController_setup'];
     put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/venues/{venueId}/ordering': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Stop or resume QR ordering for the whole venue, nothing else; the owner and waiters (A-213). Requires If-Match with the ETag of GET. */
+    put: operations['VenuesController_setOrdering'];
     post?: never;
     delete?: never;
     options?: never;
@@ -1100,6 +1117,23 @@ export interface paths {
     patch: operations['ProductsController_setAvailability'];
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/products/{productId}/price': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Change a product's price and nothing else: the owner (A-213). Requires If-Match with the product's ETag; audited. The same price again changes nothing. */
+    put: operations['ProductsController_setPrice'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/modifier-groups': {
     parameters: {
       query?: never;
@@ -1519,11 +1553,12 @@ export interface operations {
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
               memberId: string;
               /** @enum {string} */
-              role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+              role: 'OWNER' | 'WAITER';
               permissions: (
                 | 'venue.read'
                 | 'venue.update'
                 | 'venue.update_legal'
+                | 'venue.ordering'
                 | 'member.read'
                 | 'member.invite'
                 | 'member.disable'
@@ -1531,9 +1566,11 @@ export interface operations {
                 | 'table.read'
                 | 'table.write'
                 | 'table.ordering'
+                | 'qr.read'
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
+                | 'menu.price'
                 | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
@@ -1641,11 +1678,12 @@ export interface operations {
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
               memberId: string;
               /** @enum {string} */
-              role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+              role: 'OWNER' | 'WAITER';
               permissions: (
                 | 'venue.read'
                 | 'venue.update'
                 | 'venue.update_legal'
+                | 'venue.ordering'
                 | 'member.read'
                 | 'member.invite'
                 | 'member.disable'
@@ -1653,9 +1691,11 @@ export interface operations {
                 | 'table.read'
                 | 'table.write'
                 | 'table.ordering'
+                | 'qr.read'
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
+                | 'menu.price'
                 | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
@@ -2112,7 +2152,7 @@ export interface operations {
           'application/json': {
             venueName: string;
             /** @enum {string} */
-            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            role: 'OWNER' | 'WAITER';
             /** Format: date-time */
             expiresAt: string;
           };
@@ -2183,11 +2223,12 @@ export interface operations {
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
               memberId: string;
               /** @enum {string} */
-              role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+              role: 'OWNER' | 'WAITER';
               permissions: (
                 | 'venue.read'
                 | 'venue.update'
                 | 'venue.update_legal'
+                | 'venue.ordering'
                 | 'member.read'
                 | 'member.invite'
                 | 'member.disable'
@@ -2195,9 +2236,11 @@ export interface operations {
                 | 'table.read'
                 | 'table.write'
                 | 'table.ordering'
+                | 'qr.read'
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
+                | 'menu.price'
                 | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
@@ -2313,11 +2356,12 @@ export interface operations {
               venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
               memberId: string;
               /** @enum {string} */
-              role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+              role: 'OWNER' | 'WAITER';
               permissions: (
                 | 'venue.read'
                 | 'venue.update'
                 | 'venue.update_legal'
+                | 'venue.ordering'
                 | 'member.read'
                 | 'member.invite'
                 | 'member.disable'
@@ -2325,9 +2369,11 @@ export interface operations {
                 | 'table.read'
                 | 'table.write'
                 | 'table.ordering'
+                | 'qr.read'
                 | 'qr.manage'
                 | 'menu.read'
                 | 'menu.write'
+                | 'menu.price'
                 | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
@@ -2404,11 +2450,12 @@ export interface operations {
             venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
             memberId: string;
             /** @enum {string} */
-            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            role: 'OWNER' | 'WAITER';
             permissions: (
               | 'venue.read'
               | 'venue.update'
               | 'venue.update_legal'
+              | 'venue.ordering'
               | 'member.read'
               | 'member.invite'
               | 'member.disable'
@@ -2416,9 +2463,11 @@ export interface operations {
               | 'table.read'
               | 'table.write'
               | 'table.ordering'
+              | 'qr.read'
               | 'qr.manage'
               | 'menu.read'
               | 'menu.write'
+              | 'menu.price'
               | 'menu.availability'
               | 'order.read'
               | 'order.transition'
@@ -2549,7 +2598,6 @@ export interface operations {
           guestSessionTtlMinutes?: number;
           guestSessionIdleMinutes?: number;
           unacknowledgedAlertSeconds?: number;
-          orderingEnabled?: boolean;
           legalName?: string | null;
           oib?: string | null;
         };
@@ -2710,9 +2758,7 @@ export interface operations {
             };
             staff: {
               OWNER: number;
-              MANAGER: number;
               WAITER: number;
-              KITCHEN: number;
               pendingInvitations: number;
             };
             lastPlatformChange: {
@@ -2747,6 +2793,144 @@ export interface operations {
       };
       /** @description NOT_FOUND */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  VenuesController_setOrdering: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          orderingEnabled: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+            legalName: string | null;
+            oib: string | null;
+            address: string | null;
+            city: string | null;
+            postalCode: string | null;
+            country: string;
+            timezone: string;
+            currency: string;
+            contactEmail: string | null;
+            contactPhone: string | null;
+            /** @enum {string} */
+            status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+            /** @enum {string} */
+            acceptanceMode: 'AUTO' | 'MANUAL';
+            businessDayCutoffMinutes: number;
+            guestSessionTtlMinutes: number;
+            guestSessionIdleMinutes: number;
+            unacknowledgedAlertSeconds: number;
+            orderingEnabled: boolean;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
         headers: {
           [name: string]: unknown;
         };
@@ -2916,7 +3100,7 @@ export interface operations {
             name: string;
             email: string;
             /** @enum {string} */
-            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            role: 'OWNER' | 'WAITER';
             /** @enum {string} */
             status: 'ACTIVE' | 'DISABLED';
             /** Format: date-time */
@@ -3061,7 +3245,7 @@ export interface operations {
       content: {
         'application/json': {
           /** @enum {string} */
-          role?: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+          role?: 'OWNER' | 'WAITER';
           /** @enum {string} */
           status?: 'ACTIVE' | 'DISABLED';
         };
@@ -3077,7 +3261,7 @@ export interface operations {
           'application/json': {
             id: string;
             /** @enum {string} */
-            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            role: 'OWNER' | 'WAITER';
             /** @enum {string} */
             status: 'ACTIVE' | 'DISABLED';
           };
@@ -3166,7 +3350,7 @@ export interface operations {
             id: string;
             email: string;
             /** @enum {string} */
-            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            role: 'OWNER' | 'WAITER';
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -3231,7 +3415,7 @@ export interface operations {
         'application/json': {
           email: string;
           /** @enum {string} */
-          role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+          role: 'OWNER' | 'WAITER';
           sendEmail?: boolean;
         };
       };
@@ -3247,7 +3431,7 @@ export interface operations {
             id: string;
             email: string;
             /** @enum {string} */
-            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            role: 'OWNER' | 'WAITER';
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -3372,7 +3556,7 @@ export interface operations {
             id: string;
             email: string;
             /** @enum {string} */
-            role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN';
+            role: 'OWNER' | 'WAITER';
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -5992,7 +6176,6 @@ export interface operations {
           capacity?: number | null;
           area?: string | null;
           active?: boolean;
-          orderingEnabled?: boolean;
         };
       };
     };
@@ -7137,7 +7320,6 @@ export interface operations {
           capacity?: number | null;
           area?: string | null;
           active?: boolean;
-          orderingEnabled?: boolean;
         };
       };
     };
@@ -11371,6 +11553,165 @@ export interface operations {
       };
     };
   };
+  ProductsController_setPrice: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        productId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          priceGross: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            categoryId: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            description: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            } | null;
+            imageId: string | null;
+            imagePath: string | null;
+            priceGross: number;
+            active: boolean;
+            available: boolean;
+            sortOrder: number;
+            modifierGroupIds: string[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT | VERSION_CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
   ModifierGroupsController_list: {
     parameters: {
       query?: never;
@@ -13839,7 +14180,8 @@ export interface operations {
                 | 'floor_plan.changed'
                 | 'product.availability_changed'
                 | 'table.changed'
-                | 'table.finished';
+                | 'table.finished'
+                | 'venue.ordering_changed';
               id: string;
               version: number;
               seq: number;

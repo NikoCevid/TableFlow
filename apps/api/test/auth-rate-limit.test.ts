@@ -166,25 +166,29 @@ describe('rate limiting of invitations', () => {
 
   it('limits how many invitation mails one person can send, per person', async () => {
     const venue = await createVenue(t, 'A');
-    const owner = await signIn(t, venue.owner.email);
-    const manager = await signIn(t, venue.manager.email);
-    const invite = (agent: typeof owner, n: number) =>
+    // Staff is the platform's (A-213): its administrators invite, with the mail ticked.
+    const admin = await signIn(t, venue.platform.email);
+    const colleague = await createUser(t, 'second-platform@example.test', 'Platforma', {
+      platformAdmin: true,
+    });
+    const other = await signIn(t, colleague.email);
+    const invite = (agent: typeof admin, n: number) =>
       agent
         .post(`${API}/venues/${venue.venueId}/invitations`)
         .set(browser)
-        .send({ email: `rate${String(n)}@example.test`, role: 'WAITER' });
+        .send({ email: `rate${String(n)}@example.test`, role: 'WAITER', sendEmail: true });
 
-    expect((await invite(owner, 1)).status).toBe(201);
-    expect((await invite(owner, 2)).status).toBe(201);
-    const limited = await invite(owner, 3);
+    expect((await invite(admin, 1)).status).toBe(201);
+    expect((await invite(admin, 2)).status).toBe(201);
+    const limited = await invite(admin, 3);
     expect(limited.status).toBe(429);
     expect(limited.body.error.code).toBe('RATE_LIMITED');
     expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
     // Counted per person: a colleague is not affected.
-    expect((await invite(manager, 4)).status).toBe(201);
+    expect((await invite(other, 4)).status).toBe(201);
 
     await t.drain();
-    // Invitations only (the owner's and manager's sign-ins are told of too, A-204).
+    // Invitations only (sign-ins may be told of too, A-204).
     expect(
       t.emails.sent
         .filter((message) => message.kind === 'invitation')
@@ -192,7 +196,7 @@ describe('rate limiting of invitations', () => {
         .sort(),
     ).toEqual(['rate1@example.test', 'rate2@example.test', 'rate4@example.test']);
     t.clock.advanceMinutes(61);
-    const again = await signIn(t, venue.owner.email);
+    const again = await signIn(t, venue.platform.email);
     expect((await invite(again, 5)).status).toBe(201);
     await t.drain();
   });

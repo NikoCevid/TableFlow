@@ -11,6 +11,7 @@ import {
   createVenue,
   placeOrder,
   seatGuest,
+  setupAgent,
   signIn,
 } from './support/harness.ts';
 
@@ -52,7 +53,7 @@ async function scene(): Promise<Scene> {
   const venue = await createVenue(t, `Reports${String(counter)}`);
   const owner = await signIn(t, venue.owner.email);
   const waiter = await signIn(t, venue.waiter.email);
-  const guest = await seatGuest(t, owner, venue.venueId);
+  const guest = await seatGuest(t, venue.venueId);
   return {
     venue,
     owner,
@@ -200,7 +201,7 @@ describe('GET /venues/:venueId/audit', () => {
   it('newest first, with the actor; never the IP hash, user agent or guest session', async () => {
     const s = await scene();
     const { venueId } = s.venue;
-    await createTable(s.owner, venueId, { number: 'A1' });
+    await createTable(await setupAgent(t), venueId, { number: 'A1' });
     await s.order(s.venue.productId, 1, s.venue.productPrice);
     const response = await s.owner.get(`${API}/venues/${venueId}/audit?limit=100`);
     expect(response.status).toBe(200);
@@ -213,8 +214,9 @@ describe('GET /venues/:venueId/audit', () => {
     const table = items.find((item) => item.action === 'table.created');
     expect(table).toMatchObject({
       entityType: 'table',
-      actorType: 'STAFF',
-      actor: { id: s.venue.owner.id, name: expect.any(String) },
+      // Tables are the platform's to make since A-213.
+      actorType: 'PLATFORM',
+      actor: { id: expect.any(String) as unknown, name: 'Postavljanje' },
     });
     const guestOrder = items.find((item) => item.action === 'order.created');
     expect(guestOrder).toMatchObject({ actorType: 'GUEST', actor: null });
@@ -238,7 +240,8 @@ describe('GET /venues/:venueId/audit', () => {
   it('filters by action, action family, entity type and local day; pages with a cursor', async () => {
     const s = await scene();
     const { venueId } = s.venue;
-    for (const number of ['B1', 'B2', 'B3']) await createTable(s.owner, venueId, { number });
+    for (const number of ['B1', 'B2', 'B3'])
+      await createTable(await setupAgent(t), venueId, { number });
     const list = (query: string) => s.owner.get(`${API}/venues/${venueId}/audit?${query}`);
     const actions = async (query: string) =>
       ((await list(query)).body.items as { action: string }[]).map((item) => item.action);
@@ -285,15 +288,15 @@ describe('GET /venues/:venueId/audit', () => {
     expect(response.status).toBe(422);
   });
 
-  it('only owners and managers; never another venue', async () => {
+  it('only owners; never the platform, never another venue', async () => {
     const s = await scene();
     const other = await scene();
-    const manager = await signIn(t, s.venue.manager.email);
-    expect((await manager.get(`${API}/venues/${s.venue.venueId}/audit`)).status).toBe(200);
+    const platform = await signIn(t, s.venue.platform.email);
+    expect((await platform.get(`${API}/venues/${s.venue.venueId}/audit`)).status).toBe(404);
     expect((await s.waiter.get(`${API}/venues/${s.venue.venueId}/audit`)).status).toBe(403);
     expect((await other.owner.get(`${API}/venues/${s.venue.venueId}/audit`)).status).toBe(404);
     // The other venue's own log has nothing of this one.
-    const mine = await createTable(s.owner, s.venue.venueId, { number: 'C1' });
+    const mine = await createTable(await setupAgent(t), s.venue.venueId, { number: 'C1' });
     const theirs = await other.owner.get(`${API}/venues/${other.venue.venueId}/audit?limit=100`);
     expect(theirs.status).toBe(200);
     expect(

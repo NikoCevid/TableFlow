@@ -12,6 +12,7 @@ import {
   createTestApp,
   createVenue,
   placeOrder,
+  setupAgent,
 } from './support/harness.ts';
 import {
   closeAllSockets,
@@ -65,7 +66,6 @@ beforeAll(async () => {
       relayIntervalMs: 50,
       relayBatch: 200,
       relayPerVenue: 50,
-      escalationIntervalSeconds: 1,
       cleanupIntervalMinutes: 60,
       analyticsIntervalSeconds: 60,
       outboxAlertSeconds: 30,
@@ -100,8 +100,7 @@ describe('order -> outbox -> worker -> Redis -> API -> socket', () => {
     const app = t;
     const venue = await createVenue(app, 'E2E');
     const waiter = await staffLogin(app, venue.waiter.email);
-    const owner = await staffLogin(app, venue.owner.email);
-    const table = await createTable(owner.agent, venue.venueId);
+    const table = await createTable(await setupAgent(app), venue.venueId);
     const staff = recorder(
       await connected(app, REALTIME.staffNamespace, {
         cookie: waiter.cookie,
@@ -142,8 +141,7 @@ describe('order -> outbox -> worker -> Redis -> API -> socket', () => {
     const app = t;
     const venue = await createVenue(app, 'E2EReason');
     const waiter = await staffLogin(app, venue.waiter.email);
-    const owner = await staffLogin(app, venue.owner.email);
-    const table = await createTable(owner.agent, venue.venueId);
+    const table = await createTable(await setupAgent(app), venue.venueId);
     const staff = recorder(
       await connected(app, REALTIME.staffNamespace, {
         cookie: waiter.cookie,
@@ -184,33 +182,4 @@ describe('order -> outbox -> worker -> Redis -> API -> socket', () => {
     expect(read.body).toMatchObject({ status: 'CANCELLED', cancelReasonCode: 'OTHER' });
     expect(JSON.stringify(read.body)).not.toContain(marker);
   });
-
-  it('an order nobody acknowledges is escalated by the scheduled job and the staff hear it', async (context) => {
-    if (t === undefined) return context.skip();
-    const app = t;
-    const venue = await createVenue(app, 'E2EEscalation');
-    await app.db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = $1', [
-      venue.venueId,
-    ]);
-    const owner = await staffLogin(app, venue.owner.email);
-    const table = await createTable(owner.agent, venue.venueId);
-    const staff = recorder(
-      await connected(app, REALTIME.staffNamespace, {
-        cookie: owner.cookie,
-        venueId: venue.venueId,
-      }),
-    );
-    const guest = await guestLogin(app, table.token);
-    const placed = await placeOrder(guest.agent, {
-      items: [{ productId: venue.secondProductId, quantity: 1 }],
-      expectedTotal: 320,
-    });
-    expect(placed.status).toBe(201);
-    // Nobody acknowledges it; 10 s later (the database's clock) the worker escalates it.
-    await eventually(
-      () => staff.events.some((event) => (event as { type: string }).type === 'order.escalated'),
-      20_000,
-      'escalation heard',
-    );
-  }, 30_000);
 });

@@ -78,11 +78,11 @@ describe('MFA schemas', () => {
 });
 
 describe('invitation and member schemas', () => {
-  it('createInvitationSchema accepts every staff role and nothing else', () => {
-    for (const role of ['OWNER', 'MANAGER', 'WAITER', 'KITCHEN']) {
+  it('createInvitationSchema accepts the two staff roles and nothing else (A-213)', () => {
+    for (const role of ['OWNER', 'WAITER']) {
       expect(ok(createInvitationSchema, { email: 'new@example.com', role })).toBe(true);
     }
-    for (const role of ['GUEST', 'PLATFORM_ADMIN', 'owner', '', undefined]) {
+    for (const role of ['MANAGER', 'KITCHEN', 'GUEST', 'PLATFORM_ADMIN', 'owner', '', undefined]) {
       expect(ok(createInvitationSchema, { email: 'new@example.com', role })).toBe(false);
     }
     expect(
@@ -102,13 +102,14 @@ describe('invitation and member schemas', () => {
   });
 
   it('updateMemberSchema needs at least one of role or status and refuses anything else', () => {
-    expect(ok(updateMemberSchema, { role: 'MANAGER' })).toBe(true);
+    expect(ok(updateMemberSchema, { role: 'OWNER' })).toBe(true);
+    expect(ok(updateMemberSchema, { role: 'MANAGER' })).toBe(false);
     expect(ok(updateMemberSchema, { status: 'DISABLED' })).toBe(true);
     expect(ok(updateMemberSchema, { role: 'WAITER', status: 'ACTIVE' })).toBe(true);
     expect(ok(updateMemberSchema, {})).toBe(false);
     expect(ok(updateMemberSchema, { status: 'DELETED' })).toBe(false);
-    expect(ok(updateMemberSchema, { role: 'MANAGER', userId: 'x' })).toBe(false);
-    expect(ok(updateMemberSchema, { role: 'MANAGER', venueId: 'x' })).toBe(false);
+    expect(ok(updateMemberSchema, { role: 'OWNER', userId: 'x' })).toBe(false);
+    expect(ok(updateMemberSchema, { role: 'OWNER', venueId: 'x' })).toBe(false);
   });
 });
 

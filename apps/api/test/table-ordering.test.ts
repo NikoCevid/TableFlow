@@ -27,7 +27,6 @@ let venue: VenueWithUsers;
 let other: VenueWithUsers;
 let owner: supertest.Agent;
 let waiter: supertest.Agent;
-let kitchen: supertest.Agent;
 let platformAdmin: supertest.Agent;
 
 beforeAll(async () => {
@@ -36,7 +35,6 @@ beforeAll(async () => {
   other = await createVenue(t, 'Elsewhere');
   owner = await signIn(t, venue.owner.email);
   waiter = await signIn(t, venue.waiter.email);
-  kitchen = await signIn(t, venue.kitchen.email);
   platformAdmin = await signIn(
     t,
     (await createUser(t, 'platform@example.test', 'Platform', { platformAdmin: true })).email,
@@ -95,8 +93,8 @@ const eventsOf = async (tableId: string) =>
 
 describe('PUT /venues/:venueId/tables/:tableId/ordering', () => {
   it('a waiter pauses a table: seated guests are told, a new scan too; resumed, they order again', async () => {
-    const table = await createTable(owner, venue.venueId);
-    const guest = await seatGuest(t, owner, venue.venueId, table);
+    const table = await createTable(platformAdmin, venue.venueId);
+    const guest = await seatGuest(t, venue.venueId, table);
 
     const paused = await setOrdering(
       waiter,
@@ -152,7 +150,7 @@ describe('PUT /venues/:venueId/tables/:tableId/ordering', () => {
   });
 
   it('already so: answered as it is, nothing written, even with an old ETag', async () => {
-    const table = await createTable(owner, venue.venueId);
+    const table = await createTable(platformAdmin, venue.venueId);
     const etag = await etagOf(table);
     const same = await setOrdering(waiter, table, { orderingEnabled: true }, etag);
     expect(same.status).toBe(200);
@@ -167,15 +165,15 @@ describe('PUT /venues/:venueId/tables/:tableId/ordering', () => {
   });
 
   it('needs If-Match, and a stale one is a conflict', async () => {
-    const table = await createTable(owner, venue.venueId);
+    const table = await createTable(platformAdmin, venue.venueId);
     const stale = await etagOf(table);
     const missing = await setOrdering(waiter, table, { orderingEnabled: false }, undefined);
     expect(missing.status).toBe(422);
     expect(missing.body.error.details.issues).toEqual([
       { path: 'headers.if-match', message: 'required' },
     ]);
-    // Someone renamed the table meanwhile.
-    const renamed = await owner
+    // The platform renamed the table meanwhile.
+    const renamed = await platformAdmin
       .patch(tableUrl(table))
       .set(browser)
       .set('If-Match', stale)
@@ -187,7 +185,7 @@ describe('PUT /venues/:venueId/tables/:tableId/ordering', () => {
   });
 
   it('changes nothing but ordering: any other field is refused', async () => {
-    const table = await createTable(owner, venue.venueId);
+    const table = await createTable(platformAdmin, venue.venueId);
     const etag = await etagOf(table);
     for (const body of [
       {},
@@ -206,7 +204,7 @@ describe('PUT /venues/:venueId/tables/:tableId/ordering', () => {
   });
 
   it('the rest of a table stays the management’s: a waiter may not PATCH, delete or deactivate', async () => {
-    const table = await createTable(owner, venue.venueId);
+    const table = await createTable(platformAdmin, venue.venueId);
     const etag = await etagOf(table);
     for (const body of [{ orderingEnabled: false }, { active: false }, { name: 'X' }]) {
       const response = await waiter
@@ -219,15 +217,13 @@ describe('PUT /venues/:venueId/tables/:tableId/ordering', () => {
     expect((await waiter.delete(tableUrl(table)).set(browser).set('If-Match', etag)).status).toBe(
       403,
     );
-    // The owner and the manager may use the narrow route too.
+    // The owner may use the narrow route too.
     expect((await setOrdering(owner, table, { orderingEnabled: false }, etag)).status).toBe(200);
   });
 
-  it('the kitchen may not; the platform may not (operational, not setup); another venue is 404', async () => {
-    const table = await createTable(owner, venue.venueId);
+  it('the platform may not (operational, not setup); another venue is 404', async () => {
+    const table = await createTable(platformAdmin, venue.venueId);
     const etag = await etagOf(table);
-    const asKitchen = await setOrdering(kitchen, table, { orderingEnabled: false }, etag);
-    expect(asKitchen.status).toBe(403);
     const asPlatform = await setOrdering(platformAdmin, table, { orderingEnabled: false }, etag);
     expect(asPlatform.status).toBe(404);
     const otherWaiter = await signIn(t, other.waiter.email);
@@ -245,14 +241,14 @@ describe('PUT /venues/:venueId/tables/:tableId/ordering', () => {
     expect((await owner.get(tableUrl(table))).body.orderingEnabled).toBe(true);
   });
 
-  it('a waiter demoted to the kitchen a moment ago is refused (the role as it is now)', async () => {
+  it('a waiter disabled a moment ago is refused (the membership as it is now)', async () => {
     const venueC = await createVenue(t, 'Demote');
     const ownerC = await signIn(t, venueC.owner.email);
     const waiterC = await signIn(t, venueC.waiter.email);
-    const table = await createTable(ownerC, venueC.venueId);
+    const table = await createTable(platformAdmin, venueC.venueId);
     const etag = (await ownerC.get(tableUrl(table, venueC.venueId))).headers.etag ?? '';
     await t.db.owner.query(
-      `UPDATE venue_members SET role = 'KITCHEN' WHERE venue_id = $1 AND user_id = $2`,
+      `UPDATE venue_members SET status = 'DISABLED' WHERE venue_id = $1 AND user_id = $2`,
       [venueC.venueId, venueC.waiter.id],
     );
     const refused = await setOrdering(
@@ -262,16 +258,23 @@ describe('PUT /venues/:venueId/tables/:tableId/ordering', () => {
       etag,
       venueC.venueId,
     );
-    expect(refused.status).toBe(403);
+    // No longer a member: the venue is not theirs to see at all.
+    expect(refused.status).toBe(404);
   });
 
-  it('a PATCH by the management tells the boards too (table.changed)', async () => {
-    const table = await createTable(owner, venue.venueId);
-    const patched = await owner
+  it('a PATCH by the platform tells the boards too (table.changed); it cannot pause (A-213)', async () => {
+    const table = await createTable(platformAdmin, venue.venueId);
+    const pause = await platformAdmin
       .patch(tableUrl(table))
       .set(browser)
       .set('If-Match', await etagOf(table))
       .send({ orderingEnabled: false });
+    expect(pause.status).toBe(422);
+    const patched = await platformAdmin
+      .patch(tableUrl(table))
+      .set(browser)
+      .set('If-Match', await etagOf(table))
+      .send({ name: 'Kod prozora' });
     expect(patched.status).toBe(200);
     expect((await eventsOf(table.id)).map((event) => event.type)).toEqual(['table.changed']);
   });

@@ -3,7 +3,7 @@
 import { Alert, Badge, Button, TextField } from '@tableflow/ui';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { PlatformFrame } from '../../../components/platform/platform-frame.tsx';
 import { useResource } from '../../../lib/admin/use-resource.ts';
@@ -14,8 +14,20 @@ import { ROUTES } from '../../../lib/navigation.ts';
 import { useStaffSession } from '../../../lib/use-staff-session.ts';
 import { DEFAULT_TIME_ZONE } from '../../../i18n/locales.ts';
 
+type DirectoryVenue = NonNullable<Awaited<ReturnType<typeof listVenues>>>[number];
+
+function listVenues(query: string, offset: number, limit: number) {
+  return call(
+    api().GET('/api/v1/platform/venues', {
+      params: { query: { limit, offset, ...(query === '' ? {} : { q: query }) } },
+    }),
+  );
+}
+
 /** Venues per page of the list. */
 const PAGE = 25;
+/** How long the search waits after the last key before it asks (A-213, 5). */
+const SEARCH_DELAY_MS = 250;
 
 /**
  * The platform's console (A-188): every venue, searched by name, with what
@@ -58,20 +70,26 @@ function PlatformAdmin() {
   const tp = useTranslations('platform');
   const errorText = useErrorText();
   const [query, setQuery] = useState('');
+  // What is typed; searched for a moment after the last key (live, A-213, 5).
+  const [typed, setTyped] = useState('');
   const [page, setPage] = useState(0);
+  useEffect(() => {
+    const next = typed.trim();
+    if (next === query) return;
+    const timer = setTimeout(() => {
+      setQuery(next);
+      setPage(0);
+    }, SEARCH_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [typed, query]);
   // One more than a page: whether there is a next one.
-  const { state } = useResource(
-    () =>
-      call(
-        api().GET('/api/v1/platform/venues', {
-          params: {
-            query: { limit: PAGE + 1, offset: page * PAGE, ...(query === '' ? {} : { q: query }) },
-          },
-        }),
-      ),
-    [query, page],
-  );
-  const venues = state.status === 'ready' ? state.value.slice(0, PAGE) : [];
+  const { state } = useResource(() => listVenues(query, page * PAGE, PAGE + 1), [query, page]);
+  // While the next answer is on its way, the last one stays (no flicker per key).
+  const [lastReady, setLastReady] = useState<readonly DirectoryVenue[]>([]);
+  if (state.status === 'ready' && lastReady !== state.value) setLastReady(state.value);
+  const venues = (state.status === 'ready' ? state.value : lastReady).slice(0, PAGE);
   const hasNext = state.status === 'ready' && state.value.length > PAGE;
   return (
     <PlatformFrame
@@ -104,16 +122,30 @@ function PlatformAdmin() {
           role="search"
           onSubmit={(event) => {
             event.preventDefault();
-            setQuery(formText(new FormData(event.currentTarget), 'q').trim());
+            const now = formText(new FormData(event.currentTarget), 'q').trim();
+            setTyped(now);
+            setQuery(now);
             setPage(0);
           }}
         >
-          <TextField label={tp('search')} name="q" type="search" defaultValue={query} />
+          <TextField
+            label={tp('search')}
+            name="q"
+            type="search"
+            autoComplete="off"
+            value={typed}
+            onChange={(event) => {
+              setTyped(event.target.value);
+            }}
+            data-testid="platform-search"
+          />
           <Button type="submit" variant="secondary">
             {tp('searchButton')}
           </Button>
         </form>
-        {state.status === 'loading' ? <p role="status">{t('common.loading')}</p> : null}
+        {state.status === 'loading' && venues.length === 0 ? (
+          <p role="status">{t('common.loading')}</p>
+        ) : null}
         {state.status === 'error' ? (
           <Alert tone="danger" live="alert">
             {errorText(state.error)}

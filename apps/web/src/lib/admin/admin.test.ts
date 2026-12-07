@@ -166,16 +166,16 @@ describe('prices', () => {
 describe('permissions (only what to show)', () => {
   const member = (role: Role) => ({ permissions: [...permissionsFor(role)] });
 
-  it('opens the administration to owners and managers only', () => {
+  it('opens the administration to owners only (A-213: owner and waiter are the only roles)', () => {
     expect(canAdminister(member('OWNER'))).toBe(true);
-    expect(canAdminister(member('MANAGER'))).toBe(true);
     expect(canAdminister(member('WAITER'))).toBe(false);
-    expect(canAdminister(member('KITCHEN'))).toBe(false);
   });
 
   it('follows the list the server sent', () => {
-    expect(can(member('OWNER'), 'venue.update_legal')).toBe(true);
-    expect(can(member('MANAGER'), 'venue.update_legal')).toBe(false);
+    // A-213: the owner changes a price, not the venue's legal data (the platform's).
+    expect(can(member('OWNER'), 'menu.price')).toBe(true);
+    expect(can(member('OWNER'), 'venue.update_legal')).toBe(false);
+    expect(can(member('WAITER'), 'menu.price')).toBe(false);
     expect(can({ permissions: [] }, 'menu.read')).toBe(false);
   });
 });

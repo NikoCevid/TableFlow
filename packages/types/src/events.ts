@@ -29,6 +29,11 @@ export const DOMAIN_EVENT_TYPES = [
    * with its own `order.delivered`) and its guest sessions ended. Staff only.
    */
   'table.finished',
+  /**
+   * QR ordering for the whole venue stopped or resumed (A-213). Staff and every
+   * guest of the venue (it says nothing about anyone): boards and menus read it again.
+   */
+  'venue.ordering_changed',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
@@ -75,5 +80,5 @@ export const REALTIME = {
   endedEventName: 'ended',
 } as const;
 
-export const OUTBOX_AGGREGATES = ['order', 'floor_plan', 'product', 'table'] as const;
+export const OUTBOX_AGGREGATES = ['order', 'floor_plan', 'product', 'table', 'venue'] as const;
 export type OutboxAggregate = (typeof OUTBOX_AGGREGATES)[number];

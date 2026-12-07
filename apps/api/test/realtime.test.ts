@@ -46,6 +46,8 @@ interface Scene {
   readonly venue: VenueWithUsers;
   readonly owner: StaffLogin;
   readonly waiter: StaffLogin;
+  /** The platform administrator: sets the venue up (tables, codes, staff; A-213). */
+  readonly platform: StaffLogin;
   readonly table: Awaited<ReturnType<typeof createTable>>;
 }
 async function scene(): Promise<Scene> {
@@ -53,8 +55,9 @@ async function scene(): Promise<Scene> {
   const venue = await createVenue(t, `Realtime${String(counter)}`);
   const owner = await staffLogin(t, venue.owner.email);
   const waiter = await staffLogin(t, venue.waiter.email);
-  const table = await createTable(owner.agent, venue.venueId);
-  return { venue, owner, waiter, table };
+  const platform = await staffLogin(t, venue.platform.email);
+  const table = await createTable(platform.agent, venue.venueId);
+  return { venue, owner, waiter, platform, table };
 }
 
 /** What the worker's relay does, in process: publish every pending outbox event. */
@@ -337,9 +340,9 @@ describe('connections end when the right to them ends', () => {
     const s = await scene();
     const waiter = await staffSocket(s, s.waiter);
     const path = `${API}/venues/${s.venue.venueId}/members/${s.venue.waiterMemberId}`;
-    expect((await s.owner.agent.patch(path).set(browser).send({ status: 'DISABLED' })).status).toBe(
-      200,
-    );
+    expect(
+      (await s.platform.agent.patch(path).set(browser).send({ status: 'DISABLED' })).status,
+    ).toBe(200);
     await eventually(() => waiter.disconnects.length === 1, 3000, 'member disconnect');
     expect(waiter.ended).toEqual([{ code: 'FORBIDDEN' }]);
     // Disabled: cannot come back.
@@ -350,22 +353,22 @@ describe('connections end when the right to them ends', () => {
       }),
     ).toMatchObject({ ok: false, code: 'NOT_FOUND' });
 
-    const manager = await staffLogin(t, s.venue.manager.email);
-    const managerSocket = await staffSocket(s, manager);
+    const promoted = await staffLogin(t, s.venue.secondWaiter.email);
+    const promotedSocket = await staffSocket(s, promoted);
     expect(
       (
-        await s.owner.agent
-          .patch(`${API}/venues/${s.venue.venueId}/members/${s.venue.managerMemberId}`)
+        await s.platform.agent
+          .patch(`${API}/venues/${s.venue.venueId}/members/${s.venue.secondWaiterMemberId}`)
           .set(browser)
-          .send({ role: 'WAITER' })
+          .send({ role: 'OWNER' })
       ).status,
     ).toBe(200);
-    await eventually(() => managerSocket.disconnects.length === 1, 3000, 'role change disconnect');
+    await eventually(() => promotedSocket.disconnects.length === 1, 3000, 'role change disconnect');
     // A new role is a new connection: it may reconnect.
     expect(
       (
         await connect(t, REALTIME.staffNamespace, {
-          cookie: manager.cookie,
+          cookie: promoted.cookie,
           venueId: s.venue.venueId,
         })
       ).ok,
@@ -374,7 +377,7 @@ describe('connections end when the right to them ends', () => {
 
   it('rotating or revoking a table’s code, or switching the table off, ends its guests’ sockets', async () => {
     const s = await scene();
-    const otherTable = await createTable(s.owner.agent, s.venue.venueId);
+    const otherTable = await createTable(s.platform.agent, s.venue.venueId);
     const guest = await guestLogin(t, s.table.token);
     const elsewhere = await guestLogin(t, otherTable.token);
     const socket = recorder(await connected(t, REALTIME.guestNamespace, { cookie: guest.cookie }));
@@ -382,8 +385,8 @@ describe('connections end when the right to them ends', () => {
       await connected(t, REALTIME.guestNamespace, { cookie: elsewhere.cookie }),
     );
     const qr = `${API}/venues/${s.venue.venueId}/tables/${s.table.id}/qr`;
-    const etag = (await s.owner.agent.get(qr)).headers.etag!;
-    const rotated = await s.owner.agent
+    const etag = (await s.platform.agent.get(qr)).headers.etag!;
+    const rotated = await s.platform.agent
       .post(`${qr}/rotate`)
       .set(browser)
       .set('If-Match', etag)
@@ -400,10 +403,10 @@ describe('connections end when the right to them ends', () => {
     expect(otherSocket.disconnects).toEqual([]);
 
     const tablePath = `${API}/venues/${s.venue.venueId}/tables/${otherTable.id}`;
-    const tableEtag = (await s.owner.agent.get(tablePath)).headers.etag!;
+    const tableEtag = (await s.platform.agent.get(tablePath)).headers.etag!;
     expect(
       (
-        await s.owner.agent
+        await s.platform.agent
           .patch(tablePath)
           .set(browser)
           .set('If-Match', tableEtag)
@@ -415,9 +418,9 @@ describe('connections end when the right to them ends', () => {
 
   it('the periodic re-check ends what changed without the API (expiry, database changes)', async () => {
     const s = await scene();
-    const kitchen = await staffLogin(t, s.venue.kitchen.email);
+    const colleague = await staffLogin(t, s.venue.secondWaiter.email);
     const waiter = await staffSocket(s, s.waiter);
-    const kitchenSocket = await staffSocket(s, kitchen);
+    const colleagueSocket = await staffSocket(s, colleague);
     const owner = await staffSocket(s, s.owner);
     const guest = await guestLogin(t, s.table.token);
     const guestSocket = recorder(
@@ -439,14 +442,14 @@ describe('connections end when the right to them ends', () => {
       s.venue.waiterMemberId,
     ]);
     await t.db.owner.query(`UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1`, [
-      s.venue.kitchen.id,
+      s.venue.secondWaiter.id,
     ]);
     await t.db.owner.query(`UPDATE guest_sessions SET status = 'REVOKED' WHERE venue_id = $1`, [
       s.venue.venueId,
     ]);
     await settle();
     expect(waiter.disconnects).toEqual([]);
-    expect(kitchenSocket.disconnects).toEqual([]);
+    expect(colleagueSocket.disconnects).toEqual([]);
     expect(guestSocket.disconnects).toEqual([]);
     timer.mockRestore();
 
@@ -458,13 +461,13 @@ describe('connections end when the right to them ends', () => {
     await eventually(
       () =>
         waiter.disconnects.length === 1 &&
-        kitchenSocket.disconnects.length === 1 &&
+        colleagueSocket.disconnects.length === 1 &&
         guestSocket.disconnects.length === 1,
       15_000,
       're-check disconnects',
     );
     expect(waiter.ended).toEqual([{ code: 'NOT_FOUND' }]);
-    expect(kitchenSocket.ended).toEqual([{ code: 'UNAUTHENTICATED' }]);
+    expect(colleagueSocket.ended).toEqual([{ code: 'UNAUTHENTICATED' }]);
     expect(guestSocket.ended).toEqual([{ code: 'SESSION_EXPIRED' }]);
     await settle();
     expect(owner.disconnects).toEqual([]);

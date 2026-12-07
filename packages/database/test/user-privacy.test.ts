@@ -63,20 +63,20 @@ async function invite(email: string, invitedBy: string, accepted?: string) {
 
 describe('exportUser()', () => {
   it('returns the profile, memberships, sessions, invitations and activity, but no secret', async () => {
-    const auth = await createAuthFixture(db.owner, venue.managerUserId);
-    const email = await emailOf(venue.managerUserId);
-    await invite(email, venue.ownerUserId, venue.managerUserId);
+    const auth = await createAuthFixture(db.owner, venue.secondWaiterUserId);
+    const email = await emailOf(venue.secondWaiterUserId);
+    await invite(email, venue.ownerUserId, venue.secondWaiterUserId);
     const order = await insertOrder(db.owner, venue, {});
     await db.owner.query(
       `UPDATE orders SET status = 'CONFIRMED', version = version + 1,
               acknowledged_at = now(), acknowledged_by_user_id = $2 WHERE id = $1`,
-      [order.orderId, venue.managerUserId],
+      [order.orderId, venue.secondWaiterUserId],
     );
 
-    const data = await exportUser(client, venue.managerUserId);
-    expect(data.user).toMatchObject({ id: venue.managerUserId, email });
+    const data = await exportUser(client, venue.secondWaiterUserId);
+    expect(data.user).toMatchObject({ id: venue.secondWaiterUserId, email });
     expect(data.memberships).toEqual([
-      expect.objectContaining({ venue_id: venue.venueId, role: 'MANAGER', status: 'ACTIVE' }),
+      expect.objectContaining({ venue_id: venue.venueId, role: 'WAITER', status: 'ACTIVE' }),
     ]);
     expect(data.sessions).toHaveLength(1);
     expect(data.credential).toHaveProperty('password_changed_at');
@@ -202,7 +202,7 @@ describe('pseudonymiseUser()', () => {
     const email = await emailOf(other.waiterUserId);
     await db.owner.query(
       `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-       VALUES (tf_uuidv7(), $1, $2, 'KITCHEN', $3, $4, now() + interval '7 days')`,
+       VALUES (tf_uuidv7(), $1, $2, 'WAITER', $3, $4, now() + interval '7 days')`,
       [venue.venueId, email, randomTokenHash(), venue.ownerUserId],
     );
     const report = await pseudonymiseUser(client, other.waiterUserId);
@@ -244,17 +244,19 @@ describe('pseudonymiseUser()', () => {
     // promoted here leave the venue first.
     await db.owner.query(
       'UPDATE venue_members SET deleted_at = now() WHERE venue_id = $1 AND user_id IN ($2, $3)',
-      [other.venueId, other.managerUserId, other.waiterUserId],
+      [other.venueId, other.secondWaiterUserId, other.waiterUserId],
     );
     await db.owner.query('UPDATE users SET is_platform_admin = true WHERE id = $1', [
-      other.managerUserId,
+      other.secondWaiterUserId,
     ]);
-    await expect(pseudonymiseUser(client, other.managerUserId)).rejects.toMatchObject({
+    await expect(pseudonymiseUser(client, other.secondWaiterUserId)).rejects.toMatchObject({
       code: 'LAST_PLATFORM_ADMIN',
     });
     await db.owner.query('UPDATE users SET is_platform_admin = true WHERE id = $1', [
       other.waiterUserId,
     ]);
-    expect((await pseudonymiseUser(client, other.managerUserId)).alreadyPseudonymised).toBe(false);
+    expect((await pseudonymiseUser(client, other.secondWaiterUserId)).alreadyPseudonymised).toBe(
+      false,
+    );
   });
 });

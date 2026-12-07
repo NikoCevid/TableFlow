@@ -1161,6 +1161,16 @@
 .product-sheet__add {
   flex: 1;
   min-height: 3.25rem;
+  /* A-213, 2: a press here never starts a scroll (see useTouchTap). */
+  touch-action: none;
+}
+/* A-213, 2: while a dialog is open, the page under it does not scroll: a
+   finger moving on the sheet moved the menu behind it and lost its tap. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog[open] {
+  overscroll-behavior: contain;
 }
 .choice-group {
   border: 0;
@@ -1585,6 +1595,14 @@ div > .admin-title:first-child {
   align-self: flex-start;
 }
 /* A group of settings: a white card, its legend as the card's title. */
+/* A-213: the settings as the owner sees them, read-only: a plain wrapper. */
+.settings-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
 .admin-fieldset {
   padding: var(--tf-space-4) var(--tf-space-5) var(--tf-space-5);
   background: var(--tf-surface);
@@ -1694,30 +1712,33 @@ fieldset.row-actions {
   gap: var(--tf-space-3);
   margin: var(--tf-space-4) 0;
 }
-/* A count as the board's StatCard, kept as <dt>/<dd>: the label with its icon
-   on the left, the value large on the right, a note under the label. */
+/* A count as the board's StatCard, kept as <dt>/<dd>: the label (with its
+   icon) on top, the value large under it, a note last. Stacked at every width
+   (A-213, 4): side by side, a long label ("Vrijednost narudžbi
+   (informativno)") ran into a long amount. */
 .admin-stat {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  column-gap: var(--tf-space-3);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   row-gap: var(--tf-space-1);
+  min-width: 0;
   box-shadow: var(--tf-shadow);
 }
 .admin-stat__label {
   display: flex;
   align-items: flex-start;
   gap: var(--tf-space-3);
+  min-width: 0;
   font-size: var(--tf-text-sm);
+  overflow-wrap: anywhere;
 }
 .admin-stat .tf-stat__value {
-  grid-column: 2;
-  grid-row: 1 / span 2;
+  min-width: 0;
   margin: 0;
   font-size: var(--tf-text-2xl);
+  overflow-wrap: anywhere;
 }
 .admin-stat__note {
-  grid-column: 1;
   margin: 0;
   padding-left: calc(1.25rem + var(--tf-space-3));
   font-size: var(--tf-text-xs);

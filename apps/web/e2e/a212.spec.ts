@@ -306,7 +306,7 @@ test('8. a new order chimes at once (not the alarm), only while the sound is on'
     await expect(page.getByTestId('sound-off')).toBeHidden();
     const loud = await guest.order();
     await expect(card(page, loud.number)).toBeVisible();
-    await expect.poll(played).toEqual(['sine:1047', 'sine:1568']);
+    await expect.poll(played).toEqual(['triangle:1047', 'triangle:1319', 'triangle:1568']);
     await settle(page);
     await page.screenshot({ path: shot('8-board-new-order-chime') });
     await waiter.settle(venueId, loud.id);

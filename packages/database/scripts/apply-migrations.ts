@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { loadToolingEnv } from '@tableflow/config';
 import pg from 'pg';
 import { readMigrations } from '../src/migrations.ts';
+import { convertRetiredRoles, describeRetiredRoles } from '../src/ops/retired-roles.ts';
 
 /**
  * `pnpm db:migrate:offline` - applies the SQL migrations WITHOUT the Prisma
@@ -46,6 +47,10 @@ async function main(): Promise<void> {
       `SELECT name FROM tableflow_offline.applied_migrations`,
     );
     const done = new Set(applied.rows.map((row) => row.name));
+
+    // A-213: MANAGER and KITCHEN become WAITER before the migration that removes them.
+    const line = describeRetiredRoles(await convertRetiredRoles(client, env.appEnv), env.appEnv);
+    if (line !== null) console.log(line);
 
     for (const migration of readMigrations()) {
       if (done.has(migration.name)) {

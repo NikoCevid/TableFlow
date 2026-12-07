@@ -15,6 +15,7 @@ import { EMPTY_CART } from '../../lib/guest/cart.ts';
 import { priceCart } from '../../lib/guest/pricing.ts';
 import { localized } from '../../lib/guest/text.ts';
 import { useMenuLocale } from '../../lib/guest/use-locale.ts';
+import { useTouchTap } from '../../lib/use-touch-tap.ts';
 import { QuantityStepper } from './quantity-stepper.tsx';
 
 type Choices = Readonly<Record<string, readonly string[]>>;
@@ -60,6 +61,12 @@ export function ProductDialog({
         });
   const total = priced?.ok === true ? priced.totalGross : null;
   const name = product === null ? '' : localized(product.name, locale);
+  // One tap adds, even when the finger moves a little (A-213, 2).
+  const addTap = useTouchTap(() => {
+    if (product === null || total === null) return;
+    onAdd(product, modifierIds, quantity);
+    close();
+  }, total === null);
 
   return (
     <Dialog
@@ -83,15 +90,7 @@ export function ProductDialog({
             {t('quantity')}
           </span>
           <QuantityStepper value={quantity} labelledBy="quantity-label" onChange={setQuantity} />
-          <Button
-            className="product-sheet__add"
-            disabled={total === null}
-            onClick={() => {
-              if (product === null || total === null) return;
-              onAdd(product, modifierIds, quantity);
-              close();
-            }}
-          >
+          <Button className="product-sheet__add" disabled={total === null} {...addTap}>
             {total === null
               ? t('incomplete')
               : t('add', { total: displayMoney(total, menu.currency) })}

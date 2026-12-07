@@ -385,11 +385,11 @@ describe('Row Level Security: authentication data belongs to one user', () => {
 
   it('a user can create and revoke their own session', async () => {
     const sessionId = uuidv7();
-    await inContext(db.app, { userId: a.managerUserId }, async (client) => {
+    await inContext(db.app, { userId: a.secondWaiterUserId }, async (client) => {
       await client.query(
         `INSERT INTO user_sessions (id, user_id, token_hash, expires_at, absolute_expires_at)
          VALUES ($1, $2, $3, now() + interval '1 hour', now() + interval '1 day')`,
-        [sessionId, a.managerUserId, randomTokenHash()],
+        [sessionId, a.secondWaiterUserId, randomTokenHash()],
       );
       const revoked = await client.query(
         `UPDATE user_sessions SET revoked_at = now(), revoked_reason = 'logout' WHERE id = $1 AND revoked_at IS NULL`,
@@ -400,12 +400,12 @@ describe('Row Level Security: authentication data belongs to one user', () => {
   });
 
   it('the runtime role cannot insert credentials directly or delete any authentication row', async () => {
-    const ctx = { userId: a.managerUserId };
+    const ctx = { userId: a.secondWaiterUserId };
     expect(
       await sqlStateOfRejection(
         inRolledBackContext(db.app, ctx, (client) =>
           client.query(`INSERT INTO user_credentials (user_id, password_hash) VALUES ($1, $2)`, [
-            a.managerUserId,
+            a.secondWaiterUserId,
             FAKE_PASSWORD_HASH,
           ]),
         ),
@@ -448,7 +448,7 @@ describe('auth_find_user_by_email()', () => {
   it('returns a user without credentials with a NULL hash', async () => {
     const result = await db.app.query(
       `SELECT password_hash, failed_attempts FROM auth_find_user_by_email($1)`,
-      ['manager-a@example.test'],
+      ['waiter2-a@example.test'],
     );
     expect(result.rows).toEqual([{ password_hash: null, failed_attempts: 0 }]);
   });
@@ -516,7 +516,7 @@ describe('auth_resolve_session()', () => {
       mfa_enrolled: true,
     });
 
-    const managerAuth = await createAuthFixture(db.owner, b.managerUserId);
+    const managerAuth = await createAuthFixture(db.owner, b.secondWaiterUserId);
     expect((await resolve(managerAuth.sessionTokenHash))[0]).toMatchObject({
       role_requires_mfa: false,
       mfa_enrolled: true,
@@ -551,7 +551,7 @@ describe('auth_resolve_session()', () => {
     });
   });
 
-  it('role_requires_mfa follows the platform flag alone, live; a promotion to manager changes nothing', async () => {
+  it('role_requires_mfa follows the platform flag alone, live; a promotion to owner changes nothing', async () => {
     const userId = await newUser('promoted');
     const memberId = uuidv7();
     const hash = randomTokenHash();
@@ -567,7 +567,7 @@ describe('auth_resolve_session()', () => {
     const requires = async () => (await resolve(hash))[0]?.role_requires_mfa as boolean;
 
     expect(await requires()).toBe(false);
-    await db.owner.query(`UPDATE venue_members SET role = 'MANAGER' WHERE id = $1`, [memberId]);
+    await db.owner.query(`UPDATE venue_members SET role = 'OWNER' WHERE id = $1`, [memberId]);
     expect(await requires()).toBe(false);
     // A-195: a member cannot become a platform administrator; the membership goes first.
     await db.owner.query(`UPDATE venue_members SET deleted_at = now() WHERE id = $1`, [memberId]);

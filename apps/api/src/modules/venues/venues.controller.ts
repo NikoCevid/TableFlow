@@ -7,6 +7,7 @@ import {
   Inject,
   Patch,
   Post,
+  Put,
   Query,
   Res,
 } from '@nestjs/common';
@@ -20,6 +21,8 @@ import {
   type PlatformVenuesQuery,
   type UpdateVenueInput,
   updateVenueSchema,
+  type VenueOrderingInput,
+  venueOrderingSchema,
   venueSetupSchema,
   venueViewSchema,
 } from '@tableflow/validation';
@@ -94,7 +97,7 @@ export class VenuesController {
     ifMatch: true,
     tag: 'venues',
     summary:
-      'Update venue settings (legal fields: owner only). Requires If-Match with the ETag of GET.',
+      'Update venue settings, legal ones and the guest sessions included (the platform, A-213). Requires If-Match with the ETag of GET.',
     body: updateVenueSchema,
     response: venueViewSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT'],
@@ -107,6 +110,35 @@ export class VenuesController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const venue = await this.venues.update(principal, body, requireIfMatchVersion(ifMatch), meta);
+    res.setHeader('ETag', versionEtag(venue.version));
+    return venue;
+  }
+
+  @Put(':venueId/ordering')
+  @RequirePermission('venue.ordering')
+  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
+  @ApiDoc({
+    ifMatch: true,
+    tag: 'venues',
+    summary:
+      'Stop or resume QR ordering for the whole venue, nothing else; the owner and waiters (A-213). Requires If-Match with the ETag of GET.',
+    body: venueOrderingSchema,
+    response: venueViewSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT'],
+  })
+  async setOrdering(
+    @CurrentActor() principal: VenueActor,
+    @Headers('if-match') ifMatch: unknown,
+    @Body(new ZodPipe(venueOrderingSchema)) body: VenueOrderingInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const venue = await this.venues.setOrdering(
+      principal,
+      body.orderingEnabled,
+      requireIfMatchVersion(ifMatch),
+      meta,
+    );
     res.setHeader('ETag', versionEtag(venue.version));
     return venue;
   }

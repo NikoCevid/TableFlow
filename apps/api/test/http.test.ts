@@ -420,7 +420,7 @@ describe('logging', () => {
 
 describe('sign-in from the browser', () => {
   it('the whole flow works with only the headers a browser sends', async () => {
-    const agent = await signIn(t, venue.manager.email);
+    const agent = await signIn(t, venue.owner.email);
     const me = await agent.get(`${API}/auth/me`).set('Origin', WEB_ORIGIN);
     expect(me.status).toBe(200);
     expect(me.headers['access-control-allow-origin']).toBe(WEB_ORIGIN);

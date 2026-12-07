@@ -13,6 +13,7 @@ import type { RequestMeta, SessionContext } from '../../common/http/request-cont
 import {
   type VenueActor,
   actorTypeOf,
+  assertActorStillPermitted,
   assertPlatformActorStillAllowed,
 } from '../../common/security/staff-access.ts';
 import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
@@ -21,6 +22,7 @@ import { AuditService } from '../../infra/audit/audit.service.ts';
 import { BackgroundTasks } from '../../infra/background-tasks.service.ts';
 import { Db, type PlatformDirectoryRow } from '../../infra/db/db.service.ts';
 import { Mailer } from '../../infra/email/mailer.service.ts';
+import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
 
 const VENUE_SELECT = {
   id: true,
@@ -156,6 +158,60 @@ export class VenuesService {
         ),
         after: Object.fromEntries(changed),
         meta,
+      });
+      return after;
+    });
+  }
+
+  /**
+   * Stops or resumes QR ordering for the whole venue (A-213): the owner and the
+   * waiters, never the platform. Asking for the state the venue is already in
+   * answers it unchanged and writes nothing, even with an old ETag (two people
+   * pressing it at once is not an error). Audited; every board and every guest
+   * of the venue is told (`venue.ordering_changed`).
+   */
+  async setOrdering(
+    principal: VenueActor,
+    orderingEnabled: boolean,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ) {
+    return this.db.run({ venueId: principal.venueId, userId: principal.userId }, async (tx) => {
+      // The venue row first (lock order), with the actor's membership checked under it.
+      await assertActorStillPermitted(tx, principal, 'venue.ordering', 'exclusive');
+      const before = await tx.venue.findUnique({
+        where: { id: principal.venueId },
+        select: VENUE_SELECT,
+      });
+      if (before === null) throw new AppError('NOT_FOUND');
+      if (before.orderingEnabled === orderingEnabled) return before;
+      if (before.version !== expectedVersion) {
+        throw new AppError('VERSION_CONFLICT', { details: { current_version: before.version } });
+      }
+      const after = await tx.venue.update({
+        where: { id: principal.venueId },
+        data: { orderingEnabled, version: { increment: 1 } },
+        select: VENUE_SELECT,
+      });
+      await this.audit.record(tx, {
+        venueId: principal.venueId,
+        actorType: actorTypeOf(principal),
+        actorUserId: principal.userId,
+        action: 'venue.ordering_changed',
+        entityType: 'venue',
+        entityId: principal.venueId,
+        before: { orderingEnabled: before.orderingEnabled },
+        after: { orderingEnabled },
+        meta,
+      });
+      // Last in the transaction: the venue's event counter is its most contended row.
+      await appendOutboxEvent(tx, {
+        venueId: principal.venueId,
+        type: 'venue.ordering_changed',
+        aggregateType: 'venue',
+        aggregateId: principal.venueId,
+        payload: { version: after.version },
+        createdAt: this.clock.now(),
       });
       return after;
     });
@@ -335,7 +391,7 @@ export class VenuesService {
       });
       const names =
         last === null ? new Map<string, string>() : await this.db.auditPlatformActors(tx);
-      const byRole = (role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN') =>
+      const byRole = (role: 'OWNER' | 'WAITER') =>
         members.find((row) => row.role === role)?._count._all ?? 0;
       return {
         menu: { categories, products, soldOut, unpriced, modifierGroups },
@@ -347,9 +403,7 @@ export class VenuesService {
         },
         staff: {
           OWNER: byRole('OWNER'),
-          MANAGER: byRole('MANAGER'),
           WAITER: byRole('WAITER'),
-          KITCHEN: byRole('KITCHEN'),
           pendingInvitations,
         },
         lastPlatformChange:

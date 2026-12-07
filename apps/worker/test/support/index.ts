@@ -69,7 +69,6 @@ export function workerEnv(databaseUrl: string, overrides: Partial<WorkerEnv> = {
     relayBatch: 200,
     relayPerVenue: 50,
     orderNoteRetentionDays: 30,
-    escalationIntervalSeconds: 1,
     cleanupIntervalMinutes: 60,
     analyticsIntervalSeconds: 60,
     outboxAlertSeconds: 30,

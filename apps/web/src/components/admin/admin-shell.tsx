@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { ROUTES, homeFor } from '../../lib/navigation.ts';
+import { ROUTES, homeFor, showsBoardLink } from '../../lib/navigation.ts';
 import { can, canAdminister } from '../../lib/admin/permissions.ts';
 import { useStaffSession } from '../../lib/use-staff-session.ts';
 import { StaffAccount } from '../staff-shell.tsx';
@@ -70,16 +70,25 @@ export function AdminShell({
       show: true,
     },
     {
+      href: ADMIN_ROUTES.live(venueId),
+      label: t('admin.nav.live'),
+      icon: 'plan',
+      // A-213: the owner sees the floor plan live, read only (the platform never sees orders).
+      show: can(membership, 'order.read'),
+    },
+    {
       href: ADMIN_ROUTES.menu(venueId),
       label: t('admin.nav.menu'),
       icon: 'offer',
-      show: can(membership, 'menu.write'),
+      // A-213: the owner sees the menu and changes prices and "sold out" there.
+      show: can(membership, 'menu.write') || can(membership, 'menu.price'),
     },
     {
       href: ADMIN_ROUTES.tables(venueId),
       label: t('admin.nav.tables'),
       icon: 'qr',
-      show: can(membership, 'table.write'),
+      // A-213: the owner sees the tables and their QR codes (and prints them).
+      show: can(membership, 'table.write') || can(membership, 'qr.read'),
     },
     {
       href: ADMIN_ROUTES.staff(venueId),
@@ -91,7 +100,8 @@ export function AdminShell({
       href: ADMIN_ROUTES.settings(venueId),
       label: t('admin.nav.settings'),
       icon: 'settings',
-      show: can(membership, 'venue.update'),
+      // A-213: the owner sees the settings; only the platform changes them.
+      show: can(membership, 'venue.update') || can(membership, 'audit.read'),
     },
     {
       href: ADMIN_ROUTES.orders(venueId),
@@ -140,10 +150,12 @@ export function AdminShell({
         }
         actions={
           <>
-            <Link className="tf-button tf-button--ghost" href={ROUTES.orders(venueId)}>
-              <Icon name="plan" />
-              {t('admin.nav.board')}
-            </Link>
+            {showsBoardLink(membership.role) ? (
+              <Link className="tf-button tf-button--ghost" href={ROUTES.orders(venueId)}>
+                <Icon name="plan" />
+                {t('admin.nav.board')}
+              </Link>
+            ) : null}
             <Link className="tf-button tf-button--ghost" href={ROUTES.account}>
               {t('nav.account')}
             </Link>

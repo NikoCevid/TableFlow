@@ -314,7 +314,7 @@ describe('other single-winner operations', () => {
     );
 
     const results = await Promise.all(
-      [venue.waiterUserId, venue.managerUserId].map((userId) =>
+      [venue.waiterUserId, venue.secondWaiterUserId].map((userId) =>
         inContext(db.app, { venueId: venue.venueId, userId }, async (client) => {
           const result = await client.query(
             `UPDATE venue_invitations SET accepted_at = now(), accepted_by_user_id = $2

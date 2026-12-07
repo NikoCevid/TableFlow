@@ -98,7 +98,9 @@ export class MembersController {
   }
 
   @Get('invitations')
-  @RequirePermission('member.invite')
+  // A-213: the owner sees the staff, pending invitations included; only the
+  // platform invites, re-issues and revokes.
+  @RequirePermission('member.read')
   @ApiDoc({
     tag: 'members',
     summary: 'Pending invitations',

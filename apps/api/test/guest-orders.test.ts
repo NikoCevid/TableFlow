@@ -15,6 +15,8 @@ import {
   rotateQr,
   scan,
   seatGuest,
+  setTableOrdering,
+  setupAgent,
   signIn,
   waitForBlockedStatement,
 } from './support/harness.ts';
@@ -36,6 +38,8 @@ afterAll(async () => {
 interface Scene {
   readonly venue: VenueWithUsers;
   readonly staff: supertest.Agent;
+  /** The platform administrator who sets the venue up (menu, tables, QR). */
+  readonly setup: supertest.Agent;
   readonly guest: SeatedGuest;
 }
 
@@ -44,8 +48,8 @@ async function scene(): Promise<Scene> {
   sceneCounter += 1;
   const venue = await createVenue(t, `GuestOrders${String(sceneCounter)}`);
   const staff = await signIn(t, venue.owner.email);
-  const guest = await seatGuest(t, staff, venue.venueId);
-  return { venue, staff, guest };
+  const guest = await seatGuest(t, venue.venueId);
+  return { venue, staff, setup: await setupAgent(t), guest };
 }
 
 /** Espresso with oat milk x2 and a cappuccino: (250 + 30) x 2 + 320 = 880. */
@@ -203,7 +207,7 @@ describe('placing an order', () => {
     const numbers: number[] = [];
     for (const s of [one, one, two]) {
       const guest =
-        s === one && numbers.length === 1 ? await seatGuest(t, s.staff, s.venue.venueId) : s.guest;
+        s === one && numbers.length === 1 ? await seatGuest(t, s.venue.venueId) : s.guest;
       const response = await placeOrder(guest.agent, basket(s));
       expect(response.status).toBe(201);
       numbers.push((response.body as { number: number }).number);
@@ -217,9 +221,7 @@ describe('placing an order', () => {
     // Move past the next 05:00 in Zagreb (at most 24 h + a little).
     const before = businessDate(t.clock.now(), 'Europe/Zagreb', 300);
     while (businessDate(t.clock.now(), 'Europe/Zagreb', 300) === before) t.clock.advanceMinutes(60);
-    // The staff session may have timed out meanwhile.
-    const staff = await signIn(t, s.venue.owner.email);
-    const guest = await seatGuest(t, staff, s.venue.venueId);
+    const guest = await seatGuest(t, s.venue.venueId);
     const next = await placeOrder(guest.agent, basket(s));
     expect(next.status).toBe(201);
     expect(next.body.number).toBe(1);
@@ -227,7 +229,7 @@ describe('placing an order', () => {
 
   it('two guests at the same table order independently', async () => {
     const s = await scene();
-    const other = await seatGuest(t, s.staff, s.venue.venueId, s.guest.table);
+    const other = await seatGuest(t, s.venue.venueId, s.guest.table);
     const [a, b] = await Promise.all([
       placeOrder(s.guest.agent, basket(s)),
       placeOrder(other.agent, {
@@ -260,7 +262,7 @@ describe("prices are the server's", () => {
   it('a price that changed since the guest saw it: 409 with the new amounts, nothing created, the key reusable', async () => {
     const s = await scene();
     const raised = await patchAs(
-      s.staff,
+      s.setup,
       `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`,
       {
         priceGross: 350,
@@ -297,7 +299,7 @@ describe("prices are the server's", () => {
 
   it('a lowered price is a change too: the guest must see what they pay', async () => {
     const s = await scene();
-    await patchAs(s.staff, `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`, {
+    await patchAs(s.setup, `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`, {
       priceGross: 300,
     });
     const response = await placeOrder(s.guest.agent, basket(s));
@@ -308,7 +310,7 @@ describe("prices are the server's", () => {
   it('the order keeps the price and the name it was placed at, whatever the menu does later', async () => {
     const s = await scene();
     const placed = await placeOrder(s.guest.agent, basket(s));
-    await patchAs(s.staff, `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`, {
+    await patchAs(s.setup, `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`, {
       priceGross: 999,
       name: { hr: 'Novo ime' },
     });
@@ -323,21 +325,21 @@ describe('what cannot be ordered', () => {
     [
       'sold out',
       (s: Scene) =>
-        patchAs(s.staff, `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`, {
+        patchAs(s.setup, `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`, {
           available: false,
         }),
     ],
     [
       'switched off',
       (s: Scene) =>
-        patchAs(s.staff, `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`, {
+        patchAs(s.setup, `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`, {
           active: false,
         }),
     ],
     [
       'in a hidden category',
       (s: Scene) =>
-        patchAs(s.staff, `${API}/venues/${s.venue.venueId}/categories/${s.venue.categoryId}`, {
+        patchAs(s.setup, `${API}/venues/${s.venue.venueId}/categories/${s.venue.categoryId}`, {
           active: false,
         }),
     ],
@@ -345,8 +347,8 @@ describe('what cannot be ordered', () => {
       'deleted',
       async (s: Scene) => {
         const path = `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`;
-        const etag = (await s.staff.get(path)).headers.etag!;
-        return s.staff.delete(path).set(browser).set('If-Match', etag);
+        const etag = (await s.setup.get(path)).headers.etag!;
+        return s.setup.delete(path).set(browser).set('If-Match', etag);
       },
     ],
   ])(
@@ -368,7 +370,7 @@ describe('what cannot be ordered', () => {
   it('a modifier that is sold out', async () => {
     const s = await scene();
     await patchAs(
-      s.staff,
+      s.setup,
       `${API}/venues/${s.venue.venueId}/modifier-groups/${s.venue.modifierGroupId}/modifiers/${s.venue.modifierId}`,
       {
         available: false,
@@ -404,20 +406,20 @@ describe('what cannot be ordered', () => {
   it('a selection that breaks a group rule is a 422 naming the line and the group', async () => {
     const s = await scene();
     const base = `${API}/venues/${s.venue.venueId}`;
-    const size = await s.staff
+    const size = await s.setup
       .post(`${base}/modifier-groups`)
       .set(browser)
       .send({ name: { hr: 'Veličina' }, minSelect: 1, maxSelect: 1 });
     const sizeId = size.body.id as string;
-    const small = await s.staff
+    const small = await s.setup
       .post(`${base}/modifier-groups/${sizeId}/modifiers`)
       .set(browser)
       .send({ name: { hr: 'Mala' } });
-    await s.staff
+    await s.setup
       .post(`${base}/modifier-groups/${sizeId}/modifiers`)
       .set(browser)
       .send({ name: { hr: 'Velika' } });
-    await patchAs(s.staff, `${base}/products/${s.venue.secondProductId}`, {
+    await patchAs(s.setup, `${base}/products/${s.venue.secondProductId}`, {
       modifierGroupIds: [sizeId],
     });
 
@@ -468,7 +470,7 @@ describe('what cannot be ordered', () => {
     // The espresso's milk group switched off: its modifiers are not offered either.
     expect(
       (
-        await patchAs(s.staff, `${base}/modifier-groups/${s.venue.modifierGroupId}`, {
+        await patchAs(s.setup, `${base}/modifier-groups/${s.venue.modifierGroupId}`, {
           active: false,
         })
       ).status,
@@ -489,7 +491,7 @@ describe('what cannot be ordered', () => {
 
   it('an order larger than an order may be is refused cleanly', async () => {
     const s = await scene();
-    await patchAs(s.staff, `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`, {
+    await patchAs(s.setup, `${API}/venues/${s.venue.venueId}/products/${s.venue.secondProductId}`, {
       priceGross: 100_000_000,
     });
     const response = await placeOrder(s.guest.agent, {
@@ -505,13 +507,7 @@ describe('what cannot be ordered', () => {
 describe('the table and the session must still be usable', () => {
   it('ordering paused on the table: 409 ORDERING_PAUSED, the menu still works', async () => {
     const s = await scene();
-    const paused = await patchAs(
-      s.staff,
-      `${API}/venues/${s.venue.venueId}/tables/${s.guest.table.id}`,
-      {
-        orderingEnabled: false,
-      },
-    );
+    const paused = await setTableOrdering(s.staff, s.venue.venueId, s.guest.table.id, false);
     expect(paused.status).toBe(200);
     const response = await placeOrder(s.guest.agent, basket(s));
     expect(response.status).toBe(409);
@@ -529,13 +525,13 @@ describe('the table and the session must still be usable', () => {
 
     const rotated = await scene();
     expect(
-      (await rotateQr(rotated.staff, rotated.venue.venueId, rotated.guest.table.id)).status,
+      (await rotateQr(rotated.setup, rotated.venue.venueId, rotated.guest.table.id)).status,
     ).toBe(201);
     expect((await placeOrder(rotated.guest.agent, basket(rotated))).status).toBe(401);
 
     const deactivated = await scene();
     await patchAs(
-      deactivated.staff,
+      deactivated.setup,
       `${API}/venues/${deactivated.venue.venueId}/tables/${deactivated.guest.table.id}`,
       {
         active: false,
@@ -639,8 +635,7 @@ describe('when the database is busy', () => {
   it('orders, scans and a QR rotation on the same table at once: no deadlock, no 500', async () => {
     const s = await scene();
     const others: SeatedGuest[] = [];
-    for (let n = 0; n < 2; n += 1)
-      others.push(await seatGuest(t, s.staff, s.venue.venueId, s.guest.table));
+    for (let n = 0; n < 2; n += 1) others.push(await seatGuest(t, s.venue.venueId, s.guest.table));
     const work: Promise<supertest.Response>[] = [
       ...[s.guest, ...others].map((guest) =>
         placeOrder(guest.agent, {
@@ -648,9 +643,9 @@ describe('when the database is busy', () => {
           expectedTotal: 320,
         }),
       ),
-      rotateQr(s.staff, s.venue.venueId, s.guest.table.id),
+      rotateQr(s.setup, s.venue.venueId, s.guest.table.id),
       scan(t, s.guest.table.token),
-      patchAs(s.staff, `${API}/venues/${s.venue.venueId}/tables/${s.guest.table.id}`, {
+      patchAs(s.setup, `${API}/venues/${s.venue.venueId}/tables/${s.guest.table.id}`, {
         name: 'Terasa',
       }),
     ];
@@ -758,7 +753,7 @@ describe('Idempotency-Key', () => {
 
   it('keys belong to one guest session: another guest using the same key places their own order', async () => {
     const s = await scene();
-    const other = await seatGuest(t, s.staff, s.venue.venueId, s.guest.table);
+    const other = await seatGuest(t, s.venue.venueId, s.guest.table);
     const key = uuidv7();
     const mine = await placeOrder(s.guest.agent, basket(s), key);
     const theirs = await placeOrder(other.agent, basket(s), key);
@@ -821,8 +816,7 @@ describe('open-order caps (spam protection)', () => {
   it('a table too, across all its guests; exact when they all order at once', async () => {
     const s = await scene();
     const guests = [s.guest];
-    for (let n = 0; n < 5; n += 1)
-      guests.push(await seatGuest(t, s.staff, s.venue.venueId, s.guest.table));
+    for (let n = 0; n < 5; n += 1) guests.push(await seatGuest(t, s.venue.venueId, s.guest.table));
     const responses = await Promise.all(guests.map((guest) => placeOrder(guest.agent, basket(s))));
     const statuses = responses.map((r) => r.status).sort();
     expect(statuses).toEqual([201, 201, 201, 409, 409, 409]);
@@ -841,7 +835,7 @@ describe('open-order caps (spam protection)', () => {
         .sort(),
     ).toEqual([1, 2, 3]);
     // Another table of the venue is not affected.
-    const elsewhere = await seatGuest(t, s.staff, s.venue.venueId);
+    const elsewhere = await seatGuest(t, s.venue.venueId);
     expect((await placeOrder(elsewhere.agent, basket(s))).status).toBe(201);
   });
 });
@@ -884,7 +878,7 @@ describe('many guests at once', () => {
   it('ten tables ordering at the same moment get the numbers 1..10, each once', async () => {
     const s = await scene();
     const guests: SeatedGuest[] = [];
-    for (let n = 0; n < 10; n += 1) guests.push(await seatGuest(t, s.staff, s.venue.venueId));
+    for (let n = 0; n < 10; n += 1) guests.push(await seatGuest(t, s.venue.venueId));
     const placed = await Promise.all(guests.map((guest) => placeLikeTheApp(guest, basket(s))));
     const trail = JSON.stringify(placed.map((p) => p.answers));
     expect(
@@ -905,7 +899,7 @@ describe('many guests at once', () => {
   it('ten at once while five tables are held too long: five made, five busy and nothing of them; sent again, 1..10 each once', async () => {
     const s = await scene();
     const guests: SeatedGuest[] = [];
-    for (let n = 0; n < 10; n += 1) guests.push(await seatGuest(t, s.staff, s.venue.venueId));
+    for (let n = 0; n < 10; n += 1) guests.push(await seatGuest(t, s.venue.venueId));
     const keys = guests.map(() => uuidv7());
     const held = guests.slice(0, 5);
     const blocker = await t.db.owner.connect();
@@ -1018,7 +1012,7 @@ describe("reading one's own orders", () => {
       (await s.guest.agent.get(`${API}/guest/orders/${first.body.id as string}`)).body,
     ).toEqual(first.body);
 
-    const neighbour = await seatGuest(t, s.staff, s.venue.venueId, s.guest.table);
+    const neighbour = await seatGuest(t, s.venue.venueId, s.guest.table);
     expect((await neighbour.agent.get(`${API}/guest/orders`)).body).toEqual([]);
     const elsewhere = await scene();
     for (const agent of [neighbour.agent, elsewhere.guest.agent]) {
@@ -1081,8 +1075,7 @@ describe('rate limits', () => {
     const app = rateApp();
     {
       const venue = await createVenue(app, 'Rate');
-      const staff = await signIn(app, venue.owner.email);
-      const guest = await seatGuest(app, staff, venue.venueId);
+      const guest = await seatGuest(app, venue.venueId);
       const body = {
         items: [{ productId: venue.secondProductId, quantity: 1 }],
         expectedTotal: 320,
@@ -1091,7 +1084,7 @@ describe('rate limits', () => {
       for (let n = 0; n < 3; n += 1) statuses.push((await placeOrder(guest.agent, body)).status);
       expect(statuses).toEqual([201, 201, 429]);
 
-      const other = await seatGuest(app, staff, venue.venueId);
+      const other = await seatGuest(app, venue.venueId);
       down = true;
       const refused = await placeOrder(other.agent, body);
       expect(refused.status).toBe(429);

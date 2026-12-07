@@ -691,7 +691,6 @@ describe('loadWorkerEnv()', () => {
       relayIntervalMs: 250,
       relayBatch: 200,
       relayPerVenue: 50,
-      escalationIntervalSeconds: 5,
       cleanupIntervalMinutes: 60,
       analyticsIntervalSeconds: 60,
       outboxAlertSeconds: 30,
@@ -773,7 +772,6 @@ describe('loadWorkerEnv()', () => {
   it.each([
     ['WORKER_RELAY_INTERVAL_MS', '10'],
     ['WORKER_RELAY_BATCH', '0'],
-    ['WORKER_ESCALATION_INTERVAL_SECONDS', '61'],
     ['WORKER_ANALYTICS_INTERVAL_SECONDS', '5'],
     ['GUEST_SESSION_RETENTION_DAYS', '0'],
     ['ORDER_NOTE_RETENTION_DAYS', '0'],

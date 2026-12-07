@@ -122,7 +122,7 @@ export function WorkspaceOverview() {
         <section className="tf-card" aria-labelledby="ws-staff">
           <h3 id="ws-staff">{to('staff')}</h3>
           <ul>
-            {(['OWNER', 'MANAGER', 'WAITER', 'KITCHEN'] as const).map((role) => (
+            {(['OWNER', 'WAITER'] as const).map((role) => (
               <li key={role}>{to(`role.${role}`, { count: setup.staff[role] })}</li>
             ))}
             <li>{to('pending', { count: setup.staff.pendingInvitations })}</li>

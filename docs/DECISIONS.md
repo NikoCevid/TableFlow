@@ -3949,6 +3949,191 @@ false`, set when the order is created and never changed (trigger, like
       app's own 30 s timer, not a fault of the application. The test now
       holds the timer during its window.
 
+- **A-213 After the second test on a tablet** (2026-12-07, asked for by the
+  product owner). **Part A is built** (below). **Part B (15 and 16) is a
+  draft awaiting approval**: nothing of it is built.
+  - **Part A, built.**
+    - **1. A signed-in user who opens `/login` goes on.** The sign-in page
+      first asks `GET /auth/me`; a session that is still good is sent where
+      its next step is (`routeForStep(stepFor(me), next, homeFor(me))`): a
+      safe `?next=`, else `/venues`, and `/platform` for a platform
+      administrator. Only without a session does the form show ("Provjera
+      prijave…" meanwhile).
+    - **2. One tap on "Dodaj" adds.** **Cause:** a finger that moves a few
+      pixels while it presses the sheet's "Dodaj" scrolled the menu UNDER
+      the open sheet (the dialog had nothing to scroll, so the scroll went
+      to the page); the browser then treats the touch as a scroll and sends
+      no click. Recorded on an emulated Pixel 7 with touch events: the page
+      moved from 200 to 237 px, the sheet stayed open, nothing was added. It
+      is not A-199's case (a click delivered to what a tap just opened).
+      **Fix:** while a dialog is open the page does not scroll
+      (`html:has(dialog[open]) { overflow: hidden }`, and the dialog keeps
+      its own scrolling to itself); the sheet's "Dodaj" takes the press
+      itself (`useTouchTap`: `touch-action: none`, a touch lifted on the
+      button within 24 px of where it went down adds at once; the browser's
+      click after that touch is cancelled, so it never adds twice; mouse and
+      keyboard use the click as before). e2e: a tap, and a finger that
+      slides 18 px while it presses, each add exactly one, and the page under
+      the sheet does not move (`a213.spec.ts`, by touch on a Pixel 7).
+    - **3. "Pošalji novi link" said "Akcija trenutno nije moguća".** The
+      list on the screen was older than the invitation (accepted or revoked
+      meanwhile on another device), and the API rightly answered 409
+      `invitation_not_pending`, which the page showed as a generic error.
+      Now the page says what happened ("Ta pozivnica više nije na čekanju:
+      prihvaćena je, opozvana ili je u međuvremenu poslan novi link. Popis je
+      osvježen."), closes the dialog and
+      reads the lists again; the lists are also read again when the page
+      comes back to the front and every 30 s, and a second tap while the
+      first is on its way does nothing.
+    - **4. "Vrijednost narudžbi (informativno)" no longer runs into its
+      amount.** The figures of the overview and the analytics are stacked
+      (label, then the value, then a note) at every width, and a long word
+      or amount breaks inside its own box. e2e measures every figure at
+      1440, 1024, 768 and 390 px.
+    - **5. The platform's search** finds as one types (250 ms after the last
+      key; the list stays while the next answer is on its way), any part of
+      the name or the legal name, whatever the case and the diacritics
+      ("kafic" finds "Kafić", "DURD" finds "Đurđa"). In the database:
+      `tf_fold(text)` (lower case, Croatian and common Latin diacritics
+      folded by `translate`, no extension) in
+      `platform_venue_directory()`, migration
+      `20261207130000_platform_search`.
+    - **6. "Eskalirano" is gone.** It came from the worker's escalation job
+      (A-111): an order nobody accepted within the threshold was marked
+      "escalated" for a manager. There is no manager any more (11), so
+      nobody is escalated to: the job and its schedule are removed (an old
+      schedule left in Redis is removed at start, `RETIRED_JOB_NAMES`), the
+      database function `worker_escalate_unacknowledged_orders()` is
+      dropped, `WORKER_ESCALATION_INTERVAL_SECONDS` is gone. The rows of
+      `order_escalations` stay as history; staff orders still carry
+      `escalatedAt` (null for every new order). The board shows "Čeka N min"
+      on an order past the threshold, as the floor plan does.
+    - **7. The focus ring is for the keyboard.** `:focus-visible` alone still
+      rings a text field tapped on a tablet and the first button of a dialog
+      opened by a tap. `FocusModality` marks `<html data-input="pointer">`
+      on a tap or a click and `"keyboard"` on Tab, the arrows, Enter, Space
+      and Escape (typing in a field does not count); after a pointer no
+      ring shows. axe passes on every page the e2e checks.
+    - **8. The board's floor plan stays put.** `PlanCanvas lockedView` (the
+      board and the owner's live plan): one finger, or the mouse, only
+      selects; two fingers zoom and move; the wheel zooms only as a pinch
+      (Ctrl, as a trackpad's pinch). "Vrati prikaz" (with words) puts the
+      whole plan back. The plan fits its box when it opens. Editing stays the
+      platform's.
+    - **9. "Zaustavi naručivanje" for the whole venue, from the board.** A
+      new narrow permission `venue.ordering` (waiter and owner; not the
+      platform) and route `PUT /venues/:venueId/ordering`
+      (`{ orderingEnabled }`, If-Match, audited `venue.ordering_changed`,
+      event `venue.ordering_changed` to boards and guests). The board's
+      side bar has the button, asks first, and shows a red banner
+      "Naručivanje je zaustavljeno." with "Uključi naručivanje" while it is
+      paused. A seated guest is told at once (the guest page checks its
+      session on the event); a new scan is refused with `ORDERING_PAUSED`.
+      `PATCH /venues/:venueId` no longer takes `orderingEnabled`.
+    - **10. One ring per ticket.** A ticket is a table's unattended orders.
+      It rings once when it opens (another order joining it does not ring
+      again), once when it has waited past the venue's threshold, then every
+      2 minutes until it is dealt with (`ticketSounds` in
+      `apps/web/src/lib/board.ts`, unit-tested). New and overdue sound the
+      same: one louder sound (triangle wave, peak gain 0.9, three rising
+      notes, under a second); rings that fall in the same second are one
+      ring. e2e counts the rings per ticket with the browser's clock moved
+      on.
+    - **11. Two roles: OWNER and WAITER.** MANAGER and KITCHEN are removed
+      everywhere (types, permission matrix, validation, API, web, seed,
+      e2e, docs). Migration `20261207120000_two_roles` (forward only)
+      recreates `member_role` with two values; it refuses with a clear
+      message (`TF002`) while any member or invitation still has a removed
+      role. In development, test and the demo, `pnpm db:migrate` (and the
+      offline runner) turns such members and invitations into WAITER first
+      and prints how many (`convertRetiredRoles`); anywhere else nothing is
+      changed silently: the operator decides per person, then migrates. The
+      last-owner rule is unchanged.
+    - **12. What the owner may.** The owner SEES everything of the venue:
+      orders, lists, analytics, the audit log, the menu, the tables and their
+      QR codes (`qr.read`, to show and print them), the staff and pending
+      invitations (`member.read`), the settings (read only), and the floor
+      plan live ("Tlocrt uživo", read only, the board's table states). The
+      owner MAY change a product's price (`menu.price`,
+      `PUT /venues/:venueId/products/:productId/price`, If-Match, audited
+      `product.price_changed`), mark sold out, pause a table and the whole
+      venue, remove a guest's note on request. The owner may NOT add, change
+      or delete products, categories, modifiers, tables or QR codes, manage
+      staff or change the venue's settings (the guest session's times
+      included): those are the platform's (`PLATFORM_SETUP_PERMISSIONS`),
+      and the platform still never sees orders, guests or analytics. The
+      header's way to the waiter's board shows only for a WAITER of that
+      venue (an owner is not one until part B 16); "Lokali" shows only for a
+      member of more than one venue. The matrix, its reviewed inline
+      snapshots and the generated route tests (`rbac.test.ts`) are updated.
+    - **13. A guest session ends after 10 minutes without activity** (was
+      30); its lifetime stays 3 hours. Only the platform changes either.
+      Venues still on 30 moved to 10 in the migration of 11; a venue the
+      platform had set otherwise keeps its value.
+    - **14. The demo sends no e-mail**: mail is written to the API's log
+      (`EMAIL_PROVIDER=console`). docs/PILOT.md and `scripts/demo/demo-info.txt`
+      say so and where the link is; after an invitation the page says it
+      was not mailed, that the demo never mails (only logs, `docker logs`),
+      and that the link is right there to copy or scan.
+  - **Part B, a draft (not built, awaiting approval).**
+    - **15. Checking that a guest is at the venue** (per venue, off by
+      default). **EXTERNAL VALIDATION REQUIRED (GDPR):** a location is
+      personal data; the lawful basis, the notice to guests and the
+      retention need a legal review before this is built.
+      - _What:_ when the venue switches it on, ordering (not reading the
+        menu) asks the browser for its position once per session; the
+        server checks it is within the venue's radius (e.g. 150 m) of the
+        venue's point and stores only the outcome (`inside`, `outside`,
+        `refused`, `unavailable`) on the session, never the coordinates.
+        A guest who refuses or is outside reads why and can still order at
+        the counter; staff can let a session through by hand.
+      - _Migration:_ `venues.location_check` (boolean, default false),
+        `venues.latitude`, `venues.longitude` (numeric, nullable, set by the
+        platform), `venues.location_radius_m` (integer 50–1000, default 150);
+        `guest_sessions.location_outcome` (enum, nullable) and
+        `location_checked_at`. Forward only; RLS as the tables have.
+      - _API:_ `POST /guest/session/location` (`{ latitude, longitude,
+accuracy }` or `{ refused: true }`), rate-limited, answers only the
+        outcome; the order route refuses with `LOCATION_REQUIRED` while the
+        venue requires it and the session has no `inside`. Settings through
+        the platform's `PATCH /venues/:venueId`; the staff's override
+        through a narrow audited route.
+      - _UI:_ a plain explanation before the browser's own question; no
+        map; a setting in the platform's workspace with the point picked by
+        address.
+      - _Privacy:_ coordinates are compared in memory and dropped; nothing
+        in logs, traces or audit; the notice in docs/PRIVACY.md and on the
+        guest page. GPS indoors is coarse: accuracy above the radius counts
+        as `unavailable`, not `outside`.
+      - _Tests:_ the radius arithmetic (property tests), the route's
+        refusals, that no coordinate reaches a log or a row, e2e with the
+        browser's geolocation granted, denied and far away.
+      - _Risks:_ false refusals indoors and in old buildings (the override
+        and the counter are the fallback); spoofed positions (it raises the
+        bar, it is not proof); one more permission prompt for guests.
+    - **16. One person with more than one role in a venue** (e.g. an owner
+      who also waits tables).
+      - _Migration:_ `venue_members.roles member_role[]` (not empty, no
+        duplicates) replaces `role`, filled from it; or, simpler to keep the
+        constraints, a `venue_member_roles (member_id, role)` table with a
+        unique pair. The last-owner rule counts members holding OWNER.
+        Forward only, the old column dropped in a second migration after
+        the API reads the new one.
+      - _API:_ the membership's permissions are the union of its roles'
+        (the matrix unchanged); `PATCH /venues/:venueId/members/:memberId`
+        takes `roles`; invitations carry roles; `/auth/me` lists roles per
+        membership. The realtime join checks the union too.
+      - _UI:_ the header's way to the waiter's board appears for an owner
+        who is also a WAITER (12 already keys on it); the staff page shows
+        and sets several roles (platform only).
+      - _Privacy:_ none new.
+      - _Tests:_ the matrix as a union (property test: never more than the
+        roles give), last owner with mixed roles, the route snapshot, e2e of
+        an owner-waiter on the board and in the administration.
+      - _Risks:_ every place that reads `role` must change (types, guards,
+        audit, analytics by role); a stale session keeps old permissions
+        until its next request (as today, `assertActorStillPermitted`).
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP
@@ -4015,5 +4200,7 @@ either absent (Lite) or explicitly marked as unvalidated.
   default, A-201): the period, the lawful basis for keeping a note that may
   name an allergy (health data, Art. 9) that long, and the database backups
   (PITR), which keep a removed note until they expire.
+- **A guest's location** (A-213 part B 15, a draft): the lawful basis, the
+  notice and the retention of a location check before it is built.
 - **Retention period of guest session data** (`GUEST_SESSION_RETENTION_DAYS`,
   30 days by default, A-112) and of published realtime events.

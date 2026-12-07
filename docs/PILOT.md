@@ -70,7 +70,7 @@ a new venue"), with the owner present. Nobody types a password for anyone else.
    with the numbers the staff use (each gets its QR code), then "Zaključaj i
    objavi". Print the QR codes ("Stolovi i QR"), place them, scan **every** code
    once with a phone to check it opens the right table.
-5. **Staff**: in "Osoblje i prijave" add each manager and waiter; each scans
+5. **Staff**: in "Osoblje i prijave" add each waiter (A-213: OWNER and WAITER are the only roles); each scans
    their link once on the board tablet or their phone and sets a password.
    Someone who forgot theirs gets "Nova prijava" (it signs them out everywhere).
 6. **Training (30 min)**: the board by tables and the list; accept, reject,
@@ -334,11 +334,15 @@ instalirali.
   objavi**.
 - QR listovi za ispis (korak 16) imaju sliku samo za kodove izdane
   **nakon** pokretanja `demo:up:lan`. Seed ne sprema slike. Zato prije
-  koraka 16 kao voditelj (`manager@kafic-demo.test`), u **Stolovi i QR →
-  QR**, za stolove 1–3 odaberite **Zamijeni QR kod**. Novi kod sadrži LAN adresu.
+  koraka 16 kao platforma (`admin@tableflow.test`), u **Kafić Demo → Stolovi i
+  QR → QR**, za stolove 1–3 odaberite **Zamijeni QR kod**. Novi kod sadrži LAN adresu.
   Stari kod još kratko vrijedi (prijelazno razdoblje), zatim prestaje.
 - Lozinka za sve korisnike je `tableflow-dev-password`. MFA je u demou
   isključen.
+- **E-mailovi se u demou NE šalju** (A-213), samo se zapisuju u dnevnik
+  API-ja. Link pozivnice ili nove prijave vidi se na ekranu, u prozoru s
+  linkom i QR kodom ("Nije poslan e-mailom…"); svaki poslani e-mail je u
+  `pnpm demo:logs api`.
 
 Upišite uređaj, verziju Androida ili HyperOS-a, verziju Chromea i datum. Za
 svaki korak ispunite stupce "Stvarno" i "Prošlo/palo".

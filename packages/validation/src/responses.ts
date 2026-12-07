@@ -580,9 +580,7 @@ export const venueSetupSchema = z
     staff: z
       .object({
         OWNER: z.number().int(),
-        MANAGER: z.number().int(),
         WAITER: z.number().int(),
-        KITCHEN: z.number().int(),
         pendingInvitations: z.number().int(),
       })
       .strict(),

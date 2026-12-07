@@ -148,12 +148,16 @@ export function BoardPlan({
                 iconOnly
                 onClick={() => canvas.current?.zoom(1.25)}
               />
-              <IconButton
-                icon="fit"
-                label={tf('fit')}
-                iconOnly
+              {/* A-213, 8: back to the whole plan, said in words. */}
+              <Button
+                variant="secondary"
+                className="board-plan__reset"
+                data-testid="plan-reset"
                 onClick={() => canvas.current?.fit()}
-              />
+              >
+                <Icon name="fit" />
+                {t('resetView')}
+              </Button>
             </div>
           </div>
           <div className="board-plan__stage">
@@ -164,6 +168,7 @@ export function BoardPlan({
               tables={tables}
               editable={false}
               selectable
+              lockedView
               selectedId={selectedElement?.id ?? null}
               label={t('canvas', { name: space.name })}
               elementLabel={label}

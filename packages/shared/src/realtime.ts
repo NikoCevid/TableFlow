@@ -84,7 +84,7 @@ export function routeOutboxEvent(record: OutboxRecord): readonly RealtimeDeliver
     },
   ];
   // The whole menu changes for everyone at the venue, and says nothing about anyone.
-  if (record.type === 'product.availability_changed') {
+  if (record.type === 'product.availability_changed' || record.type === 'venue.ordering_changed') {
     deliveries.push({
       namespace: REALTIME.guestNamespace,
       room: realtimeRooms.venueGuests(record.venueId),

@@ -13,6 +13,7 @@ import {
   createTestApp,
   createVenue,
   placeOrder,
+  setupAgent,
 } from './support/harness.ts';
 import {
   closeAllSockets,
@@ -126,7 +127,6 @@ beforeAll(async () => {
       relayIntervalMs: 50,
       relayBatch: 200,
       relayPerVenue: 50,
-      escalationIntervalSeconds: 60,
       cleanupIntervalMinutes: 60,
       analyticsIntervalSeconds: 60,
       outboxAlertSeconds: 30,
@@ -178,8 +178,7 @@ describe('Redis dies in the middle of the service', () => {
     const app = t;
     const venue = await createVenue(app, 'Chaos');
     const waiter = await staffLogin(app, venue.waiter.email);
-    const owner = await staffLogin(app, venue.owner.email);
-    const table = await createTable(owner.agent, venue.venueId);
+    const table = await createTable(await setupAgent(app), venue.venueId);
     const staff = recorder(
       await connected(app, REALTIME.staffNamespace, {
         cookie: waiter.cookie,

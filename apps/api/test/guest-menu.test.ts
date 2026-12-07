@@ -13,6 +13,7 @@ import {
   createTestApp,
   createVenue,
   scan,
+  setTableOrdering,
   signIn,
   uploadImage,
 } from './support/harness.ts';
@@ -75,7 +76,7 @@ let sceneCounter = 0;
 async function scene(): Promise<Scene> {
   sceneCounter += 1;
   const venue = await createVenue(t, `Scene${String(sceneCounter)}`);
-  const staff = await signIn(t, venue.owner.email);
+  const staff = await signIn(t, venue.platform.email);
   const table = await createTable(staff, venue.venueId);
   const guest = t.request();
   expect((await scan(t, table.token, guest)).status).toBe(201);
@@ -410,13 +411,12 @@ describe('GET /guest/menu', () => {
 
   it('stays readable while ordering on the table is paused', async () => {
     const s = await scene();
-    const etag = (await s.staff.get(`${API}/venues/${s.venue.venueId}/tables/${s.tableId}`)).headers
-      .etag!;
-    const paused = await s.staff
-      .patch(`${API}/venues/${s.venue.venueId}/tables/${s.tableId}`)
-      .set(browser)
-      .set('If-Match', etag)
-      .send({ orderingEnabled: false });
+    const paused = await setTableOrdering(
+      await signIn(t, s.venue.waiter.email),
+      s.venue.venueId,
+      s.tableId,
+      false,
+    );
     expect(paused.status).toBe(200);
     expect((await s.guest.get(`${API}/guest/menu`)).status).toBe(200);
   });
@@ -526,14 +526,20 @@ describe('GET /guest/menu: caching', () => {
       'categories',
       'members',
       'audit',
-      'setup',
     ].map((path) => `${API}/venues/${s.venue.venueId}/${path}`);
-    for (const url of [`${API}/venues/${s.venue.venueId}`, ...reads]) {
-      const first = await s.staff.get(url);
+    // The owner reads all of it (A-213: the platform never sees orders or the
+    // audit); the set-up checklist is the platform's.
+    const owner = await signIn(t, s.venue.owner.email);
+    const setup = `${API}/venues/${s.venue.venueId}/setup`;
+    for (const [agent, url] of [
+      ...[`${API}/venues/${s.venue.venueId}`, ...reads].map((url) => [owner, url] as const),
+      [s.staff, setup] as const,
+    ]) {
+      const first = await agent.get(url);
       expect(first.status, url).toBe(200);
       expect(first.headers['cache-control'], url).toBe('no-store');
       for (const header of [first.headers.etag ?? '"0"', '*']) {
-        const again = await s.staff.get(url).set('If-None-Match', header);
+        const again = await agent.get(url).set('If-None-Match', header);
         expect(again.status, `${url} ${header}`).toBe(200);
         expect(again.headers['cache-control'], url).toBe('no-store');
       }
@@ -668,7 +674,7 @@ describe('rate limiting of the guest menu and images', () => {
     const limited = limitedApp();
     {
       const venue = await createVenue(limited, 'A');
-      const staff = await signIn(limited, venue.owner.email);
+      const staff = await signIn(limited, venue.platform.email);
       const table = await createTable(staff, venue.venueId);
       const image = await uploadImage(staff, venue.venueId);
       const etag = (await staff.get(`${API}/venues/${venue.venueId}/products/${venue.productId}`))
@@ -701,7 +707,7 @@ describe('rate limiting of the guest menu and images', () => {
     const app = closedApp();
     {
       const venue = await createVenue(app, 'A');
-      const staff = await signIn(app, venue.owner.email);
+      const staff = await signIn(app, venue.platform.email);
       const table = await createTable(staff, venue.venueId);
       const guest = app.request();
       await scan(app, table.token, guest);

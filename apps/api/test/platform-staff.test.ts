@@ -109,7 +109,7 @@ describe("the platform's invitations", () => {
     const invited = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
-      .send({ email: 'mailom@example.test', role: 'KITCHEN', sendEmail: true });
+      .send({ email: 'mailom@example.test', role: 'WAITER', sendEmail: true });
     expect(invited.body.setupLink.emailed).toBe(true);
     await t.drain();
     const mail = t.emails.lastTo('mailom@example.test');
@@ -159,7 +159,7 @@ describe("the platform's invitations", () => {
       .set(browser)
       .send({ token, name: 'Netko', password: PASSWORD });
     expect(asNew.status).not.toBe(200);
-    const stranger = await signIn(t, other.manager.email);
+    const stranger = await signIn(t, other.secondWaiter.email);
     const wrong = await stranger
       .post(`${API}/auth/invitations/accept-existing`)
       .set(browser)
@@ -176,16 +176,16 @@ describe("the platform's invitations", () => {
     expect(await members(v.venueId)).toContainEqual({ email, role: 'WAITER' });
   });
 
-  it('staff invitations stay as they were: 7 days, mailed, no link in the answer', async () => {
+  it("the owner no longer invites (A-213): staff are the platform's to manage", async () => {
     const v = await venue();
     const owner = await signIn(t, v.owner.email);
-    const invited = await owner
+    const refused = await owner
       .post(`${v.url}/invitations`)
       .set(browser)
       .send({ email: 'od-vlasnika@example.test', role: 'WAITER' });
-    expect(invited.status).toBe(201);
-    expect(invited.body.setupLink).toBeNull();
-    lastsAbout(invited.body.expiresAt as string, 7 * 24 * HOUR);
+    expect(refused.status).toBe(403);
+    // The owner still sees who is invited.
+    expect((await owner.get(`${v.url}/invitations`)).status).toBe(200);
   });
 });
 
@@ -305,7 +305,7 @@ describe('"Nova prijava": a new login link', () => {
       'ALTER TABLE venue_members DISABLE TRIGGER venue_members_no_platform_admin',
     );
     try {
-      platformMember = await addMember(t, v.venueId, platformUser.id, 'MANAGER');
+      platformMember = await addMember(t, v.venueId, platformUser.id, 'WAITER');
     } finally {
       await t.db.owner.query(
         'ALTER TABLE venue_members ENABLE TRIGGER venue_members_no_platform_admin',
@@ -319,7 +319,7 @@ describe('"Nova prijava": a new login link', () => {
     expect(platform.body.error.details).toEqual({ reason: 'login_link_platform_admin' });
 
     // A member of another venue, named under this one: no such member here.
-    const foreign = await memberIdOf(other.venueId, other.manager.email);
+    const foreign = await memberIdOf(other.venueId, other.secondWaiter.email);
     const across = await admin
       .post(`${API}/platform/venues/${v.venueId}/members/${foreign}/login-link`)
       .set(browser)
@@ -441,31 +441,30 @@ describe('"Pošalji novi link" for a pending invitation (A-212)', () => {
     expect(mail?.text).toContain('vrijedi 7 dana');
   });
 
-  it("an owner's reissue is mailed as before; a waiter cannot; another venue's is not found", async () => {
+  it("neither the owner nor a waiter reissues (A-213); another venue's is not found", async () => {
     const v = await venue();
     const other = await venue();
-    const owner = await signIn(t, v.owner.email);
-    const invited = await owner
+    const invited = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
       .send({ email: 'osoblje@example.test', role: 'WAITER' });
     expect(invited.status).toBe(201);
-    const again = await owner
+    const again = await admin
       .post(`${v.url}/invitations/${invited.body.id as string}/reissue`)
       .set(browser)
       .send({});
     expect(again.status).toBe(201);
-    expect(again.body.setupLink).toBeNull();
-    await t.drain();
-    expect(t.emails.lastTo('osoblje@example.test')?.text).toContain('vrijedi 7 dana');
 
-    const waiter = await signIn(t, v.waiter.email);
-    const refused = await waiter
-      .post(`${v.url}/invitations/${again.body.id as string}/reissue`)
-      .set(browser)
-      .send({});
-    expect(refused.status).toBe(403);
+    for (const email of [v.owner.email, v.waiter.email]) {
+      const staff = await signIn(t, email);
+      const refused = await staff
+        .post(`${v.url}/invitations/${again.body.id as string}/reissue`)
+        .set(browser)
+        .send({});
+      expect(refused.status).toBe(403);
+    }
 
+    const owner = await signIn(t, v.owner.email);
     const across = await owner
       .post(`${other.url}/invitations/${again.body.id as string}/reissue`)
       .set(browser)

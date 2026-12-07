@@ -83,6 +83,8 @@ function SettingsForm({
   const errorText = useErrorText();
   const { access, venueId } = useAdmin();
   const legal = can(access, 'venue.update_legal');
+  // A-213: only the platform changes the settings; the owner sees them.
+  const editable = can(access, 'venue.update');
   const [errors, setErrors] = useState<FieldErrors>({});
   const fieldError = useFieldError(errors);
   const [busy, setBusy] = useState(false);
@@ -148,140 +150,149 @@ function SettingsForm({
 
   return (
     <form className="tf-stack" onSubmit={(e) => void submit(e)} noValidate>
-      <fieldset className="choice-group tf-stack admin-fieldset">
-        <legend>{ts('general')}</legend>
-        <div className="form-grid">
-          <TextField
-            label={ts('name')}
-            name="name"
-            defaultValue={venue.name}
-            required
-            error={fieldError('name')}
-          />
-          <TextField
-            label={ts('address')}
-            name="address"
-            defaultValue={venue.address ?? ''}
-            error={fieldError('address')}
-          />
-          <TextField
-            label={ts('city')}
-            name="city"
-            defaultValue={venue.city ?? ''}
-            error={fieldError('city')}
-          />
-          <TextField
-            label={ts('postalCode')}
-            name="postalCode"
-            defaultValue={venue.postalCode ?? ''}
-            error={fieldError('postalCode')}
-          />
-          <TextField
-            label={ts('contactEmail')}
-            name="contactEmail"
-            type="email"
-            defaultValue={venue.contactEmail ?? ''}
-            error={fieldError('contactEmail')}
-          />
-          <TextField
-            label={ts('contactPhone')}
-            name="contactPhone"
-            type="tel"
-            defaultValue={venue.contactPhone ?? ''}
-            error={fieldError('contactPhone')}
-          />
-        </div>
-      </fieldset>
-      <fieldset className="choice-group tf-stack admin-fieldset">
-        <legend>{ts('ordering')}</legend>
-        <fieldset className="choice-group">
-          <legend>{ts('acceptanceMode')}</legend>
-          <label className="choice">
-            <input
-              type="radio"
-              name="acceptanceMode"
-              value="MANUAL"
-              defaultChecked={venue.acceptanceMode === 'MANUAL'}
+      {editable ? null : (
+        <Alert tone="info" className="settings-read-only">
+          {ts('readOnly')}
+        </Alert>
+      )}
+      <fieldset className="settings-fields tf-stack" disabled={!editable}>
+        <fieldset className="choice-group tf-stack admin-fieldset">
+          <legend>{ts('general')}</legend>
+          <div className="form-grid">
+            <TextField
+              label={ts('name')}
+              name="name"
+              defaultValue={venue.name}
+              required
+              error={fieldError('name')}
             />
-            {ts('manual')}
-          </label>
-          <label className="choice">
-            <input
-              type="radio"
-              name="acceptanceMode"
-              value="AUTO"
-              defaultChecked={venue.acceptanceMode === 'AUTO'}
+            <TextField
+              label={ts('address')}
+              name="address"
+              defaultValue={venue.address ?? ''}
+              error={fieldError('address')}
             />
-            {ts('auto')}
-          </label>
+            <TextField
+              label={ts('city')}
+              name="city"
+              defaultValue={venue.city ?? ''}
+              error={fieldError('city')}
+            />
+            <TextField
+              label={ts('postalCode')}
+              name="postalCode"
+              defaultValue={venue.postalCode ?? ''}
+              error={fieldError('postalCode')}
+            />
+            <TextField
+              label={ts('contactEmail')}
+              name="contactEmail"
+              type="email"
+              defaultValue={venue.contactEmail ?? ''}
+              error={fieldError('contactEmail')}
+            />
+            <TextField
+              label={ts('contactPhone')}
+              name="contactPhone"
+              type="tel"
+              defaultValue={venue.contactPhone ?? ''}
+              error={fieldError('contactPhone')}
+            />
+          </div>
         </fieldset>
-        <div className="form-grid">
-          <TextField
-            label={ts('alert')}
-            name="unacknowledgedAlertSeconds"
-            inputMode="numeric"
-            defaultValue={String(venue.unacknowledgedAlertSeconds)}
-            hint={`${String(VENUE_LIMITS.unacknowledgedAlertSeconds.min)}–${String(VENUE_LIMITS.unacknowledgedAlertSeconds.max)}`}
-            error={fieldError('unacknowledgedAlertSeconds')}
-          />
-          <TextField
-            label={ts('ttl')}
-            name="guestSessionTtlMinutes"
-            inputMode="numeric"
-            defaultValue={String(venue.guestSessionTtlMinutes)}
-            hint={`${String(VENUE_LIMITS.guestSessionTtlMinutes.min)}–${String(VENUE_LIMITS.guestSessionTtlMinutes.max)}`}
-            error={fieldError('guestSessionTtlMinutes')}
-          />
-          <TextField
-            label={ts('idle')}
-            name="guestSessionIdleMinutes"
-            inputMode="numeric"
-            defaultValue={String(venue.guestSessionIdleMinutes)}
-            hint={`${ts('idleHint')} ${String(VENUE_LIMITS.guestSessionIdleMinutes.min)}–${String(VENUE_LIMITS.guestSessionIdleMinutes.max)}`}
-            error={fieldError('guestSessionIdleMinutes')}
-          />
-          <TextField
-            label={ts('cutoff')}
-            name="businessDayCutoffMinutes"
-            type="time"
-            defaultValue={toClock(venue.businessDayCutoffMinutes)}
-            hint={ts('cutoffHint')}
-            error={fieldError('businessDayCutoffMinutes')}
-          />
-        </div>
-      </fieldset>
-      <fieldset className="choice-group tf-stack admin-fieldset">
-        <legend>{ts('legal')}</legend>
-        <p className="muted">{legal ? ts('legalHint') : ts('legalReadOnly')}</p>
-        <div className="form-grid">
-          <TextField
-            label={ts('legalName')}
-            name="legalName"
-            defaultValue={venue.legalName ?? ''}
-            readOnly={!legal}
-            error={fieldError('legalName')}
-          />
-          <TextField
-            label={ts('oib')}
-            name="oib"
-            inputMode="numeric"
-            maxLength={11}
-            defaultValue={venue.oib ?? ''}
-            readOnly={!legal}
-            error={fieldError('oib')}
-          />
-        </div>
+        <fieldset className="choice-group tf-stack admin-fieldset">
+          <legend>{ts('ordering')}</legend>
+          <fieldset className="choice-group">
+            <legend>{ts('acceptanceMode')}</legend>
+            <label className="choice">
+              <input
+                type="radio"
+                name="acceptanceMode"
+                value="MANUAL"
+                defaultChecked={venue.acceptanceMode === 'MANUAL'}
+              />
+              {ts('manual')}
+            </label>
+            <label className="choice">
+              <input
+                type="radio"
+                name="acceptanceMode"
+                value="AUTO"
+                defaultChecked={venue.acceptanceMode === 'AUTO'}
+              />
+              {ts('auto')}
+            </label>
+          </fieldset>
+          <div className="form-grid">
+            <TextField
+              label={ts('alert')}
+              name="unacknowledgedAlertSeconds"
+              inputMode="numeric"
+              defaultValue={String(venue.unacknowledgedAlertSeconds)}
+              hint={`${String(VENUE_LIMITS.unacknowledgedAlertSeconds.min)}–${String(VENUE_LIMITS.unacknowledgedAlertSeconds.max)}`}
+              error={fieldError('unacknowledgedAlertSeconds')}
+            />
+            <TextField
+              label={ts('ttl')}
+              name="guestSessionTtlMinutes"
+              inputMode="numeric"
+              defaultValue={String(venue.guestSessionTtlMinutes)}
+              hint={`${String(VENUE_LIMITS.guestSessionTtlMinutes.min)}–${String(VENUE_LIMITS.guestSessionTtlMinutes.max)}`}
+              error={fieldError('guestSessionTtlMinutes')}
+            />
+            <TextField
+              label={ts('idle')}
+              name="guestSessionIdleMinutes"
+              inputMode="numeric"
+              defaultValue={String(venue.guestSessionIdleMinutes)}
+              hint={`${ts('idleHint')} ${String(VENUE_LIMITS.guestSessionIdleMinutes.min)}–${String(VENUE_LIMITS.guestSessionIdleMinutes.max)}`}
+              error={fieldError('guestSessionIdleMinutes')}
+            />
+            <TextField
+              label={ts('cutoff')}
+              name="businessDayCutoffMinutes"
+              type="time"
+              defaultValue={toClock(venue.businessDayCutoffMinutes)}
+              hint={ts('cutoffHint')}
+              error={fieldError('businessDayCutoffMinutes')}
+            />
+          </div>
+        </fieldset>
+        <fieldset className="choice-group tf-stack admin-fieldset">
+          <legend>{ts('legal')}</legend>
+          <p className="muted">{legal ? ts('legalHint') : ts('legalReadOnly')}</p>
+          <div className="form-grid">
+            <TextField
+              label={ts('legalName')}
+              name="legalName"
+              defaultValue={venue.legalName ?? ''}
+              readOnly={!legal}
+              error={fieldError('legalName')}
+            />
+            <TextField
+              label={ts('oib')}
+              name="oib"
+              inputMode="numeric"
+              maxLength={11}
+              defaultValue={venue.oib ?? ''}
+              readOnly={!legal}
+              error={fieldError('oib')}
+            />
+          </div>
+        </fieldset>
       </fieldset>
       {fieldError('') === undefined ? null : (
         <Alert tone="warning" live="alert">
           {fieldError('')}
         </Alert>
       )}
-      <div>
-        <Button type="submit" busy={busy}>
-          {t('common.save')}
-        </Button>
-      </div>
+      {editable ? (
+        <div>
+          <Button type="submit" busy={busy}>
+            {t('common.save')}
+          </Button>
+        </div>
+      ) : null}
     </form>
   );
 }

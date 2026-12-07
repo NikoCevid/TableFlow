@@ -135,7 +135,7 @@ test('the evening: published, a guest orders on the phone, the waiter accepts on
     await expect(onPlan.locator('.tf-fp-table--new')).toHaveCount(1);
     await expect(page.getByRole('tab', { name: /^Vrt · 1 nova/ })).toBeVisible();
 
-    // The waiter cannot move it: a drag pans the plan, the table keeps its place.
+    // The waiter cannot move it, nor the view by accident (A-213, 8): a drag moves nothing.
     const before = await onPlan.getAttribute('transform');
     const box = await onPlan.boundingBox();
     const from = { x: (box?.x ?? 0) + (box?.width ?? 0) / 2, y: (box?.y ?? 0) + 10 };

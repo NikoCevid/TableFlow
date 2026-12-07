@@ -28,26 +28,29 @@ describe('RBAC matrix', () => {
     );
     expect(matrix).toMatchInlineSnapshot(`
       {
-        "analytics.read": "OWNER MANAGER - -",
-        "audit.read": "OWNER MANAGER - -",
-        "member.change_role": "OWNER - - -",
-        "member.disable": "OWNER MANAGER - -",
-        "member.invite": "OWNER MANAGER - -",
-        "member.read": "OWNER MANAGER - -",
-        "menu.availability": "OWNER MANAGER WAITER KITCHEN",
-        "menu.read": "OWNER MANAGER WAITER KITCHEN",
-        "menu.write": "OWNER MANAGER - -",
-        "order.cancel_started": "OWNER MANAGER - -",
-        "order.notes.redact": "OWNER MANAGER - -",
-        "order.read": "OWNER MANAGER WAITER KITCHEN",
-        "order.transition": "OWNER MANAGER WAITER KITCHEN",
-        "qr.manage": "OWNER MANAGER - -",
-        "table.ordering": "OWNER MANAGER WAITER -",
-        "table.read": "OWNER MANAGER WAITER KITCHEN",
-        "table.write": "OWNER MANAGER - -",
-        "venue.read": "OWNER MANAGER WAITER KITCHEN",
-        "venue.update": "OWNER MANAGER - -",
-        "venue.update_legal": "OWNER - - -",
+        "analytics.read": "OWNER -",
+        "audit.read": "OWNER -",
+        "member.change_role": "- -",
+        "member.disable": "- -",
+        "member.invite": "- -",
+        "member.read": "OWNER -",
+        "menu.availability": "OWNER WAITER",
+        "menu.price": "OWNER -",
+        "menu.read": "OWNER WAITER",
+        "menu.write": "- -",
+        "order.cancel_started": "OWNER -",
+        "order.notes.redact": "OWNER -",
+        "order.read": "OWNER WAITER",
+        "order.transition": "OWNER WAITER",
+        "qr.manage": "- -",
+        "qr.read": "OWNER -",
+        "table.ordering": "OWNER WAITER",
+        "table.read": "OWNER WAITER",
+        "table.write": "- -",
+        "venue.ordering": "OWNER WAITER",
+        "venue.read": "OWNER WAITER",
+        "venue.update": "- -",
+        "venue.update_legal": "- -",
       }
     `);
   });
@@ -56,32 +59,21 @@ describe('RBAC matrix', () => {
     expect(new Set(PERMISSIONS).size).toBe(PERMISSIONS.length);
   });
 
-  it('OWNER holds every permission', () => {
-    expect(permissionsFor('OWNER')).toEqual(PERMISSIONS);
+  it('only two roles: OWNER and WAITER (A-213)', () => {
+    expect(ROLES).toEqual(['OWNER', 'WAITER']);
+    expect(isRole('MANAGER')).toBe(false);
+    expect(isRole('KITCHEN')).toBe(false);
   });
 
-  it('roles are strictly nested: KITCHEN < WAITER < MANAGER < OWNER (A-212 B: pausing a table)', () => {
-    const subset = (a: Role, b: Role) => permissionsFor(a).every((p) => hasPermission(b, p));
-    expect(subset('KITCHEN', 'WAITER')).toBe(true);
-    expect(subset('WAITER', 'KITCHEN')).toBe(false);
-    expect(subset('WAITER', 'MANAGER')).toBe(true);
-    expect(subset('MANAGER', 'OWNER')).toBe(true);
-    expect(subset('OWNER', 'MANAGER')).toBe(false);
-    expect(subset('MANAGER', 'WAITER')).toBe(false);
+  it('the waiter is a subset of the owner', () => {
+    expect(permissionsFor('WAITER').every((p) => hasPermission('OWNER', p))).toBe(true);
+    expect(permissionsFor('OWNER').every((p) => hasPermission('WAITER', p))).toBe(false);
   });
 
-  it('WAITER and KITCHEN write nothing but orders and "sold out" (A-184); the waiter also pauses a table (A-212 B)', () => {
-    const floor = [
-      'venue.read',
-      'table.read',
-      'menu.read',
-      'menu.availability',
-      'order.read',
-      'order.transition',
-    ];
-    expect(permissionsFor('KITCHEN')).toEqual(floor);
+  it('the waiter works the floor and writes nothing but orders, "sold out" and pauses (A-184, A-212 B, A-213)', () => {
     expect(permissionsFor('WAITER')).toEqual([
       'venue.read',
+      'venue.ordering',
       'table.read',
       'table.ordering',
       'menu.read',
@@ -91,8 +83,63 @@ describe('RBAC matrix', () => {
     ]);
   });
 
-  it('pausing a table is operational: the platform may not (A-188, A-212 B)', () => {
-    expect(platformMayUse('table.ordering')).toBe(false);
+  it("the owner sets nothing up: menu, tables, QR codes, staff and settings are the platform's (A-213)", () => {
+    for (const permission of [
+      'venue.update',
+      'venue.update_legal',
+      'member.invite',
+      'member.disable',
+      'member.change_role',
+      'table.write',
+      'qr.manage',
+      'menu.write',
+    ] as const) {
+      expect(hasPermission('OWNER', permission), permission).toBe(false);
+      expect(platformMayUse(permission), permission).toBe(true);
+    }
+  });
+
+  it('the platform never sees the evening, nor runs its switches (A-188, A-212 B, A-213)', () => {
+    expect(Object.fromEntries(PERMISSIONS.map((p) => [p, platformMayUse(p) ? 'PLATFORM' : '-'])))
+      .toMatchInlineSnapshot(`
+      {
+        "analytics.read": "-",
+        "audit.read": "-",
+        "member.change_role": "PLATFORM",
+        "member.disable": "PLATFORM",
+        "member.invite": "PLATFORM",
+        "member.read": "PLATFORM",
+        "menu.availability": "PLATFORM",
+        "menu.price": "-",
+        "menu.read": "PLATFORM",
+        "menu.write": "PLATFORM",
+        "order.cancel_started": "-",
+        "order.notes.redact": "-",
+        "order.read": "-",
+        "order.transition": "-",
+        "qr.manage": "PLATFORM",
+        "qr.read": "PLATFORM",
+        "table.ordering": "-",
+        "table.read": "PLATFORM",
+        "table.write": "PLATFORM",
+        "venue.ordering": "-",
+        "venue.read": "PLATFORM",
+        "venue.update": "PLATFORM",
+        "venue.update_legal": "PLATFORM",
+      }
+    `);
+    for (const permission of [
+      'order.read',
+      'order.transition',
+      'order.notes.redact',
+      'audit.read',
+      'analytics.read',
+      'table.ordering',
+      'venue.ordering',
+      'menu.price',
+    ] as const) {
+      expect(platformMayUse(permission), permission).toBe(false);
+    }
   });
 
   it('guards are strict', () => {
@@ -105,7 +152,7 @@ describe('RBAC matrix', () => {
     expect(isPermission(undefined)).toBe(false);
   });
 
-  it('MFA is mandatory for OWNER and MANAGER only', () => {
+  it('MFA is mandatory for no role (A-192)', () => {
     expect(ROLES.filter(roleRequiresMfa)).toEqual([]);
   });
 });
@@ -120,23 +167,10 @@ describe('canManageRole()', () => {
     );
     expect(table).toMatchInlineSnapshot(`
       {
-        "KITCHEN": "",
-        "MANAGER": "WAITER KITCHEN",
-        "OWNER": "OWNER MANAGER WAITER KITCHEN",
+        "OWNER": "OWNER WAITER",
         "WAITER": "",
       }
     `);
-  });
-
-  it('a MANAGER can never create or touch an OWNER or another MANAGER', () => {
-    expect(canManageRole('MANAGER', 'OWNER')).toBe(false);
-    expect(canManageRole('MANAGER', 'MANAGER')).toBe(false);
-  });
-
-  it('nobody below MANAGER can manage a role they hold the same or higher', () => {
-    for (const actor of ['WAITER', 'KITCHEN'] as const) {
-      for (const target of ROLES) expect(canManageRole(actor, target)).toBe(false);
-    }
   });
 });
 
@@ -150,44 +184,29 @@ describe('canRoleTransition()', () => {
   it('matches the approved per-role transition table', () => {
     expect(Object.fromEntries(ROLES.map((role) => [role, allowedFor(role)])))
       .toMatchInlineSnapshot(`
-        {
-          "KITCHEN": [
-            "CONFIRMED->IN_PREPARATION",
-            "IN_PREPARATION->READY",
-          ],
-          "MANAGER": [
-            "PENDING->CONFIRMED",
-            "PENDING->CANCELLED",
-            "CONFIRMED->IN_PREPARATION",
-            "CONFIRMED->DELIVERED",
-            "CONFIRMED->CANCELLED",
-            "IN_PREPARATION->READY",
-            "IN_PREPARATION->CANCELLED",
-            "READY->DELIVERED",
-            "READY->CANCELLED",
-          ],
-          "OWNER": [
-            "PENDING->CONFIRMED",
-            "PENDING->CANCELLED",
-            "CONFIRMED->IN_PREPARATION",
-            "CONFIRMED->DELIVERED",
-            "CONFIRMED->CANCELLED",
-            "IN_PREPARATION->READY",
-            "IN_PREPARATION->CANCELLED",
-            "READY->DELIVERED",
-            "READY->CANCELLED",
-          ],
-          "WAITER": [
-            "PENDING->CONFIRMED",
-            "PENDING->CANCELLED",
-            "CONFIRMED->IN_PREPARATION",
-            "CONFIRMED->DELIVERED",
-            "CONFIRMED->CANCELLED",
-            "IN_PREPARATION->READY",
-            "READY->DELIVERED",
-          ],
-        }
-      `);
+      {
+        "OWNER": [
+          "PENDING->CONFIRMED",
+          "PENDING->CANCELLED",
+          "CONFIRMED->IN_PREPARATION",
+          "CONFIRMED->DELIVERED",
+          "CONFIRMED->CANCELLED",
+          "IN_PREPARATION->READY",
+          "IN_PREPARATION->CANCELLED",
+          "READY->DELIVERED",
+          "READY->CANCELLED",
+        ],
+        "WAITER": [
+          "PENDING->CONFIRMED",
+          "PENDING->CANCELLED",
+          "CONFIRMED->IN_PREPARATION",
+          "CONFIRMED->DELIVERED",
+          "CONFIRMED->CANCELLED",
+          "IN_PREPARATION->READY",
+          "READY->DELIVERED",
+        ],
+      }
+    `);
   });
 
   it('no role can perform a transition the state machine forbids', () => {
@@ -198,20 +217,17 @@ describe('canRoleTransition()', () => {
     }
   });
 
-  it('OWNER and MANAGER can perform every valid transition', () => {
-    for (const role of ['OWNER', 'MANAGER'] as const) {
+  it('OWNER can perform every valid transition', () => {
+    for (const role of ['OWNER'] as const) {
       for (const [from, to] of pairs) {
         expect(canRoleTransition(role, from, to)).toBe(canTransition(from, to));
       }
     }
   });
 
-  it('only OWNER and MANAGER can cancel a started order', () => {
+  it('only OWNER can cancel a started order', () => {
     for (const from of ['IN_PREPARATION', 'READY'] as const) {
-      expect(ROLES.filter((role) => canRoleTransition(role, from, 'CANCELLED'))).toEqual([
-        'OWNER',
-        'MANAGER',
-      ]);
+      expect(ROLES.filter((role) => canRoleTransition(role, from, 'CANCELLED'))).toEqual(['OWNER']);
     }
   });
 
@@ -222,7 +238,6 @@ describe('canRoleTransition()', () => {
         expect([...allowedTransitionsForRole(role, from)].sort()).toEqual([...expected].sort());
       }
     }
-    expect(allowedTransitionsForRole('KITCHEN', 'PENDING')).toEqual([]);
     expect(allowedTransitionsForRole('WAITER', 'READY')).toEqual(['DELIVERED']);
   });
 });

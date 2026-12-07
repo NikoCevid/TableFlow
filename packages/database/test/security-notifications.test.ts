@@ -72,7 +72,7 @@ describe('writing a notification (runtime role)', () => {
         asUser(
           a.ownerUserId,
           `INSERT INTO security_notifications (id, user_id, kind, device) VALUES ($1, $2, 'NEW_DEVICE', 'phone/safari')`,
-          [uuidv7(), a.managerUserId],
+          [uuidv7(), a.secondWaiterUserId],
         ),
       ),
     ).toBe(PERMISSION_DENIED);
@@ -99,7 +99,7 @@ describe('writing a notification (runtime role)', () => {
 
   it('sees only its own rows, and never changes or deletes them', async () => {
     await enqueue(a.ownerUserId);
-    await enqueue(a.managerUserId);
+    await enqueue(a.secondWaiterUserId);
     const own = await inRolledBackContext(db.app, { userId: a.ownerUserId }, (client) =>
       client.query('SELECT user_id FROM security_notifications'),
     );
@@ -166,10 +166,10 @@ describe('delivering (claim with a lease, mark sent)', () => {
   it('nothing for a disabled user or one older than a day; the claim deletes nothing', async () => {
     await enqueue(a.waiterUserId);
     await db.owner.query(`UPDATE users SET status = 'DISABLED' WHERE id = $1`, [a.waiterUserId]);
-    await enqueue(a.managerUserId);
+    await enqueue(a.secondWaiterUserId);
     await db.owner.query(
       `UPDATE security_notifications SET occurred_at = now() - interval '2 days' WHERE user_id = $1`,
-      [a.managerUserId],
+      [a.secondWaiterUserId],
     );
     await enqueue(a.ownerUserId);
     await db.owner.query(
@@ -182,7 +182,7 @@ describe('delivering (claim with a lease, mark sent)', () => {
     );
     // Retention is the worker's cleanup (below), not the delivery's.
     expect(left.rows.map((row) => row.user_id).sort()).toEqual(
-      [a.managerUserId, a.ownerUserId, a.waiterUserId].sort(),
+      [a.secondWaiterUserId, a.ownerUserId, a.waiterUserId].sort(),
     );
     await db.owner.query(`UPDATE users SET status = 'ACTIVE' WHERE id = $1`, [a.waiterUserId]);
   });
@@ -210,7 +210,7 @@ describe("retention (the worker's cleanup)", () => {
 
   it('removes rows 30 days after their event, sent or not, in batches, and nothing younger', async () => {
     for (let i = 0; i < 3; i += 1) await enqueue(a.ownerUserId);
-    await enqueue(a.managerUserId);
+    await enqueue(a.secondWaiterUserId);
     await enqueue(a.waiterUserId);
     // The owner's three are 31 days old, one of them sent; the manager's is 29.
     await db.owner.query(
@@ -224,7 +224,7 @@ describe("retention (the worker's cleanup)", () => {
     );
     await db.owner.query(
       `UPDATE security_notifications SET occurred_at = now() - interval '29 days' WHERE user_id = $1`,
-      [a.managerUserId],
+      [a.secondWaiterUserId],
     );
     expect(await cleanup(2)).toBe(2);
     expect(await cleanup(2)).toBe(1);
@@ -233,7 +233,7 @@ describe("retention (the worker's cleanup)", () => {
       'SELECT user_id FROM security_notifications',
     );
     expect(left.rows.map((row) => row.user_id).sort()).toEqual(
-      [a.managerUserId, a.waiterUserId].sort(),
+      [a.secondWaiterUserId, a.waiterUserId].sort(),
     );
   });
 

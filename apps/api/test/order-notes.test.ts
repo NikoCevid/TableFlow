@@ -51,9 +51,10 @@ afterAll(async () => {
 interface Scene {
   readonly venue: VenueWithUsers;
   readonly owner: supertest.Agent;
-  readonly manager: supertest.Agent;
   readonly waiter: supertest.Agent;
-  readonly kitchen: supertest.Agent;
+  readonly secondWaiter: supertest.Agent;
+  /** The platform administrator: never sees orders, nor their notes (A-188). */
+  readonly platform: supertest.Agent;
   readonly guest: SeatedGuest;
   path(orderId?: string): string;
 }
@@ -66,10 +67,10 @@ async function scene(): Promise<Scene> {
   return {
     venue,
     owner,
-    manager: await signIn(t, venue.manager.email),
     waiter: await signIn(t, venue.waiter.email),
-    kitchen: await signIn(t, venue.kitchen.email),
-    guest: await seatGuest(t, owner, venue.venueId),
+    secondWaiter: await signIn(t, venue.secondWaiter.email),
+    platform: await signIn(t, venue.platform.email),
+    guest: await seatGuest(t, venue.venueId),
     path: (orderId) =>
       `${API}/venues/${venue.venueId}/orders${orderId === undefined ? '' : `/${orderId}`}`,
   };
@@ -231,9 +232,16 @@ describe('a note per line (A-201 part 2)', () => {
 });
 
 describe('removing the notes on request (A-201 part 4)', () => {
-  it('OWNER and MANAGER may; WAITER and KITCHEN may not', async () => {
+  it('the OWNER may; waiters may not, nor the platform (A-213)', async () => {
     const s = await scene();
-    for (const agent of [s.waiter, s.kitchen]) {
+    const viaPlatform = await placeOrder(s.guest.agent, basket(s, 'p'));
+    const byPlatform = await redact(s.platform, s, viaPlatform.body.id as string);
+    expect(byPlatform.status).toBe(404);
+    await move(s.owner, s, viaPlatform.body.id as string, {
+      to: 'CANCELLED',
+      reasonCode: 'DUPLICATE',
+    });
+    for (const agent of [s.waiter, s.secondWaiter]) {
       const order = await placeOrder(s.guest.agent, basket(s, 'x'));
       const refused = await redact(agent, s, order.body.id as string);
       expect(refused.status).toBe(403);
@@ -242,7 +250,7 @@ describe('removing the notes on request (A-201 part 4)', () => {
       // Settle it, so the session's cap of open orders is not reached.
       await move(s.owner, s, order.body.id as string, { to: 'CANCELLED', reasonCode: 'DUPLICATE' });
     }
-    for (const agent of [s.owner, s.manager]) {
+    for (const agent of [s.owner]) {
       const order = await placeOrder(s.guest.agent, basket(s, 'y'));
       const done = await redact(agent, s, order.body.id as string);
       expect(done.status).toBe(200);
@@ -268,7 +276,7 @@ describe('removing the notes on request (A-201 part 4)', () => {
       );
     const eventsBefore = await events();
 
-    const done = await redact(s.manager, s, orderId);
+    const done = await redact(s.owner, s, orderId);
     expect(done.status).toBe(200);
     expect(done.body.redacted).toBe(2);
     expect(done.body.order).toMatchObject({
@@ -289,7 +297,7 @@ describe('removing the notes on request (A-201 part 4)', () => {
       [orderId],
     );
     expect(audit).toEqual([
-      { actor_user_id: s.venue.manager.id, after: { reason: 'GUEST_REQUEST', notes: 2 } },
+      { actor_user_id: s.venue.owner.id, after: { reason: 'GUEST_REQUEST', notes: 2 } },
     ]);
 
     // Again: nothing left, nothing written.

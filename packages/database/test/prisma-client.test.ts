@@ -302,7 +302,7 @@ describe('compare-and-swap through Prisma', () => {
   it('database rule violations surface with their SQLSTATE', async () => {
     const { order } = await placeOrder(a);
     const update = (data: Parameters<PrismaClient['order']['updateMany']>[0]['data']) =>
-      withTenantContext(prisma, { venueId: a.venueId, userId: a.managerUserId }, (tx) =>
+      withTenantContext(prisma, { venueId: a.venueId, userId: a.secondWaiterUserId }, (tx) =>
         tx.order.updateMany({ where: { id: order.id }, data }),
       ).then(
         () => 'no error',

@@ -900,3 +900,38 @@ e2e:artifacts` packages api, worker and web exactly like the images
   press "Dovršeno".
 - The stall on "Otvaramo meni…" of part B (above) stays **OPEN**; the guest now
   sees "Pokušaj ponovno" after 8 s instead of waiting without end.
+
+## A-213 part A
+
+- `apps/web/e2e/a213.spec.ts` (Playwright project `a212`, which runs
+  `a21[23]*.spec.ts`; alone on a fresh seed with
+  `pnpm exec playwright test --project a212 --no-deps`), one test per item:
+  1. a signed-in waiter and a platform administrator who open `/login` go on (`/venues`, a safe `?next=`, `/platform`); 2. on an emulated Pixel 7 by touch (CDP
+     touch events): a tap on the sheet's "Dodaj" and a finger that slides
+     18 px while it presses each add exactly one, and the page under the
+     sheet does not move; 4. every figure of the overview and the analytics
+     at 1440, 1024, 768 and 390 px: label and value never overlap; 5. the
+     platform's search as one types (part, case, diacritics); 6. an order past
+     the threshold shows "Čeka N min", never "Eskalirano"; 7. a tap shows no
+     focus ring, Tab does, axe passes; 8. the board's plan on a tablet by
+     touch: one finger only selects, a two-finger pinch zooms, "Vrati prikaz"
+     puts it back; 9. the waiter stops ordering for the venue from the board
+     (confirmation, banner), the seated guest is told and resumes; 10. the
+     rings per table counted with the browser's clock moved on (one per new
+     ticket, again past the threshold and every 2 minutes, none for a second
+     order on the same ticket); 12. the owner's admin: price and sold out
+     only, QR codes to view and print, read-only staff and settings, the live
+     plan, no board link. Screenshots go to
+     `docs/design/screens/a213/<A213_SHOTS or run>/` (not committed).
+- `apps/web/e2e/admin.spec.ts`: the owner's pages (what is shown and what is
+  not) and the platform setting a venue up in its workspace.
+- `apps/web/src/lib/board.test.ts` (`ticketSounds`), `alarm-sound.test.ts`
+  (the louder ring), `navigation.test.ts` (`showsVenuesLink`,
+  `showsBoardLink`).
+- API: `rbac.test.ts` (the matrix, its inline snapshot of every route),
+  `platform-setup.test.ts` (search with diacritics; the owner gets 403 on
+  setup), `platform-staff.test.ts` (only the platform invites and reissues),
+  `empty-table.test.ts` (10-minute default, only the platform changes it),
+  venue ordering and product price routes. Database:
+  `two-roles-migration.test.ts` (refuses with retired roles; the
+  development conversion counts them).

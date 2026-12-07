@@ -116,12 +116,12 @@ describe('the staff session cookie where the browser can protect it', () => {
 
   it('a handler that resolves the session again gets the prefixed cookie', async () => {
     // The invitation is made on the plain app (same database and mailbox).
-    const owner = await signIn(t, a.owner.email);
+    const platform = await signIn(t, a.platform.email);
     const user = await createUser(t, 'existing-cookie@example.test');
-    const invited = await owner
+    const invited = await platform
       .post(`${API}/venues/${a.venueId}/invitations`)
       .set(browser)
-      .send({ email: user.email, role: 'WAITER' });
+      .send({ email: user.email, role: 'WAITER', sendEmail: true });
     expect(invited.status).toBe(201);
     await t.drain();
     const token = tokenFromLastEmail(t, user.email);
@@ -147,7 +147,7 @@ describe('the staff session cookie where the browser can protect it', () => {
   it('with a cookie domain configured the prefix cannot be used, and is not', async () => {
     const app = await httpsApp('tableflow.example');
     try {
-      const signedIn = await login(supertest.agent(await app.getUrl()), a.manager.email);
+      const signedIn = await login(supertest.agent(await app.getUrl()), a.owner.email);
       expect(signedIn.status).toBe(200);
       const header = setCookieHeader(signedIn);
       expect(header).toMatch(/^tf_session=[A-Za-z0-9_-]{43};/);

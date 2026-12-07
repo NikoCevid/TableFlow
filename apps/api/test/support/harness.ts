@@ -222,28 +222,35 @@ export async function giveCredentials(t: TestApp, userId: string): Promise<void>
 
 export interface VenueWithUsers extends VenueFixture {
   readonly owner: TestUser;
-  readonly manager: TestUser;
   readonly waiter: TestUser;
-  readonly kitchen: TestUser;
-  readonly kitchenMemberId: string;
+  /** A second waiter of the venue (A-213: MANAGER and KITCHEN are gone). */
+  readonly secondWaiter: TestUser;
+  /**
+   * A platform administrator, who sets this venue up (A-213: the menu, tables
+   * and QR codes, staff and settings are the platform's alone). Never a member.
+   */
+  readonly platform: TestUser;
 }
 
-/** A complete venue whose owner, manager, waiter and kitchen user can all sign in with PASSWORD. */
+/**
+ * A complete venue whose owner and two waiters can sign in with PASSWORD, and
+ * a platform administrator (no second factor in tests unless asked for).
+ */
 export async function createVenue(t: TestApp, label: string): Promise<VenueWithUsers> {
   const fixture = await createVenueFixture(t.db.owner, label);
   const slug = label.toLowerCase();
-  const kitchen = await createUser(t, `kitchen-${slug}@example.test`, 'Kitchen');
-  const kitchenMemberId = await addMember(t, fixture.venueId, kitchen.id, 'KITCHEN');
-  for (const userId of [fixture.ownerUserId, fixture.managerUserId, fixture.waiterUserId]) {
+  for (const userId of [fixture.ownerUserId, fixture.secondWaiterUserId, fixture.waiterUserId]) {
     await giveCredentials(t, userId);
   }
+  const platform = await createUser(t, `platform-${slug}@example.test`, 'Platforma', {
+    platformAdmin: true,
+  });
   return {
     ...fixture,
     owner: { id: fixture.ownerUserId, email: `owner-${slug}@example.test` },
-    manager: { id: fixture.managerUserId, email: `manager-${slug}@example.test` },
     waiter: { id: fixture.waiterUserId, email: `waiter-${slug}@example.test` },
-    kitchen,
-    kitchenMemberId,
+    secondWaiter: { id: fixture.secondWaiterUserId, email: `waiter2-${slug}@example.test` },
+    platform,
   };
 }
 
@@ -410,14 +417,43 @@ export interface SeatedGuest {
   readonly table: CreatedTable;
 }
 
-/** A new table of the venue with a guest seated at it (a scanned code, a guest cookie). */
+const setupAgents = new WeakMap<TestApp, Promise<{ email: string; agent: supertest.Agent }>>();
+let setupCounter = 0;
+
+/**
+ * A platform administrator of this app: tables, QR codes and the menu are set
+ * up by the platform since A-213, so a test that only needs a table to exist
+ * creates it as this one. Created once per app; signed in again when a test
+ * moved the clock past its session.
+ */
+export async function setupAgent(t: TestApp): Promise<supertest.Agent> {
+  let entry = setupAgents.get(t);
+  if (entry === undefined) {
+    setupCounter += 1;
+    const email = `platform-setup-${String(setupCounter)}@example.test`;
+    entry = createUser(t, email, 'Postavljanje', { platformAdmin: true }).then(async () => ({
+      email,
+      agent: await signIn(t, email),
+    }));
+    setupAgents.set(t, entry);
+  }
+  const { email, agent } = await entry;
+  if ((await agent.get(`${API}/auth/me`)).status === 200) return agent;
+  const fresh = await signIn(t, email);
+  setupAgents.set(t, Promise.resolve({ email, agent: fresh }));
+  return fresh;
+}
+
+/**
+ * A new table of the venue (set up by the platform, `setupAgent`) with a guest
+ * seated at it (a scanned code, a guest cookie).
+ */
 export async function seatGuest(
   t: TestApp,
-  staff: supertest.Agent,
   venueId: string,
   table?: CreatedTable,
 ): Promise<SeatedGuest> {
-  const at = table ?? (await createTable(staff, venueId));
+  const at = table ?? (await createTable(await setupAgent(t), venueId));
   const agent = t.request();
   const scanned = await scan(t, at.token, agent);
   if (scanned.status !== 201 && scanned.status !== 200) {
@@ -604,18 +640,17 @@ export function expectedIpHash(ip: string): string {
 }
 
 /**
- * Runs the worker's escalation until `orderId` is escalated. The database's
- * clock decides when an order is due (the venue's alert, at least 10 s), so
- * this waits in real time; keep the alert at its minimum in tests.
+ * Pauses or resumes QR ordering on one table through its narrow route
+ * (`PUT .../ordering`, A-212 B): since A-213 the rest of a table is the
+ * platform's, the pause is the waiter's and the owner's.
  */
-export async function escalateWhenDue(t: TestApp, orderId: string, timeoutMs = 20_000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const rows = await t.db.worker.query<{ order_id: string }>(
-      'SELECT order_id FROM worker_escalate_unacknowledged_orders(1000)',
-    );
-    if (rows.rows.some((row) => row.order_id === orderId)) return;
-    if (Date.now() > deadline) throw new Error('the order was not escalated in time');
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
+export async function setTableOrdering(
+  agent: supertest.Agent,
+  venueId: string,
+  tableId: string,
+  orderingEnabled: boolean,
+) {
+  const path = `${API}/venues/${venueId}/tables/${tableId}`;
+  const etag = (await agent.get(path)).headers.etag ?? '';
+  return agent.put(`${path}/ordering`).set(browser).set('If-Match', etag).send({ orderingEnabled });
 }

@@ -11,10 +11,10 @@ import {
   browser,
   createTable,
   createTestApp,
-  createUser,
   createVenue,
   placeOrder,
   seatGuest,
+  setupAgent,
   signIn,
 } from './support/harness.ts';
 
@@ -27,17 +27,13 @@ import {
 let t: TestApp;
 let venue: VenueWithUsers;
 let other: VenueWithUsers;
-let owner: supertest.Agent;
 let waiter: supertest.Agent;
-let kitchen: supertest.Agent;
 
 beforeAll(async () => {
   t = await createTestApp({ database: 'table_finish' });
   venue = await createVenue(t, 'Finish');
   other = await createVenue(t, 'Elsewhere');
-  owner = await signIn(t, venue.owner.email);
   waiter = await signIn(t, venue.waiter.email);
-  kitchen = await signIn(t, venue.kitchen.email);
 });
 
 afterAll(async () => {
@@ -115,10 +111,10 @@ const eventsOf = async (ids: readonly string[]) =>
 
 describe('POST /venues/:venueId/tables/:tableId/finish ("Dovršeno")', () => {
   it('delivers every accepted order, ends the sessions, keeps a guest still waiting', async () => {
-    const table = await createTable(owner, venue.venueId);
-    const first = await seatGuest(t, owner, venue.venueId, table);
-    const second = await seatGuest(t, owner, venue.venueId, table);
-    const waiting = await seatGuest(t, owner, venue.venueId, table);
+    const table = await createTable(await setupAgent(t), venue.venueId);
+    const first = await seatGuest(t, venue.venueId, table);
+    const second = await seatGuest(t, venue.venueId, table);
+    const waiting = await seatGuest(t, venue.venueId, table);
     const a = await order(first);
     const b = await order(second);
     const c = await order(waiting);
@@ -189,8 +185,8 @@ describe('POST /venues/:venueId/tables/:tableId/finish ("Dovršeno")', () => {
   });
 
   it('the same key again answers the same and changes nothing; a new key finds nothing more', async () => {
-    const table = await createTable(owner, venue.venueId);
-    const guest = await seatGuest(t, owner, venue.venueId, table);
+    const table = await createTable(await setupAgent(t), venue.venueId);
+    const guest = await seatGuest(t, venue.venueId, table);
     const a = await order(guest);
     await accept(a);
     const key = uuidv7();
@@ -203,7 +199,7 @@ describe('POST /venues/:venueId/tables/:tableId/finish ("Dovršeno")', () => {
     expect(await auditOf('table.finished', [table.id])).toHaveLength(1);
 
     // Another table under the same key is another request: refused.
-    const otherTable = await createTable(owner, venue.venueId);
+    const otherTable = await createTable(await setupAgent(t), venue.venueId);
     const reused = await finish(waiter, otherTable, key);
     expect(reused.status).toBe(422);
     expect(reused.body.error.code).toBe('IDEMPOTENCY_CONFLICT');
@@ -233,9 +229,9 @@ describe('POST /venues/:venueId/tables/:tableId/finish ("Dovršeno")', () => {
     ]);
   });
 
-  it('needs an Idempotency-Key; the kitchen and the platform may not; another venue is 404', async () => {
-    const table = await createTable(owner, venue.venueId);
-    const guest = await seatGuest(t, owner, venue.venueId, table);
+  it('needs an Idempotency-Key; the platform may not; another venue is 404', async () => {
+    const table = await createTable(await setupAgent(t), venue.venueId);
+    const guest = await seatGuest(t, venue.venueId, table);
     const a = await order(guest);
     await accept(a);
 
@@ -244,12 +240,7 @@ describe('POST /venues/:venueId/tables/:tableId/finish ("Dovršeno")', () => {
     expect(missing.body.error.details.issues).toEqual([
       { path: 'headers.idempotency-key', message: 'required' },
     ]);
-    expect((await finish(kitchen, table)).status).toBe(403);
-    const platform = await signIn(
-      t,
-      (await createUser(t, 'platform-finish@example.test', 'Platform', { platformAdmin: true }))
-        .email,
-    );
+    const platform = await signIn(t, venue.platform.email);
     expect((await finish(platform, table)).status).toBe(404);
     const otherWaiter = await signIn(t, other.waiter.email);
     expect((await finish(otherWaiter, table)).status).toBe(404);
@@ -261,8 +252,8 @@ describe('POST /venues/:venueId/tables/:tableId/finish ("Dovršeno")', () => {
   });
 
   it('one order cannot be delivered on its own: the transition route still only accepts or cancels', async () => {
-    const table = await createTable(owner, venue.venueId);
-    const guest = await seatGuest(t, owner, venue.venueId, table);
+    const table = await createTable(await setupAgent(t), venue.venueId);
+    const guest = await seatGuest(t, venue.venueId, table);
     const a = await order(guest);
     await accept(a);
     const refused = await waiter

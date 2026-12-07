@@ -31,13 +31,9 @@ describe('the order flow', () => {
   it('gives each role what it may do', () => {
     expect(flowTransitionsForRole('WAITER', 'PENDING')).toEqual(['CONFIRMED', 'CANCELLED']);
     expect(flowTransitionsForRole('WAITER', 'CONFIRMED')).toEqual(['CANCELLED']);
-    // Cancelling an order already in preparation stays a manager decision.
+    // Cancelling an order already in preparation stays the owner's decision.
     expect(flowTransitionsForRole('WAITER', 'IN_PREPARATION')).toEqual([]);
-    expect(flowTransitionsForRole('MANAGER', 'READY')).toEqual(['CANCELLED']);
-    // The kitchen never accepted or cancelled, so it only looks.
-    for (const from of ORDER_STATUSES) {
-      expect(flowTransitionsForRole('KITCHEN', from)).toEqual([]);
-    }
+    expect(flowTransitionsForRole('OWNER', 'READY')).toEqual(['CANCELLED']);
     for (const role of ROLES) {
       for (const from of ORDER_STATUSES) {
         for (const to of flowTransitionsForRole(role, from)) {

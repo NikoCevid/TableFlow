@@ -46,11 +46,11 @@ const me = async (agent: Agent) =>
 const verify = (agent: Agent, body: Record<string, string>) =>
   agent.post(`${API}/auth/mfa/verify`).set(browser).send(body);
 
-/** A new MANAGER of the venue (a second factor is optional for the role since A-192). */
-async function newManager(): Promise<TestUser> {
+/** A further OWNER of the venue (a second factor is optional for the role since A-192). */
+async function newOwner(): Promise<TestUser> {
   counter += 1;
-  const user = await createUser(t, `manager${counter}@example.test`, `Manager ${counter}`);
-  await addMember(t, venue.venueId, user.id, 'MANAGER');
+  const user = await createUser(t, `owner${counter}@example.test`, `Owner ${counter}`);
+  await addMember(t, venue.venueId, user.id, 'OWNER');
   return user;
 }
 
@@ -82,8 +82,8 @@ async function enrol(
 }
 
 describe('MFA is mandatory only for platform administrators (A-192)', () => {
-  it('an owner and a manager sign in with e-mail and password alone', async () => {
-    for (const person of [venue.owner, venue.manager]) {
+  it('an owner signs in with e-mail and password alone', async () => {
+    for (const person of [venue.owner]) {
       const agent = await signIn(t, person.email);
       const view = await me(agent);
       expect(view.mfa).toEqual({ state: 'NOT_REQUIRED', enrolled: false, required: false });
@@ -142,13 +142,13 @@ describe('MFA is mandatory only for platform administrators (A-192)', () => {
     expect((await agent.get(`${API}/platform/venues`)).body.error.code).toBe('MFA_REQUIRED');
   });
 
-  it('a waiter promoted to manager still needs none, on the next request of the same session', async () => {
+  it('a waiter promoted to owner still needs none, on the next request of the same session', async () => {
     const user = await createUser(t, 'promoted@example.test');
     const memberId = await addMember(t, venue.venueId, user.id, 'WAITER');
     const agent = await signIn(t, user.email);
     expect((await agent.get(`${API}/venues/${venue.venueId}`)).status).toBe(200);
 
-    await t.db.owner.query(`UPDATE venue_members SET role = 'MANAGER' WHERE id = $1`, [memberId]);
+    await t.db.owner.query(`UPDATE venue_members SET role = 'OWNER' WHERE id = $1`, [memberId]);
     expect((await agent.get(`${API}/venues/${venue.venueId}`)).status).toBe(200);
     expect((await me(agent)).mfa.required).toBe(false);
   });
@@ -172,8 +172,8 @@ describe('a pending second factor blocks every route except the reviewed few (ge
 
   it.each(['ENROLLMENT_REQUIRED', 'VERIFICATION_REQUIRED'] as const)('%s', async (state) => {
     // Enrolment is forced on a platform administrator only; verification on
-    // anyone who turned a factor on (here a manager, for whom it is optional).
-    const user = state === 'ENROLLMENT_REQUIRED' ? await newAdmin() : await newManager();
+    // anyone who turned a factor on (here an owner, for whom it is optional).
+    const user = state === 'ENROLLMENT_REQUIRED' ? await newAdmin() : await newOwner();
     if (state === 'VERIFICATION_REQUIRED') await enrol(user);
     // Staff routes only: guest routes do not look at a staff session at all (see rbac.test.ts).
     const routes = listRoutes(t.app).filter(
@@ -205,7 +205,7 @@ describe('a pending second factor blocks every route except the reviewed few (ge
 
 describe('enrolment', () => {
   it('returns the secret and an otpauth URI once, and stores the secret only encrypted', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const agent = await signIn(t, user.email);
     const start = await agent.post(`${API}/auth/mfa/enroll/start`).set(browser);
     expect(start.status).toBe(200);
@@ -237,7 +237,7 @@ describe('enrolment', () => {
   });
 
   it('a wrong code does not confirm; the right one does and returns 10 recovery codes', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const agent = await signIn(t, user.email);
     const secret = (await agent.post(`${API}/auth/mfa/enroll/start`).set(browser)).body
       .secret as string;
@@ -282,7 +282,7 @@ describe('enrolment', () => {
   });
 
   it('restarting enrolment replaces the pending secret: the old one no longer confirms', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const agent = await signIn(t, user.email);
     const first = (await agent.post(`${API}/auth/mfa/enroll/start`).set(browser)).body
       .secret as string;
@@ -303,7 +303,7 @@ describe('enrolment', () => {
   });
 
   it('a confirmed factor cannot be replaced or confirmed again', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { agent, secret } = await enrol(user);
     const restart = await agent.post(`${API}/auth/mfa/enroll/start`).set(browser);
     expect(restart.status).toBe(409);
@@ -324,7 +324,7 @@ describe('enrolment', () => {
   });
 
   it('confirming without starting is refused', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const agent = await signIn(t, user.email);
     const response = await agent
       .post(`${API}/auth/mfa/enroll/confirm`)
@@ -341,7 +341,7 @@ describe('enrolment', () => {
     { code: 123456 },
     { code: '123456', extra: 1 },
   ])('rejects malformed confirmation body %j', async (body) => {
-    const user = await newManager();
+    const user = await newOwner();
     const agent = await signIn(t, user.email);
     await agent.post(`${API}/auth/mfa/enroll/start`).set(browser);
     const response = await agent.post(`${API}/auth/mfa/enroll/confirm`).set(browser).send(body);
@@ -351,7 +351,7 @@ describe('enrolment', () => {
 
 describe('verification', () => {
   it('a new session of an enrolled user must verify before anything is reachable', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { secret } = await enrol(user);
 
     const agent = await signIn(t, user.email);
@@ -374,7 +374,7 @@ describe('verification', () => {
   });
 
   it('verification belongs to one session: another session of the same user is still locked', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { secret } = await enrol(user);
     const first = await signIn(t, user.email);
     const second = await signIn(t, user.email);
@@ -384,7 +384,7 @@ describe('verification', () => {
   });
 
   it('a code cannot be replayed, not even in another session within the same 30 seconds', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { secret } = await enrol(user);
     const code = totpCode(t, secret);
 
@@ -403,7 +403,7 @@ describe('verification', () => {
   });
 
   it('two simultaneous verifications with the same code: exactly one succeeds', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { secret } = await enrol(user);
     const agents = await Promise.all([
       signIn(t, user.email),
@@ -425,7 +425,7 @@ describe('verification', () => {
       [1, 204],
     ];
     for (const [offset, expected] of cases) {
-      const user = await newManager();
+      const user = await newOwner();
       const { secret } = await enrol(user);
       const agent = await signIn(t, user.email);
       expect(
@@ -436,7 +436,7 @@ describe('verification', () => {
   });
 
   it('after a newer step was accepted, an older (still in-window) code is refused', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { secret } = await enrol(user);
     const older = totpCode(t, secret, -1);
     const current = totpCode(t, secret, 0);
@@ -448,8 +448,8 @@ describe('verification', () => {
   });
 
   it('a code of another user does not work', async () => {
-    const alice = await newManager();
-    const bob = await newManager();
+    const alice = await newOwner();
+    const bob = await newOwner();
     const aliceMfa = await enrol(alice);
     await enrol(bob);
     const bobAgent = await signIn(t, bob.email);
@@ -463,14 +463,14 @@ describe('verification', () => {
     { recoveryCode: '' },
     { token: '123456' },
   ])('rejects malformed verification body %j', async (body) => {
-    const user = await newManager();
+    const user = await newOwner();
     await enrol(user);
     const agent = await signIn(t, user.email);
     expect((await verify(agent, body as Record<string, string>)).status).toBe(422);
   });
 
   it('is rate limited per session', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     await enrol(user);
     const agent = await signIn(t, user.email);
     for (let attempt = 1; attempt <= 5; attempt += 1) {
@@ -482,8 +482,8 @@ describe('verification', () => {
   });
 
   it('a secret copied onto another user does not decrypt (bound to the user id), and the error leaks nothing', async () => {
-    const alice = await newManager();
-    const bob = await newManager();
+    const alice = await newOwner();
+    const bob = await newOwner();
     await enrol(alice);
     const bobMfa = await enrol(bob);
     // An attacker with database write access swaps in a secret they know. The
@@ -514,7 +514,7 @@ describe('second-factor lockout (database, works without Redis)', () => {
     ).rows[0];
 
   it('5 consecutive wrong codes lock the factor for 15 minutes, across sessions, for codes and recovery codes alike', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { secret, recoveryCodes } = await enrol(user);
     // Spread over two sessions: the lock belongs to the factor, not to a session.
     const first = await signIn(t, user.email);
@@ -563,7 +563,7 @@ describe('second-factor lockout (database, works without Redis)', () => {
   });
 
   it('"consecutive" means consecutive: a success resets the count', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { secret } = await enrol(user);
     for (let round = 1; round <= 2; round += 1) {
       const agent = await signIn(t, user.email);
@@ -577,7 +577,7 @@ describe('second-factor lockout (database, works without Redis)', () => {
   });
 
   it('wrong recovery codes count too', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     await enrol(user);
     const first = await signIn(t, user.email);
     const second = await signIn(t, user.email);
@@ -588,7 +588,7 @@ describe('second-factor lockout (database, works without Redis)', () => {
   });
 
   it('a burst of 20 simultaneous wrong codes gets exactly 5 evaluated', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     await enrol(user);
     // 5 sessions x 4 requests: below the per-session rate limit, so only the
     // database lock can be what stops them.
@@ -602,7 +602,7 @@ describe('second-factor lockout (database, works without Redis)', () => {
   });
 
   it('after a lock expires, one more failure starts a fresh count', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { secret } = await enrol(user);
     const first = await signIn(t, user.email);
     for (let attempt = 1; attempt <= 5; attempt += 1) await verify(first, { code: '000000' });
@@ -614,7 +614,7 @@ describe('second-factor lockout (database, works without Redis)', () => {
   });
 
   it('a user without a confirmed factor is not "locked", just refused', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const agent = await signIn(t, user.email);
     for (let attempt = 1; attempt <= 7; attempt += 1) {
       const response = await verify(agent, { code: '000000' });
@@ -626,12 +626,12 @@ describe('second-factor lockout (database, works without Redis)', () => {
 
 describe('enrolment under concurrency', () => {
   it('a secret swapped in by a concurrent restart is never confirmed by a code checked against the old one', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const agent = await signIn(t, user.email);
     const start = await agent.post(`${API}/auth/mfa/enroll/start`).set(browser);
     const firstSecret = start.body.secret as string;
     // Any other well-formed ciphertext will do as "the secret of the restart".
-    const donor = await newManager();
+    const donor = await newOwner();
     await (await signIn(t, donor.email)).post(`${API}/auth/mfa/enroll/start`).set(browser);
     const other = (
       await t.db.owner.query<{ secret_encrypted: string }>(
@@ -683,7 +683,7 @@ describe('enrolment under concurrency', () => {
 });
 
 describe('accepting an invitation as an existing user (A-192: no step for a second factor)', () => {
-  it('answers with the NEW state of the session: a manager now, still no second factor, the venue listed', async () => {
+  it('answers with the NEW state of the session: an owner now, still no second factor, the venue listed', async () => {
     counter += 1;
     const other = await createVenue(t, `Promo${String(counter)}`);
     const user = await createUser(t, `promoted${String(counter)}@example.test`);
@@ -694,7 +694,7 @@ describe('accepting an invitation as an existing user (A-192: no step for a seco
     const token = 'I'.repeat(43);
     await t.db.owner.query(
       `INSERT INTO venue_invitations (id, venue_id, email, role, token_hash, invited_by_user_id, expires_at)
-       VALUES ($1, $2, $3, 'MANAGER', $4, $5, now() + interval '1 day')`,
+       VALUES ($1, $2, $3, 'OWNER', $4, $5, now() + interval '1 day')`,
       [uuidv7(), other.venueId, user.email, sha256Hex(token), other.owner.id],
     );
     const response = await agent
@@ -708,7 +708,7 @@ describe('accepting an invitation as an existing user (A-192: no step for a seco
       required: false,
     });
     expect(response.body.memberships).toContainEqual(
-      expect.objectContaining({ venueId: other.venueId, role: 'MANAGER' }),
+      expect.objectContaining({ venueId: other.venueId, role: 'OWNER' }),
     );
     expect(response.body).toEqual(await me(agent));
   });
@@ -716,7 +716,7 @@ describe('accepting an invitation as an existing user (A-192: no step for a seco
 
 describe('recovery codes', () => {
   it('a recovery code verifies the session once, typed in any reasonable way', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { recoveryCodes } = await enrol(user);
     const [first = '', second = ''] = recoveryCodes;
 
@@ -745,7 +745,7 @@ describe('recovery codes', () => {
   });
 
   it('two simultaneous uses of one recovery code: exactly one succeeds', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { recoveryCodes } = await enrol(user);
     const agents = await Promise.all([
       signIn(t, user.email),
@@ -761,8 +761,8 @@ describe('recovery codes', () => {
   });
 
   it('a recovery code of another user, or a made-up one, is refused', async () => {
-    const alice = await newManager();
-    const bob = await newManager();
+    const alice = await newOwner();
+    const bob = await newOwner();
     const aliceMfa = await enrol(alice);
     await enrol(bob);
     const bobAgent = await signIn(t, bob.email);
@@ -793,8 +793,8 @@ describe('an optional second factor (A-192)', () => {
       ).rows[0]?.n,
     );
 
-  it('once a manager turned it on, every new sign-in asks for the code', async () => {
-    const user = await newManager();
+  it('once an owner turned it on, every new sign-in asks for the code', async () => {
+    const user = await newOwner();
     await enrol(user);
     const agent = await signIn(t, user.email);
     expect((await me(agent)).mfa).toEqual({
@@ -808,7 +808,7 @@ describe('an optional second factor (A-192)', () => {
   });
 
   it('turning it off takes the password and a current code; other sessions end', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { agent, secret } = await enrol(user);
     const other = await signIn(t, user.email);
 
@@ -844,7 +844,7 @@ describe('an optional second factor (A-192)', () => {
   });
 
   it('a code already used cannot turn it off', async () => {
-    const user = await newManager();
+    const user = await newOwner();
     const { secret } = await enrol(user);
     const agent = await signIn(t, user.email);
     const code = totpCode(t, secret);

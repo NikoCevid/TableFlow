@@ -8,7 +8,7 @@ import {
   browser,
   createTestApp,
   createVenue,
-  signIn,
+  setupAgent,
 } from './support/harness.ts';
 
 /**
@@ -30,12 +30,13 @@ class RecordingReporter implements ErrorReporter {
 const reporter = new RecordingReporter();
 let t: TestApp;
 let a: VenueWithUsers;
-let owner: supertest.Agent;
+let admin: supertest.Agent;
 
 beforeAll(async () => {
   t = await createTestApp({ database: 'error_reporting', errorReporter: reporter });
   a = await createVenue(t, 'Errors');
-  owner = await signIn(t, a.owner.email);
+  // Tables are the platform's to make since A-213.
+  admin = await setupAgent(t);
 });
 
 afterAll(async () => {
@@ -46,7 +47,7 @@ describe('error reporting', () => {
   it('reports an unhandled error once, with the route pattern and request id only', async () => {
     reporter.reports.length = 0;
     t.storage.failNextPut = true;
-    const response = await owner
+    const response = await admin
       .post(`${API}/venues/${a.venueId}/tables`)
       .set(browser)
       .send({ number: 'Broken', capacity: 2 });
@@ -66,8 +67,8 @@ describe('error reporting', () => {
   it('does not report expected outcomes', async () => {
     reporter.reports.length = 0;
     const outcomes = await Promise.all([
-      owner.post(`${API}/venues/${a.venueId}/tables`).set(browser).send({ number: '' }),
-      owner.get(`${API}/venues/${a.venueId}/tables/00000000-0000-7000-8000-000000000000`),
+      admin.post(`${API}/venues/${a.venueId}/tables`).set(browser).send({ number: '' }),
+      admin.get(`${API}/venues/${a.venueId}/tables/00000000-0000-7000-8000-000000000000`),
       t.request().get(`${API}/auth/me`),
       t.request().get(`${API}/no-such-route`),
       t.request().post(`${API}/auth/login`).set('Origin', 'https://evil.example').send({}),

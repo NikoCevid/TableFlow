@@ -12,9 +12,14 @@ import type { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WorkerDb } from '../src/db.ts';
 import { startHealthServer } from '../src/health.ts';
-import { type JobName, MaintenanceJobs, NOTE_REDACTION_BATCH } from '../src/jobs.ts';
+import { JOB_NAMES, type JobName, MaintenanceJobs, NOTE_REDACTION_BATCH } from '../src/jobs.ts';
 import { WorkerMetrics } from '../src/metrics.ts';
-import { FAILING_ALARM_AFTER, MaintenanceScheduler, scheduleOf } from '../src/scheduler.ts';
+import {
+  FAILING_ALARM_AFTER,
+  MaintenanceScheduler,
+  RETIRED_JOB_NAMES,
+  scheduleOf,
+} from '../src/scheduler.ts';
 import { capturedLogger, eventually, redisOrUndefined } from './support/index.ts';
 import { recordingReporter } from './support/errors.ts';
 
@@ -48,24 +53,9 @@ const ENV = {
 };
 
 describe('maintenance jobs', () => {
-  it('escalate: one event per overdue order, logged as a metric; idempotent', async () => {
-    const a = await venue();
-    await db.owner.query('UPDATE venues SET unacknowledged_alert_seconds = 10 WHERE id = $1', [
-      a.venueId,
-    ]);
-    const order = await insertOrder(db.owner, a, { ageSeconds: 60 });
-    const log = capturedLogger();
-    const jobs = new MaintenanceJobs(workerDb, log.logger, ENV);
-
-    const first = await jobs.run('escalate');
-    expect(first.escalated).toBeGreaterThanOrEqual(1);
-    expect(
-      log.lines.some(
-        (line) =>
-          line.metric === 'order_unacknowledged_escalated' && line.orderId === order.orderId,
-      ),
-    ).toBe(true);
-    expect(await jobs.run('escalate')).toEqual({ escalated: 0 });
+  it('nobody is escalated to any more (A-213): there is no such job', () => {
+    expect(JOB_NAMES).not.toContain('escalate');
+    expect(RETIRED_JOB_NAMES).toEqual(['escalate']);
   });
 
   it('cleanup: retention of sessions, keys, published events, security notifications and auth data, with counts', async () => {
@@ -248,27 +238,28 @@ describe('scheduling (BullMQ)', () => {
       connection,
       jobs,
       capturedLogger().logger,
-      { escalate: 200, cleanup: 60_000, reconcile: 60_000, analytics: 60_000, redactNotes: 60_000 },
+      { cleanup: 200, reconcile: 60_000, analytics: 60_000, redactNotes: 60_000 },
       queueName,
     );
     try {
+      // An older version's schedule, still in Redis: removed on start (A-213).
+      await scheduler.maintenanceQueue.upsertJobScheduler('escalate', { every: 60_000 });
       await scheduler.start();
       const schedulers = await scheduler.maintenanceQueue.getJobSchedulers();
       expect(schedulers.map((entry) => [entry.key, Number(entry.every)]).sort()).toEqual([
         ['analytics', 60_000],
-        ['cleanup', 60_000],
-        ['escalate', 200],
+        ['cleanup', 200],
         ['reconcile', 60_000],
         ['redactNotes', 60_000],
       ]);
       await eventually(
-        () => runs.filter((name) => name === 'escalate').length >= 3,
+        () => runs.filter((name) => name === 'cleanup').length >= 3,
         8000,
         'three ticks',
       );
       // Declaring again (another instance, a restart) does not add schedules.
       await scheduler.start();
-      expect(await scheduler.maintenanceQueue.getJobSchedulersCount()).toBe(5);
+      expect(await scheduler.maintenanceQueue.getJobSchedulersCount()).toBe(4);
     } finally {
       await scheduler.stop();
       await scheduler.maintenanceQueue.obliterate({ force: true }).catch(() => undefined);
@@ -290,8 +281,7 @@ describe('scheduling (BullMQ)', () => {
       jobs,
       log.logger,
       {
-        escalate: 60_000,
-        cleanup: 3_600_000,
+        cleanup: 60_000,
         reconcile: 3_600_000,
         analytics: 3_600_000,
         redactNotes: 3_600_000,
@@ -336,7 +326,6 @@ describe('scheduling (BullMQ)', () => {
       {} as MaintenanceJobs,
       log.logger,
       scheduleOf({
-        escalationIntervalSeconds: 5,
         cleanupIntervalMinutes: 60,
         analyticsIntervalSeconds: 60,
       }),
@@ -372,12 +361,10 @@ describe('scheduling (BullMQ)', () => {
   it('the schedule follows the environment', () => {
     expect(
       scheduleOf({
-        escalationIntervalSeconds: 5,
         cleanupIntervalMinutes: 60,
         analyticsIntervalSeconds: 120,
       }),
     ).toEqual({
-      escalate: 5000,
       cleanup: 3_600_000,
       reconcile: 60_000,
       analytics: 120_000,

@@ -69,10 +69,13 @@ describe('updateTableSchema', () => {
       { capacity: 6 },
       { area: 'Unutra' },
       { active: false },
-      { orderingEnabled: false },
     ]) {
       expect(updateTableSchema.parse(input)).toEqual(input);
     }
+  });
+
+  it('does not pause ordering: that is PUT .../ordering (A-212 B, A-213)', () => {
+    expect(updateTableSchema.safeParse({ orderingEnabled: false }).success).toBe(false);
   });
 
   it('needs at least one field', () => {

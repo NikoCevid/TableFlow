@@ -113,7 +113,8 @@ describe('OpenAPI document', () => {
     const invite = JSON.stringify(
       document.paths[`/${API_PREFIX}/venues/{venueId}/invitations`]?.post?.requestBody,
     );
-    for (const role of ['OWNER', 'MANAGER', 'WAITER', 'KITCHEN']) expect(invite).toContain(role);
+    for (const role of ['OWNER', 'WAITER']) expect(invite).toContain(role);
+    for (const role of ['MANAGER', 'KITCHEN']) expect(invite).not.toContain(role);
 
     const patchVenue = JSON.stringify(
       document.paths[`/${API_PREFIX}/venues/{venueId}`]?.patch?.requestBody,

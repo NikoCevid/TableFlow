@@ -19,6 +19,7 @@ import {
   auditActions,
   browser,
   createTestApp,
+  createUser,
   createVenue,
   sampleImage,
   sessionCookieOf,
@@ -30,21 +31,21 @@ import {
 let t: TestApp;
 let a: VenueWithUsers;
 let b: VenueWithUsers;
-let owner: supertest.Agent;
-let manager: supertest.Agent;
+let editor: supertest.Agent;
+let admin: supertest.Agent;
 let waiter: supertest.Agent;
-let kitchen: supertest.Agent;
-let otherOwner: supertest.Agent;
+let secondWaiter: supertest.Agent;
+let otherEditor: supertest.Agent;
 
 beforeAll(async () => {
   t = await createTestApp({ database: 'media' });
   a = await createVenue(t, 'A');
   b = await createVenue(t, 'B');
-  owner = await signIn(t, a.owner.email);
-  manager = await signIn(t, a.manager.email);
+  editor = await signIn(t, a.platform.email);
+  admin = await signIn(t, a.platform.email);
   waiter = await signIn(t, a.waiter.email);
-  kitchen = await signIn(t, a.kitchen.email);
-  otherOwner = await signIn(t, b.owner.email);
+  secondWaiter = await signIn(t, a.secondWaiter.email);
+  otherEditor = await signIn(t, b.platform.email);
 });
 
 afterAll(async () => {
@@ -159,7 +160,7 @@ describe('uploading an image', () => {
       .toBuffer();
     expect(original.includes('SecretCameraMaker')).toBe(true);
 
-    const { media, upload } = await announced(owner, original);
+    const { media, upload } = await announced(editor, original);
     expect(media).toMatchObject({
       status: 'PENDING',
       contentType: 'image/jpeg',
@@ -179,19 +180,19 @@ describe('uploading an image', () => {
     expect(window).toBeGreaterThan((IMAGE_UPLOAD.uploadUrlTtlSeconds - 5) * 1000);
     expect(window).toBeLessThanOrEqual(IMAGE_UPLOAD.uploadUrlTtlSeconds * 1000);
     // Announced, not uploaded: nothing can be fetched and nothing is stored.
-    expect((await owner.get(`${mediaUrl()}/${media.id}/content`)).status).toBe(404);
+    expect((await editor.get(`${mediaUrl()}/${media.id}/content`)).status).toBe(404);
     expect(t.storage.objects.has(pendingUploadKey(a.venueId, media.id))).toBe(false);
 
-    const uploaded = await owner.put(upload.url).set(browser).set(upload.headers).send(original);
+    const uploaded = await editor.put(upload.url).set(browser).set(upload.headers).send(original);
     expect(uploaded.status).toBe(204);
     // The upload sits under the prefix that is never served.
     expect(t.storage.objects.has(pendingUploadKey(a.venueId, media.id))).toBe(true);
-    expect((await owner.get(`${mediaUrl()}/${media.id}/content`)).status).toBe(404);
-    expect((await owner.get(`${mediaUrl()}/${media.id}`)).body).toMatchObject({
+    expect((await editor.get(`${mediaUrl()}/${media.id}/content`)).status).toBe(404);
+    expect((await editor.get(`${mediaUrl()}/${media.id}`)).body).toMatchObject({
       status: 'PENDING',
     });
 
-    const completed = await complete(owner, media.id);
+    const completed = await complete(editor, media.id);
     expect(completed.status).toBe(200);
     expect(completed.body).toMatchObject({
       id: media.id,
@@ -220,7 +221,7 @@ describe('uploading an image', () => {
       width: 1600,
       height: 800,
       deleted_at: null,
-      created_by_user_id: a.owner.id,
+      created_by_user_id: a.platform.id,
     });
     // The original is gone; only the re-encoded file is kept.
     expect(t.storage.objects.has(pendingUploadKey(a.venueId, media.id))).toBe(false);
@@ -228,7 +229,7 @@ describe('uploading an image', () => {
     expect(stored?.body.length).toBe(row.size_bytes);
     expect(stored?.body.includes('SecretCameraMaker')).toBe(false);
 
-    const served = await owner.get(`${mediaUrl()}/${media.id}/content`).buffer(true);
+    const served = await editor.get(`${mediaUrl()}/${media.id}/content`).buffer(true);
     expect(served.status).toBe(200);
     const bytes = served.body as Buffer;
     expect(sniffImageType(bytes)).toBe('image/webp');
@@ -248,7 +249,7 @@ describe('uploading an image', () => {
 
   it.each(['jpeg', 'png', 'webp'] as const)('accepts %s', async (format) => {
     const image = await uploadImage(
-      owner,
+      editor,
       a.venueId,
       await sampleImage(format),
       IMAGE_TYPE[format],
@@ -256,22 +257,22 @@ describe('uploading an image', () => {
     expect((await rowOf(image.id)).content_type).toBe('image/webp');
   });
 
-  it('a manager can upload; the type that matters is the content, not the announcement', async () => {
+  it('the platform can upload; the type that matters is the content, not the announcement', async () => {
     // Announced as PNG, really a JPEG: both are acceptable images.
-    const image = await uploadImage(manager, a.venueId, await sampleImage('jpeg'), IMAGE_TYPE.png);
+    const image = await uploadImage(admin, a.venueId, await sampleImage('jpeg'), IMAGE_TYPE.png);
     expect(await rowOf(image.id)).toMatchObject({ status: 'READY', content_type: 'image/webp' });
   });
 
   it('completing twice is idempotent', async () => {
-    const image = await uploadImage(owner, a.venueId);
-    const again = await complete(owner, image.id);
+    const image = await uploadImage(editor, a.venueId);
+    const again = await complete(editor, image.id);
     expect(again.status).toBe(200);
     expect(again.body).toMatchObject({ id: image.id, status: 'READY' });
     expect(await auditOf(image.id)).toEqual(['media.uploaded']);
   });
 
   it('many completions at once: the upload is inspected once and the image stored once', async () => {
-    const mediaId = await sent(owner, await sampleImage());
+    const mediaId = await sent(editor, await sampleImage());
     const service = t.app.get(MediaService);
     let release!: () => void;
     t.storage.holdGets = new Promise<void>((resolve) => {
@@ -279,7 +280,7 @@ describe('uploading an image', () => {
     });
     try {
       // The first completion is held while it reads the upload...
-      const first = complete(owner, mediaId).then((r) => r);
+      const first = complete(editor, mediaId).then((r) => r);
       for (let waited = 0; service.workload.running < 1; waited += 10) {
         if (waited > 5000) throw new Error('the completion never started');
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -287,7 +288,7 @@ describe('uploading an image', () => {
       // ...and every other one is refused at once instead of buffering the same upload again.
       const others = await Promise.all(
         Array.from({ length: 5 }, (_unused, index) =>
-          complete(index % 2 === 0 ? manager : owner, mediaId),
+          complete(index % 2 === 0 ? admin : editor, mediaId),
         ),
       );
       for (const response of others) {
@@ -308,8 +309,8 @@ describe('uploading an image', () => {
     expect(t.storage.puts.filter((key) => key === mediaKey(a.venueId, mediaId))).toHaveLength(1);
     expect(await auditOf(mediaId)).toEqual(['media.uploaded']);
     // Afterwards it simply answers the READY image.
-    expect((await complete(manager, mediaId)).status).toBe(200);
-    expect((await owner.get(`${mediaUrl()}/${mediaId}/content`)).status).toBe(200);
+    expect((await complete(admin, mediaId)).status).toBe(200);
+    expect((await editor.get(`${mediaUrl()}/${mediaId}/content`)).status).toBe(200);
   });
 
   it('the bytes can be sent again before completing; the last upload counts', async () => {
@@ -322,12 +323,12 @@ describe('uploading an image', () => {
     expect(red.length).toBe(blue.length);
     expect(red.equals(blue)).toBe(false);
 
-    const { media } = await announced(owner, red, IMAGE_TYPE.png);
-    expect((await put(owner, media.id, red, IMAGE_TYPE.png)).status).toBe(204);
-    expect((await put(owner, media.id, blue, IMAGE_TYPE.png)).status).toBe(204);
-    expect((await complete(owner, media.id)).status).toBe(200);
+    const { media } = await announced(editor, red, IMAGE_TYPE.png);
+    expect((await put(editor, media.id, red, IMAGE_TYPE.png)).status).toBe(204);
+    expect((await put(editor, media.id, blue, IMAGE_TYPE.png)).status).toBe(204);
+    expect((await complete(editor, media.id)).status).toBe(200);
 
-    const served = await owner.get(`${mediaUrl()}/${media.id}/content`).buffer(true);
+    const served = await editor.get(`${mediaUrl()}/${media.id}/content`).buffer(true);
     const pixel = await sharp(served.body as Buffer)
       .raw()
       .toBuffer();
@@ -335,7 +336,7 @@ describe('uploading an image', () => {
     expect(pixel[0]).toBeLessThan(40);
     expect(pixel[2]).toBeGreaterThan(200);
     // Once READY, nothing more can be sent.
-    expect((await put(owner, media.id, red, IMAGE_TYPE.png)).status).toBe(404);
+    expect((await put(editor, media.id, red, IMAGE_TYPE.png)).status).toBe(404);
     expect(t.storage.objects.has(pendingUploadKey(a.venueId, media.id))).toBe(false);
   });
 });
@@ -354,7 +355,7 @@ describe('announcing: validation', () => {
       'sizeBytes',
     ],
   ])('refuses %s', async (_name, body, path) => {
-    const response = await announce(owner, body);
+    const response = await announce(editor, body);
     expect(response.status).toBe(422);
     expect(response.body.error.code).toBe('VALIDATION_FAILED');
     expect(JSON.stringify(response.body.error.details)).toContain(path);
@@ -366,13 +367,17 @@ describe('announcing: validation', () => {
       { venueId: b.venueId },
       { status: 'READY' },
     ]) {
-      const response = await announce(owner, { contentType: 'image/png', sizeBytes: 10, ...extra });
+      const response = await announce(editor, {
+        contentType: 'image/png',
+        sizeBytes: 10,
+        ...extra,
+      });
       expect(response.status).toBe(422);
     }
   });
 
   it('accepts exactly the size limit', async () => {
-    const response = await announce(owner, {
+    const response = await announce(editor, {
       contentType: 'image/png',
       sizeBytes: IMAGE_UPLOAD.maxBytes,
     });
@@ -383,21 +388,21 @@ describe('announcing: validation', () => {
 describe('sending the bytes through the API', () => {
   it('refuses a body that is not what was announced', async () => {
     const image = await sampleImage();
-    const { media } = await announced(owner, image);
+    const { media } = await announced(editor, image);
     const key = pendingUploadKey(a.venueId, media.id);
 
-    const wrongType = await put(owner, media.id, image, IMAGE_TYPE.png);
+    const wrongType = await put(editor, media.id, image, IMAGE_TYPE.png);
     expect(wrongType.status).toBe(422);
     expect(wrongType.body.error.details).toEqual({ reason: 'upload_does_not_match_announcement' });
 
-    const wrongSize = await put(owner, media.id, image.subarray(0, image.length - 1));
+    const wrongSize = await put(editor, media.id, image.subarray(0, image.length - 1));
     expect(wrongSize.status).toBe(422);
     expect(wrongSize.body.error.details).toEqual({ reason: 'upload_does_not_match_announcement' });
 
-    const larger = await put(owner, media.id, Buffer.concat([image, Buffer.from('x')]));
+    const larger = await put(editor, media.id, Buffer.concat([image, Buffer.from('x')]));
     expect(larger.status).toBe(422);
 
-    const empty = await owner
+    const empty = await editor
       .put(`${mediaUrl()}/${media.id}/content`)
       .set(browser)
       .set('Content-Type', IMAGE_TYPE.jpeg)
@@ -407,16 +412,16 @@ describe('sending the bytes through the API', () => {
 
     expect(t.storage.objects.has(key)).toBe(false);
     // The announcement is still good.
-    expect((await put(owner, media.id, image)).status).toBe(204);
+    expect((await put(editor, media.id, image)).status).toBe(204);
   });
 
   it('refuses a body over the size limit without storing anything', async () => {
-    const { media } = await announced(owner, await sampleImage());
+    const { media } = await announced(editor, await sampleImage());
     const login = await t
       .request()
       .post(`${API}/auth/login`)
       .set(browser)
-      .send({ email: a.owner.email, password: PASSWORD });
+      .send({ email: a.platform.email, password: PASSWORD });
     // The declared length is refused up front, before a byte of the body is
     // read. Only the head is sent: a client still sending megabytes when the
     // server answers and closes gets a connection reset on Windows, which
@@ -462,12 +467,12 @@ describe('sending the bytes through the API', () => {
   });
 
   it('refuses a body without a length (chunked)', async () => {
-    const { media } = await announced(owner, await sampleImage());
+    const { media } = await announced(editor, await sampleImage());
     const login = await t
       .request()
       .post(`${API}/auth/login`)
       .set(browser)
-      .send({ email: a.owner.email, password: PASSWORD });
+      .send({ email: a.platform.email, password: PASSWORD });
     const response = await fetch(`${t.baseUrl}${mediaUrl()}/${media.id}/content`, {
       method: 'PUT',
       headers: {
@@ -492,12 +497,12 @@ describe('sending the bytes through the API', () => {
 
   it('an upload that is cut off stores nothing and does not disturb the server', async () => {
     const image = await sampleImage();
-    const { media } = await announced(owner, image);
+    const { media } = await announced(editor, image);
     const login = await t
       .request()
       .post(`${API}/auth/login`)
       .set(browser)
-      .send({ email: a.owner.email, password: PASSWORD });
+      .send({ email: a.platform.email, password: PASSWORD });
     const { hostname, port } = new URL(t.baseUrl);
     await new Promise<void>((resolve, reject) => {
       const socket = connect(Number(port), hostname, () => {
@@ -526,12 +531,12 @@ describe('sending the bytes through the API', () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(t.storage.objects.has(pendingUploadKey(a.venueId, media.id))).toBe(false);
     // The announcement is still good and the server still answers.
-    expect((await put(owner, media.id, image)).status).toBe(204);
+    expect((await put(editor, media.id, image)).status).toBe(204);
   });
 
   it('a JSON body is not an upload', async () => {
-    const { media } = await announced(owner, await sampleImage());
-    const response = await owner
+    const { media } = await announced(editor, await sampleImage());
+    const response = await editor
       .put(`${mediaUrl()}/${media.id}/content`)
       .set(browser)
       .send({ some: 'json' });
@@ -541,22 +546,22 @@ describe('sending the bytes through the API', () => {
 
   it('stops accepting bytes when the upload window has passed', async () => {
     const image = await sampleImage();
-    const { media } = await announced(owner, image);
+    const { media } = await announced(editor, image);
     t.clock.advance((IMAGE_UPLOAD.uploadUrlTtlSeconds - 5) * 1000);
-    expect((await put(owner, media.id, image)).status).toBe(204);
+    expect((await put(editor, media.id, image)).status).toBe(204);
     t.clock.advance(10_000);
-    const late = await put(owner, media.id, image);
+    const late = await put(editor, media.id, image);
     expect(late.status).toBe(409);
     expect(late.body.error.details).toEqual({ reason: 'upload_expired' });
   });
 
   it('answers 404 for an unknown, foreign or malformed image id', async () => {
     const image = await sampleImage();
-    const { media } = await announced(owner, image);
-    expect((await put(owner, '0199c2f4-7a10-7c3e-9b1d-2f6a4c8e1b07', image)).status).toBe(404);
-    expect((await put(owner, 'not-a-uuid', image)).status).toBe(404);
-    // The owner of venue B, inside venue B, naming an upload of venue A.
-    const foreign = await put(otherOwner, media.id, image, IMAGE_TYPE.jpeg, b.venueId);
+    const { media } = await announced(editor, image);
+    expect((await put(editor, '0199c2f4-7a10-7c3e-9b1d-2f6a4c8e1b07', image)).status).toBe(404);
+    expect((await put(editor, 'not-a-uuid', image)).status).toBe(404);
+    // The editor of venue B, inside venue B, naming an upload of venue A.
+    const foreign = await put(otherEditor, media.id, image, IMAGE_TYPE.jpeg, b.venueId);
     expect(foreign.status).toBe(404);
     expect(t.storage.objects.has(pendingUploadKey(b.venueId, media.id))).toBe(false);
     expect(t.storage.objects.has(pendingUploadKey(a.venueId, media.id))).toBe(false);
@@ -564,24 +569,26 @@ describe('sending the bytes through the API', () => {
 
   it('needs a session, the web origin and the permission before any byte is read', async () => {
     const image = await sampleImage();
-    const { media } = await announced(owner, image);
+    const { media } = await announced(editor, image);
     const key = pendingUploadKey(a.venueId, media.id);
 
     const anonymous = await put(t.request(), media.id, image);
     expect(anonymous.status).toBe(401);
-    const crossSite = await owner
+    const crossSite = await editor
       .put(`${mediaUrl()}/${media.id}/content`)
       .set('Origin', 'https://evil.example')
       .set('Content-Type', IMAGE_TYPE.jpeg)
       .send(image);
     expect(crossSite.status).toBe(403);
     expect(crossSite.body.error.code).toBe('ORIGIN_REJECTED');
-    for (const agent of [waiter, kitchen]) {
+    for (const agent of [waiter, secondWaiter]) {
       const response = await put(agent, media.id, image);
       expect(response.status).toBe(403);
       expect(response.body.error.code).toBe('FORBIDDEN');
     }
-    expect((await put(otherOwner, media.id, image)).status).toBe(404);
+    // A member of another venue: venue A does not exist for them.
+    const outsider = await signIn(t, b.owner.email);
+    expect((await put(outsider, media.id, image)).status).toBe(404);
     expect(t.storage.objects.has(key)).toBe(false);
   });
 });
@@ -589,13 +596,13 @@ describe('sending the bytes through the API', () => {
 describe('completing: what is refused', () => {
   it('nothing was uploaded yet: a conflict, and the announcement stays open', async () => {
     const image = await sampleImage();
-    const { media } = await announced(owner, image);
-    const early = await complete(owner, media.id);
+    const { media } = await announced(editor, image);
+    const early = await complete(editor, media.id);
     expect(early.status).toBe(409);
     expect(early.body.error.details).toEqual({ reason: 'upload_missing' });
     expect((await rowOf(media.id)).status).toBe('PENDING');
-    expect((await put(owner, media.id, image)).status).toBe(204);
-    expect((await complete(owner, media.id)).status).toBe(200);
+    expect((await put(editor, media.id, image)).status).toBe(204);
+    expect((await complete(editor, media.id)).status).toBe(200);
   });
 
   it.each([
@@ -636,9 +643,9 @@ describe('completing: what is refused', () => {
     ['a decompression bomb', () => Promise.resolve(pngBomb()), 'too_many_pixels'],
   ])('%s is rejected and the upload is closed', async (_name, make, why) => {
     const bytes = await make();
-    const mediaId = await sent(owner, bytes, IMAGE_TYPE.png);
+    const mediaId = await sent(editor, bytes, IMAGE_TYPE.png);
 
-    const response = await complete(owner, mediaId);
+    const response = await complete(editor, mediaId);
     expect(response.status).toBe(422);
     expect(response.body.error.code).toBe('VALIDATION_FAILED');
     expect(response.body.error.details).toEqual({ reason: 'image_rejected', why });
@@ -649,10 +656,10 @@ describe('completing: what is refused', () => {
     // Nothing of it is kept or served.
     expect(t.storage.objects.has(pendingUploadKey(a.venueId, mediaId))).toBe(false);
     expect(t.storage.objects.has(mediaKey(a.venueId, mediaId))).toBe(false);
-    expect((await owner.get(`${mediaUrl()}/${mediaId}`)).status).toBe(404);
-    expect((await owner.get(`${mediaUrl()}/${mediaId}/content`)).status).toBe(404);
-    expect((await complete(owner, mediaId)).status).toBe(404);
-    expect((await put(owner, mediaId, bytes, IMAGE_TYPE.png)).status).toBe(404);
+    expect((await editor.get(`${mediaUrl()}/${mediaId}`)).status).toBe(404);
+    expect((await editor.get(`${mediaUrl()}/${mediaId}/content`)).status).toBe(404);
+    expect((await complete(editor, mediaId)).status).toBe(404);
+    expect((await put(editor, mediaId, bytes, IMAGE_TYPE.png)).status).toBe(404);
     expect(await auditOf(mediaId)).toEqual(['media.rejected']);
     const audit = await t.db.owner.query<{ after: unknown }>(
       `SELECT after FROM audit_logs WHERE entity_id = $1`,
@@ -663,29 +670,29 @@ describe('completing: what is refused', () => {
 
   it('the decoder message never reaches the client', async () => {
     const mediaId = await sent(
-      owner,
+      editor,
       Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('MARKER-IN-FILE')]),
     );
-    const response = await complete(owner, mediaId);
+    const response = await complete(editor, mediaId);
     expect(response.status).toBe(422);
     expect(JSON.stringify(response.body)).not.toMatch(/MARKER|vips|jpeg|buffer/i);
   });
 
   it('a storage failure while storing the result leaves the upload open for a retry', async () => {
-    const mediaId = await sent(owner, await sampleImage());
+    const mediaId = await sent(editor, await sampleImage());
     t.storage.failNextPut = true;
-    const failed = await complete(owner, mediaId);
+    const failed = await complete(editor, mediaId);
     expect(failed.status).toBe(500);
     expect(failed.body.error.code).toBe('INTERNAL_ERROR');
     expect((await rowOf(mediaId)).status).toBe('PENDING');
     expect(t.storage.objects.has(pendingUploadKey(a.venueId, mediaId))).toBe(true);
-    expect((await complete(owner, mediaId)).status).toBe(200);
+    expect((await complete(editor, mediaId)).status).toBe(200);
   });
 
   it('failing to delete the original afterwards does not fail the request', async () => {
-    const mediaId = await sent(owner, await sampleImage());
+    const mediaId = await sent(editor, await sampleImage());
     t.storage.failNextDelete = true;
-    expect((await complete(owner, mediaId)).status).toBe(200);
+    expect((await complete(editor, mediaId)).status).toBe(200);
     expect((await rowOf(mediaId)).status).toBe('READY');
   });
 });
@@ -700,7 +707,7 @@ describe('object storage with pre-signed uploads', () => {
 
   it('the announcement points at the storage, and the API takes no bytes', async () => {
     const image = await sampleImage();
-    const { media, upload } = await announced(owner, image);
+    const { media, upload } = await announced(editor, image);
     expect(upload.via).toBe('storage');
     expect(upload.url).toContain(pendingUploadKey(a.venueId, media.id));
     expect(upload.headers).toEqual({
@@ -708,7 +715,7 @@ describe('object storage with pre-signed uploads', () => {
       'content-length': String(image.length),
     });
 
-    const throughApi = await put(owner, media.id, image);
+    const throughApi = await put(editor, media.id, image);
     expect(throughApi.status).toBe(409);
     expect(throughApi.body.error.details).toEqual({ reason: 'direct_upload_required' });
 
@@ -716,31 +723,31 @@ describe('object storage with pre-signed uploads', () => {
     await t.storage.put(pendingUploadKey(a.venueId, media.id), image, {
       contentType: 'image/jpeg',
     });
-    const completed = await complete(owner, media.id);
+    const completed = await complete(editor, media.id);
     expect(completed.status).toBe(200);
     expect(completed.body).toMatchObject({ status: 'READY', contentType: 'image/webp' });
   });
 
   it('whatever lands in storage is still inspected: an oversized or hostile object is rejected', async () => {
-    const first = await announced(owner, await sampleImage());
+    const first = await announced(editor, await sampleImage());
     await t.storage.put(
       pendingUploadKey(a.venueId, first.media.id),
       Buffer.alloc(IMAGE_UPLOAD.maxBytes + 1, 0xff),
       { contentType: 'image/jpeg' },
     );
-    const tooLarge = await complete(owner, first.media.id);
+    const tooLarge = await complete(editor, first.media.id);
     expect(tooLarge.status).toBe(422);
     expect(tooLarge.body.error.details).toEqual({ reason: 'image_rejected', why: 'too_large' });
     expect(t.storage.objects.has(pendingUploadKey(a.venueId, first.media.id))).toBe(false);
 
-    const second = await announced(owner, await sampleImage());
+    const second = await announced(editor, await sampleImage());
     await t.storage.put(
       pendingUploadKey(a.venueId, second.media.id),
       Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
       // The storage reports whatever the uploader claimed.
       { contentType: 'image/jpeg' },
     );
-    const hostile = await complete(owner, second.media.id);
+    const hostile = await complete(editor, second.media.id);
     expect(hostile.body.error.details).toEqual({
       reason: 'image_rejected',
       why: 'unsupported_type',
@@ -768,7 +775,7 @@ describe('more than one API instance', () => {
       const login = await other
         .post(`${API}/auth/login`)
         .set(browser)
-        .send({ email: a.manager.email, password: PASSWORD });
+        .send({ email: a.platform.email, password: PASSWORD });
       expect(login.status).toBe(200);
 
       // Different pictures of exactly the same file size (a JPEG may carry
@@ -782,7 +789,7 @@ describe('more than one API instance', () => {
       const [wide, tall] = [padded(wideJpeg), padded(tallJpeg)];
       expect(wide.length).toBe(tall.length);
       const key = pendingUploadKey(a.venueId, '');
-      const { media } = await announced(owner, wide, IMAGE_TYPE.jpeg);
+      const { media } = await announced(editor, wide, IMAGE_TYPE.jpeg);
       const uploadKey = `${key}${media.id}`;
       const finalKey = mediaKey(a.venueId, media.id);
       await t.storage.put(uploadKey, wide, { contentType: IMAGE_TYPE.jpeg });
@@ -790,7 +797,7 @@ describe('more than one API instance', () => {
       await blocker.query('BEGIN');
       await blocker.query('SELECT 1 FROM venues WHERE id = $1 FOR UPDATE', [a.venueId]);
       // Instance 1 inspects the first upload and waits at the venue lock...
-      const first = complete(owner, media.id).then((r) => r);
+      const first = complete(editor, media.id).then((r) => r);
       await waitForBlockedStatement(t, 1);
       // ...the client uploads again (a pre-signed URL can be used more than once)...
       await t.storage.put(uploadKey, tall, { contentType: IMAGE_TYPE.jpeg });
@@ -836,7 +843,7 @@ describe('more than one API instance', () => {
 describe('bounded work', () => {
   it('refuses new images at once when too many are already being inspected', async () => {
     const venue = await createVenue(t, 'Busy');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     const image = await sampleImage('jpeg', 64, 64);
     const ids: string[] = [];
     // 2 at work + 8 in line is the most one process takes on; one more is too many.
@@ -888,9 +895,9 @@ describe('bounded work', () => {
 
 describe('reading images', () => {
   it('every role of the venue can list, read and fetch; only READY images are listed', async () => {
-    const image = await uploadImage(owner, a.venueId);
-    const pending = await announced(owner, await sampleImage());
-    for (const agent of [owner, manager, waiter, kitchen]) {
+    const image = await uploadImage(editor, a.venueId);
+    const pending = await announced(editor, await sampleImage());
+    for (const agent of [editor, admin, waiter, secondWaiter]) {
       const list = await agent.get(`${mediaUrl()}?limit=100`);
       expect(list.status).toBe(200);
       const ids = (list.body.items as { id: string }[]).map((item) => item.id);
@@ -902,9 +909,9 @@ describe('reading images', () => {
   });
 
   it('never shows a storage key', async () => {
-    const image = await uploadImage(owner, a.venueId);
-    const list = await owner.get(mediaUrl());
-    const one = await owner.get(`${mediaUrl()}/${image.id}`);
+    const image = await uploadImage(editor, a.venueId);
+    const list = await editor.get(mediaUrl());
+    const one = await editor.get(`${mediaUrl()}/${image.id}`);
     for (const body of [list.body, one.body]) {
       expect(JSON.stringify(body)).not.toMatch(
         /storageKey|storage_key|venues\/[0-9a-f-]+\/media\/[0-9a-f-]+\.webp/,
@@ -914,7 +921,7 @@ describe('reading images', () => {
 
   it('pages newest first with a cursor, and each image appears exactly once', async () => {
     const venue = await createVenue(t, 'Paging');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     // The fixture's own image is READY too.
     const uploaded: string[] = [];
     for (let index = 0; index < 5; index += 1) {
@@ -946,45 +953,45 @@ describe('reading images', () => {
 
   it('refuses a bad page request', async () => {
     for (const query of ['limit=0', 'limit=101', 'limit=abc', 'cursor=not-a-uuid', 'offset=3']) {
-      expect((await owner.get(`${mediaUrl()}?${query}`)).status).toBe(422);
+      expect((await editor.get(`${mediaUrl()}?${query}`)).status).toBe(422);
     }
   });
 
   it('an image of another venue does not exist here', async () => {
-    const image = await uploadImage(owner, a.venueId);
+    const image = await uploadImage(editor, a.venueId);
     for (const path of ['', '/content']) {
-      const response = await otherOwner.get(`${mediaUrl(b.venueId)}/${image.id}${path}`);
+      const response = await otherEditor.get(`${mediaUrl(b.venueId)}/${image.id}${path}`);
       expect(response.status).toBe(404);
     }
-    const list = await otherOwner.get(`${mediaUrl(b.venueId)}?limit=100`);
+    const list = await otherEditor.get(`${mediaUrl(b.venueId)}?limit=100`);
     expect((list.body.items as { id: string }[]).map((item) => item.id)).not.toContain(image.id);
-    expect((await complete(otherOwner, image.id, b.venueId)).status).toBe(404);
-    expect((await remove(otherOwner, image.id, b.venueId)).status).toBe(404);
+    expect((await complete(otherEditor, image.id, b.venueId)).status).toBe(404);
+    expect((await remove(otherEditor, image.id, b.venueId)).status).toBe(404);
     expect((await rowOf(image.id)).deleted_at).toBeNull();
   });
 
   it('answers 404 when the row says READY and the storage has lost the file', async () => {
-    const image = await uploadImage(owner, a.venueId);
+    const image = await uploadImage(editor, a.venueId);
     t.storage.objects.delete(mediaKey(a.venueId, image.id));
-    const response = await owner.get(`${mediaUrl()}/${image.id}/content`);
+    const response = await editor.get(`${mediaUrl()}/${image.id}/content`);
     expect(response.status).toBe(404);
     expect(response.body.error.details).toEqual({ reason: 'image_missing' });
   });
 
   it('serves the type the server encoded, whatever the storage says', async () => {
-    const image = await uploadImage(owner, a.venueId);
+    const image = await uploadImage(editor, a.venueId);
     const key = mediaKey(a.venueId, image.id);
     const stored = t.storage.objects.get(key);
     t.storage.objects.set(key, { body: stored?.body ?? Buffer.alloc(0), contentType: 'text/html' });
-    const response = await owner.get(`${mediaUrl()}/${image.id}/content`);
+    const response = await editor.get(`${mediaUrl()}/${image.id}/content`);
     expect(response.headers['content-type']).toBe('image/webp');
   });
 });
 
 describe('who may write', () => {
-  it('waiter and kitchen cannot announce, complete or delete', async () => {
-    const mediaId = await sent(owner, await sampleImage());
-    for (const agent of [waiter, kitchen]) {
+  it("the owner and waiters cannot announce, complete or delete (A-213: images are the platform's)", async () => {
+    const mediaId = await sent(editor, await sampleImage());
+    for (const agent of [waiter, secondWaiter, await signIn(t, a.owner.email)]) {
       expect((await announce(agent, { contentType: 'image/png', sizeBytes: 10 })).status).toBe(403);
       expect((await complete(agent, mediaId)).status).toBe(403);
       expect((await remove(agent, mediaId)).status).toBe(403);
@@ -992,9 +999,9 @@ describe('who may write', () => {
     expect((await rowOf(mediaId)).status).toBe('PENDING');
   });
 
-  it('a manager demoted while the image is being processed does not get it through', async () => {
+  it('a platform administrator removed while the image is being processed does not get it through', async () => {
     const venue = await createVenue(t, 'Demoted');
-    const agent = await signIn(t, venue.manager.email);
+    const agent = await signIn(t, venue.platform.email);
     const image = await sampleImage();
     const response = await agent
       .post(mediaUrl(venue.venueId))
@@ -1017,13 +1024,12 @@ describe('who may write', () => {
         .then((r) => r);
       // The request has processed the image and is parked at its permission re-check.
       await waitForBlockedStatement(t);
-      await blocker.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [
-        venue.managerMemberId,
+      await blocker.query(`UPDATE users SET is_platform_admin = false WHERE id = $1`, [
+        venue.platform.id,
       ]);
       await blocker.query('COMMIT');
       const result = await pending;
       expect(result.status).toBe(403);
-      expect(result.body.error.details).toEqual({ reason: 'membership_changed' });
     } finally {
       blocker.release();
     }
@@ -1031,7 +1037,10 @@ describe('who may write', () => {
     expect(row.status).toBe('PENDING');
     expect(await auditOf(mediaId)).toEqual([]);
     // Someone who still may can finish it.
-    const venueOwner = await signIn(t, venue.owner.email);
+    const still = await createUser(t, 'platform-still@example.test', 'Platforma', {
+      platformAdmin: true,
+    });
+    const venueOwner = await signIn(t, still.email);
     expect(
       (await venueOwner.post(`${mediaUrl(venue.venueId)}/${mediaId}/complete`).set(browser)).status,
     ).toBe(200);
@@ -1040,33 +1049,33 @@ describe('who may write', () => {
 
 describe('deleting', () => {
   it('deletes a READY image: row kept as deleted, file removed, no longer served', async () => {
-    const image = await uploadImage(owner, a.venueId);
-    const response = await remove(manager, image.id);
+    const image = await uploadImage(editor, a.venueId);
+    const response = await remove(admin, image.id);
     expect(response.status).toBe(204);
     const row = await rowOf(image.id);
     expect(row.status).toBe('READY');
     expect(row.deleted_at).not.toBeNull();
     expect(t.storage.objects.has(mediaKey(a.venueId, image.id))).toBe(false);
-    expect((await owner.get(`${mediaUrl()}/${image.id}`)).status).toBe(404);
-    expect((await owner.get(`${mediaUrl()}/${image.id}/content`)).status).toBe(404);
-    expect((await remove(owner, image.id)).status).toBe(404);
+    expect((await editor.get(`${mediaUrl()}/${image.id}`)).status).toBe(404);
+    expect((await editor.get(`${mediaUrl()}/${image.id}/content`)).status).toBe(404);
+    expect((await remove(editor, image.id)).status).toBe(404);
     expect(await auditOf(image.id)).toEqual(['media.uploaded', 'media.deleted']);
-    const list = await owner.get(`${mediaUrl()}?limit=100`);
+    const list = await editor.get(`${mediaUrl()}?limit=100`);
     expect((list.body.items as { id: string }[]).map((item) => item.id)).not.toContain(image.id);
   });
 
   it('cancels an announced upload, together with whatever was already sent', async () => {
     const image = await sampleImage();
-    const mediaId = await sent(owner, image);
-    expect((await remove(owner, mediaId)).status).toBe(204);
+    const mediaId = await sent(editor, image);
+    expect((await remove(editor, mediaId)).status).toBe(204);
     expect(t.storage.objects.has(pendingUploadKey(a.venueId, mediaId))).toBe(false);
-    expect((await put(owner, mediaId, image)).status).toBe(404);
-    expect((await complete(owner, mediaId)).status).toBe(404);
+    expect((await put(editor, mediaId, image)).status).toBe(404);
+    expect((await complete(editor, mediaId)).status).toBe(404);
   });
 
   it('refuses while a product shows the image, and allows it once the product is gone', async () => {
     // The fixture's product shows the fixture's image.
-    const inUse = await remove(owner, a.mediaAssetId);
+    const inUse = await remove(editor, a.mediaAssetId);
     expect(inUse.status).toBe(409);
     expect(inUse.body.error.details).toEqual({ reason: 'image_in_use' });
     expect((await rowOf(a.mediaAssetId)).deleted_at).toBeNull();
@@ -1075,16 +1084,16 @@ describe('deleting', () => {
     await t.db.owner.query(`UPDATE products SET deleted_at = now() WHERE image_id = $1`, [
       a.mediaAssetId,
     ]);
-    expect((await remove(owner, a.mediaAssetId)).status).toBe(204);
+    expect((await remove(editor, a.mediaAssetId)).status).toBe(204);
   });
 
   it('an image deleted while it is being processed never becomes READY', async () => {
-    const mediaId = await sent(owner, await sampleImage());
+    const mediaId = await sent(editor, await sampleImage());
     const blocker = await t.db.owner.connect();
     try {
       await blocker.query('BEGIN');
       await blocker.query('SELECT 1 FROM venues WHERE id = $1 FOR UPDATE', [a.venueId]);
-      const pending = complete(owner, mediaId).then((r) => r);
+      const pending = complete(editor, mediaId).then((r) => r);
       await waitForBlockedStatement(t);
       // The image is processed, and nothing of it has been stored yet: the
       // file is written only once the row is locked and found PENDING.
@@ -1103,10 +1112,10 @@ describe('deleting', () => {
 
   it('a deletion through the API in the same moment leaves no file behind, whoever comes first', async () => {
     for (let round = 0; round < 6; round += 1) {
-      const mediaId = await sent(owner, await sampleImage());
+      const mediaId = await sent(editor, await sampleImage());
       const [completed, removed] = await Promise.all([
-        complete(owner, mediaId),
-        remove(manager, mediaId),
+        complete(editor, mediaId),
+        remove(admin, mediaId),
       ]);
       expect(removed.status).toBe(204);
       expect([200, 404]).toContain(completed.status);
@@ -1114,18 +1123,18 @@ describe('deleting', () => {
       expect(row.deleted_at).not.toBeNull();
       expect(t.storage.objects.has(mediaKey(a.venueId, mediaId))).toBe(false);
       expect(t.storage.objects.has(pendingUploadKey(a.venueId, mediaId))).toBe(false);
-      expect((await owner.get(`${mediaUrl()}/${mediaId}/content`)).status).toBe(404);
+      expect((await editor.get(`${mediaUrl()}/${mediaId}/content`)).status).toBe(404);
     }
   });
 
   it('a storage failure while deleting the file does not undo or fail the deletion', async () => {
-    const image = await uploadImage(owner, a.venueId);
+    const image = await uploadImage(editor, a.venueId);
     t.storage.failNextDelete = true;
-    expect((await remove(owner, image.id)).status).toBe(204);
+    expect((await remove(editor, image.id)).status).toBe(204);
     expect((await rowOf(image.id)).deleted_at).not.toBeNull();
     // Whatever is left in storage is unreachable: the row is gone for every reader.
-    expect((await owner.get(`${mediaUrl()}/${image.id}`)).status).toBe(404);
-    expect((await owner.get(`${mediaUrl()}/${image.id}/content`)).status).toBe(404);
+    expect((await editor.get(`${mediaUrl()}/${image.id}`)).status).toBe(404);
+    expect((await editor.get(`${mediaUrl()}/${image.id}/content`)).status).toBe(404);
   });
 });
 
@@ -1143,7 +1152,7 @@ const MAKE_READY = `
 describe('limits', () => {
   it('announced uploads that nobody completed are closed after an hour and stop counting', async () => {
     const venue = await createVenue(t, 'Stale');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     const image = await sampleImage();
     const post = () =>
       agent
@@ -1183,9 +1192,9 @@ describe('limits', () => {
   });
 
   it('an upload that was left for more than an hour can no longer be completed', async () => {
-    const mediaId = await sent(owner, await sampleImage());
+    const mediaId = await sent(editor, await sampleImage());
     t.clock.advanceMinutes(61);
-    const late = await complete(owner, mediaId);
+    const late = await complete(editor, mediaId);
     expect(late.status).toBe(409);
     expect(late.body.error.details).toEqual({ reason: 'upload_expired' });
     expect((await rowOf(mediaId)).status).toBe('PENDING');
@@ -1194,7 +1203,7 @@ describe('limits', () => {
 
   it('closing stale uploads never touches an image that became READY', async () => {
     const venue = await createVenue(t, 'StaleReady');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     const image = await uploadImage(agent, venue.venueId);
     t.clock.advanceMinutes(120);
     const response = await agent
@@ -1208,7 +1217,7 @@ describe('limits', () => {
 
   it('a venue cannot hold more images than the limit; deleted ones do not count', async () => {
     const venue = await createVenue(t, 'Full');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     // The fixture has one image already.
     await t.db.owner.query(FILL_WITH_PENDING, [venue.venueId, MENU_LIMITS.mediaAssetsPerVenue - 2]);
     await t.db.owner.query(MAKE_READY, [venue.venueId]);
@@ -1233,12 +1242,12 @@ describe('limits', () => {
     );
     expect((await post()).status).toBe(201);
     // Another venue is not affected.
-    expect((await announce(owner, { contentType: 'image/png', sizeBytes: 10 })).status).toBe(201);
+    expect((await announce(editor, { contentType: 'image/png', sizeBytes: 10 })).status).toBe(201);
   });
 
   it('simultaneous announcements cannot exceed the limit', async () => {
     const venue = await createVenue(t, 'Race');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     await t.db.owner.query(FILL_WITH_PENDING, [venue.venueId, MENU_LIMITS.mediaAssetsPerVenue - 3]);
     await t.db.owner.query(MAKE_READY, [venue.venueId]);
     const responses = await Promise.all(
@@ -1265,7 +1274,7 @@ describe('rate limit', () => {
       rateLimits: { mediaWritePerUser: { limit: 3, windowSeconds: 600 } },
     });
     venue = await createVenue(limited, 'L');
-    agent = await signIn(limited, venue.owner.email);
+    agent = await signIn(limited, venue.platform.email);
   });
 
   afterAll(async () => {
@@ -1297,7 +1306,10 @@ describe('rate limit', () => {
     expect(fourth.headers['retry-after']).toBeDefined();
     // Reading is not limited by it, and another user has their own budget.
     expect((await agent.get(`${base}/${mediaId}/content`)).status).toBe(200);
-    const other = await signIn(limited, venue.manager.email);
+    const colleague = await createUser(limited, 'second-platform@example.test', 'Platforma', {
+      platformAdmin: true,
+    });
+    const other = await signIn(limited, colleague.email);
     expect(
       (await other.post(base).set(browser).send({ contentType: 'image/png', sizeBytes: 10 }))
         .status,

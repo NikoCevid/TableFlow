@@ -386,9 +386,9 @@ describe('tenants and who reaches it', () => {
     expect(await productsOf(b.venueId)).toEqual(bBefore);
   });
 
-  it('owners, managers and waiters of the venue get 403 on both routes', async () => {
+  it('owners and waiters of the venue get 403 on both routes', async () => {
     const v = await venue();
-    for (const email of [v.owner.email, v.manager.email, v.waiter.email]) {
+    for (const email of [v.owner.email, v.secondWaiter.email, v.waiter.email]) {
       const agent = await signIn(t, email);
       const read = await agent.get(`${API}/platform/venues/${v.venueId}/menu/catalog`);
       expect(read.status, email).toBe(403);

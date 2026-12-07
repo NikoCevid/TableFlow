@@ -26,6 +26,7 @@ import {
   call,
   ifMatch,
 } from '../../../../../../lib/api.ts';
+import { can } from '../../../../../../lib/admin/permissions.ts';
 import { apiUrl } from '../../../../../../lib/admin/urls.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
 import { parsePrice, priceInput } from '../../../../../../lib/admin/money-input.ts';
@@ -47,6 +48,11 @@ export default function MenuPage() {
   const tm = useTranslations('admin.menu');
   const errorText = useErrorText();
   const { venueId, access, routes } = useAdmin();
+  // A-213: the menu is set up by the platform; the owner changes a price and
+  // marks a product sold out, nothing else. The server checks it again.
+  const mayWrite = can(access, 'menu.write');
+  const mayPrice = mayWrite || can(access, 'menu.price');
+  const mayAvailability = can(access, 'menu.availability');
   // "Postavi cijene" from the overview (A-194): only the products without a price.
   const unpricedOnly = useSearchParams().get('filter') === 'unpriced';
   const { state, reload, reloaded } = useResource(
@@ -87,17 +93,15 @@ export default function MenuPage() {
     reload();
   };
 
-  const patchProduct = async (target: ProductView, body: { available: boolean }) => {
+  // Sold out or back: the narrow route the board uses too (owner, waiter, platform).
+  const setAvailable = async (target: ProductView, available: boolean) => {
     setNotice(null);
     setBusyId(target.id);
     try {
       await call(
-        api().PATCH('/api/v1/venues/{venueId}/products/{productId}', {
-          params: {
-            path: { venueId, productId: target.id },
-            header: { 'If-Match': ifMatch(target.version) },
-          },
-          body,
+        api().PATCH('/api/v1/venues/{venueId}/products/{productId}/availability', {
+          params: { path: { venueId, productId: target.id } },
+          body: { available },
         }),
       );
     } catch (error) {
@@ -170,13 +174,15 @@ export default function MenuPage() {
                     {tm('fromCatalog')}
                   </Button>
                 ) : null}
-                <Button
-                  onClick={() => {
-                    setCategory('new');
-                  }}
-                >
-                  {tm('addCategory')}
-                </Button>
+                {mayWrite ? (
+                  <Button
+                    onClick={() => {
+                      setCategory('new');
+                    }}
+                  >
+                    {tm('addCategory')}
+                  </Button>
+                ) : null}
               </div>
             </div>
             {menu.categories.length === 0 ? <p>{tm('empty')}</p> : null}
@@ -197,32 +203,34 @@ export default function MenuPage() {
                       {cat.name.hr}{' '}
                       {cat.active ? null : <Badge tone="warning">{tm('hidden')}</Badge>}
                     </h4>
-                    <div className="row-actions">
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          setProduct({ product: null, categoryId: cat.id });
-                        }}
-                      >
-                        {tm('addProduct')}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          setCategory(cat);
-                        }}
-                      >
-                        {t('common.edit')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        onClick={() => {
-                          setPending({ kind: 'deleteCategory', category: cat });
-                        }}
-                      >
-                        {t('common.delete')}
-                      </Button>
-                    </div>
+                    {mayWrite ? (
+                      <div className="row-actions">
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setProduct({ product: null, categoryId: cat.id });
+                          }}
+                        >
+                          {tm('addProduct')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setCategory(cat);
+                          }}
+                        >
+                          {t('common.edit')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          onClick={() => {
+                            setPending({ kind: 'deleteCategory', category: cat });
+                          }}
+                        >
+                          {t('common.delete')}
+                        </Button>
+                      </div>
+                    ) : null}
                   </div>
                   {products.length === 0 ? (
                     <p className="muted">{tm('emptyCategory')}</p>
@@ -260,48 +268,58 @@ export default function MenuPage() {
                               ) : null}
                             </th>
                             <td>
-                              <PriceCell
-                                product={item}
-                                busy={busyId === item.id}
-                                onSaved={() => {
-                                  setNotice({
-                                    ok: true,
-                                    text: tm('priceSaved', { name: item.name.hr }),
-                                  });
-                                  reload();
-                                }}
-                                onFailed={(error) => {
-                                  const versionConflict =
-                                    error instanceof ApiError && error.code === 'VERSION_CONFLICT';
-                                  setNotice({
-                                    ok: false,
-                                    text: versionConflict ? t('common.conflict') : errorText(error),
-                                  });
-                                  reload();
-                                }}
-                              />
+                              {mayPrice ? (
+                                <PriceCell
+                                  product={item}
+                                  viaPriceRoute={!mayWrite}
+                                  busy={busyId === item.id}
+                                  onSaved={() => {
+                                    setNotice({
+                                      ok: true,
+                                      text: tm('priceSaved', { name: item.name.hr }),
+                                    });
+                                    reload();
+                                  }}
+                                  onFailed={(error) => {
+                                    const versionConflict =
+                                      error instanceof ApiError &&
+                                      error.code === 'VERSION_CONFLICT';
+                                    setNotice({
+                                      ok: false,
+                                      text: versionConflict
+                                        ? t('common.conflict')
+                                        : errorText(error),
+                                    });
+                                    reload();
+                                  }}
+                                />
+                              ) : (
+                                displayMoney(item.priceGross, currency)
+                              )}
                             </td>
                             <td>
                               <div className="row-actions">
-                                <Button
-                                  variant="secondary"
-                                  disabled={busyId === item.id}
-                                  onClick={() => {
-                                    setProduct({ product: item, categoryId: item.categoryId });
-                                  }}
-                                >
-                                  {t('common.edit')}
-                                </Button>
-                                <Button
-                                  variant="secondary"
-                                  disabled={busyId === item.id}
-                                  onClick={() =>
-                                    void patchProduct(item, { available: !item.available })
-                                  }
-                                >
-                                  {item.available ? tm('markSoldOut') : tm('markAvailable')}
-                                </Button>
-                                {item.active ? (
+                                {mayWrite ? (
+                                  <Button
+                                    variant="secondary"
+                                    disabled={busyId === item.id}
+                                    onClick={() => {
+                                      setProduct({ product: item, categoryId: item.categoryId });
+                                    }}
+                                  >
+                                    {t('common.edit')}
+                                  </Button>
+                                ) : null}
+                                {mayAvailability ? (
+                                  <Button
+                                    variant="secondary"
+                                    disabled={busyId === item.id}
+                                    onClick={() => void setAvailable(item, !item.available)}
+                                  >
+                                    {item.available ? tm('markSoldOut') : tm('markAvailable')}
+                                  </Button>
+                                ) : null}
+                                {!mayWrite ? null : item.active ? (
                                   <Button
                                     variant="secondary"
                                     disabled={busyId === item.id}
@@ -314,15 +332,17 @@ export default function MenuPage() {
                                 ) : (
                                   <ShowProduct product={item} onDone={reload} />
                                 )}
-                                <Button
-                                  variant="ghost"
-                                  disabled={busyId === item.id}
-                                  onClick={() => {
-                                    setPending({ kind: 'deleteProduct', product: item });
-                                  }}
-                                >
-                                  {t('common.delete')}
-                                </Button>
+                                {mayWrite ? (
+                                  <Button
+                                    variant="ghost"
+                                    disabled={busyId === item.id}
+                                    onClick={() => {
+                                      setPending({ kind: 'deleteProduct', product: item });
+                                    }}
+                                  >
+                                    {t('common.delete')}
+                                  </Button>
+                                ) : null}
                               </div>
                             </td>
                           </tr>
@@ -338,13 +358,15 @@ export default function MenuPage() {
           <section className="admin-section" aria-labelledby="menu-groups">
             <div className="admin-section__head">
               <h3 id="menu-groups">{tm('groups')}</h3>
-              <Button
-                onClick={() => {
-                  setGroup('new');
-                }}
-              >
-                {tm('addGroup')}
-              </Button>
+              {mayWrite ? (
+                <Button
+                  onClick={() => {
+                    setGroup('new');
+                  }}
+                >
+                  {tm('addGroup')}
+                </Button>
+              ) : null}
             </div>
             {menu.modifierGroups.length === 0 ? <p>{tm('empty')}</p> : null}
             {menu.modifierGroups.map((grp) => (
@@ -362,7 +384,7 @@ export default function MenuPage() {
                     </span>{' '}
                     {grp.active ? null : <Badge tone="warning">{tm('hidden')}</Badge>}
                   </h4>
-                  <div className="row-actions">
+                  <div className="row-actions" hidden={!mayWrite}>
                     <Button
                       variant="secondary"
                       onClick={() => {
@@ -397,7 +419,7 @@ export default function MenuPage() {
                       <tr>
                         <th scope="col">{tm('modifierName')}</th>
                         <th scope="col">{tm('priceDelta', { currency })}</th>
-                        <th scope="col">{t('common.actions')}</th>
+                        {mayWrite ? <th scope="col">{t('common.actions')}</th> : null}
                       </tr>
                     </thead>
                     <tbody>
@@ -409,26 +431,32 @@ export default function MenuPage() {
                             {mod.available ? null : <Badge tone="warning">{tm('soldOut')}</Badge>}
                           </th>
                           <td>{displayMoney(mod.priceDeltaGross, currency)}</td>
-                          <td>
-                            <div className="row-actions">
-                              <Button
-                                variant="secondary"
-                                onClick={() => {
-                                  setModifier({ group: grp, modifier: mod });
-                                }}
-                              >
-                                {t('common.edit')}
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                onClick={() => {
-                                  setPending({ kind: 'deleteModifier', group: grp, modifier: mod });
-                                }}
-                              >
-                                {t('common.delete')}
-                              </Button>
-                            </div>
-                          </td>
+                          {mayWrite ? (
+                            <td>
+                              <div className="row-actions">
+                                <Button
+                                  variant="secondary"
+                                  onClick={() => {
+                                    setModifier({ group: grp, modifier: mod });
+                                  }}
+                                >
+                                  {t('common.edit')}
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  onClick={() => {
+                                    setPending({
+                                      kind: 'deleteModifier',
+                                      group: grp,
+                                      modifier: mod,
+                                    });
+                                  }}
+                                >
+                                  {t('common.delete')}
+                                </Button>
+                              </div>
+                            </td>
+                          ) : null}
                         </tr>
                       ))}
                     </tbody>
@@ -714,11 +742,14 @@ function PendingAction({
  */
 function PriceCell({
   product,
+  viaPriceRoute,
   busy,
   onSaved,
   onFailed,
 }: {
   readonly product: ProductView;
+  /** The owner's narrow route (A-213): the price and nothing else. */
+  readonly viaPriceRoute: boolean;
   readonly busy: boolean;
   readonly onSaved: () => void;
   readonly onFailed: (error: unknown) => void;
@@ -749,14 +780,20 @@ function PriceCell({
     inFlight.current = true;
     setSaving(true);
     try {
+      const params = {
+        path: { venueId, productId: product.id },
+        header: { 'If-Match': ifMatch(product.version) },
+      };
       await call(
-        api().PATCH('/api/v1/venues/{venueId}/products/{productId}', {
-          params: {
-            path: { venueId, productId: product.id },
-            header: { 'If-Match': ifMatch(product.version) },
-          },
-          body: { priceGross: price },
-        }),
+        viaPriceRoute
+          ? api().PUT('/api/v1/venues/{venueId}/products/{productId}/price', {
+              params,
+              body: { priceGross: price },
+            })
+          : api().PATCH('/api/v1/venues/{venueId}/products/{productId}', {
+              params,
+              body: { priceGross: price },
+            }),
       );
       onSaved();
     } catch (error) {

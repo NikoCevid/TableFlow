@@ -32,7 +32,7 @@ A note is free text: a guest can write anything into it, including personal
 data and health data (an allergy, GDPR Art. 9). It is shown only to staff of
 that venue and to the guest who wrote it. Under each note field the guest
 reads "Za alergije se slobodno obratite i konobaru." (informs, does not
-forbid). Erasure on request: an owner or manager opens the order in the
+forbid). Erasure on request: the owner opens the order in the
 administration and chooses "Obriši napomenu" (API
 `POST /venues/:venueId/orders/:orderId/notes/redact`); the notes are gone at
 once from the order, its lines and the stored idempotent answer, and the audit
@@ -40,17 +40,17 @@ log records that it happened (code and count only).
 
 ### Staff
 
-| Data                                                                                                        | Where                               | How long                                                                       |
-| ----------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------ |
-| e-mail, name, status                                                                                        | `users`                             | while the account exists; then pseudonymised (below)                           |
-| password (Argon2id hash only)                                                                               | `user_credentials`                  | until changed or pseudonymised                                                 |
-| second factor (TOTP secret, AES-256-GCM encrypted), recovery codes (SHA-256)                                | `mfa_factors`, `mfa_recovery_codes` | until replaced or pseudonymised                                                |
-| sessions: token SHA-256, IP HMAC, user agent, times                                                         | `user_sessions`                     | deleted 30 days after they ended (`cleanup_expired_auth`)                      |
-| security notifications (A-204, OWNER and MANAGER): kind, general kind of device, time; no IP, no user agent | `security_notifications`            | removed 30 days after the event                                                |
-| reset tokens (SHA-256)                                                                                      | `password_reset_tokens`             | deleted 7 days after expiry                                                    |
-| invitations: invitee e-mail, role                                                                           | `venue_invitations`                 | kept (history of who was invited); the address is replaced on pseudonymisation |
-| actions: who did what, IP HMAC, user agent                                                                  | `audit_logs` (append-only)          | **no retention yet** (Q-01, Q-08)                                              |
-| accepted orders, status changes (user id)                                                                   | `orders`, `order_status_history`    | with the order history                                                         |
+| Data                                                                                            | Where                               | How long                                                                       |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------ |
+| e-mail, name, status                                                                            | `users`                             | while the account exists; then pseudonymised (below)                           |
+| password (Argon2id hash only)                                                                   | `user_credentials`                  | until changed or pseudonymised                                                 |
+| second factor (TOTP secret, AES-256-GCM encrypted), recovery codes (SHA-256)                    | `mfa_factors`, `mfa_recovery_codes` | until replaced or pseudonymised                                                |
+| sessions: token SHA-256, IP HMAC, user agent, times                                             | `user_sessions`                     | deleted 30 days after they ended (`cleanup_expired_auth`)                      |
+| security notifications (A-204, OWNER): kind, general kind of device, time; no IP, no user agent | `security_notifications`            | removed 30 days after the event                                                |
+| reset tokens (SHA-256)                                                                          | `password_reset_tokens`             | deleted 7 days after expiry                                                    |
+| invitations: invitee e-mail, role                                                               | `venue_invitations`                 | kept (history of who was invited); the address is replaced on pseudonymisation |
+| actions: who did what, IP HMAC, user agent                                                      | `audit_logs` (append-only)          | **no retention yet** (Q-01, Q-08)                                              |
+| accepted orders, status changes (user id)                                                       | `orders`, `order_status_history`    | with the order history                                                         |
 
 ### Venues
 

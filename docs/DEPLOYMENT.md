@@ -26,8 +26,8 @@ Related: [ENVIRONMENT.md](ENVIRONMENT.md) (every variable),
                                       |
                               PostgreSQL 16 (managed, TLS, PITR, private network)
                                       |
-                              worker (1+ replicas): outbox relay, escalation,
-                              cleanup, analytics (no inbound traffic)
+                              worker (1+ replicas): outbox relay, cleanup,
+                              reconcile, analytics (no inbound traffic)
 
    ops (one-off jobs): migrate | verify | restore-drill | bootstrap-platform-admin
                        | reencrypt-mfa | pseudonymize-user | export-user

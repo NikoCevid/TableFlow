@@ -131,8 +131,9 @@ test.describe('waiter board', () => {
           timeout: 20_000,
         });
         await expect(order).toHaveClass(/order-card--alarm/);
-        // The worker escalates it too.
-        await expect(order.getByText('Eskalirano')).toBeVisible({ timeout: 20_000 });
+        // How long it has waited, as on the floor plan; nothing is "escalated" (A-213).
+        await expect(order.getByTestId('order-waiting')).toHaveText(/^Čeka \d+ min$/);
+        await expect(order.getByText('Eskalirano')).toHaveCount(0);
         await accept(page, placed.number);
         await expect(alert(page).filter({ hasText: 'čeka' })).toHaveCount(0);
       } finally {

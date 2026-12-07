@@ -202,15 +202,14 @@ to read the code from a `pg` or Prisma error.
   validated with SQLSTATE 22023, EXECUTE for `tableflow_worker` only). None
   takes a time: `now()` of the database decides.
 
-| Function                                       | Does                                                                                                                                    |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `worker_outbox_claim(limit, per_venue)`        | one relay at a time (advisory lock); round-robin across venues, per venue in seq order; rows locked until the caller's transaction ends |
-| `worker_outbox_mark_published(ids)`            | marks claimed events published                                                                                                          |
-| `worker_escalate_unacknowledged_orders(limit)` | escalates overdue unacknowledged orders once, with an `order.escalated` event; skips orders being acknowledged                          |
-| `worker_cleanup_guest_sessions(days, batch)`   | deletes unreferenced ended sessions, anonymises referenced ones                                                                         |
-| `worker_cleanup_idempotency_keys(batch)`       | deletes expired keys                                                                                                                    |
-| `worker_cleanup_outbox(hours, batch)`          | deletes published events older than the window, oldest first per venue (no holes)                                                       |
-| `worker_outbox_backlog()`                      | count and age of pending events (reconciler)                                                                                            |
+| Function                                     | Does                                                                                                                                    |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `worker_outbox_claim(limit, per_venue)`      | one relay at a time (advisory lock); round-robin across venues, per venue in seq order; rows locked until the caller's transaction ends |
+| `worker_outbox_mark_published(ids)`          | marks claimed events published                                                                                                          |
+| `worker_cleanup_guest_sessions(days, batch)` | deletes unreferenced ended sessions, anonymises referenced ones                                                                         |
+| `worker_cleanup_idempotency_keys(batch)`     | deletes expired keys                                                                                                                    |
+| `worker_cleanup_outbox(hours, batch)`        | deletes published events older than the window, oldest first per venue (no holes)                                                       |
+| `worker_outbox_backlog()`                    | count and age of pending events (reconciler)                                                                                            |
 
 ### Analytics (sixth migration)
 
@@ -506,7 +505,7 @@ drift test (`test/schema-drift.test.ts`). CI always runs the real
 ## Seed
 
 `pnpm db:seed` creates the demo venue "Kafić Demo" (8 tables with QR codes, 3
-categories, 9 products, the "Mlijeko" modifier group, owner/manager/waiter and
+categories, 9 products, the "Mlijeko" modifier group, owner/waiter and
 a platform administrator, all with one documented development password). It is
 reproducible (fixed ids and tokens), idempotent (re-running also resets a
 changed password and clears a lockout), runs as the owner role, and **refuses
@@ -516,4 +515,14 @@ password is defined in `src/seed/dev-seed.ts` and nowhere else.
 
 The seed does not enrol a second factor: the platform administrator enrols
 TOTP on first sign-in (or set `MFA_ENFORCEMENT=false` locally); for owner and
-manager it is optional (A-192).
+waiter it is optional (A-192).
+
+A-213 migrations: `20261207120000_two_roles` keeps only OWNER and WAITER
+(in development, test and the demo `pnpm db:migrate` first turns MANAGER
+and KITCHEN into WAITER and prints how many, `src/ops/retired-roles.ts`;
+elsewhere the migration refuses while such members or invitations exist),
+moves venues on the old 30-minute guest idle default to 10 minutes, and
+drops `worker_escalate_unacknowledged_orders()` (`order_escalations` stays as
+history). `20261207130000_platform_search` adds `tf_fold(text)` (lower case,
+Croatian and common Latin diacritics folded) and searches the platform's
+venue directory by a folded part of the name or legal name.

@@ -35,11 +35,9 @@ afterAll(async () => {
 async function journey(venue: VenueWithUsers) {
   const agents = {
     owner: await signIn(t, venue.owner.email),
-    manager: await signIn(t, venue.manager.email),
     waiter: await signIn(t, venue.waiter.email),
-    kitchen: await signIn(t, venue.kitchen.email),
   };
-  const guest = await seatGuest(t, agents.owner, venue.venueId);
+  const guest = await seatGuest(t, venue.venueId);
   const placed = await placeOrder(guest.agent, {
     items: [{ productId: venue.secondProductId, quantity: 1 }],
     expectedTotal: 320,
@@ -74,12 +72,13 @@ async function journey(venue: VenueWithUsers) {
 
   const pending = await allowed();
   const guestPending = (await guest.agent.get(`${API}/guest/orders/${orderId}`)).body.status;
-  // The kitchen tries to start preparing a waiting order: not in this flow.
-  const kitchenEarly = await move(agents.kitchen, { to: 'IN_PREPARATION' });
+  // Someone tries to start preparing a waiting order: not in this flow (A-213:
+  // there is no kitchen role; the owner, who may do the most, tries).
+  const preparingEarly = await move(agents.owner, { to: 'IN_PREPARATION' });
   const accept = await move(agents.waiter, { to: 'CONFIRMED' });
   const confirmed = await allowed();
   // And once accepted: A-182 has no kitchen steps.
-  const kitchenLate = await move(agents.kitchen, { to: 'IN_PREPARATION' });
+  const preparingLate = await move(agents.owner, { to: 'IN_PREPARATION' });
   const waiterServes = await move(agents.waiter, { to: 'DELIVERED' });
   const guestConfirmed = (await guest.agent.get(`${API}/guest/orders/${orderId}`)).body.status;
   const board = (
@@ -133,10 +132,10 @@ async function journey(venue: VenueWithUsers) {
   return {
     pending,
     guestPending,
-    kitchenEarly,
+    preparingEarly,
     accept,
     confirmed,
-    kitchenLate,
+    preparingLate,
     waiterServes,
     guestConfirmed,
     onBoard: board.filter((order) => order.id === orderId).map((order) => order.status),
@@ -151,7 +150,8 @@ describe("a café's order flow (A-182)", () => {
     const cafe = await createVenue(t, 'Cafe');
 
     // REVIEWED: A-182, the café's order flow, as it was before A-205 (ef28dcd);
-    // changed on purpose by A-212 C only in `finished` ("Dovršeno" for the table).
+    // changed on purpose by A-212 C only in `finished` ("Dovršeno" for the table),
+    // and by A-213 only in who is asked (OWNER and WAITER; no MANAGER, no KITCHEN).
     expect(await journey(cafe)).toMatchInlineSnapshot(`
       {
         "accept": {
@@ -160,10 +160,6 @@ describe("a café's order flow (A-182)", () => {
           "status": 200,
         },
         "confirmed": {
-          "kitchen": [],
-          "manager": [
-            "CANCELLED",
-          ],
           "owner": [
             "CANCELLED",
           ],
@@ -177,8 +173,6 @@ describe("a café's order flow (A-182)", () => {
         ],
         "finished": {
           "allowedAfter": {
-            "kitchen": [],
-            "manager": [],
             "owner": [],
             "waiter": [],
           },
@@ -214,25 +208,10 @@ describe("a café's order flow (A-182)", () => {
             "to_status": "CONFIRMED",
           },
         ],
-        "kitchenEarly": {
-          "code": "INVALID_TRANSITION",
-          "orderStatus": "PENDING",
-          "status": 409,
-        },
-        "kitchenLate": {
-          "code": "INVALID_TRANSITION",
-          "orderStatus": "CONFIRMED",
-          "status": 409,
-        },
         "onBoard": [
           "CONFIRMED",
         ],
         "pending": {
-          "kitchen": [],
-          "manager": [
-            "CONFIRMED",
-            "CANCELLED",
-          ],
           "owner": [
             "CONFIRMED",
             "CANCELLED",
@@ -241,6 +220,16 @@ describe("a café's order flow (A-182)", () => {
             "CONFIRMED",
             "CANCELLED",
           ],
+        },
+        "preparingEarly": {
+          "code": "INVALID_TRANSITION",
+          "orderStatus": "PENDING",
+          "status": 409,
+        },
+        "preparingLate": {
+          "code": "INVALID_TRANSITION",
+          "orderStatus": "CONFIRMED",
+          "status": 409,
         },
         "waiterServes": {
           "code": "INVALID_TRANSITION",

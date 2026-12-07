@@ -10,12 +10,6 @@ export interface ClaimedEvent {
   readonly payload: unknown;
 }
 
-export interface Escalation {
-  readonly orderId: string;
-  readonly venueId: string;
-  readonly seq: number;
-}
-
 export interface OperationalStats {
   readonly unacknowledgedOverdue: number;
   readonly unacknowledgedOldestAgeSeconds: number;
@@ -97,18 +91,6 @@ export class WorkerDb {
     } finally {
       client.release();
     }
-  }
-
-  async escalate(limit: number): Promise<Escalation[]> {
-    const result = await this.pool.query<{ order_id: string; venue_id: string; seq: string }>(
-      'SELECT order_id, venue_id, seq FROM worker_escalate_unacknowledged_orders($1)',
-      [limit],
-    );
-    return result.rows.map((row) => ({
-      orderId: row.order_id,
-      venueId: row.venue_id,
-      seq: Number(row.seq),
-    }));
   }
 
   async cleanupGuestSessions(

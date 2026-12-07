@@ -59,6 +59,7 @@ describe('POST /auth/login', () => {
           role: 'WAITER',
           permissions: [
             'venue.read',
+            'venue.ordering',
             'table.read',
             'table.ordering',
             'menu.read',

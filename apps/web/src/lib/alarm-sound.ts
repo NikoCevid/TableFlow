@@ -15,30 +15,19 @@ export interface Sound {
 }
 
 /**
- * The alarm: an order has waited too long (the venue's threshold). Loud,
- * harsh (square wave), high–low–high, repeated while anything still waits.
+ * The board's one sound (A-213, 10): a new ticket, and a ticket that has
+ * waited too long, sound the same, ONCE per ticket (and the overdue one again
+ * every 2 minutes; see `ticketSounds`). Loud enough for a noisy bar from a
+ * tablet speaker: a triangle wave (fuller than a sine at the same level),
+ * near full gain, three rising notes.
  */
-export const ALARM_SOUND: Sound = {
-  wave: 'square',
-  peak: 0.4,
+export const ORDER_SOUND: Sound = {
+  wave: 'triangle',
+  peak: 0.9,
   tones: [
-    { offset: 0, frequency: 880, duration: 0.18 },
-    { offset: 0.22, frequency: 660, duration: 0.18 },
-    { offset: 0.44, frequency: 880, duration: 0.18 },
-  ],
-};
-
-/**
- * A new order has just arrived (A-212): a short, soft chime (sine wave), two
- * rising notes, once per arrival. Unlike the alarm in waveform, pitch, rhythm
- * and loudness, so a waiter can tell "new" from "waiting too long" by ear.
- */
-export const ARRIVAL_SOUND: Sound = {
-  wave: 'sine',
-  peak: 0.3,
-  tones: [
-    { offset: 0, frequency: 1047, duration: 0.14 },
-    { offset: 0.15, frequency: 1568, duration: 0.3 },
+    { offset: 0, frequency: 1047, duration: 0.18 },
+    { offset: 0.2, frequency: 1319, duration: 0.18 },
+    { offset: 0.4, frequency: 1568, duration: 0.4 },
   ],
 };
 
@@ -71,7 +60,7 @@ export function play(output: AudioOutput | null, sound: Sound): void {
  * The board's sounds, made with Web Audio (no file to load). Browsers only
  * allow sound after a user gesture, so the dashboard asks the waiter to
  * switch it on once; `unlock()` must run inside that click. While it is off,
- * neither sound plays.
+ * nothing plays.
  */
 export class AlarmSound {
   private context: AudioContext | null = null;
@@ -106,13 +95,8 @@ export class AlarmSound {
     await context?.close();
   }
 
-  /** The alarm: something has waited too long. */
-  beep(): void {
-    play(this.context, ALARM_SOUND);
-  }
-
-  /** A new order has arrived (A-212). */
-  chime(): void {
-    play(this.context, ARRIVAL_SOUND);
+  /** A ticket sounds: it is new, or it has waited too long (A-213). */
+  ring(): void {
+    play(this.context, ORDER_SOUND);
   }
 }

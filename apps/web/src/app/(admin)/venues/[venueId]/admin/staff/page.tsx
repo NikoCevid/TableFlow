@@ -4,7 +4,8 @@ import { ROLES, type Role } from '@tableflow/types';
 import { createInvitationSchema } from '@tableflow/validation';
 import { Alert, Badge, Button, TextField } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
-import { type SubmitEvent, useState } from 'react';
+import { ApiError } from '@tableflow/api-client';
+import { type SubmitEvent, useEffect, useRef, useState } from 'react';
 import { mayManageRole, useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { ConfirmDialog } from '../../../../../../components/admin/confirm-dialog.tsx';
 import {
@@ -56,6 +57,26 @@ export default function StaffPage() {
     members.reload();
     invitations.reload();
   };
+  // A-213: an invitation may be accepted on another device while this list is
+  // open (the tablet the new waiter just used). The list follows: when the
+  // page is shown again, and every 30 s while it is.
+  const reloadLists = useRef(reloadAll);
+  useEffect(() => {
+    reloadLists.current = reloadAll;
+  });
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') reloadLists.current();
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = window.setInterval(refresh, 30_000);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const enable = async (member: MemberView) => {
     setNotice(null);
@@ -275,6 +296,12 @@ export default function StaffPage() {
         onNotice={(text) => {
           setNotice({ ok: true, text });
         }}
+        onStale={() => {
+          // Accepted, revoked or already replaced meanwhile: say so, show the list as it is.
+          setPending(null);
+          setNotice({ ok: false, text: ts('notPending') });
+          reloadAll();
+        }}
         onDone={(link) => {
           if (link !== null) setShown(link);
           setPending(null);
@@ -396,11 +423,14 @@ function StaffAction({
   pending,
   onClose,
   onNotice,
+  onStale,
   onDone,
 }: {
   readonly pending: Pending | null;
   readonly onClose: () => void;
   readonly onNotice: (text: string) => void;
+  /** The invitation is no longer pending (accepted, revoked or replaced meanwhile). */
+  readonly onStale: () => void;
   readonly onDone: (link: ShownSetupLink | null) => void;
 }) {
   const t = useTranslations();
@@ -408,6 +438,9 @@ function StaffAction({
   const { venueId } = useAdmin();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // A second tap before the first has re-rendered the button as busy must not
+  // send the request twice (the second would find the invitation replaced).
+  const running = useRef(false);
 
   const close = () => {
     setError(null);
@@ -415,7 +448,8 @@ function StaffAction({
   };
 
   const run = async () => {
-    if (pending === null) return;
+    if (pending === null || running.current) return;
+    running.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -465,8 +499,17 @@ function StaffAction({
       }
       onDone(null);
     } catch (failure) {
+      if (
+        failure instanceof ApiError &&
+        failure.code === 'CONFLICT' &&
+        failure.details.reason === 'invitation_not_pending'
+      ) {
+        onStale();
+        return;
+      }
       setError(failure);
     } finally {
+      running.current = false;
       setBusy(false);
     }
   };

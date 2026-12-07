@@ -14,7 +14,7 @@ export const VENUE_LIMITS = {
   businessDayCutoffMinutes: { min: 0, max: 1439, default: 300 },
   guestSessionTtlMinutes: { min: 15, max: 1440, default: 180 },
   /** A guest session also ends after this long without activity (A-212 D). */
-  guestSessionIdleMinutes: { min: 10, max: 180, default: 30 },
+  guestSessionIdleMinutes: { min: 10, max: 180, default: 10 },
   unacknowledgedAlertSeconds: { min: 10, max: 3600, default: 60 },
 } as const;
 
@@ -26,7 +26,7 @@ function bounded(limits: { readonly min: number; readonly max: number }) {
     .max(limits.max, 'too_large');
 }
 
-/** Operational settings a MANAGER or OWNER may change (`venue.update`). */
+/** The venue's settings (`venue.update`: the platform's only, A-213). */
 export const venueSettingsSchema = z
   .object({
     name: singleLineText(1, 120),
@@ -41,10 +41,18 @@ export const venueSettingsSchema = z
     guestSessionTtlMinutes: bounded(VENUE_LIMITS.guestSessionTtlMinutes),
     guestSessionIdleMinutes: bounded(VENUE_LIMITS.guestSessionIdleMinutes),
     unacknowledgedAlertSeconds: bounded(VENUE_LIMITS.unacknowledgedAlertSeconds),
-    /** Off: no QR order is accepted anywhere in the venue (operational fallback). */
-    orderingEnabled: z.boolean(typeError('must_be_boolean')),
   })
   .strict();
+
+/**
+ * PUT /venues/:venueId/ordering (A-213): off, no QR order is accepted anywhere
+ * in the venue (the operational fallback, A-172). The owner and the waiters;
+ * no longer part of the settings, and never the platform's.
+ */
+export const venueOrderingSchema = z
+  .object({ orderingEnabled: z.boolean(typeError('must_be_boolean')) })
+  .strict();
+export type VenueOrderingInput = z.infer<typeof venueOrderingSchema>;
 
 /** Legal identity. Only an OWNER may change it (`venue.update_legal`). */
 export const venueLegalSchema = z

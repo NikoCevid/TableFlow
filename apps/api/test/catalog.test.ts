@@ -255,10 +255,10 @@ describe('who reaches it', () => {
     expect(rows.rows).toEqual([{ venue_id: null, actor_type: 'PLATFORM', actor_user_id: adminId }]);
   });
 
-  it('owners, managers and waiters get 403 on every catalogue route', async () => {
+  it('owners and waiters get 403 on every catalogue route', async () => {
     const routes = listRoutes(t.app).filter((route) => route.path.startsWith('/platform/catalog'));
     expect(routes.length).toBe(11);
-    for (const email of [venue.owner.email, venue.manager.email, venue.waiter.email]) {
+    for (const email of [venue.owner.email, venue.secondWaiter.email, venue.waiter.email]) {
       const agent = await signIn(t, email);
       for (const route of routes) {
         const response = await call(agent, route);

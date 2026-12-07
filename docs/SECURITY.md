@@ -60,8 +60,7 @@ Every route carries exactly one of:
   administrator is refused as `INVITATION_INVALID`, the invitation stays
   unused, and the attempt is audited as
   `invitation.accept_rejected_platform_admin` with no venue (so the venue's
-  staff cannot read it) and no personal data; an owner's or manager's
-  invitation to such an address is created as any other, so inviting reveals
+  staff cannot read it) and no personal data; an invitation to such an address is created as any other, so inviting reveals
   nobody's role; "Dodaj kafić" refuses a platform administrator's address as
   the first owner at once (`platform_admin_email` at `ownerEmail`); accepting
   as a new account with that address is 409 `USER_EXISTS`. The database
@@ -76,7 +75,7 @@ Every route carries exactly one of:
   import under `/platform/venues/:venueId/menu`) are for platform
   administrators behind their second factor; its three tables have RLS with
   one policy, `platform_only`, on `tf_is_platform_admin()` (false without a
-  user in the context), so an owner's or manager's transaction reads no row
+  user in the context), so an owner's or waiter's transaction reads no row
   and writes none, and no role may DELETE. Nothing in it refers to a venue;
   a product refers to its catalogue origin (`catalog_item_id`, set once,
   never changed), never the other way, and no route counts a catalogue item
@@ -124,7 +123,7 @@ Every route carries exactly one of:
 The permission matrix lives in one place, `packages/shared/src/permissions.ts`;
 its inline snapshot test is the reviewed specification.
 
-- `table.ordering` (A-212 B): the owner, the manager and the waiter may pause
+- `table.ordering` (A-212 B): the owner and the waiter may pause
   and resume QR ordering on one table through its own route
   (`PUT /venues/:venueId/tables/:tableId/ordering`, If-Match, body
   `{ orderingEnabled }` and nothing else). Every other change to a table stays
@@ -182,8 +181,8 @@ its inline snapshot test is the reviewed specification.
 
 - **Mandatory only for platform administrators** (A-192, replacing
   specification 7.4, which required it of OWNER and MANAGER too); the database
-  computes `role_requires_mfa` (now the platform flag alone). Owners, managers,
-  waiters and the kitchen sign in with e-mail and password; nothing asks them
+  computes `role_requires_mfa` (now the platform flag alone). Owners and
+  waiters sign in with e-mail and password; nothing asks them
   to enrol, at first sign-in or after an invitation.
 - **Optional for everyone else**, in "Moj račun": turned on with the usual
   enrolment; once on, every sign-in asks for the code, exactly as for a
@@ -200,16 +199,16 @@ its inline snapshot test is the reviewed specification.
   must stay true. It never switches off verification for a user who has a
   factor.
 - **Accepted risk** (A-192, approved by the product owner 2026-11-24): an
-  owner's or manager's account is protected by the password alone unless
-  they turn the factor on; the owner sees the venue's reports and staff, the
-  manager its menu and orders. **To be decided again before more than 3
+  owner's account is protected by the password alone unless they turn the
+  factor on; the owner sees the venue's reports, staff and orders and changes
+  prices (A-213; setting up is the platform's, behind its required factor). **To be decided again before more than 3
   venues use TableFlow.** Controls:
   - the password policy, the per-account and per-IP lockouts, sessions ended
     on a password change, the audit log;
   - (A-204) a constant, quiet reminder on every administration page,
     "Zaštitite račun drugim faktorom", with a link to "Moj račun"; it blocks
     nothing;
-  - (A-204) an e-mail to the owner or manager on a sign-in from a new device,
+  - (A-204) an e-mail to the owner on a sign-in from a new device,
     a changed password (in "Moj račun" or by a reset link), and a second
     factor turned on or off. A device is new when no session of the person
     within 30 days had the same kind of device and browser AND the same IP
@@ -240,7 +239,7 @@ its inline snapshot test is the reviewed specification.
 - A confirmed factor cannot be replaced through the API (it can be turned off
   and on again, with the password and a current code). There is no
   self-service reset of a lost factor yet (DECISIONS.md Q-07); for an owner or
-  a manager the platform's "Nova prijava" sets a new password, not a new
+  a waiter the platform's "Nova prijava" sets a new password, not a new
   factor.
 
 ## Rate limits
@@ -398,7 +397,7 @@ venue's Wi-Fi share one address.
   `table_finished`), except one whose order still waits to be accepted (its
   guest must still be able to follow it). The next guests at the table scan
   again; a guest gone does not leave a session that orders onto the next
-  guests' bill. Who may do it: `order.transition` (owner, manager, waiter),
+  guests' bill. Who may do it: `order.transition` (owner, waiter),
   with an Idempotency-Key, limit `orderWritePerUser`.
 - The scanned code is checked again inside the transaction, under the table's
   row lock: a scan that loses a race with a rotation creates nothing.
@@ -411,7 +410,7 @@ venue's Wi-Fi share one address.
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | :-----------------: |
 | Rate limits per address-at-a-code, per address, per code, per session; **fail closed**                                                                                                                                                                                                      | `RateLimitGuard`                          | refuses everything  |
 | At most 12 live sessions per address at one code and 60 per code (`GUEST_SESSIONS_PER_CODE_*_MAX`). A new guest is not turned away: the **stalest idle** session makes room. A session with an unfinished order is never ended this way; only if nothing can make room is the scan refused. | database, under the table lock            |         yes         |
-| A manager can pause ordering on one table (`orderingEnabled`), deactivate it, or rotate / revoke its code                                                                                                                                                                                   | staff API                                 |         yes         |
+| Staff can pause ordering on one table or the venue; the platform deactivates a table or rotates / revokes its code                                                                                                                                                                          | staff API                                 |         yes         |
 | Limits on open orders per session and per table                                                                                                                                                                                                                                             | database, under the table lock            |         yes         |
 | CAPTCHA on suspicious behaviour                                                                                                                                                                                                                                                             | not built (optional in the specification) |                     |
 
@@ -446,7 +445,7 @@ a busy table would lock itself.
   `order_item_notes`: it cannot even name a note in an UPDATE (42501).
   Redaction happens only in SECURITY DEFINER functions:
   `redact_order_notes()` (runtime role, current venue, behind
-  `order.notes.redact`: OWNER and MANAGER, never the platform) and
+  `order.notes.redact`: OWNER, never the platform) and
   `worker_redact_order_notes()` (worker role, after
   `ORDER_NOTE_RETENTION_DAYS`, default 30). Both also strip the notes from
   the stored answer of the order's idempotency key. Note text never reaches
@@ -473,7 +472,7 @@ a busy table would lock itself.
   moment ago counts), go through the state machine and the role rules of
   `packages/shared`, and are a compare-and-swap on `version` (the database
   trigger enforces the same machine and the version step). Cancelling a
-  started order needs OWNER/MANAGER and a reason; it is audited.
+  started order needs OWNER and a reason; it is audited.
 - `Idempotency-Key` is required: a double click or a retry cannot create two
   orders. Keys are scoped to the guest session.
 - Spam: open-order caps per session and per table under the table lock
@@ -590,8 +589,11 @@ so the bucket must expire `uploads/` by a lifecycle rule
 ## Memberships
 
 - Nobody changes their own role or status, or removes themselves.
-- OWNER manages everyone; MANAGER manages only WAITER and KITCHEN and can never
-  change a role (no privilege escalation).
+- Since A-213 there are two roles, OWNER and WAITER, and only the platform
+  invites, disables or changes a role (`canManageRole` still forbids anything
+  else, no privilege escalation). The owner and the waiter pause a table or
+  the venue (`table.ordering`, `venue.ordering`); the owner alone changes a
+  price (`menu.price`, If-Match, audited).
 - The last active OWNER cannot be removed, demoted or disabled. Membership
   changes of a venue are serialised by a row lock, so two owners cannot remove
   each other at the same moment.

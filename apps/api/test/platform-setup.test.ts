@@ -97,7 +97,7 @@ describe('the platform sets a venue up through its own routes', () => {
 
     const members = await admin.get(`${v.url}/members`);
     expect(members.status).toBe(200);
-    expect((members.body as unknown[]).length).toBe(4);
+    expect((members.body as unknown[]).length).toBe(3);
     const invited = await admin
       .post(`${v.url}/invitations`)
       .set(browser)
@@ -141,20 +141,17 @@ describe('the platform sets a venue up through its own routes', () => {
     expect(removed.body.error.code).toBe('LAST_OWNER');
   });
 
-  it('owners and managers still edit their own menu and tables, as STAFF', async () => {
+  it("owners and waiters no longer set anything up: tables are the platform's (A-213)", async () => {
     const v = await venue();
-    for (const email of [v.owner.email, v.manager.email]) {
+    for (const email of [v.owner.email, v.waiter.email]) {
       const agent = await signIn(t, email);
       const table = await agent
         .post(`${v.url}/tables`)
         .set(browser)
         .send({ number: `M${email.slice(0, 3)}` });
-      expect(table.status, email).toBe(201);
+      expect(table.status, email).toBe(403);
     }
-    expect((await auditOf(v.venueId, 'table.created')).map((row) => row.actor_type)).toEqual([
-      'STAFF',
-      'STAFF',
-    ]);
+    expect(await auditOf(v.venueId, 'table.created')).toEqual([]);
   });
 });
 
@@ -162,13 +159,15 @@ describe('what the platform never sees', () => {
   it('orders, one order, transitions, events, analytics, the audit log: 404 like an outsider', async () => {
     const v = await venue();
     const owner = await signIn(t, v.owner.email);
-    const guest = await seatGuest(t, owner, v.venueId);
+    const guest = await seatGuest(t, v.venueId);
     const placed = await placeOrder(guest.agent, {
       items: [{ productId: v.secondProductId, quantity: 1 }],
       expectedTotal: 320,
     });
     expect(placed.status).toBe(201);
     const orderId = placed.body.id as string;
+    // The owner sees it; the platform, below, does not.
+    expect((await owner.get(`${v.url}/orders/${orderId}`)).status).toBe(200);
     for (const [method, path] of [
       ['get', `${v.url}/orders`],
       ['get', `${v.url}/orders/${orderId}`],
@@ -290,6 +289,18 @@ describe('the console (E2)', () => {
     });
     const none = await admin.get(`${API}/platform/venues`).query({ q: 'nema-takvog-kafica' });
     expect(none.body).toEqual([]);
+    // A-213, 5: a part of the name, whatever its case and its diacritics.
+    await t.db.owner.query(
+      `UPDATE venues SET name = 'Caffè Šimunović Đurđa', legal_name = 'Žuta Kuća d.o.o.' WHERE id = $1`,
+      [v.venueId],
+    );
+    for (const q of ['simunovic', 'ŠIMUN', 'caffe', 'đurđ', 'DURD', 'zuta kuca', 'Ć']) {
+      const hit = await admin.get(`${API}/platform/venues`).query({ q });
+      expect(
+        (hit.body as { id: string }[]).map((venue) => venue.id),
+        q,
+      ).toContain(v.venueId);
+    }
     // Staff of a venue cannot list venues.
     const owner = await signIn(t, v.owner.email);
     expect((await owner.get(`${API}/platform/venues`)).status).toBe(403);
@@ -300,16 +311,23 @@ describe('the console (E2)', () => {
     const empty = await admin.get(`${v.url}/setup`);
     expect(empty.status).toBe(200);
     expect(empty.body.lastPlatformChange).toBeNull();
-    expect(empty.body.staff).toMatchObject({ OWNER: 1, MANAGER: 1, WAITER: 1, KITCHEN: 1 });
+    expect(empty.body.staff).toMatchObject({ OWNER: 1, WAITER: 2 });
 
     expect((await admin.post(`${v.url}/tables`).set(browser).send({ number: 'O1' })).status).toBe(
       201,
     );
-    // A later change by the owner is not the platform's.
+    // A later change by the owner (pausing the venue's ordering) is not the platform's.
     const owner = await signIn(t, v.owner.email);
-    expect((await owner.post(`${v.url}/tables`).set(browser).send({ number: 'O2' })).status).toBe(
-      201,
-    );
+    const current = await owner.get(v.url);
+    expect(
+      (
+        await owner
+          .put(`${v.url}/ordering`)
+          .set(browser)
+          .set('If-Match', `"${String(current.body.version as number)}"`)
+          .send({ orderingEnabled: false })
+      ).status,
+    ).toBe(200);
     const after = await admin.get(`${v.url}/setup`);
     // A new table comes with its QR code: that is the last thing the platform did.
     expect(after.body.lastPlatformChange).toMatchObject({
@@ -317,9 +335,9 @@ describe('the console (E2)', () => {
       entityType: 'qr_code',
       actorName: 'Platform',
     });
-    expect(after.body.tables.total).toBeGreaterThanOrEqual(2);
-    // The owner reads it too; a waiter does not.
-    expect((await owner.get(`${v.url}/setup`)).body.lastPlatformChange.actorName).toBe('Platform');
+    expect(after.body.tables.total).toBeGreaterThanOrEqual(1);
+    // The platform's console only (A-213): the owner sees the venue itself, not this checklist.
+    expect((await owner.get(`${v.url}/setup`)).status).toBe(403);
     const waiter = await signIn(t, v.waiter.email);
     expect((await waiter.get(`${v.url}/setup`)).status).toBe(403);
   });
@@ -344,8 +362,7 @@ describe('with MFA enforced, as in production', () => {
   it('no second factor, no setup: 403 MFA_REQUIRED; after enrolling it works', async () => {
     const app = mfa();
     const v = await createVenue(app, 'Mfa');
-    const user = await createUser(app, 'platform-mfa@example.test', 'P', { platformAdmin: true });
-    const agent = await signIn(app, user.email);
+    const agent = await signIn(app, v.platform.email);
     const refused = await agent.get(`${API}/venues/${v.venueId}/menu`);
     expect(refused.status).toBe(403);
     expect(refused.body.error.code).toBe('MFA_REQUIRED');

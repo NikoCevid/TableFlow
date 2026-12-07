@@ -7,8 +7,10 @@ import {
   type TestApp,
   type VenueWithUsers,
   browser,
+  addMember,
   appInHooks,
   createTestApp,
+  createUser,
   createVenue,
   sampleImage,
   signIn,
@@ -20,9 +22,9 @@ let t: TestApp;
 let a: VenueWithUsers;
 let b: VenueWithUsers;
 let owner: supertest.Agent;
-let manager: supertest.Agent;
+let admin: supertest.Agent;
 let waiter: supertest.Agent;
-let kitchen: supertest.Agent;
+let secondWaiter: supertest.Agent;
 let otherOwner: supertest.Agent;
 
 beforeAll(async () => {
@@ -30,9 +32,9 @@ beforeAll(async () => {
   a = await createVenue(t, 'A');
   b = await createVenue(t, 'B');
   owner = await signIn(t, a.owner.email);
-  manager = await signIn(t, a.manager.email);
+  admin = await signIn(t, a.platform.email);
   waiter = await signIn(t, a.waiter.email);
-  kitchen = await signIn(t, a.kitchen.email);
+  secondWaiter = await signIn(t, a.secondWaiter.email);
   otherOwner = await signIn(t, b.owner.email);
 });
 
@@ -96,7 +98,7 @@ const issuesOf = (response: supertest.Response): { path: string; message: string
 let counter = 0;
 const unique = (prefix: string) => `${prefix} ${String((counter += 1))}`;
 
-async function newCategory(body: Body = {}, agent = owner, venueId = a.venueId): Promise<string> {
+async function newCategory(body: Body = {}, agent = admin, venueId = a.venueId): Promise<string> {
   const response = await post(
     agent,
     'categories',
@@ -107,7 +109,7 @@ async function newCategory(body: Body = {}, agent = owner, venueId = a.venueId):
   return (response.body as { id: string }).id;
 }
 
-async function newProduct(body: Body = {}, agent = owner, venueId = a.venueId): Promise<string> {
+async function newProduct(body: Body = {}, agent = admin, venueId = a.venueId): Promise<string> {
   const response = await post(
     agent,
     'products',
@@ -123,7 +125,7 @@ async function newProduct(body: Body = {}, agent = owner, venueId = a.venueId): 
   return (response.body as { id: string }).id;
 }
 
-async function newGroup(body: Body = {}, agent = owner, venueId = a.venueId): Promise<string> {
+async function newGroup(body: Body = {}, agent = admin, venueId = a.venueId): Promise<string> {
   const response = await post(
     agent,
     'modifier-groups',
@@ -134,7 +136,7 @@ async function newGroup(body: Body = {}, agent = owner, venueId = a.venueId): Pr
   return (response.body as { id: string }).id;
 }
 
-async function newModifier(groupId: string, body: Body = {}, agent = owner): Promise<string> {
+async function newModifier(groupId: string, body: Body = {}, agent = admin): Promise<string> {
   const response = await post(agent, `modifier-groups/${groupId}/modifiers`, {
     name: { hr: unique('Dodatak') },
     ...body,
@@ -149,7 +151,7 @@ async function newModifier(groupId: string, body: Body = {}, agent = owner): Pro
 
 describe('categories', () => {
   it('creates a category with defaults and returns its ETag', async () => {
-    const response = await post(manager, 'categories', { name: { hr: 'Sokovi', en: 'Juices' } });
+    const response = await post(admin, 'categories', { name: { hr: 'Sokovi', en: 'Juices' } });
     expect(response.status).toBe(201);
     expect(response.headers.etag).toBe('"0"');
     expect(response.body).toMatchObject({
@@ -173,7 +175,7 @@ describe('categories', () => {
         action: 'category.created',
         before: null,
         after: { name: { hr: 'Sokovi', en: 'Juices' }, sortOrder: 0, active: true },
-        actor_user_id: a.manager.id,
+        actor_user_id: a.platform.id,
       },
     ]);
     const stored = await t.db.owner.query<{ venue_id: string }>(
@@ -201,7 +203,7 @@ describe('categories', () => {
     ['an id', { name: { hr: 'Sokovi' }, id: UNKNOWN_ID }],
     ['a version', { name: { hr: 'Sokovi' }, version: 7 }],
   ])('refuses %s', async (_name, body) => {
-    const response = await post(owner, 'categories', body);
+    const response = await post(admin, 'categories', body);
     expect(response.status).toBe(422);
     expect(response.body.error.code).toBe('VALIDATION_FAILED');
   });
@@ -214,7 +216,7 @@ describe('categories', () => {
 
   it('lists in display order: position first, then creation', async () => {
     const venue = await createVenue(t, 'Order');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     const make = async (hr: string, sortOrder: number) =>
       (
         (await post(agent, 'categories', { name: { hr }, sortOrder }, venue.venueId)).body as {
@@ -237,19 +239,19 @@ describe('categories', () => {
   it('updates only with a current If-Match, and audits exactly what changed', async () => {
     const id = await newCategory({ name: { hr: 'Staro' }, sortOrder: 3 });
 
-    const missing = await owner
+    const missing = await admin
       .patch(url(`categories/${id}`))
       .set(browser)
       .send({ active: false });
     expect(missing.status).toBe(422);
     expect(issuesOf(missing)).toEqual([{ path: 'headers.if-match', message: 'required' }]);
     for (const header of ['*', 'W/"0"', '"0", "1"', '0', '"abc"']) {
-      const invalid = await patch(owner, `categories/${id}`, { active: false }, header);
+      const invalid = await patch(admin, `categories/${id}`, { active: false }, header);
       expect(invalid.status).toBe(422);
     }
 
     const updated = await patch(
-      owner,
+      admin,
       `categories/${id}`,
       { name: { hr: 'Novo' }, sortOrder: 3 },
       '"0"',
@@ -258,7 +260,7 @@ describe('categories', () => {
     expect(updated.headers.etag).toBe('"1"');
     expect(updated.body).toMatchObject({ name: { hr: 'Novo' }, sortOrder: 3, version: 1 });
 
-    const stale = await patch(owner, `categories/${id}`, { active: false }, '"0"');
+    const stale = await patch(admin, `categories/${id}`, { active: false }, '"0"');
     expect(stale.status).toBe(409);
     expect(stale.body.error.code).toBe('VERSION_CONFLICT');
     expect(stale.body.error.details).toEqual({ current_version: 1 });
@@ -269,7 +271,7 @@ describe('categories', () => {
         action: 'category.updated',
         before: { name: { hr: 'Staro' } },
         after: { name: { hr: 'Novo' } },
-        actor_user_id: a.owner.id,
+        actor_user_id: a.platform.id,
       },
     ]);
   });
@@ -277,7 +279,7 @@ describe('categories', () => {
   it('a change that changes nothing keeps the version and writes no audit entry', async () => {
     const id = await newCategory({ name: { hr: 'Isto', en: 'Same' }, sortOrder: 2 });
     // Same translations in another key order.
-    const response = await patch(owner, `categories/${id}`, {
+    const response = await patch(admin, `categories/${id}`, {
       name: { en: 'Same', hr: 'Isto' },
       sortOrder: 2,
       active: true,
@@ -289,29 +291,29 @@ describe('categories', () => {
 
   it('refuses an empty or unknown change', async () => {
     const id = await newCategory();
-    expect((await patch(owner, `categories/${id}`, {})).status).toBe(422);
-    expect((await patch(owner, `categories/${id}`, { deletedAt: null })).status).toBe(422);
-    expect((await patch(owner, `categories/${id}`, { version: 5 })).status).toBe(422);
+    expect((await patch(admin, `categories/${id}`, {})).status).toBe(422);
+    expect((await patch(admin, `categories/${id}`, { deletedAt: null })).status).toBe(422);
+    expect((await patch(admin, `categories/${id}`, { version: 5 })).status).toBe(422);
   });
 
   it('deletes an empty category; one with products is refused', async () => {
     const id = await newCategory({ name: { hr: 'Prazna' } });
     const productId = await newProduct({ categoryId: id });
 
-    const refused = await remove(owner, `categories/${id}`);
+    const refused = await remove(admin, `categories/${id}`);
     expect(refused.status).toBe(409);
     expect(refused.body.error.details).toEqual({ reason: 'category_has_products', products: 1 });
 
-    expect((await remove(owner, `products/${productId}`)).status).toBe(204);
-    const stale = await remove(owner, `categories/${id}`, '"7"');
+    expect((await remove(admin, `products/${productId}`)).status).toBe(204);
+    const stale = await remove(admin, `categories/${id}`, '"7"');
     expect(stale.status).toBe(409);
     expect(stale.body.error.code).toBe('VERSION_CONFLICT');
-    const noHeader = await owner.delete(url(`categories/${id}`)).set(browser);
+    const noHeader = await admin.delete(url(`categories/${id}`)).set(browser);
     expect(noHeader.status).toBe(422);
 
-    expect((await remove(owner, `categories/${id}`)).status).toBe(204);
+    expect((await remove(admin, `categories/${id}`)).status).toBe(204);
     expect((await get(owner, `categories/${id}`)).status).toBe(404);
-    expect((await patch(owner, `categories/${id}`, { active: false }, '"1"')).status).toBe(404);
+    expect((await patch(admin, `categories/${id}`, { active: false }, '"1"')).status).toBe(404);
     const list = await get(owner, 'categories');
     expect((list.body as { id: string }[]).map((row) => row.id)).not.toContain(id);
     // The row is kept (soft delete).
@@ -328,7 +330,7 @@ describe('categories', () => {
 
   it('a venue cannot have more categories than the limit', async () => {
     const venue = await createVenue(t, 'ManyCategories');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     await t.db.owner.query(
       `INSERT INTO categories (id, venue_id, name_i18n)
        SELECT gen_random_uuid(), $1, jsonb_build_object('hr', 'K' || n) FROM generate_series(1, $2::int) AS n`,
@@ -355,10 +357,10 @@ describe('categories', () => {
 
 describe('products', () => {
   it('creates a product with an image and modifier groups, and audits it', async () => {
-    const image = await uploadImage(owner, a.venueId);
+    const image = await uploadImage(admin, a.venueId);
     const first = await newGroup();
     const second = await newGroup();
-    const response = await post(manager, 'products', {
+    const response = await post(admin, 'products', {
       categoryId: a.categoryId,
       name: { hr: 'Bijela kava', en: 'Latte' },
       description: { hr: 'S mlijekom.\nVelika šalica.' },
@@ -401,7 +403,7 @@ describe('products', () => {
           imageId: image.id,
           modifierGroupIds: [second, first],
         },
-        actor_user_id: a.manager.id,
+        actor_user_id: a.platform.id,
       },
     ]);
     const stored = await t.db.owner.query<{ price_gross: number; venue_id: string }>(
@@ -412,7 +414,7 @@ describe('products', () => {
   });
 
   it('a minimal product has no description, image or groups', async () => {
-    const response = await post(owner, 'products', {
+    const response = await post(admin, 'products', {
       categoryId: a.categoryId,
       name: { hr: 'Voda' },
       priceGross: 0,
@@ -453,7 +455,7 @@ describe('products', () => {
     ],
     ['a venue id', { venueId: UNKNOWN_ID }],
   ])('refuses %s', async (_name, extra) => {
-    const response = await post(owner, 'products', {
+    const response = await post(admin, 'products', {
       categoryId: a.categoryId,
       name: { hr: 'Kava' },
       priceGross: 200,
@@ -464,7 +466,7 @@ describe('products', () => {
   });
 
   it('accepts the maximum price', async () => {
-    const response = await post(owner, 'products', {
+    const response = await post(admin, 'products', {
       categoryId: a.categoryId,
       name: { hr: 'Najskuplje' },
       priceGross: PRICE_MAX_MINOR_UNITS,
@@ -475,9 +477,9 @@ describe('products', () => {
 
   it('refuses a category that is unknown, deleted or of another venue', async () => {
     const deleted = await newCategory();
-    expect((await remove(owner, `categories/${deleted}`)).status).toBe(204);
+    expect((await remove(admin, `categories/${deleted}`)).status).toBe(204);
     for (const categoryId of [UNKNOWN_ID, deleted, b.categoryId]) {
-      const response = await post(owner, 'products', {
+      const response = await post(admin, 'products', {
         categoryId,
         name: { hr: 'Kava' },
         priceGross: 200,
@@ -488,11 +490,11 @@ describe('products', () => {
   });
 
   it('refuses an image that is unknown, of another venue, deleted or not processed yet', async () => {
-    const deleted = await uploadImage(owner, a.venueId);
-    await owner.delete(url(`media/${deleted.id}`)).set(browser);
-    const foreign = await uploadImage(otherOwner, b.venueId);
+    const deleted = await uploadImage(admin, a.venueId);
+    await admin.delete(url(`media/${deleted.id}`)).set(browser);
+    const foreign = await uploadImage(admin, b.venueId);
     const bytes = await sampleImage();
-    const pending = await post(owner, 'media', {
+    const pending = await post(admin, 'media', {
       contentType: IMAGE_TYPE.jpeg,
       sizeBytes: bytes.length,
     });
@@ -504,7 +506,7 @@ describe('products', () => {
       [foreign.id, 'unknown_image'],
       [pendingId, 'image_not_ready'],
     ] as const) {
-      const created = await post(owner, 'products', {
+      const created = await post(admin, 'products', {
         categoryId: a.categoryId,
         name: { hr: 'Kava' },
         priceGross: 200,
@@ -512,7 +514,7 @@ describe('products', () => {
       });
       expect(created.status).toBe(422);
       expect(issuesOf(created)).toEqual([{ path: 'imageId', message }]);
-      const updated = await patch(owner, `products/${a.secondProductId}`, { imageId });
+      const updated = await patch(admin, `products/${a.secondProductId}`, { imageId });
       expect(updated.status).toBe(422);
       expect(issuesOf(updated)).toEqual([{ path: 'imageId', message }]);
     }
@@ -522,9 +524,9 @@ describe('products', () => {
   it('refuses modifier groups that are unknown, deleted or of another venue', async () => {
     const good = await newGroup();
     const deleted = await newGroup();
-    expect((await remove(owner, `modifier-groups/${deleted}`)).status).toBe(204);
+    expect((await remove(admin, `modifier-groups/${deleted}`)).status).toBe(204);
     for (const bad of [UNKNOWN_ID, deleted, b.modifierGroupId]) {
-      const response = await post(owner, 'products', {
+      const response = await post(admin, 'products', {
         categoryId: a.categoryId,
         name: { hr: 'Kava' },
         priceGross: 200,
@@ -540,11 +542,11 @@ describe('products', () => {
   it('a price change is audited as its own entry, with the old and the new price', async () => {
     const id = await newProduct({ priceGross: 250, name: { hr: 'Espresso' } });
 
-    const onlyPrice = await patch(owner, `products/${id}`, { priceGross: 270 });
+    const onlyPrice = await patch(admin, `products/${id}`, { priceGross: 270 });
     expect(onlyPrice.status).toBe(200);
     expect(onlyPrice.body).toMatchObject({ priceGross: 270, version: 1 });
 
-    const both = await patch(manager, `products/${id}`, {
+    const both = await patch(admin, `products/${id}`, {
       priceGross: 300,
       name: { hr: 'Dupli espresso' },
       available: false,
@@ -557,26 +559,26 @@ describe('products', () => {
         action: 'product.price_changed',
         before: { priceGross: 250 },
         after: { priceGross: 270 },
-        actor_user_id: a.owner.id,
+        actor_user_id: a.platform.id,
       },
       {
         action: 'product.price_changed',
         before: { priceGross: 270 },
         after: { priceGross: 300 },
-        actor_user_id: a.manager.id,
+        actor_user_id: a.platform.id,
       },
       {
         action: 'product.updated',
         before: { name: { hr: 'Espresso' }, available: true },
         after: { name: { hr: 'Dupli espresso' }, available: false },
-        actor_user_id: a.manager.id,
+        actor_user_id: a.platform.id,
       },
     ]);
   });
 
   it('sending the same price is not a price change', async () => {
     const id = await newProduct({ priceGross: 250 });
-    const response = await patch(owner, `products/${id}`, { priceGross: 250 });
+    const response = await patch(admin, `products/${id}`, { priceGross: 250 });
     expect(response.status).toBe(200);
     expect(response.body.version).toBe(0);
     expect((await auditOf(id)).map((entry) => entry.action)).toEqual(['product.created']);
@@ -585,7 +587,7 @@ describe('products', () => {
   it('a price is never accepted as a decimal or as text on update either', async () => {
     const id = await newProduct({ priceGross: 250 });
     for (const priceGross of [2.5, '250', '2,50', -5, null]) {
-      expect((await patch(owner, `products/${id}`, { priceGross })).status).toBe(422);
+      expect((await patch(admin, `products/${id}`, { priceGross })).status).toBe(422);
     }
     expect((await get(owner, `products/${id}`)).body.priceGross).toBe(250);
   });
@@ -597,22 +599,22 @@ describe('products', () => {
       ((await get(owner, `products/${id}`)).body as { modifierGroupIds: string[] })
         .modifierGroupIds;
 
-    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [g2, g1] })).status).toBe(200);
+    expect((await patch(admin, `products/${id}`, { modifierGroupIds: [g2, g1] })).status).toBe(200);
     expect(await groupsOf()).toEqual([g2, g1]);
-    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [g3] })).status).toBe(200);
+    expect((await patch(admin, `products/${id}`, { modifierGroupIds: [g3] })).status).toBe(200);
     expect(await groupsOf()).toEqual([g3]);
-    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [g1, g3] })).status).toBe(200);
+    expect((await patch(admin, `products/${id}`, { modifierGroupIds: [g1, g3] })).status).toBe(200);
     expect(await groupsOf()).toEqual([g1, g3]);
-    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [] })).status).toBe(200);
+    expect((await patch(admin, `products/${id}`, { modifierGroupIds: [] })).status).toBe(200);
     expect(await groupsOf()).toEqual([]);
 
     // Attached again in the very position it had before it was detached.
-    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [g1] })).status).toBe(200);
+    expect((await patch(admin, `products/${id}`, { modifierGroupIds: [g1] })).status).toBe(200);
     expect(await groupsOf()).toEqual([g1]);
-    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [] })).status).toBe(200);
-    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [g1] })).status).toBe(200);
+    expect((await patch(admin, `products/${id}`, { modifierGroupIds: [] })).status).toBe(200);
+    expect((await patch(admin, `products/${id}`, { modifierGroupIds: [g1] })).status).toBe(200);
     expect(await groupsOf()).toEqual([g1]);
-    expect((await patch(owner, `products/${id}`, { modifierGroupIds: [] })).status).toBe(200);
+    expect((await patch(admin, `products/${id}`, { modifierGroupIds: [] })).status).toBe(200);
     expect(await groupsOf()).toEqual([]);
 
     // One row per pair, ever: an attachment is revived, not duplicated.
@@ -631,11 +633,11 @@ describe('products', () => {
   });
 
   it('description and image can be removed with null; the category can change', async () => {
-    const image = await uploadImage(owner, a.venueId);
+    const image = await uploadImage(admin, a.venueId);
     const category = await newCategory();
     const id = await newProduct({ description: { hr: 'Opis' }, imageId: image.id });
 
-    const response = await patch(owner, `products/${id}`, {
+    const response = await patch(admin, `products/${id}`, {
       description: null,
       imageId: null,
       categoryId: category,
@@ -659,7 +661,7 @@ describe('products', () => {
     );
     expect(isSqlNull.rows[0]?.is_null).toBe(true);
 
-    const moved = await patch(owner, `products/${id}`, { categoryId: UNKNOWN_ID });
+    const moved = await patch(admin, `products/${id}`, { categoryId: UNKNOWN_ID });
     expect(moved.status).toBe(422);
     expect(issuesOf(moved)).toEqual([{ path: 'categoryId', message: 'unknown_category' }]);
   });
@@ -668,7 +670,7 @@ describe('products', () => {
     const id = await newProduct({ priceGross: 100 });
     expect(
       (
-        await owner
+        await admin
           .patch(url(`products/${id}`))
           .set(browser)
           .send({ priceGross: 1 })
@@ -676,8 +678,8 @@ describe('products', () => {
     ).toBe(422);
 
     const [first, second] = await Promise.all([
-      patch(owner, `products/${id}`, { priceGross: 111 }, '"0"'),
-      patch(manager, `products/${id}`, { priceGross: 222 }, '"0"'),
+      patch(admin, `products/${id}`, { priceGross: 111 }, '"0"'),
+      patch(admin, `products/${id}`, { priceGross: 222 }, '"0"'),
     ]);
     expect([first.status, second.status].sort()).toEqual([200, 409]);
     const winner = first.status === 200 ? 111 : 222;
@@ -689,7 +691,7 @@ describe('products', () => {
   });
 
   it('deletes softly; the image it showed can be deleted afterwards', async () => {
-    const image = await uploadImage(owner, a.venueId);
+    const image = await uploadImage(admin, a.venueId);
     const group = await newGroup();
     const id = await newProduct({
       imageId: image.id,
@@ -697,16 +699,16 @@ describe('products', () => {
       name: { hr: 'Stari' },
     });
 
-    const inUse = await owner.delete(url(`media/${image.id}`)).set(browser);
+    const inUse = await admin.delete(url(`media/${image.id}`)).set(browser);
     expect(inUse.status).toBe(409);
     expect(inUse.body.error.details).toEqual({ reason: 'image_in_use' });
 
-    expect((await owner.delete(url(`products/${id}`)).set(browser)).status).toBe(422);
-    expect((await remove(owner, `products/${id}`, '"3"')).status).toBe(409);
-    expect((await remove(manager, `products/${id}`)).status).toBe(204);
+    expect((await admin.delete(url(`products/${id}`)).set(browser)).status).toBe(422);
+    expect((await remove(admin, `products/${id}`, '"3"')).status).toBe(409);
+    expect((await remove(admin, `products/${id}`)).status).toBe(204);
     expect((await get(owner, `products/${id}`)).status).toBe(404);
-    expect((await patch(owner, `products/${id}`, { priceGross: 1 }, '"1"')).status).toBe(404);
-    expect((await remove(owner, `products/${id}`, '"1"')).status).toBe(404);
+    expect((await patch(admin, `products/${id}`, { priceGross: 1 }, '"1"')).status).toBe(404);
+    expect((await remove(admin, `products/${id}`, '"1"')).status).toBe(404);
     const list = await get(owner, 'products');
     expect((list.body as { id: string }[]).map((row) => row.id)).not.toContain(id);
 
@@ -720,13 +722,13 @@ describe('products', () => {
       before: { name: { hr: 'Stari' }, priceGross: 250 },
     });
     // Nothing shows the image any more, and the group is free again.
-    expect((await owner.delete(url(`media/${image.id}`)).set(browser)).status).toBe(204);
-    expect((await remove(owner, `modifier-groups/${group}`)).status).toBe(204);
+    expect((await admin.delete(url(`media/${image.id}`)).set(browser)).status).toBe(204);
+    expect((await remove(admin, `modifier-groups/${group}`)).status).toBe(204);
   });
 
   it('lists in display order and filters by category', async () => {
     const venue = await createVenue(t, 'Products');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     const category = await newCategory({}, agent, venue.venueId);
     const late = await newProduct({ categoryId: category, sortOrder: 9 }, agent, venue.venueId);
     const early = await newProduct({ categoryId: category, sortOrder: 1 }, agent, venue.venueId);
@@ -745,7 +747,7 @@ describe('products', () => {
 
   it('a venue cannot have more products than the limit', async () => {
     const venue = await createVenue(t, 'ManyProducts');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     await t.db.owner.query(
       `INSERT INTO products (id, venue_id, category_id, name_i18n, price_gross)
        SELECT gen_random_uuid(), $1, $2, jsonb_build_object('hr', 'P' || n), 100
@@ -769,8 +771,8 @@ describe('products', () => {
     for (let round = 0; round < 8; round += 1) {
       const category = await newCategory();
       const [created, deleted] = await Promise.all([
-        post(owner, 'products', { categoryId: category, name: { hr: 'Utrka' }, priceGross: 100 }),
-        remove(manager, `categories/${category}`, '"0"'),
+        post(admin, 'products', { categoryId: category, name: { hr: 'Utrka' }, priceGross: 100 }),
+        remove(admin, `categories/${category}`, '"0"'),
       ]);
       // Either order is fine; a product in a deleted category is not.
       expect([
@@ -787,14 +789,14 @@ describe('products', () => {
   });
 
   it('an image deleted at the same moment cannot be attached', async () => {
-    const image = await uploadImage(owner, a.venueId);
+    const image = await uploadImage(admin, a.venueId);
     const id = await newProduct();
     const blocker = await t.db.owner.connect();
     try {
       await blocker.query('BEGIN');
       // A deletion of the image that has not committed yet.
       await blocker.query('UPDATE media_assets SET deleted_at = now() WHERE id = $1', [image.id]);
-      const pending = patch(owner, `products/${id}`, { imageId: image.id }, '"0"').then((r) => r);
+      const pending = patch(admin, `products/${id}`, { imageId: image.id }, '"0"').then((r) => r);
       await waitForBlockedStatement(t);
       await blocker.query('COMMIT');
       const response = await pending;
@@ -813,7 +815,7 @@ describe('products', () => {
 
 describe('modifier groups', () => {
   it('creates a group: optional, at most one, unless told otherwise', async () => {
-    const response = await post(manager, 'modifier-groups', { name: { hr: 'Mlijeko' } });
+    const response = await post(admin, 'modifier-groups', { name: { hr: 'Mlijeko' } });
     expect(response.status).toBe(201);
     expect(response.headers.etag).toBe('"0"');
     expect(response.body).toMatchObject({
@@ -829,10 +831,10 @@ describe('modifier groups', () => {
     expect((await auditOf(id))[0]).toMatchObject({
       action: 'modifier_group.created',
       after: { name: { hr: 'Mlijeko' }, minSelect: 0, maxSelect: 1 },
-      actor_user_id: a.manager.id,
+      actor_user_id: a.platform.id,
     });
 
-    const required = await post(owner, 'modifier-groups', {
+    const required = await post(admin, 'modifier-groups', {
       name: { hr: 'Veličina' },
       minSelect: 1,
       maxSelect: 1,
@@ -849,23 +851,23 @@ describe('modifier groups', () => {
     ['a fractional maximum', { maxSelect: 1.5 }],
     ['modifiers in the same request', { modifiers: [] }],
   ])('refuses %s', async (_name, extra) => {
-    const response = await post(owner, 'modifier-groups', { name: { hr: 'Grupa' }, ...extra });
+    const response = await post(admin, 'modifier-groups', { name: { hr: 'Grupa' }, ...extra });
     expect(response.status).toBe(422);
   });
 
   it('checks the selection rule against what is stored when only one side changes', async () => {
     const id = await newGroup({ minSelect: 1, maxSelect: 2 });
-    const tooHigh = await patch(owner, `modifier-groups/${id}`, { minSelect: 3 });
+    const tooHigh = await patch(admin, `modifier-groups/${id}`, { minSelect: 3 });
     expect(tooHigh.status).toBe(422);
     expect(issuesOf(tooHigh)).toEqual([{ path: 'minSelect', message: 'min_exceeds_max' }]);
-    const tooLow = await patch(owner, `modifier-groups/${id}`, { maxSelect: 1, minSelect: 2 });
+    const tooLow = await patch(admin, `modifier-groups/${id}`, { maxSelect: 1, minSelect: 2 });
     expect(tooLow.status).toBe(422);
 
-    const ok = await patch(owner, `modifier-groups/${id}`, { minSelect: 2 });
+    const ok = await patch(admin, `modifier-groups/${id}`, { minSelect: 2 });
     expect(ok.status).toBe(200);
     expect(ok.headers.etag).toBe('"1"');
     expect(ok.body).toMatchObject({ minSelect: 2, maxSelect: 2, version: 1 });
-    const both = await patch(owner, `modifier-groups/${id}`, { minSelect: 0, maxSelect: 1 });
+    const both = await patch(admin, `modifier-groups/${id}`, { minSelect: 0, maxSelect: 1 });
     expect(both.body).toMatchObject({ minSelect: 0, maxSelect: 1, version: 2 });
     expect((await auditOf(id)).at(-1)).toMatchObject({
       action: 'modifier_group.updated',
@@ -873,12 +875,12 @@ describe('modifier groups', () => {
       after: { minSelect: 0, maxSelect: 1 },
     });
 
-    expect((await patch(owner, `modifier-groups/${id}`, { active: false }, '"0"')).status).toBe(
+    expect((await patch(admin, `modifier-groups/${id}`, { active: false }, '"0"')).status).toBe(
       409,
     );
     expect(
       (
-        await owner
+        await admin
           .patch(url(`modifier-groups/${id}`))
           .set(browser)
           .send({ active: false })
@@ -892,17 +894,17 @@ describe('modifier groups', () => {
     await newModifier(group);
     const product = await newProduct({ modifierGroupIds: [group] });
 
-    const refused = await remove(owner, `modifier-groups/${group}`);
+    const refused = await remove(admin, `modifier-groups/${group}`);
     expect(refused.status).toBe(409);
     expect(refused.body.error.details).toEqual({ reason: 'modifier_group_in_use', products: 1 });
 
-    expect((await patch(owner, `products/${product}`, { modifierGroupIds: [] })).status).toBe(200);
-    expect((await remove(owner, `modifier-groups/${group}`, '"9"')).status).toBe(409);
-    expect((await remove(owner, `modifier-groups/${group}`)).status).toBe(204);
+    expect((await patch(admin, `products/${product}`, { modifierGroupIds: [] })).status).toBe(200);
+    expect((await remove(admin, `modifier-groups/${group}`, '"9"')).status).toBe(409);
+    expect((await remove(admin, `modifier-groups/${group}`)).status).toBe(204);
     expect((await get(owner, `modifier-groups/${group}`)).status).toBe(404);
     expect((await get(owner, `modifier-groups/${group}/modifiers/${modifier}`)).status).toBe(404);
     expect(
-      (await post(owner, `modifier-groups/${group}/modifiers`, { name: { hr: 'Kasno' } })).status,
+      (await post(admin, `modifier-groups/${group}/modifiers`, { name: { hr: 'Kasno' } })).status,
     ).toBe(404);
     const rows = await t.db.owner.query<{ n: string }>(
       'SELECT count(*) AS n FROM modifiers WHERE group_id = $1 AND deleted_at IS NOT NULL',
@@ -914,20 +916,20 @@ describe('modifier groups', () => {
       before: { name: { hr: 'Šećer' }, modifiers: 2 },
     });
     // It cannot be attached any more.
-    const attach = await patch(owner, `products/${product}`, { modifierGroupIds: [group] });
+    const attach = await patch(admin, `products/${product}`, { modifierGroupIds: [group] });
     expect(attach.status).toBe(422);
   });
 
   it('a group offered only by a deleted product can be deleted', async () => {
     const group = await newGroup();
     const product = await newProduct({ modifierGroupIds: [group] });
-    expect((await remove(owner, `products/${product}`)).status).toBe(204);
-    expect((await remove(owner, `modifier-groups/${group}`)).status).toBe(204);
+    expect((await remove(admin, `products/${product}`)).status).toBe(204);
+    expect((await remove(admin, `modifier-groups/${group}`)).status).toBe(204);
   });
 
   it('a venue cannot have more groups than the limit', async () => {
     const venue = await createVenue(t, 'ManyGroups');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     await t.db.owner.query(
       `INSERT INTO modifier_groups (id, venue_id, name_i18n)
        SELECT gen_random_uuid(), $1, jsonb_build_object('hr', 'G' || n) FROM generate_series(1, $2::int) AS n`,
@@ -948,7 +950,7 @@ describe('modifier groups', () => {
 describe('modifiers', () => {
   it('adds modifiers to a group; the group shows them in display order', async () => {
     const group = await newGroup();
-    const response = await post(manager, `modifier-groups/${group}/modifiers`, {
+    const response = await post(admin, `modifier-groups/${group}/modifiers`, {
       name: { hr: 'Zobeno mlijeko', en: 'Oat milk' },
       priceDeltaGross: 50,
       sortOrder: 2,
@@ -965,7 +967,7 @@ describe('modifiers', () => {
       version: 0,
     });
     const second = await newModifier(group, { sortOrder: 1 });
-    const free = await post(owner, `modifier-groups/${group}/modifiers`, { name: { hr: 'Bez' } });
+    const free = await post(admin, `modifier-groups/${group}/modifiers`, { name: { hr: 'Bez' } });
     expect(free.body.priceDeltaGross).toBe(0);
 
     const first = (response.body as { id: string }).id;
@@ -980,7 +982,7 @@ describe('modifiers', () => {
     expect((await auditOf(first))[0]).toMatchObject({
       action: 'modifier.created',
       after: { groupId: group, priceDeltaGross: 50 },
-      actor_user_id: a.manager.id,
+      actor_user_id: a.platform.id,
     });
   });
 
@@ -991,7 +993,7 @@ describe('modifiers', () => {
     ['no name', { name: undefined }],
     ['a group id in the body', { groupId: UNKNOWN_ID }],
   ])('refuses %s', async (_name, extra) => {
-    const response = await post(owner, `modifier-groups/${a.modifierGroupId}/modifiers`, {
+    const response = await post(admin, `modifier-groups/${a.modifierGroupId}/modifiers`, {
       name: { hr: 'Dodatak' },
       ...extra,
     });
@@ -1003,27 +1005,27 @@ describe('modifiers', () => {
     const id = await newModifier(group, { priceDeltaGross: 50, name: { hr: 'Staro' } });
     const path = `modifier-groups/${group}/modifiers/${id}`;
 
-    expect((await owner.patch(url(path)).set(browser).send({ available: false })).status).toBe(422);
-    const response = await patch(owner, path, { priceDeltaGross: 70, name: { hr: 'Novo' } });
+    expect((await admin.patch(url(path)).set(browser).send({ available: false })).status).toBe(422);
+    const response = await patch(admin, path, { priceDeltaGross: 70, name: { hr: 'Novo' } });
     expect(response.status).toBe(200);
     expect(response.headers.etag).toBe('"1"');
     expect(response.body).toMatchObject({ priceDeltaGross: 70, name: { hr: 'Novo' }, version: 1 });
-    expect((await patch(owner, path, { available: false }, '"0"')).status).toBe(409);
-    expect((await patch(owner, path, { priceDeltaGross: 70 })).body.version).toBe(1);
-    expect((await patch(owner, path, { priceDeltaGross: -1 })).status).toBe(422);
+    expect((await patch(admin, path, { available: false }, '"0"')).status).toBe(409);
+    expect((await patch(admin, path, { priceDeltaGross: 70 })).body.version).toBe(1);
+    expect((await patch(admin, path, { priceDeltaGross: -1 })).status).toBe(422);
 
     expect((await auditOf(id)).slice(1)).toEqual([
       {
         action: 'modifier.price_changed',
         before: { priceDeltaGross: 50 },
         after: { priceDeltaGross: 70 },
-        actor_user_id: a.owner.id,
+        actor_user_id: a.platform.id,
       },
       {
         action: 'modifier.updated',
         before: { name: { hr: 'Staro' } },
         after: { name: { hr: 'Novo' } },
-        actor_user_id: a.owner.id,
+        actor_user_id: a.platform.id,
       },
     ]);
   });
@@ -1032,9 +1034,9 @@ describe('modifiers', () => {
     const group = await newGroup();
     const id = await newModifier(group, { name: { hr: 'Briše se' }, priceDeltaGross: 30 });
     const path = `modifier-groups/${group}/modifiers/${id}`;
-    expect((await owner.delete(url(path)).set(browser)).status).toBe(422);
-    expect((await remove(owner, path, '"4"')).status).toBe(409);
-    expect((await remove(owner, path)).status).toBe(204);
+    expect((await admin.delete(url(path)).set(browser)).status).toBe(422);
+    expect((await remove(admin, path, '"4"')).status).toBe(409);
+    expect((await remove(admin, path)).status).toBe(204);
     expect((await get(owner, path)).status).toBe(404);
     expect((await get(owner, `modifier-groups/${group}`)).body.modifiers).toEqual([]);
     const row = await t.db.owner.query<{ deleted_at: Date | null }>(
@@ -1054,8 +1056,8 @@ describe('modifiers', () => {
     const id = await newModifier(group);
     const wrong = `modifier-groups/${other}/modifiers/${id}`;
     expect((await get(owner, wrong)).status).toBe(404);
-    expect((await patch(owner, wrong, { available: false }, '"0"')).status).toBe(404);
-    expect((await remove(owner, wrong, '"0"')).status).toBe(404);
+    expect((await patch(admin, wrong, { available: false }, '"0"')).status).toBe(404);
+    expect((await remove(admin, wrong, '"0"')).status).toBe(404);
     expect((await get(owner, `modifier-groups/${group}/modifiers/${id}`)).body.available).toBe(
       true,
     );
@@ -1069,7 +1071,7 @@ describe('modifiers', () => {
       [a.venueId, group, MENU_LIMITS.modifiersPerGroup - 1],
     );
     const last = await newModifier(group);
-    const full = await post(owner, `modifier-groups/${group}/modifiers`, {
+    const full = await post(admin, `modifier-groups/${group}/modifiers`, {
       name: { hr: 'Previše' },
     });
     expect(full.status).toBe(409);
@@ -1078,9 +1080,9 @@ describe('modifiers', () => {
       limit: MENU_LIMITS.modifiersPerGroup,
     });
     // Deleting one makes room again.
-    expect((await remove(owner, `modifier-groups/${group}/modifiers/${last}`)).status).toBe(204);
+    expect((await remove(admin, `modifier-groups/${group}/modifiers/${last}`)).status).toBe(204);
     expect(
-      (await post(owner, `modifier-groups/${group}/modifiers`, { name: { hr: 'Stane' } })).status,
+      (await post(admin, `modifier-groups/${group}/modifiers`, { name: { hr: 'Stane' } })).status,
     ).toBe(201);
   });
 });
@@ -1090,12 +1092,12 @@ describe('modifiers', () => {
 // =============================================================================
 
 describe('roles and tenants', () => {
-  it('waiter and kitchen read the menu and change nothing', async () => {
+  it('waiters read the menu and change nothing', async () => {
     const group = await newGroup();
     const modifier = await newModifier(group);
     const product = await newProduct();
     const category = await newCategory();
-    for (const agent of [waiter, kitchen]) {
+    for (const agent of [waiter, secondWaiter]) {
       for (const path of [
         'menu',
         'categories',
@@ -1135,12 +1137,87 @@ describe('roles and tenants', () => {
     });
   });
 
+  it('the owner sees the whole menu and changes only a price and "sold out" (A-213)', async () => {
+    const group = await newGroup();
+    const modifier = await newModifier(group);
+    const product = await newProduct();
+    const category = await newCategory();
+    const writes = [
+      await post(owner, 'categories', { name: { hr: 'X' } }),
+      await post(owner, 'products', { categoryId: category, name: { hr: 'X' }, priceGross: 1 }),
+      await post(owner, 'modifier-groups', { name: { hr: 'X' } }),
+      await post(owner, `modifier-groups/${group}/modifiers`, { name: { hr: 'X' } }),
+      await patch(owner, `categories/${category}`, { active: false }),
+      // The general edit stays the platform's, also for the price alone.
+      await patch(owner, `products/${product}`, { priceGross: 1 }),
+      await patch(owner, `modifier-groups/${group}`, { active: false }),
+      await patch(owner, `modifier-groups/${group}/modifiers/${modifier}`, { available: false }),
+      await remove(owner, `categories/${category}`),
+      await remove(owner, `products/${product}`),
+      await remove(owner, `modifier-groups/${group}`),
+      await remove(owner, `modifier-groups/${group}/modifiers/${modifier}`),
+    ];
+    for (const response of writes) {
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe('FORBIDDEN');
+    }
+
+    const price = (body: Body, ifMatch: string) =>
+      owner
+        .put(url(`products/${product}/price`))
+        .set(browser)
+        .set('If-Match', ifMatch)
+        .send(body);
+    // Only the price: nothing else rides along.
+    expect((await price({ priceGross: 300, name: { hr: 'Y' } }, '"0"')).status).toBe(422);
+    expect((await price({ priceGross: 3.5 }, '"0"')).status).toBe(422);
+    expect(
+      (
+        await owner
+          .put(url(`products/${product}/price`))
+          .set(browser)
+          .send({ priceGross: 300 })
+      ).status,
+    ).toBe(422);
+    const changed = await price({ priceGross: 300 }, '"0"');
+    expect(changed.status).toBe(200);
+    expect(changed.headers.etag).toBe('"1"');
+    expect(changed.body).toMatchObject({ priceGross: 300, version: 1 });
+    // A stale version is refused; the same price again changes nothing.
+    expect((await price({ priceGross: 310 }, '"0"')).status).toBe(409);
+    const same = await price({ priceGross: 300 }, '"1"');
+    expect(same.status).toBe(200);
+    expect(same.body.version).toBe(1);
+    expect(await auditOf(product)).toContainEqual({
+      action: 'product.price_changed',
+      before: { priceGross: 250 },
+      after: { priceGross: 300 },
+      actor_user_id: a.owner.id,
+    });
+
+    const soldOut = await owner
+      .patch(url(`products/${product}/availability`))
+      .set(browser)
+      .send({ available: false });
+    expect(soldOut.status).toBe(200);
+
+    // Waiters and the platform do not change prices this way.
+    for (const agent of [waiter, admin]) {
+      const refused = await agent
+        .put(url(`products/${product}/price`))
+        .set(browser)
+        .set('If-Match', '"1"')
+        .send({ priceGross: 1 });
+      expect([403, 404]).toContain(refused.status);
+    }
+  });
+
   it('items of another venue do not exist here, in any direction', async () => {
     const group = await newGroup();
     const modifier = await newModifier(group);
     const product = await newProduct();
     const category = await newCategory();
-    // The owner of venue B, inside venue B, naming things of venue A.
+    // Inside venue B, naming things of venue A.
     for (const path of [
       `categories/${category}`,
       `products/${product}`,
@@ -1149,18 +1226,12 @@ describe('roles and tenants', () => {
       `modifier-groups/${b.modifierGroupId}/modifiers/${modifier}`,
     ]) {
       expect((await get(otherOwner, path, b.venueId)).status).toBe(404);
-      expect((await patch(otherOwner, path, { active: false }, '"0"', b.venueId)).status).toBe(404);
-      expect((await remove(otherOwner, path, '"0"', b.venueId)).status).toBe(404);
+      expect((await patch(admin, path, { active: false }, '"0"', b.venueId)).status).toBe(404);
+      expect((await remove(admin, path, '"0"', b.venueId)).status).toBe(404);
     }
     expect(
-      (
-        await post(
-          otherOwner,
-          `modifier-groups/${group}/modifiers`,
-          { name: { hr: 'X' } },
-          b.venueId,
-        )
-      ).status,
+      (await post(admin, `modifier-groups/${group}/modifiers`, { name: { hr: 'X' } }, b.venueId))
+        .status,
     ).toBe(404);
     // Nothing of A was touched.
     expect((await get(owner, `categories/${category}`)).body).toMatchObject({
@@ -1175,23 +1246,25 @@ describe('roles and tenants', () => {
       expect(text).not.toContain(id);
   });
 
-  it('a manager demoted in the middle of a change does not get it through', async () => {
+  it('an owner demoted in the middle of a price change does not get it through', async () => {
     const venue = await createVenue(t, 'DemotedMenu');
-    const agent = await signIn(t, venue.manager.email);
+    const agent = await signIn(t, venue.owner.email);
+    // A second owner, so the first may become a waiter (the last owner stays).
+    const extra = await createUser(t, 'second-owner-demoted@example.test');
+    await addMember(t, venue.venueId, extra.id, 'OWNER');
     const blocker = await t.db.owner.connect();
     try {
       await blocker.query('BEGIN');
       await blocker.query('SELECT 1 FROM venues WHERE id = $1 FOR UPDATE', [venue.venueId]);
-      const pending = patch(
-        agent,
-        `products/${venue.productId}`,
-        { priceGross: 1 },
-        '"0"',
-        venue.venueId,
-      ).then((r) => r);
+      const pending = agent
+        .put(`${API}/venues/${venue.venueId}/products/${venue.productId}/price`)
+        .set(browser)
+        .set('If-Match', '"0"')
+        .send({ priceGross: 1 })
+        .then((r) => r);
       await waitForBlockedStatement(t);
       await blocker.query(`UPDATE venue_members SET role = 'WAITER' WHERE id = $1`, [
-        venue.managerMemberId,
+        venue.ownerMemberId,
       ]);
       await blocker.query('COMMIT');
       const response = await pending;
@@ -1222,7 +1295,7 @@ describe('rate limit of menu changes', () => {
     const limited = limitedApp();
     {
       const venue = await createVenue(limited, 'L');
-      const agent = await signIn(limited, venue.owner.email);
+      const agent = await signIn(limited, venue.platform.email);
       const base = `${API}/venues/${venue.venueId}`;
       const statuses = [
         (
@@ -1256,8 +1329,11 @@ describe('rate limit of menu changes', () => {
       expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
       expect((await agent.get(`${base}/products/${venue.productId}`)).body.priceGross).toBe(999);
       expect((await agent.get(`${base}/menu`)).status).toBe(200);
-      // Another member has their own budget.
-      const other = await signIn(limited, venue.manager.email);
+      // Another platform administrator has their own budget.
+      const second = await createUser(limited, 'second-platform@example.test', 'Druga platforma', {
+        platformAdmin: true,
+      });
+      const other = await signIn(limited, second.email);
       expect(
         (
           await other
@@ -1304,7 +1380,7 @@ describe('version ETags are for If-Match only', () => {
 describe('GET /venues/:venueId/menu', () => {
   it('returns everything that is not deleted, hidden items included, in display order', async () => {
     const venue = await createVenue(t, 'Tree');
-    const agent = await signIn(t, venue.owner.email);
+    const agent = await signIn(t, venue.platform.email);
     const hiddenCategory = await newCategory({ active: false, sortOrder: 5 }, agent, venue.venueId);
     const deletedCategory = await newCategory({}, agent, venue.venueId);
     await remove(agent, `categories/${deletedCategory}`, undefined, venue.venueId);

@@ -16,6 +16,7 @@ import {
   placeOrder,
   scan,
   seatGuest,
+  setupAgent,
   signIn,
 } from './support/harness.ts';
 
@@ -67,8 +68,9 @@ async function cancel(orderId: string, reasonCode: string, reason?: string) {
 
 async function setIdleMinutes(minutes: number) {
   const path = `${API}/venues/${venue.venueId}`;
-  const etag = (await owner.get(path)).headers.etag ?? '';
-  const response = await owner
+  const setup = await setupAgent(t);
+  const etag = (await setup.get(path)).headers.etag ?? '';
+  const response = await setup
     .patch(path)
     .set(browser)
     .set('If-Match', etag)
@@ -86,16 +88,16 @@ const sessionRows = async (tableId: string) =>
   ).rows;
 
 describe('the idle limit', () => {
-  it('ends a session after 30 minutes without activity; the guest is told why', async () => {
-    const guest = await seatGuest(t, owner, venue.venueId);
-    t.clock.advanceMinutes(29);
+  it('ends a session after 10 minutes without activity (the default since A-213); the guest is told why', async () => {
+    const guest = await seatGuest(t, venue.venueId);
+    t.clock.advanceMinutes(9);
     expect((await session(guest.agent)).status).toBe(200);
 
-    // 29 minutes again from that last activity: still alive.
-    t.clock.advanceMinutes(29);
+    // 9 minutes again from that last activity: still alive.
+    t.clock.advanceMinutes(9);
     expect((await session(guest.agent)).status).toBe(200);
 
-    t.clock.advanceMinutes(31);
+    t.clock.advanceMinutes(11);
     const ended = await session(guest.agent);
     expect(ended.status).toBe(401);
     expect(ended.body.error).toMatchObject({
@@ -116,12 +118,12 @@ describe('the idle limit', () => {
   });
 
   it('activity keeps it, up to its lifetime (3 hours), which still ends it', async () => {
-    const guest = await seatGuest(t, owner, venue.venueId);
-    for (let minutes = 25; minutes < 180; minutes += 25) {
-      t.clock.advanceMinutes(25);
+    const guest = await seatGuest(t, venue.venueId);
+    for (let minutes = 8; minutes < 180; minutes += 8) {
+      t.clock.advanceMinutes(8);
       expect((await session(guest.agent)).status, `after ${String(minutes)} min`).toBe(200);
     }
-    t.clock.advanceMinutes(10);
+    t.clock.advanceMinutes(5);
     const ended = await session(guest.agent);
     expect(ended.status).toBe(401);
     expect(ended.body.error.code).toBe('SESSION_EXPIRED');
@@ -138,7 +140,7 @@ describe('the idle limit', () => {
       venue.venueId,
     ]);
     try {
-      const guest = await seatGuest(t, owner, venue.venueId);
+      const guest = await seatGuest(t, venue.venueId);
       await order(guest);
       t.clock.advanceMinutes(59);
       expect((await session(guest.agent)).status).toBe(200);
@@ -154,18 +156,19 @@ describe('the idle limit', () => {
   });
 
   it("is the venue's setting (10–180 minutes), checked by the API and the database", async () => {
-    await setIdleMinutes(10);
+    await setIdleMinutes(30);
     try {
-      const guest = await seatGuest(t, owner, venue.venueId);
-      t.clock.advanceMinutes(9);
+      const guest = await seatGuest(t, venue.venueId);
+      t.clock.advanceMinutes(29);
       expect((await session(guest.agent)).status).toBe(200);
-      t.clock.advanceMinutes(11);
+      t.clock.advanceMinutes(31);
       expect((await session(guest.agent)).status).toBe(401);
 
       const path = `${API}/venues/${venue.venueId}`;
+      const setup = await setupAgent(t);
       for (const minutes of [9, 181]) {
-        const etag = (await owner.get(path)).headers.etag ?? '';
-        const refused = await owner
+        const etag = (await setup.get(path)).headers.etag ?? '';
+        const refused = await setup
           .patch(path)
           .set(browser)
           .set('If-Match', etag)
@@ -177,21 +180,23 @@ describe('the idle limit', () => {
           venue.venueId,
         ]),
       ).rejects.toThrow(/venues_guest_session_idle_range/);
-      // A waiter does not change the venue's settings.
+      // Only the platform changes it (A-213): neither a waiter nor the owner.
       const etag = (await owner.get(path)).headers.etag ?? '';
-      const asWaiter = await waiter
-        .patch(path)
-        .set(browser)
-        .set('If-Match', etag)
-        .send({ guestSessionIdleMinutes: 60 });
-      expect(asWaiter.status).toBe(403);
+      for (const staff of [waiter, owner]) {
+        const refused = await staff
+          .patch(path)
+          .set(browser)
+          .set('If-Match', etag)
+          .send({ guestSessionIdleMinutes: 60 });
+        expect(refused.status).toBe(403);
+      }
     } finally {
-      await setIdleMinutes(30);
+      await setIdleMinutes(10);
     }
   });
 
   it('an order the venue is still dealing with keeps the session; once it is done, idle ends it', async () => {
-    const guest = await seatGuest(t, owner, venue.venueId);
+    const guest = await seatGuest(t, venue.venueId);
     const orderId = await order(guest);
     t.clock.advanceMinutes(45);
     // Pending all this time: the guest is following it.
@@ -205,7 +210,7 @@ describe('the idle limit', () => {
   });
 
   it("the server's re-check of an open connection is not the guest's activity", async () => {
-    const guest = await seatGuest(t, owner, venue.venueId);
+    const guest = await seatGuest(t, venue.venueId);
     const cookie = guestCookieOf(await scan(t, guest.table.token, t.request()));
     const hash = sha256Hex(cookie ?? '');
     const sessions = t.app.get(GuestSessionService);
@@ -217,10 +222,10 @@ describe('the idle limit', () => {
         )
       ).rows[0]?.last_seen_at.getTime();
     const before = await lastSeen();
-    t.clock.advanceMinutes(20);
+    t.clock.advanceMinutes(8);
     expect((await sessions.resolveTokenHash(hash, { touch: false })).ok).toBe(true);
     expect(await lastSeen()).toBe(before);
-    t.clock.advanceMinutes(11);
+    t.clock.advanceMinutes(3);
     expect(await sessions.resolveTokenHash(hash, { touch: false })).toEqual({
       ok: false,
       problem: 'expired',
@@ -231,9 +236,9 @@ describe('the idle limit', () => {
 
 describe('"Nema nikoga za stolom"', () => {
   it('rejecting with it ends exactly the session that sent the order, audited; the guest is told why', async () => {
-    const table = await createTable(owner, venue.venueId);
-    const sender = await seatGuest(t, owner, venue.venueId, table);
-    const neighbour = await seatGuest(t, owner, venue.venueId, table);
+    const table = await createTable(await setupAgent(t), venue.venueId);
+    const sender = await seatGuest(t, venue.venueId, table);
+    const neighbour = await seatGuest(t, venue.venueId, table);
     const orderId = await order(sender);
     const kept = await order(neighbour);
 
@@ -282,7 +287,7 @@ describe('"Nema nikoga za stolom"', () => {
   });
 
   it('another reason ends nothing; a second rejection of the same session writes nothing more', async () => {
-    const guest = await seatGuest(t, owner, venue.venueId);
+    const guest = await seatGuest(t, venue.venueId);
     const first = await order(guest);
     const second = await order(guest);
     const third = await order(guest);
@@ -301,7 +306,7 @@ describe('"Nema nikoga za stolom"', () => {
   });
 
   it('may cancel an accepted order too (with the staff note A-04 asks for)', async () => {
-    const guest = await seatGuest(t, owner, venue.venueId);
+    const guest = await seatGuest(t, venue.venueId);
     const orderId = await order(guest);
     const path = `${API}/venues/${venue.venueId}/orders/${orderId}`;
     const etag = (await waiter.get(path)).headers.etag ?? '"0"';
@@ -320,7 +325,7 @@ describe('"Nema nikoga za stolom"', () => {
   });
 
   it('the database keeps the reason only on an ended session, and only a known one', async () => {
-    const guest = await seatGuest(t, owner, venue.venueId);
+    const guest = await seatGuest(t, venue.venueId);
     const [row] = await sessionRows(guest.table.id);
     await expect(
       t.db.owner.query(`UPDATE guest_sessions SET ended_reason = 'nobody_at_table' WHERE id = $1`, [

@@ -17,14 +17,13 @@ export const FAILING_ALARM_AFTER = 3;
 /** How often the notes of old orders are removed (A-201 part 4): every hour. */
 export const NOTE_REDACTION_INTERVAL_MS = 3_600_000;
 
+/** Jobs an older version scheduled and this one no longer runs. */
+export const RETIRED_JOB_NAMES: readonly string[] = ['escalate'];
+
 export function scheduleOf(
-  env: Pick<
-    WorkerEnv,
-    'escalationIntervalSeconds' | 'cleanupIntervalMinutes' | 'analyticsIntervalSeconds'
-  >,
+  env: Pick<WorkerEnv, 'cleanupIntervalMinutes' | 'analyticsIntervalSeconds'>,
 ): Readonly<Record<JobName, number>> {
   return {
-    escalate: env.escalationIntervalSeconds * 1000,
     cleanup: env.cleanupIntervalMinutes * 60_000,
     reconcile: 60_000,
     analytics: env.analyticsIntervalSeconds * 1000,
@@ -70,6 +69,9 @@ export class MaintenanceScheduler {
   }
 
   async start(): Promise<void> {
+    // Jobs that no longer exist: their schedules, left in Redis by an older
+    // version, are removed (A-213: `escalate`).
+    for (const retired of RETIRED_JOB_NAMES) await this.queue.removeJobScheduler(retired);
     for (const name of JOB_NAMES) {
       await this.queue.upsertJobScheduler(
         name,

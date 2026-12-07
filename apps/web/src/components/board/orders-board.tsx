@@ -16,6 +16,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_TIME_ZONE } from '../../i18n/locales.ts';
+import { ConfirmDialog } from '../admin/confirm-dialog.tsx';
 import { AlarmSound } from '../../lib/alarm-sound.ts';
 import {
   type Me,
@@ -32,9 +33,10 @@ import {
   type TableGroup,
   acceptTicket,
   alarmingOrders,
-  arrivals,
   boardStatus,
   columns,
+  type SoundLedger,
+  ticketSounds,
 } from '../../lib/board.ts';
 import { displayTime } from '../../lib/format.ts';
 import { ROUTES, withNext } from '../../lib/navigation.ts';
@@ -61,8 +63,6 @@ import {
 
 /** How long a success message shows (ms). */
 const TOAST_MS = 3000;
-/** How often the alarm sounds while something waits (ms). */
-const ALARM_REPEAT_MS = 4000;
 
 type Target = TransitionTarget;
 type View = 'plan' | 'list';
@@ -130,9 +130,12 @@ export function OrdersBoardView({
 
   const [offerOpen, setOfferOpen] = useState(false);
   const [offerChanged, setOfferChanged] = useState(0);
+  // The venue itself (whole-venue pause, A-213) is read again when it changes.
+  const [venueRevision, setVenueRevision] = useState(0);
   const onVenueChange = useCallback(
     (change: VenueChange) => {
       if (change === 'product' || change === 'reload') setOfferChanged((n) => n + 1);
+      if (change === 'venue' || change === 'reload') setVenueRevision((n) => n + 1);
       // A new layout, or a table paused elsewhere, shows at once, without a reload of the page.
       if (change !== 'product') refreshPlans();
     },
@@ -152,6 +155,30 @@ export function OrdersBoardView({
   const mayPause = permissions.includes('table.ordering');
   // "Dovršeno" (A-212 C): hidden for a role that may not move orders; the server checks it again.
   const mayFinish = permissions.includes('order.transition');
+  // "Zaustavi naručivanje" for the whole venue (A-213, 9): waiter and owner.
+  const mayPauseVenue = permissions.includes('venue.ordering');
+  const [venuePause, setVenuePause] = useState<{ busy: boolean; error: unknown } | null>(null);
+  const confirmVenueOrdering = async (current: Venue) => {
+    setVenuePause({ busy: true, error: null });
+    try {
+      const updated = await call(
+        api().PUT('/api/v1/venues/{venueId}/ordering', {
+          params: { path: { venueId }, header: { 'If-Match': ifMatch(current.version) } },
+          body: { orderingEnabled: !current.orderingEnabled },
+        }),
+      );
+      setVenue(updated);
+      setVenuePause(null);
+      setFeedback({
+        tone: 'success',
+        text: updated.orderingEnabled ? t('venueOrdering.resumed') : t('venueOrdering.paused'),
+      });
+    } catch (error) {
+      setVenuePause({ busy: false, error });
+      // A stale version: read the venue again so the next try is current.
+      setVenueRevision((n) => n + 1);
+    }
+  };
   const [pausing, setPausing] = useState(false);
   const setOrdering = async (
     table: { id: string; number: string; version: number },
@@ -221,7 +248,7 @@ export function OrdersBoardView({
     return () => {
       cancelled = true;
     };
-  }, [venueId]);
+  }, [venueId, venueRevision]);
 
   const alertSeconds = venue?.unacknowledgedAlertSeconds ?? 60;
   const timeZone = venue?.timezone ?? DEFAULT_TIME_ZONE;
@@ -248,23 +275,19 @@ export function OrdersBoardView({
         ? 'plan'
         : 'list');
 
-  // A new order chimes at once, on the list and on the plan alike (A-212);
-  // the alarm below is for one that has waited too long.
-  const seen = useRef<ReadonlySet<string> | null>(null);
+  // ONCE PER TICKET (A-213, 10): a new ticket rings at once, on the list and
+  // on the plan alike; one that has waited too long rings once, then every 2
+  // minutes until it is dealt with. Rings that fall together are one ring.
+  const ledger = useRef<SoundLedger | null>(null);
   useEffect(() => {
-    const result = arrivals(seen.current, state);
-    seen.current = result.seen;
-    if (soundOn && result.fresh.length > 0) sound.current?.chime();
-  }, [state, soundOn]);
-
-  useEffect(() => {
-    if (!soundOn || alarmCount === 0) return;
-    sound.current?.beep();
-    const timer = setInterval(() => sound.current?.beep(), ALARM_REPEAT_MS);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [soundOn, alarmCount]);
+    const result = ticketSounds(ledger.current, state, now, alertSeconds);
+    ledger.current = result.ledger;
+    if (soundOn && result.cues.length > 0) {
+      sound.current?.ring();
+      // The end-to-end tests count the rings per ticket: only where they asked for it.
+      (window as { tableflowRings?: unknown[] }).tableflowRings?.push(...result.cues);
+    }
+  }, [state, now, alertSeconds, soundOn]);
 
   useEffect(
     () => () => {
@@ -644,6 +667,25 @@ export function OrdersBoardView({
               <span>{t('offer.nav')}</span>
             </button>
           </li>
+          {mayPauseVenue && venue !== null ? (
+            <li>
+              <button
+                type="button"
+                className="tf-shell__item"
+                aria-haspopup="dialog"
+                data-testid="venue-ordering"
+                data-enabled={String(venue.orderingEnabled)}
+                onClick={() => {
+                  setVenuePause({ busy: false, error: null });
+                }}
+              >
+                <Icon name={venue.orderingEnabled ? 'ban' : 'check'} />
+                <span>
+                  {venue.orderingEnabled ? t('venueOrdering.pause') : t('venueOrdering.resume')}
+                </span>
+              </button>
+            </li>
+          ) : null}
         </ul>
       }
     >
@@ -654,9 +696,21 @@ export function OrdersBoardView({
           </Alert>
         )}
         {venue?.orderingEnabled === false ? (
-          <Alert tone="warning" className="board-notice">
-            {t('orderingPaused')}
-          </Alert>
+          <div data-testid="venue-paused">
+            <Alert tone="danger" live="status" className="board-notice board-paused">
+              <strong>{t('venueOrdering.bannerTitle')}</strong> <span>{t('orderingPaused')}</span>{' '}
+              {mayPauseVenue ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setVenuePause({ busy: false, error: null });
+                  }}
+                >
+                  {t('venueOrdering.resume')}
+                </Button>
+              ) : null}
+            </Alert>
+          </div>
         ) : null}
         <SoundOffBanner soundOn={soundOn} onTurnOn={() => void toggleSound()} />
         {board.connection === 'connected' ? null : (
@@ -810,6 +864,28 @@ export function OrdersBoardView({
           }}
           onClose={closeFinish}
         />
+        {venue === null ? null : (
+          <ConfirmDialog
+            open={venuePause !== null}
+            title={
+              venue.orderingEnabled ? t('venueOrdering.pauseTitle') : t('venueOrdering.resumeTitle')
+            }
+            body={
+              venue.orderingEnabled ? t('venueOrdering.pauseBody') : t('venueOrdering.resumeBody')
+            }
+            confirmLabel={
+              venue.orderingEnabled
+                ? t('venueOrdering.pauseConfirm')
+                : t('venueOrdering.resumeConfirm')
+            }
+            busy={venuePause?.busy ?? false}
+            error={venuePause?.error ?? null}
+            onConfirm={() => void confirmVenueOrdering(venue)}
+            onClose={() => {
+              if (venuePause?.busy !== true) setVenuePause(null);
+            }}
+          />
+        )}
         <CancelDialog
           order={cancelling}
           busy={cancelling !== null && busyOrder === cancelling.id}

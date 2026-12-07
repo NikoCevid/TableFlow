@@ -275,7 +275,7 @@ function OrderDetail({
   const [redacting, setRedacting] = useState(false);
   const [redacted, setRedacted] = useState(false);
   const order = state.status === 'ready' ? state.value : null;
-  // A-201 part 4: OWNER and MANAGER only; the server decides again.
+  // A-201 part 4: the OWNER only (A-213); the server decides again.
   const mayRedact = access.permissions.includes('order.notes.redact');
   const hasNotes =
     order !== null && (order.guestNote !== null || order.items.some((item) => item.note !== null));

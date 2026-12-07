@@ -12,6 +12,7 @@ import {
   createVenue,
   placeOrder,
   seatGuest,
+  setupAgent,
   signIn,
 } from './support/harness.ts';
 
@@ -40,7 +41,7 @@ async function scene(): Promise<Scene> {
   const venue = await createVenue(t, `Offer${String(counter)}`);
   const owner = await signIn(t, venue.owner.email);
   const waiter = await signIn(t, venue.waiter.email);
-  const guest = await seatGuest(t, owner, venue.venueId);
+  const guest = await seatGuest(t, venue.venueId);
   const url = `${API}/venues/${venue.venueId}/products/${venue.secondProductId}`;
   return {
     venue,
@@ -182,18 +183,17 @@ describe('PATCH /venues/:venueId/products/:productId/availability', () => {
 });
 
 describe('who may do what', () => {
-  it('every role switches it; only owner and manager change anything else', async () => {
+  it('every role switches it; the owner and waiters change nothing else of a product (A-213)', async () => {
     const s = await scene();
-    const manager = await signIn(t, s.venue.manager.email);
-    const kitchen = await signIn(t, s.venue.kitchen.email);
+    const secondWaiter = await signIn(t, s.venue.secondWaiter.email);
     let available = true;
-    for (const agent of [s.owner, manager, s.waiter, kitchen]) {
+    for (const agent of [s.owner, s.waiter, secondWaiter]) {
       available = !available;
       expect((await s.set(agent, { available })).body.changed).toBe(true);
     }
 
     const etag = (await s.owner.get(s.url)).headers.etag ?? '"0"';
-    for (const agent of [s.waiter, kitchen]) {
+    for (const agent of [s.owner, s.waiter, secondWaiter]) {
       for (const body of [{ priceGross: 1 }, { name: { hr: 'Hack' } }, { available: true }]) {
         const refused = await agent.patch(s.url).set(browser).set('If-Match', etag).send(body);
         expect(refused.status, JSON.stringify(body)).toBe(403);
@@ -238,9 +238,10 @@ describe('who may do what', () => {
 
   it('an editor holding the old version cannot put the old value back unnoticed', async () => {
     const s = await scene();
-    const etag = (await s.owner.get(s.url)).headers.etag ?? '"0"';
+    const setup = await setupAgent(t);
+    const etag = (await setup.get(s.url)).headers.etag ?? '"0"';
     await s.set(s.waiter, { available: false });
-    const stale = await s.owner
+    const stale = await setup
       .patch(s.url)
       .set(browser)
       .set('If-Match', etag)
@@ -370,8 +371,9 @@ describe('the guest', () => {
 
   it('a change through the administration tells them too', async () => {
     const s = await scene();
-    const etag = (await s.owner.get(s.url)).headers.etag ?? '"0"';
-    const changed = await s.owner
+    const setup = await setupAgent(t);
+    const etag = (await setup.get(s.url)).headers.etag ?? '"0"';
+    const changed = await setup
       .patch(s.url)
       .set(browser)
       .set('If-Match', etag)
@@ -381,7 +383,7 @@ describe('the guest', () => {
       'product.availability_changed',
     ]);
     // A price change is not announced this way.
-    const price = await s.owner
+    const price = await setup
       .patch(s.url)
       .set(browser)
       .set('If-Match', changed.headers.etag ?? '"0"')
