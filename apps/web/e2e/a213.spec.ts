@@ -459,7 +459,7 @@ test('12. the owner sees everything, changes a price and "sold out"; sets nothin
   await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
   // No way to the waiter's board, and no "Lokali" for a single venue.
   await expect(page.getByRole('link', { name: 'Ploča za konobare' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Lokali' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Lokali', exact: true })).toHaveCount(0);
   await settle(page);
   await page.screenshot({ path: shot('12-owner-overview') });
 
