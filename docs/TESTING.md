@@ -396,7 +396,11 @@ Chromium as a tablet (1180x820, touch). Specs:
 
 Every page state of interest is checked with axe (WCAG 2.2 A/AA tags).
 `E2E_NEXT_DEV=1` runs the same against `next dev` (React StrictMode); CI runs
-both.
+both. In that mode a global setup (`e2e/warm-up.ts`) first requests every page
+of the app once, four at a time, so `next dev` compiles them before the first
+test instead of inside it; it asserts nothing and skips no test. CI caches the
+Playwright browser by Playwright's version (the system libraries are still
+installed on every run).
 
 Phase 6 was spot-checked with 13 mutants over the worker functions, the
 handshake, catch-up, the re-check and the board logic. Two survived: an extra

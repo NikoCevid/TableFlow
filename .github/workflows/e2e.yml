@@ -94,9 +94,30 @@ jobs:
       - name: Generate Prisma client
         run: pnpm db:generate
 
+      # The browser is cached by Playwright's version (a new version brings its
+      # own browser, so a new key). The system libraries it needs are always
+      # installed: they live outside the cache, in the runner's image.
+      - name: Read the Playwright version
+        id: playwright
+        working-directory: apps/web
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Playwright browser
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
       - name: Install Chromium for Playwright
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         working-directory: apps/web
         run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install Chromium's system libraries (browser from the cache)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: apps/web
+        run: pnpm exec playwright install-deps chromium
 
       # Fresh e2e database (migrated and seeded), then the real API, worker and
       # a production build of the web app. Development credentials only.
@@ -110,7 +131,9 @@ jobs:
         run: pnpm --filter @tableflow/web check:bundle
 
       # The same against `next dev`: React StrictMode mounts every effect twice,
-      # which once left the board without a live sync.
+      # which once left the board without a live sync. Every page is requested
+      # once before the first test (e2e/warm-up.ts), so the compiling happens
+      # up front and in parallel instead of inside the tests.
       - name: End-to-end tests (next dev, StrictMode)
         env:
           APP_ENV: development

@@ -19,6 +19,8 @@ const artifact = (name: string) => `${REPOSITORY_ROOT}.artifacts/${name}`;
 
 export default defineConfig({
   testDir: './e2e',
+  // `next dev` only: every page compiled once, in parallel, before the first test.
+  globalSetup: './e2e/warm-up.ts',
   fullyParallel: false,
   workers: 1,
   forbidOnly: process.env.CI !== undefined,
