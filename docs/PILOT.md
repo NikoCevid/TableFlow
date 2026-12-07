@@ -451,6 +451,75 @@ Boje stola na tlocrtu (uz svaku ide i ikona i riječ):
 Prihvaćena narudžba više ne nestaje sama nakon 15 minuta: ostaje žuta dok
 konobar ne pritisne **Dovršeno** (ili je ne otkaže).
 
+## Provjera lokacije gosta (A-213 B15)
+
+Postavka je po kafiću i **zadano isključena**. Uključuje je samo platform
+admin, u postavkama kafića, uz položaj kafića i polumjer. Prvi pilot kreće
+bez nje. Uključuje se tek za test u nastavku, i to dogovoreno s vlasnikom.
+
+**Polumjer: najmanje 100–150 m.** Zadano je 150 m. Mobitel u zatvorenom
+prostoru (zidovi, strop, susjedne zgrade) često ne dobije GPS, nego položaj
+procijeni iz Wi-Fi mreža i baznih stanica. Ta procjena zna odstupati
+desetke, a ponekad i stotine metara. Kad mobitel sam javi da je njegova
+točnost lošija od polumjera, ishod je **"nepoznato"**: gost ne može naručiti
+dok ga konobar ne propusti. Zato je manji polumjer više "nepoznatih" gostiju
+i više posla konobaru, a ne bolja zaštita. Ispod 100 m ne preporučujemo.
+
+**Položaj kafića** se upisuje kao geografska širina i dužina ulaza ili sredine
+lokala (npr. očitano s karte na licu mjesta). Terasa mora biti unutar
+polumjera.
+
+### Test u pravom kafiću (prije nego se uključi za stalno)
+
+Cilj je izmjeriti koliko gostiju dobije "nepoznato" i koliko puta konobar
+mora propuštati. Dok ne vidimo te brojke, ponašanje "nepoznatog" ostaje
+kakvo jest: nema narudžbe dok konobar ne propusti stol.
+
+1. **Priprema:** platform admin upiše položaj i polumjer 150 m, uključi
+   provjeru za tri do pet večeri s uobičajenom gužvom, uključujući barem
+   jedan petak ili subotu. Konobari znaju gdje je gumb za propuštanje: na
+   ploči **Tlocrt** dodir na stol pa **Dopusti naručivanje bez lokacije (stol N)**.
+2. **Na licu mjesta, prvu večer:** s dva-tri različita mobitela (iPhone i
+   Android, Wi-Fi lokala uključen i isključen) sjednite za stol u
+   najdaljem kutu, za stol do prozora i na terasu. Za svaki pokušaj zapišite
+   ishod ("u kafiću", "izvan", "nepoznato").
+3. **Svake večeri:** konobar na listić uz ploču crticom bilježi svako
+   propuštanje i, ako gost kaže, razlog ("nepoznato", "odbio lokaciju",
+   "piše da je izvan").
+4. **Na kraju svake večeri**, operater broji ishode iz baze (samo brojevi,
+   bez sesija i bez gostiju; koordinate se ionako nigdje ne spremaju):
+
+   ```sql
+   -- Ishod po sesiji za tu večer. Spremljen je zadnji ishod: gost koji je
+   -- prvo dobio "nepoznato", a u drugom pokušaju prošao, broji se kao INSIDE.
+   SELECT location_outcome, count(*)
+     FROM guest_sessions
+    WHERE venue_id = '<venue id>'
+      AND created_at >= '<početak večeri>' AND created_at < '<kraj večeri>'
+    GROUP BY 1 ORDER BY 1;
+
+   -- Koliko puta je konobar propuštao stol i koliko je sesija time prošlo.
+   SELECT count(*) AS propustanja, sum((after->>'sessions')::int) AS sesija
+     FROM audit_logs
+    WHERE venue_id = '<venue id>' AND action = 'table.location_pass'
+      AND created_at >= '<početak večeri>' AND created_at < '<kraj večeri>';
+   ```
+
+   Sesije gostiju brišu se 30 dana nakon isteka (`GUEST_SESSION_RETENTION_DAYS`),
+   pa brojite na kraju večeri, a ne na kraju pilota.
+
+5. **Zapišite po večeri:** broj sesija s provjerom; udio `UNAVAILABLE`
+   ("nepoznato") i `STAFF_ALLOWED` (propustio konobar); broj propuštanja s
+   listića i iz audita; prijave gostiju ili konobara.
+6. **Odluka (zajedno s vlasnikom):** ako "nepoznato" ili propuštanja
+   opterećuju konobare (npr. više od jednog propuštanja na deset stolova u
+   večeri), prvo povećajte polumjer i ponovite test. Ako ni to ne pomogne,
+   provjera za taj kafić ostaje isključena. Promjena ponašanja za
+   "nepoznato" je zasebna odluka, na temelju ovih brojki.
+
+Pravna procjena provjere lokacije nije dio ovog testa: **EXTERNAL VALIDATION
+REQUIRED** (docs/PRIVACY.md).
+
 ## Running the pilot
 
 - Week 1: one area of the venue (a few tables) or quiet hours only; the
