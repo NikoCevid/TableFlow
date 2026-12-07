@@ -449,7 +449,10 @@ test('12. the owner sees everything, changes a price and "sold out"; sets nothin
   page,
 }) => {
   const venueId = await demoVenueId();
-  await signIn(page, seed.owner);
+  // An owner of this venue only (earlier specs of the chain give the seeded
+  // owner more venues, and then "Lokali" rightly shows).
+  const owner = await extraUser('owner', `a213o${stamp}`, venueId);
+  await signIn(page, owner.email);
   await expect(page).toHaveURL(/\/venues$/);
   const admin = `/venues/${venueId}/admin`;
   await page.goto(admin);
