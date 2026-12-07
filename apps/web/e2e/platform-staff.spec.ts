@@ -43,7 +43,9 @@ test('the platform adds a waiter: a link and a QR code, shown once; the person w
   inviteUrl = await panel.getByTestId('setup-link-url').inputValue();
   expect(inviteUrl).toMatch(new RegExp(`^${WEB_ORIGIN}/invitation#token=[A-Za-z0-9_-]{43}$`));
   await expect(panel).toContainText('prikazuju se samo sada');
-  await expect(panel).toContainText('Nije poslan e-mailom.');
+  await expect(panel).toContainText('Nije poslan e-mailom');
+  // A-213 (14): the demo never mails, and the page says so.
+  await expect(panel).toContainText('U demo okruženju e-mailovi se nikad ne šalju');
   await expectAccessible(page);
   await page.screenshot({ path: shot('15-platform-setup-link.png') });
 
