@@ -1,5 +1,5 @@
 import type { Prisma } from '@tableflow/database';
-import { flowTransitionsForRole } from '@tableflow/shared';
+import { flowTransitionsForRoles } from '@tableflow/shared';
 import {
   CANCEL_REASON_CODES,
   NOTE_REDACTION_REASONS,
@@ -268,7 +268,7 @@ export function toGuestOrderView(row: GuestOrderRow): GuestOrderView {
 
 export function toStaffOrderView(
   row: OrderRow,
-  role: Role,
+  roles: readonly Role[],
   history?: readonly HistoryRow[],
 ): StaffOrderView {
   return {
@@ -295,7 +295,7 @@ export function toStaffOrderView(
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     items: lines(row),
-    allowedTransitions: flowTransitionsForRole(role, row.status),
+    allowedTransitions: flowTransitionsForRoles(roles, row.status),
     ...(history === undefined
       ? {}
       : {

@@ -1554,6 +1554,7 @@ export interface operations {
               memberId: string;
               /** @enum {string} */
               role: 'OWNER' | 'WAITER';
+              roles: ('OWNER' | 'WAITER')[];
               permissions: (
                 | 'venue.read'
                 | 'venue.update'
@@ -1679,6 +1680,7 @@ export interface operations {
               memberId: string;
               /** @enum {string} */
               role: 'OWNER' | 'WAITER';
+              roles: ('OWNER' | 'WAITER')[];
               permissions: (
                 | 'venue.read'
                 | 'venue.update'
@@ -2153,6 +2155,7 @@ export interface operations {
             venueName: string;
             /** @enum {string} */
             role: 'OWNER' | 'WAITER';
+            roles: ('OWNER' | 'WAITER')[];
             /** Format: date-time */
             expiresAt: string;
           };
@@ -2224,6 +2227,7 @@ export interface operations {
               memberId: string;
               /** @enum {string} */
               role: 'OWNER' | 'WAITER';
+              roles: ('OWNER' | 'WAITER')[];
               permissions: (
                 | 'venue.read'
                 | 'venue.update'
@@ -2357,6 +2361,7 @@ export interface operations {
               memberId: string;
               /** @enum {string} */
               role: 'OWNER' | 'WAITER';
+              roles: ('OWNER' | 'WAITER')[];
               permissions: (
                 | 'venue.read'
                 | 'venue.update'
@@ -2451,6 +2456,7 @@ export interface operations {
             memberId: string;
             /** @enum {string} */
             role: 'OWNER' | 'WAITER';
+            roles: ('OWNER' | 'WAITER')[];
             permissions: (
               | 'venue.read'
               | 'venue.update'
@@ -3101,6 +3107,7 @@ export interface operations {
             email: string;
             /** @enum {string} */
             role: 'OWNER' | 'WAITER';
+            roles: ('OWNER' | 'WAITER')[];
             /** @enum {string} */
             status: 'ACTIVE' | 'DISABLED';
             /** Format: date-time */
@@ -3244,6 +3251,7 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          roles?: ('OWNER' | 'WAITER')[];
           /** @enum {string} */
           role?: 'OWNER' | 'WAITER';
           /** @enum {string} */
@@ -3262,6 +3270,7 @@ export interface operations {
             id: string;
             /** @enum {string} */
             role: 'OWNER' | 'WAITER';
+            roles: ('OWNER' | 'WAITER')[];
             /** @enum {string} */
             status: 'ACTIVE' | 'DISABLED';
           };
@@ -3351,6 +3360,7 @@ export interface operations {
             email: string;
             /** @enum {string} */
             role: 'OWNER' | 'WAITER';
+            roles: ('OWNER' | 'WAITER')[];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -3414,8 +3424,9 @@ export interface operations {
       content: {
         'application/json': {
           email: string;
+          roles?: ('OWNER' | 'WAITER')[];
           /** @enum {string} */
-          role: 'OWNER' | 'WAITER';
+          role?: 'OWNER' | 'WAITER';
           sendEmail?: boolean;
         };
       };
@@ -3432,6 +3443,7 @@ export interface operations {
             email: string;
             /** @enum {string} */
             role: 'OWNER' | 'WAITER';
+            roles: ('OWNER' | 'WAITER')[];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -3557,6 +3569,7 @@ export interface operations {
             email: string;
             /** @enum {string} */
             role: 'OWNER' | 'WAITER';
+            roles: ('OWNER' | 'WAITER')[];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */

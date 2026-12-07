@@ -110,8 +110,10 @@ describe('the header (A-213)', () => {
   });
 
   it("the waiter's board from the administration only for a WAITER of that venue", () => {
-    expect(showsBoardLink('WAITER')).toBe(true);
-    expect(showsBoardLink('OWNER')).toBe(false);
+    expect(showsBoardLink(['WAITER'])).toBe(true);
+    expect(showsBoardLink(['OWNER'])).toBe(false);
+    // A-213 B16: an owner the platform made a waiter too.
+    expect(showsBoardLink(['OWNER', 'WAITER'])).toBe(true);
     expect(showsBoardLink(null)).toBe(false);
   });
 });

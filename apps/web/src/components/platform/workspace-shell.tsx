@@ -126,7 +126,7 @@ function Workspace({
     <AdminContext.Provider
       value={{
         me,
-        access: { venueName, permissions: PLATFORM_SETUP_PERMISSIONS, role: null },
+        access: { venueName, permissions: PLATFORM_SETUP_PERMISSIONS, roles: null },
         venueId,
         routes: WORKSPACE_ROUTES,
       }}

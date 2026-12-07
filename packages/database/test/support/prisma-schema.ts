@@ -362,10 +362,13 @@ export function parsePrismaSchema(source: string): ExpectedSchema {
         continue;
       }
 
-      if (field.list)
+      // Lists of an enum are allowed (A-213 B16: a membership's roles); lists of
+      // scalars are not, a table is the better shape for those.
+      if (field.list && enumType === undefined)
         throw new SchemaParseError(`${model.model}.${field.name}: scalar lists are not supported`);
 
       let type = enumType?.name ?? SCALARS[field.type] ?? '';
+      if (field.list) type = `${type}[]`;
       let defaultValue: ExpectedDefault = { kind: 'none' };
       for (const attribute of field.attributes) {
         if (attribute.name === '@map' || attribute.name === '@updatedAt') continue;

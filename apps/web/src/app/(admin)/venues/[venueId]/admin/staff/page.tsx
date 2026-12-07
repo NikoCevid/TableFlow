@@ -25,7 +25,8 @@ import { DEFAULT_TIME_ZONE } from '../../../../../../i18n/locales.ts';
 type Pending =
   | { readonly kind: 'disable'; readonly member: MemberView }
   | { readonly kind: 'remove'; readonly member: MemberView }
-  | { readonly kind: 'role'; readonly member: MemberView; readonly role: Role }
+  /** Giving and taking away roles (A-213 B16): the platform's alone. */
+  | { readonly kind: 'roles'; readonly member: MemberView; readonly roles: readonly Role[] }
   | { readonly kind: 'revoke'; readonly invitation: InvitationView }
   /** "Pošalji novi link" (A-212): the old link stops, a new one is issued. */
   | { readonly kind: 'reissue'; readonly invitation: InvitationView }
@@ -50,7 +51,7 @@ export default function StaffPage() {
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [shown, setShown] = useState<ShownSetupLink | null>(null);
   // A platform administrator sets venues up with links, never passwords (A-189).
-  const platform = access.role === null;
+  const platform = access.roles === null;
   const mayChangeRoles = can(access, 'member.change_role');
   const mayInvite = can(access, 'member.invite');
   const reloadAll = () => {
@@ -129,8 +130,7 @@ export default function StaffPage() {
             <tbody>
               {members.state.value.map((member) => {
                 const self = member.userId === me.user.id;
-                const manageable = !self && mayManageRole(access, member.role);
-                const roleChoices = ROLES.filter((role) => mayManageRole(access, role));
+                const manageable = !self && mayManageRole(access, member.roles);
                 return (
                   <tr key={member.id} data-testid="member-row" data-email={member.email}>
                     <th scope="row">
@@ -138,24 +138,15 @@ export default function StaffPage() {
                     </th>
                     <td>{member.email}</td>
                     <td>
-                      {manageable && mayChangeRoles ? (
-                        <select
-                          className="tf-select"
-                          aria-label={`${ts('changeRole')}: ${member.name}`}
-                          value={member.role}
-                          onChange={(event) => {
-                            const role = event.currentTarget.value as Role;
-                            if (role !== member.role) setPending({ kind: 'role', member, role });
+                      {manageable && mayChangeRoles && platform ? (
+                        <MemberRoles
+                          member={member}
+                          onSave={(roles) => {
+                            setPending({ kind: 'roles', member, roles });
                           }}
-                        >
-                          {roleChoices.map((role) => (
-                            <option key={role} value={role}>
-                              {t(`venues.role.${role}`)}
-                            </option>
-                          ))}
-                        </select>
+                        />
                       ) : (
-                        t(`venues.role.${member.role}`)
+                        <RoleBadges roles={member.roles} />
                       )}
                     </td>
                     <td>
@@ -217,7 +208,7 @@ export default function StaffPage() {
         </div>
         {mayInvite ? (
           <InviteForm
-            roles={ROLES.filter((role) => mayManageRole(access, role))}
+            roles={ROLES.filter((role) => mayManageRole(access, [role]))}
             platform={platform}
             onInvited={(email, link) => {
               setNotice({
@@ -246,7 +237,9 @@ export default function StaffPage() {
               {invitations.state.value.map((invitation) => (
                 <tr key={invitation.id}>
                   <th scope="row">{invitation.email}</th>
-                  <td>{t(`venues.role.${invitation.role}`)}</td>
+                  <td>
+                    <RoleBadges roles={invitation.roles} />
+                  </td>
                   <td>
                     {invitation.expired ? (
                       <Badge tone="warning">{ts('expired')}</Badge>
@@ -260,7 +253,7 @@ export default function StaffPage() {
                     )}
                   </td>
                   <td>
-                    {mayManageRole(access, invitation.role) ? (
+                    {mayManageRole(access, invitation.roles) ? (
                       <div className="row-actions">
                         <Button
                           variant="secondary"
@@ -345,7 +338,7 @@ function InviteForm({
     const form = new FormData(formElement);
     const checked = check(createInvitationSchema, {
       email: formText(form, 'email').trim(),
-      role: formText(form, 'role'),
+      roles: form.getAll('roles').map(String),
       ...(platform ? { sendEmail: form.get('sendEmail') === 'on' } : {}),
     });
     if (!checked.ok) {
@@ -382,20 +375,20 @@ function InviteForm({
         required
         error={fieldError('email')}
       />
-      <label className="tf-field">
-        <span className="tf-field__label">{ts('inviteRole')}</span>
-        <select
-          className="tf-select"
-          name="role"
-          defaultValue={roles.includes('WAITER') ? 'WAITER' : roles[0]}
-        >
-          {roles.map((role) => (
-            <option key={role} value={role}>
-              {t(`venues.role.${role}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <fieldset className="tf-field role-checks" data-testid="invite-roles">
+        <legend className="tf-field__label">{ts('inviteRoles')}</legend>
+        {roles.map((role) => (
+          <label key={role} className="tf-check">
+            <input type="checkbox" name="roles" value={role} defaultChecked={role === 'WAITER'} />
+            <span>{t(`venues.role.${role}`)}</span>
+          </label>
+        ))}
+        {fieldError('roles') === undefined ? null : (
+          <span className="tf-field__error" role="alert">
+            {ts('rolesNone')}
+          </span>
+        )}
+      </fieldset>
       {platform ? (
         <label className="tf-check">
           <input type="checkbox" name="sendEmail" />
@@ -492,7 +485,8 @@ function StaffAction({
           await call(
             api().PATCH('/api/v1/venues/{venueId}/members/{memberId}', {
               params,
-              body: pending.kind === 'role' ? { role: pending.role } : { status: 'DISABLED' },
+              body:
+                pending.kind === 'roles' ? { roles: [...pending.roles] } : { status: 'DISABLED' },
             }),
           );
         }
@@ -548,12 +542,12 @@ function StaffAction({
                     confirm: ts('disable'),
                   }
                 : {
-                    title: ts('roleTitle', {
+                    title: ts('rolesTitle', {
                       name: pending.member.name,
-                      role: t(`venues.role.${pending.role}`),
+                      roles: pending.roles.map((role) => t(`venues.role.${role}`)).join(', '),
                     }),
-                    body: ts('roleBody'),
-                    confirm: ts('changeRole'),
+                    body: ts('rolesBody'),
+                    confirm: ts('saveRoles'),
                   };
 
   return (
@@ -567,5 +561,76 @@ function StaffAction({
       onConfirm={() => void run()}
       onClose={close}
     />
+  );
+}
+
+/** A member's or an invitation's roles, as badges (A-213 B16). */
+function RoleBadges({ roles }: { readonly roles: readonly Role[] }) {
+  const t = useTranslations();
+  return (
+    <span className="role-badges" data-testid="member-roles" data-roles={roles.join(',')}>
+      {roles.map((role) => (
+        <Badge key={role} tone="neutral">
+          {t(`venues.role.${role}`)}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * The platform gives and takes away a member's roles with a tick per role
+ * (A-213 B16). At least one stays ticked; "Spremi uloge" asks first.
+ */
+function MemberRoles({
+  member,
+  onSave,
+}: {
+  readonly member: MemberView;
+  readonly onSave: (roles: readonly Role[]) => void;
+}) {
+  const t = useTranslations();
+  const ts = useTranslations('admin.staff');
+  const [chosen, setChosen] = useState<readonly Role[]>(member.roles);
+  const [known, setKnown] = useState(member.roles.join(','));
+  if (known !== member.roles.join(',')) {
+    // The list was read again: start from what is stored now.
+    setKnown(member.roles.join(','));
+    setChosen(member.roles);
+  }
+  const ordered = ROLES.filter((role) => chosen.includes(role));
+  const changed = ordered.join(',') !== member.roles.join(',');
+  return (
+    <fieldset className="role-checks" data-testid="member-role-checks">
+      <legend className="tf-visually-hidden">{ts('rolesOf', { name: member.name })}</legend>
+      {ROLES.map((role) => (
+        <label key={role} className="tf-check">
+          <input
+            type="checkbox"
+            checked={chosen.includes(role)}
+            onChange={(event) => {
+              const on = event.currentTarget.checked;
+              setChosen((now) => (on ? [...now, role] : now.filter((held) => held !== role)));
+            }}
+          />
+          <span>{t(`venues.role.${role}`)}</span>
+        </label>
+      ))}
+      {ordered.length === 0 ? (
+        <span className="tf-field__error" role="alert">
+          {ts('rolesNone')}
+        </span>
+      ) : null}
+      {changed && ordered.length > 0 ? (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            onSave(ordered);
+          }}
+        >
+          {ts('saveRoles')}
+        </Button>
+      ) : null}
+    </fieldset>
   );
 }

@@ -28,20 +28,21 @@ guard or a service cannot read or write another venue's rows. See
 
 Every route carries exactly one of:
 
-| Policy                  | Meaning                                                 |
-| ----------------------- | ------------------------------------------------------- |
-| `@Public()`             | no authentication                                       |
-| `@Authenticated()`      | any signed-in staff user                                |
-| `@PlatformAdminOnly()`  | signed-in platform administrator                        |
-| `@RequirePermission(p)` | active member of `:venueId` whose role has permission p |
+| Policy                  | Meaning                                                         |
+| ----------------------- | --------------------------------------------------------------- |
+| `@Public()`             | no authentication                                               |
+| `@Authenticated()`      | any signed-in staff user                                        |
+| `@PlatformAdminOnly()`  | signed-in platform administrator                                |
+| `@RequirePermission(p)` | active member of `:venueId` one of whose roles has permission p |
 
 - A route without a policy answers 403 and logs an error; a test reflects every
   route from the router and fails if one has no policy.
 - `@RequirePermission` requires `:venueId` in the path. A malformed id, an
   unknown venue and a venue the user is not an active member of all answer
   **404**, so venue ids cannot be probed. A member without the permission gets 403. A member of a venue that is not `ACTIVE` gets 403 (`venue_inactive`).
-- The role comes from the **membership row**, looked up by the user id of the
-  session. Nothing in the request body, query or headers can supply a role, a
+- The roles come from the **membership row**, looked up by the user id of
+  the session; a membership may hold several (A-213 B16) and may do what any
+  of them may, never more (the union, property-tested). Nothing in the request body, query or headers can supply a role, a
   venue or a user.
 - A platform administrator has no membership. Two exceptions let them set a
   venue up, audited as PLATFORM in the venue's own log: its floor plans and
@@ -589,8 +590,11 @@ so the bucket must expire `uploads/` by a lifecycle rule
 ## Memberships
 
 - Nobody changes their own role or status, or removes themselves.
-- Since A-213 there are two roles, OWNER and WAITER, and only the platform
-  invites, disables or changes a role (`canManageRole` still forbids anything
+- Since A-213 there are two roles, OWNER and WAITER, a membership may hold
+  both (B16), and only the platform invites, disables or gives and takes
+  roles (the service refuses a roles change from anyone else, whatever the
+  matrix says; taking a role away ends the member's realtime connections at
+  once) (`canManageRole` still forbids anything
   else, no privilege escalation). The owner and the waiter pause a table or
   the venue (`table.ordering`, `venue.ordering`); the owner alone changes a
   price (`menu.price`, If-Match, audited).

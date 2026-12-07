@@ -26,7 +26,8 @@ export interface StaffPrincipal {
   readonly userId: string;
   readonly venueId: string;
   readonly memberId: string;
-  readonly role: Role;
+  /** Every role of the membership (A-213 B16): it may do what any of them may. */
+  readonly roles: readonly Role[];
 }
 
 /**

@@ -274,12 +274,14 @@ export async function addMember(
   t: TestApp,
   venueId: string,
   userId: string,
-  role: Role,
+  role: Role | readonly Role[],
 ): Promise<string> {
   const id = uuidv7();
+  // One role or several (A-213 B16); the database keeps `role` in step.
+  const roles = typeof role === 'string' ? [role] : [...role];
   await t.db.owner.query(
-    `INSERT INTO venue_members (id, venue_id, user_id, role) VALUES ($1, $2, $3, $4)`,
-    [id, venueId, userId, role],
+    `INSERT INTO venue_members (id, venue_id, user_id, roles) VALUES ($1, $2, $3, $4::member_role[])`,
+    [id, venueId, userId, roles],
   );
   return id;
 }

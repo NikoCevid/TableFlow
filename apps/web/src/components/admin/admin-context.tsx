@@ -13,8 +13,8 @@ import type { Me } from '../../lib/api.ts';
 export interface AdminAccess {
   readonly venueName: string;
   readonly permissions: readonly Permission[];
-  /** The member's role; null for a platform administrator. */
-  readonly role: Role | null;
+  /** The member's roles (A-213 B16: one or more); null for a platform administrator. */
+  readonly roles: readonly Role[] | null;
 }
 
 /** Where the pages link to: the venue's administration, or the platform's workspace. */
@@ -43,12 +43,13 @@ export function useAdmin(): AdminContextValue {
 }
 
 /**
- * May these hands invite, disable or re-role `target`? The platform manages
+ * May these hands invite, disable or re-role a member holding `targets`? The platform manages
  * every role; a member only with the staff permissions, which since A-213 no
  * role of a venue holds (the owner sees the staff, read-only).
  */
-export function mayManageRole(access: AdminAccess, target: Role): boolean {
-  if (access.role === null) return true;
+export function mayManageRole(access: AdminAccess, targets: readonly Role[]): boolean {
+  const roles = access.roles;
+  if (roles === null) return true;
   const staffWrite: readonly Permission[] = [
     'member.invite',
     'member.disable',
@@ -56,7 +57,7 @@ export function mayManageRole(access: AdminAccess, target: Role): boolean {
   ];
   return (
     staffWrite.some((permission) => access.permissions.includes(permission)) &&
-    canManageRole(access.role, target)
+    targets.every((target) => roles.some((role) => canManageRole(role, target)))
   );
 }
 

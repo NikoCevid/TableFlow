@@ -3,9 +3,9 @@ import type { Prisma, TransactionClient } from '@tableflow/database';
 import type { Env } from '@tableflow/config';
 import {
   allowedTransitions,
-  canRoleTransition,
+  canRolesTransition,
   canTransition,
-  flowTransitionsForRole,
+  flowTransitionsForRoles,
   isAcceptedStatus,
   isFlowTransition,
   requiresReasonText,
@@ -119,7 +119,7 @@ export class OrdersService {
     );
     const items = rows.slice(0, query.limit);
     return {
-      items: items.map((row) => toStaffOrderView(row, principal.role)),
+      items: items.map((row) => toStaffOrderView(row, principal.roles)),
       nextCursor: rows.length > query.limit ? (items.at(-1)?.id ?? null) : null,
     };
   }
@@ -170,7 +170,7 @@ export class OrdersService {
     });
     const items = rows.slice(0, query.limit);
     return {
-      items: items.map((row) => toStaffOrderView(row, principal.role)),
+      items: items.map((row) => toStaffOrderView(row, principal.roles)),
       nextCursor: rows.length > query.limit ? (items.at(-1)?.id ?? null) : null,
     };
   }
@@ -192,11 +192,11 @@ export class OrdersService {
         select: { ...ORDER_SELECT, statusHistory: HISTORY_SELECT },
       });
       if (row === null) throw new AppError('NOT_FOUND');
-      return toStaffOrderView(row, principal.role, row.statusHistory);
+      return toStaffOrderView(row, principal.roles, row.statusHistory);
     }
     const row = await tx.order.findFirst({ where, select: ORDER_SELECT });
     if (row === null) throw new AppError('NOT_FOUND');
-    return toStaffOrderView(row, principal.role);
+    return toStaffOrderView(row, principal.roles);
   }
 
   /**
@@ -223,9 +223,9 @@ export class OrdersService {
     return this.db.run(
       this.context(principal),
       async (tx) => {
-        // The role as it is NOW: a demotion a moment ago counts.
-        const role = await assertStillPermitted(tx, principal, 'order.transition');
-        const actor = { ...principal, role };
+        // The roles as they are NOW: a role taken away a moment ago counts.
+        const roles = await assertStillPermitted(tx, principal, 'order.transition');
+        const actor = { ...principal, roles };
         const current = await tx.order.findFirst({
           where: { id: orderId, venueId: principal.venueId },
           select: { status: true, version: true, acknowledgedAt: true, guestSessionId: true },
@@ -234,7 +234,7 @@ export class OrdersService {
         const to = input.to;
         // A role that can never move an order there is refused even when the
         // order is already there (no "success" for a kitchen cancelling).
-        if (!ORDER_STATUSES.some((from) => canRoleTransition(role, from, to))) {
+        if (!ORDER_STATUSES.some((from) => canRolesTransition(roles, from, to))) {
           throw new AppError('FORBIDDEN', {
             details: { reason: 'transition_not_allowed_for_role' },
           });
@@ -248,10 +248,10 @@ export class OrdersService {
         const from = current.status;
         if (!canTransition(from, to) || !isFlowTransition(from, to)) {
           throw new AppError('INVALID_TRANSITION', {
-            details: { from, to, allowed: flowTransitionsForRole(role, from) },
+            details: { from, to, allowed: flowTransitionsForRoles(roles, from) },
           });
         }
-        if (!canRoleTransition(role, from, to)) {
+        if (!canRolesTransition(roles, from, to)) {
           throw new AppError('FORBIDDEN', {
             details: { reason: 'transition_not_allowed_for_role' },
           });
@@ -387,8 +387,8 @@ export class OrdersService {
     return this.db.run(
       this.context(principal),
       async (tx) => {
-        const role = await assertStillPermitted(tx, principal, 'order.transition');
-        if (!canRoleTransition(role, 'CONFIRMED', 'DELIVERED')) {
+        const roles = await assertStillPermitted(tx, principal, 'order.transition');
+        if (!canRolesTransition(roles, 'CONFIRMED', 'DELIVERED')) {
           throw new AppError('FORBIDDEN', {
             details: { reason: 'transition_not_allowed_for_role' },
           });
@@ -512,7 +512,7 @@ export class OrdersService {
         });
         const body = {
           tableId,
-          delivered: rows.map((row) => toStaffOrderView(row, role)),
+          delivered: rows.map((row) => toStaffOrderView(row, roles)),
           stillWaiting: waiting.length,
           sessionsEnded: sessions.length,
         };
@@ -598,8 +598,8 @@ export class OrdersService {
     return this.db.run(
       this.context(principal),
       async (tx) => {
-        const role = await assertStillPermitted(tx, principal, 'order.transition');
-        const actor = { ...principal, role };
+        const roles = await assertStillPermitted(tx, principal, 'order.transition');
+        const actor = { ...principal, roles };
         const current = await tx.order.findFirst({
           where: { id: orderId, venueId: principal.venueId },
           select: { status: true, version: true, acknowledgedAt: true, guestSessionId: true },
@@ -676,7 +676,7 @@ export class OrdersService {
     return this.db.run(
       this.context(principal),
       async (tx) => {
-        const role = await assertStillPermitted(tx, principal, 'order.notes.redact');
+        const roles = await assertStillPermitted(tx, principal, 'order.notes.redact');
         const rows = await tx.$queryRaw<{ n: number | null }[]>`
           SELECT redact_order_notes(${orderId}::uuid) AS n`;
         const redacted = rows[0]?.n ?? null;
@@ -693,7 +693,7 @@ export class OrdersService {
             meta,
           });
         }
-        return { redacted, order: await this.view(tx, { ...principal, role }, orderId, true) };
+        return { redacted, order: await this.view(tx, { ...principal, roles }, orderId, true) };
       },
       ORDER_TRANSACTION,
     );

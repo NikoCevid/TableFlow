@@ -3,6 +3,7 @@ import {
   PLATFORM_SETUP_PERMISSIONS,
   hasPermission,
   platformMayUse,
+  rolesHavePermission,
 } from '@tableflow/shared';
 import { ROLES, type Role } from '@tableflow/types';
 import type supertest from 'supertest';
@@ -31,6 +32,9 @@ let a: VenueWithUsers;
 let b: VenueWithUsers;
 let routes: RouteInfo[];
 const agents = {} as Record<Role, supertest.Agent>;
+/** A member holding OWNER and WAITER at once (A-213 B16). */
+let ownerWaiter: supertest.Agent;
+const OWNER_WAITER: readonly Role[] = ['OWNER', 'WAITER'];
 let outsider: supertest.Agent; // owner of ANOTHER venue
 let platformAdmin: supertest.Agent;
 let noMemberships: supertest.Agent;
@@ -64,6 +68,12 @@ beforeAll(async () => {
 
   agents.OWNER = await signIn(t, a.owner.email);
   agents.WAITER = await signIn(t, a.waiter.email);
+  // The second waiter of A also owns it (B16): the union of the two roles.
+  await t.db.owner.query(
+    `UPDATE venue_members SET roles = '{OWNER,WAITER}'::member_role[] WHERE id = $1`,
+    [a.secondWaiterMemberId],
+  );
+  ownerWaiter = await signIn(t, a.secondWaiter.email);
   outsider = await signIn(t, b.owner.email);
   platformAdmin = await signIn(
     t,
@@ -522,6 +532,30 @@ describe('the permission matrix is enforced on every venue route', () => {
         expect(response.status, `${role} ${label(route)}`).toBe(403);
         expect(response.body.error.code).toBe('FORBIDDEN');
       }
+    }
+  });
+
+  it('OWNER + WAITER (B16): 403 exactly where NEITHER role has the permission', async () => {
+    for (const route of routes) {
+      if (route.policy?.kind !== 'permission') continue;
+      const response = await send(ownerWaiter, route, a.venueId);
+      if (rolesHavePermission(OWNER_WAITER, route.policy.permission)) {
+        expect([401, 403], `OWNER+WAITER ${label(route)}`).not.toContain(response.status);
+      } else {
+        expect(response.status, `OWNER+WAITER ${label(route)}`).toBe(403);
+        expect(response.body.error.code).toBe('FORBIDDEN');
+      }
+    }
+  });
+
+  it('two roles never open more than one of them would: the union holds no setup permission', () => {
+    for (const permission of PERMISSIONS) {
+      expect(rolesHavePermission(OWNER_WAITER, permission), permission).toBe(
+        hasPermission('OWNER', permission) || hasPermission('WAITER', permission),
+      );
+    }
+    for (const setup of ['menu.write', 'table.write', 'qr.manage', 'member.invite'] as const) {
+      expect(rolesHavePermission(OWNER_WAITER, setup), setup).toBe(false);
     }
   });
 

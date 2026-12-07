@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { PLATFORM_LINK_TTL_DAYS, hasPermission, uuidv7 } from '@tableflow/shared';
+import { PLATFORM_LINK_TTL_DAYS, rolesHavePermission, uuidv7 } from '@tableflow/shared';
 import { DB_ERROR_CODES, sqlStateOf } from '@tableflow/database';
 import {
   type CreateVenueInput,
@@ -104,7 +104,7 @@ export class VenuesService {
         // The platform sets venues up, legal data included (A-188); never a member.
         await assertPlatformActorStillAllowed(tx, principal);
       } else {
-        // The role as it is now, not as it was when the request was authorised.
+        // The roles as they are now, not as they were when the request was authorised.
         const actor = await tx.venueMember.findFirst({
           where: {
             id: principal.memberId,
@@ -112,11 +112,11 @@ export class VenuesService {
             status: 'ACTIVE',
             deletedAt: null,
           },
-          select: { role: true },
+          select: { roles: true },
         });
-        if (actor === null || !hasPermission(actor.role, 'venue.update'))
+        if (actor === null || !rolesHavePermission(actor.roles, 'venue.update'))
           throw new AppError('FORBIDDEN');
-        if (changesLegal && !hasPermission(actor.role, 'venue.update_legal')) {
+        if (changesLegal && !rolesHavePermission(actor.roles, 'venue.update_legal')) {
           throw new AppError('FORBIDDEN', {
             details: { required_permission: 'venue.update_legal' },
           });
@@ -300,6 +300,7 @@ export class VenuesService {
             venueId,
             email: ownerEmail,
             role: 'OWNER',
+            roles: ['OWNER'],
             tokenHash: sha256Hex(token),
             invitedByUserId: session.userId,
             createdAt: now,
@@ -314,7 +315,7 @@ export class VenuesService {
         action: 'invitation.created',
         entityType: 'venue_invitation',
         entityId: invitationId,
-        after: { role: 'OWNER' },
+        after: { roles: ['OWNER'] },
         meta,
       });
     });
@@ -376,11 +377,12 @@ export class VenuesService {
         where: live,
         select: { publishedNumber: true, state: true },
       });
-      const members = await tx.venueMember.groupBy({
-        by: ['role'],
-        where: { ...live, status: 'ACTIVE' },
-        _count: { _all: true },
-      });
+      // A member with two roles counts under each (A-213 B16).
+      const activeMember = { ...live, status: 'ACTIVE' as const };
+      const [owners, waiters] = await Promise.all([
+        tx.venueMember.count({ where: { ...activeMember, roles: { has: 'OWNER' } } }),
+        tx.venueMember.count({ where: { ...activeMember, roles: { has: 'WAITER' } } }),
+      ]);
       const pendingInvitations = await tx.venueInvitation.count({
         where: { venueId, acceptedAt: null, revokedAt: null, expiresAt: { gt: this.clock.now() } },
       });
@@ -391,8 +393,6 @@ export class VenuesService {
       });
       const names =
         last === null ? new Map<string, string>() : await this.db.auditPlatformActors(tx);
-      const byRole = (role: 'OWNER' | 'WAITER') =>
-        members.find((row) => row.role === role)?._count._all ?? 0;
       return {
         menu: { categories, products, soldOut, unpriced, modifierGroups },
         tables: { total: tables, withCode },
@@ -402,8 +402,8 @@ export class VenuesService {
           drafts: plans.filter((plan) => plan.state === 'UNLOCKED').length,
         },
         staff: {
-          OWNER: byRole('OWNER'),
-          WAITER: byRole('WAITER'),
+          OWNER: owners,
+          WAITER: waiters,
           pendingInvitations,
         },
         lastPlatformChange:

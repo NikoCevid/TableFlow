@@ -39,7 +39,10 @@ export const membershipViewSchema = z
     venueName: z.string(),
     venueStatus: z.enum(VENUE_STATUSES),
     memberId: uuid,
+    /** The first of `roles` that matters most (OWNER, else WAITER): kept for older readers. */
     role: z.enum(ROLES),
+    /** Every role of the membership (A-213 B16); `permissions` is their union. */
+    roles: z.array(z.enum(ROLES)),
     /** For hiding controls only; the server checks every permission again. */
     permissions: z.array(z.enum(PERMISSIONS)),
   })
@@ -334,13 +337,19 @@ export const memberViewSchema = z
     name: z.string(),
     email: z.string(),
     role: z.enum(ROLES),
+    roles: z.array(z.enum(ROLES)),
     status: z.enum(MEMBER_STATUSES),
     createdAt: isoDateTime,
   })
   .strict();
 
 export const memberChangeSchema = z
-  .object({ id: uuid, role: z.enum(ROLES), status: z.enum(MEMBER_STATUSES) })
+  .object({
+    id: uuid,
+    role: z.enum(ROLES),
+    roles: z.array(z.enum(ROLES)),
+    status: z.enum(MEMBER_STATUSES),
+  })
   .strict();
 
 export const invitationViewSchema = z
@@ -348,6 +357,7 @@ export const invitationViewSchema = z
     id: uuid,
     email: z.string(),
     role: z.enum(ROLES),
+    roles: z.array(z.enum(ROLES)),
     createdAt: isoDateTime,
     expiresAt: isoDateTime,
     expired: z.boolean(),
@@ -359,7 +369,12 @@ export const invitationViewSchema = z
  * role and until when. Nothing else about the venue or who sent it.
  */
 export const invitationPreviewSchema = z
-  .object({ venueName: z.string(), role: z.enum(ROLES), expiresAt: isoDateTime })
+  .object({
+    venueName: z.string(),
+    role: z.enum(ROLES),
+    roles: z.array(z.enum(ROLES)),
+    expiresAt: isoDateTime,
+  })
   .strict();
 
 /**

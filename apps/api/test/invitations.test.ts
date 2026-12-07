@@ -66,6 +66,7 @@ describe('POST /venues/:venueId/invitations', () => {
       id: expect.any(String),
       email,
       role: 'WAITER',
+      roles: ['WAITER'],
       createdAt: expect.any(String),
       expiresAt: expect.any(String),
       expired: false,
@@ -103,7 +104,7 @@ describe('POST /venues/:venueId/invitations', () => {
       `SELECT after, venue_id FROM audit_logs WHERE action = 'invitation.created' AND entity_id = $1`,
       [response.body.id],
     );
-    expect(audit.rows).toEqual([{ after: { role: 'OWNER' }, venue_id: a.venueId }]);
+    expect(audit.rows).toEqual([{ after: { roles: ['OWNER'] }, venue_id: a.venueId }]);
   });
 
   it('the platform may invite an owner and a waiter', async () => {
@@ -253,12 +254,12 @@ describe('POST /auth/invitations/accept (new user)', () => {
     expect(stored.rows[0]?.password_hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     expect((await signIn(t, email)).get).toBeDefined();
 
-    const audit = await t.db.owner.query<{ action: string; after: { role: string } }>(
+    const audit = await t.db.owner.query<{ action: string; after: { roles: string[] } }>(
       `SELECT action, after FROM audit_logs WHERE actor_user_id = $1 AND venue_id = $2`,
       [response.body.user.id, a.venueId],
     );
-    expect(audit.rows.map((row) => [row.action, row.after.role])).toEqual([
-      ['invitation.accepted', 'WAITER'],
+    expect(audit.rows.map((row) => [row.action, row.after.roles])).toEqual([
+      ['invitation.accepted', ['WAITER']],
     ]);
   });
 
@@ -508,7 +509,7 @@ describe("an invitation is only as good as its issuer's authority", () => {
     expect(audit.rows).toEqual([
       {
         actor_user_id: a.platform.id,
-        before: { role: 'OWNER' },
+        before: { roles: ['OWNER'] },
         after: { reason: 'issuer_lost_authority', issuer_member_id: second.memberId },
       },
     ]);
@@ -620,8 +621,8 @@ describe('POST /auth/invitations/preview', () => {
       .set(browser)
       .send({ token });
     expect(preview.status).toBe(200);
-    expect(Object.keys(preview.body).sort()).toEqual(['expiresAt', 'role', 'venueName']);
-    expect(preview.body).toMatchObject({ role: 'OWNER' });
+    expect(Object.keys(preview.body).sort()).toEqual(['expiresAt', 'role', 'roles', 'venueName']);
+    expect(preview.body).toMatchObject({ role: 'OWNER', roles: ['OWNER'] });
     const venue = await t.db.owner.query<{ name: string }>(
       'SELECT name FROM venues WHERE id = $1',
       [a.venueId],

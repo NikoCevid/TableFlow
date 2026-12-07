@@ -34,7 +34,8 @@ test('the platform adds a waiter: a link and a QR code, shown once; the person w
   venueId = await demoVenueId();
   await openStaff(page);
   await page.getByLabel('E-mail osobe').fill(email);
-  await page.getByLabel('Uloga').selectOption('WAITER');
+  // A-213 B16: roles are ticked; "Konobar" is ticked to begin with.
+  await expect(page.getByTestId('invite-roles').getByLabel('Konobar')).toBeChecked();
   await page.getByRole('button', { name: 'Dodaj i prikaži link' }).click();
 
   const panel = page.getByRole('dialog', { name: `Link za ${email}` });

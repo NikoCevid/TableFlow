@@ -77,6 +77,7 @@ Several endpoints return the same object ("me"):
       "venueStatus": "ACTIVE",
       "memberId": "...",
       "role": "WAITER",
+      "roles": ["WAITER"],
       "permissions": [
         "venue.read",
         "table.read",
@@ -253,7 +254,7 @@ a second factor:
 3. `POST /platform/venues/:venueId/floor-plans`, `.../floor-plans/tables`,
    `PUT .../:planId/draft`, `POST .../:planId/publish`: the floor plan and its
    tables, which go live on publishing.
-4. `POST /venues/:venueId/invitations { email, role }`: each member of staff
+4. `POST /venues/:venueId/invitations { email, roles }`: each member of staff
    (`setupLink` once); `POST /platform/venues/:venueId/members/:memberId/login-link`
    for a new login later.
 5. Settings, menu, tables and QR codes on the venue's own routes, within
@@ -264,18 +265,27 @@ The people then use `POST /auth/invitations/preview` and
 
 ## Members and invitations (`/venues/:venueId`)
 
-| Method and path                        | Permission       | Body                                | Success                             |
-| -------------------------------------- | ---------------- | ----------------------------------- | ----------------------------------- |
-| `GET .../members`                      | `member.read`    |                                     | 200 list                            |
-| `PATCH .../members/:memberId`          | `member.disable` | `{ role?, status? }` (at least one) | 200 `{ id, role, status }`          |
-| `DELETE .../members/:memberId`         | `member.disable` |                                     | 204 (soft delete)                   |
-| `GET .../invitations`                  | `member.read`    |                                     | 200 pending invitations, no tokens  |
-| `POST .../invitations`                 | `member.invite`  | `{ email, role, sendEmail? }`       | 201 invitation, `setupLink` (A-189) |
-| `DELETE .../invitations/:invitationId` | `member.invite`  |                                     | 204                                 |
+| Method and path                        | Permission       | Body                                 | Success                             |
+| -------------------------------------- | ---------------- | ------------------------------------ | ----------------------------------- |
+| `GET .../members`                      | `member.read`    |                                      | 200 list                            |
+| `PATCH .../members/:memberId`          | `member.disable` | `{ roles?, status? }` (at least one) | 200 `{ id, role, roles, status }`   |
+| `DELETE .../members/:memberId`         | `member.disable` |                                      | 204 (soft delete)                   |
+| `GET .../invitations`                  | `member.read`    |                                      | 200 pending invitations, no tokens  |
+| `POST .../invitations`                 | `member.invite`  | `{ email, roles, sendEmail? }`       | 201 invitation, `setupLink` (A-189) |
+| `DELETE .../invitations/:invitationId` | `member.invite`  |                                      | 204                                 |
 
 Rules enforced by the server:
 
-- Changing a `role` additionally needs `member.change_role` (OWNER).
+- **Several roles per membership** (A-213 B16): `roles` is a non-empty list
+  of distinct roles; the membership may do what any of them may (the union).
+  Answers carry `roles` and, for older readers, `role` (the primary one:
+  OWNER if held). A request may still send a single `role` instead of
+  `roles` (not both).
+- Changing roles needs `member.change_role` **and is the platform's only**:
+  anyone else gets 403 (`required_permission: member.change_role`). Taking a
+  role away ends that member's realtime connections at once. Audited as
+  `member.role_changed` with `before.roles`, `after.roles`, `granted`,
+  `revoked`.
 - Since A-213 the roles are OWNER and WAITER, and staff is the platform's:
   only it holds `member.invite`, `member.disable` and `member.change_role`.
   The owner reads members and pending invitations (`member.read`); a waiter

@@ -83,7 +83,7 @@ export class SecurityNotices implements OnModuleInit, OnModuleDestroy {
        WHERE EXISTS (
          SELECT 1 FROM venue_members AS m
           WHERE m.user_id = ${userId}::uuid AND m.status = 'ACTIVE' AND m.deleted_at IS NULL
-            AND m.role = 'OWNER')`;
+            AND 'OWNER' = ANY (m.roles))`;
     return written === 1;
   }
 

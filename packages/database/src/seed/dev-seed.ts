@@ -230,14 +230,15 @@ export async function seedDevelopmentData(
     }
 
     const members = [
-      { id: SEED_IDS.members.owner, userId: SEED_IDS.users.owner, role: 'OWNER' },
-      { id: SEED_IDS.members.waiter, userId: SEED_IDS.users.waiter, role: 'WAITER' },
+      { id: SEED_IDS.members.owner, userId: SEED_IDS.users.owner, roles: ['OWNER'] },
+      { id: SEED_IDS.members.waiter, userId: SEED_IDS.users.waiter, roles: ['WAITER'] },
     ] as const;
     for (const member of members) {
+      const roles = [...member.roles];
       await tx.venueMember.upsert({
         where: { id: member.id },
-        create: { ...member, venueId: SEED_IDS.venue },
-        update: { role: member.role, status: 'ACTIVE', deletedAt: null },
+        create: { id: member.id, userId: member.userId, roles, venueId: SEED_IDS.venue },
+        update: { roles, status: 'ACTIVE', deletedAt: null },
       });
     }
 

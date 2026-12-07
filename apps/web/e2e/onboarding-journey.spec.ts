@@ -113,7 +113,8 @@ test('a new venue, from the wizard to its first accepted order', async ({ page, 
   // 4. The platform adds a waiter by link.
   await tabs.getByRole('link', { name: 'Osoblje i prijave' }).click();
   await page.getByLabel('E-mail osobe').fill(waiterEmail);
-  await page.getByLabel('Uloga').selectOption('WAITER');
+  // A-213 B16: roles are ticked; "Konobar" is ticked to begin with.
+  await expect(page.getByTestId('invite-roles').getByLabel('Konobar')).toBeChecked();
   await page.getByRole('button', { name: 'Dodaj i prikaži link' }).click();
   const waiterPanel = page.getByRole('dialog', { name: `Link za ${waiterEmail}` });
   const waiterLink = await waiterPanel.getByTestId('setup-link-url').inputValue();

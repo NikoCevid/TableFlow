@@ -1,6 +1,6 @@
 import type { OrderStatus, Role } from '@tableflow/types';
 import { canTransition } from './order-state.ts';
-import { allowedTransitionsForRole } from './permissions.ts';
+import { allowedTransitionsForRole, allowedTransitionsForRoles } from './permissions.ts';
 
 /**
  * The order flow venues work with (A-182, A-212 C): staff accept or cancel an
@@ -45,4 +45,12 @@ export function isFlowTransition(from: OrderStatus, to: OrderStatus): boolean {
 /** What `role` may do with an order now. This is what the API returns to the client. */
 export function flowTransitionsForRole(role: Role, from: OrderStatus): readonly OrderStatus[] {
   return allowedTransitionsForRole(role, from).filter((to) => isFlowTransition(from, to));
+}
+
+/** `flowTransitionsForRole` for a membership with several roles (A-213 B16): the union. */
+export function flowTransitionsForRoles(
+  roles: readonly Role[],
+  from: OrderStatus,
+): readonly OrderStatus[] {
+  return allowedTransitionsForRoles(roles, from).filter((to) => isFlowTransition(from, to));
 }

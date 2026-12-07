@@ -2383,3 +2383,29 @@ fieldset.row-actions {
     display: none;
   }
 }
+
+/* A-213 B16: a member's roles, ticked one by one (platform) or shown as badges. */
+.role-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+/* In the invitation form it is also a .tf-field (a column): ticks under the legend, at its start. */
+.role-checks.tf-field {
+  align-items: flex-start;
+}
+.role-checks > legend.tf-field__label {
+  padding: 0;
+  margin-block-end: 0.25rem;
+  inline-size: 100%;
+}
+.role-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}

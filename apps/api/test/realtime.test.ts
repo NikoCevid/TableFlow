@@ -375,6 +375,48 @@ describe('connections end when the right to them ends', () => {
     ).toBe(true);
   });
 
+  it('taking a role away ends the socket at once (A-213 B16): no wait for the re-check', async () => {
+    const s = await scene();
+    const memberPath = `${API}/venues/${s.venue.venueId}/members/${s.venue.ownerMemberId}`;
+    // The platform makes the owner a waiter too; the owner opens the board.
+    expect(
+      (
+        await s.platform.agent
+          .patch(memberPath)
+          .set(browser)
+          .send({ roles: ['OWNER', 'WAITER'] })
+      ).status,
+    ).toBe(200);
+    const owner = await staffLogin(t, s.venue.owner.email);
+    const socket = await staffSocket(s, owner);
+    // The periodic re-check is held (as above): only the change itself may end the socket.
+    const service = realtimeOf(t);
+    await service.revalidateAll();
+    vi.spyOn(service, 'revalidateAll').mockResolvedValue(undefined);
+
+    const started = Date.now();
+    expect(
+      (
+        await s.platform.agent
+          .patch(memberPath)
+          .set(browser)
+          .send({ roles: ['OWNER'] })
+      ).status,
+    ).toBe(200);
+    await eventually(() => socket.disconnects.length === 1, 3000, 'role revoked disconnect');
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(socket.ended).toEqual([{ code: 'FORBIDDEN' }]);
+    // The owner may come back, with the owner's rights only.
+    expect(
+      (
+        await connect(t, REALTIME.staffNamespace, {
+          cookie: owner.cookie,
+          venueId: s.venue.venueId,
+        })
+      ).ok,
+    ).toBe(true);
+  });
+
   it('rotating or revoking a table’s code, or switching the table off, ends its guests’ sockets', async () => {
     const s = await scene();
     const otherTable = await createTable(s.platform.agent, s.venue.venueId);

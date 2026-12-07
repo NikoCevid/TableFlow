@@ -47,7 +47,9 @@ export interface InvitationRow {
   readonly venue_name: string;
   readonly venue_status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
   readonly email: string;
+  /** The primary role (compatibility, A-213 B16). */
   readonly role: Role;
+  readonly roles: readonly Role[];
   readonly expires_at: Date;
   readonly accepted_at: Date | null;
   readonly revoked_at: Date | null;
@@ -202,7 +204,9 @@ export class Db {
   async resolveInvitation(tokenHash: string): Promise<InvitationRow | undefined> {
     const rows = await this.prisma.$queryRaw<
       InvitationRow[]
-    >`SELECT * FROM resolve_invitation(${tokenHash})`;
+    >`SELECT invitation_id, venue_id, venue_name, venue_status, email, role,
+              roles::text[] AS roles, expires_at, accepted_at, revoked_at
+         FROM resolve_invitation(${tokenHash})`;
     return rows[0];
   }
 

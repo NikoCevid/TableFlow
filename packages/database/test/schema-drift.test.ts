@@ -169,6 +169,8 @@ describe('schema.prisma conventions', () => {
       'character(64)',
       'character varying(8)',
       ...expected.enums.map((entry) => entry.name),
+      // A membership's roles (A-213 B16).
+      'member_role[]',
     ]);
     const offenders = expected.tables.flatMap((table) =>
       table.columns

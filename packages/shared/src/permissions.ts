@@ -183,3 +183,58 @@ export function allowedTransitionsForRole(role: Role, from: OrderStatus): readon
   ];
   return targets.filter((to) => canRoleTransition(role, from, to));
 }
+
+// -----------------------------------------------------------------------------
+// Several roles per membership (A-213 B16)
+// -----------------------------------------------------------------------------
+
+/**
+ * A membership's roles as stored and shown: no duplicates, in catalogue order
+ * (OWNER before WAITER). Never empty for a real membership; an empty list is
+ * kept empty here and refused by validation and the database.
+ */
+export function normalizeRoles(roles: readonly Role[]): readonly Role[] {
+  return ROLES.filter((role) => roles.includes(role));
+}
+
+/**
+ * The one role older readers still see (`role` in API answers, the database's
+ * compatibility column): OWNER when the membership holds it, else WAITER.
+ */
+export function primaryRole(roles: readonly Role[]): Role {
+  return roles.includes('OWNER') ? 'OWNER' : 'WAITER';
+}
+
+/** A membership may do what ANY of its roles may: the union, never more. */
+export function rolesHavePermission(roles: readonly Role[], permission: Permission): boolean {
+  return roles.some((role) => hasPermission(role, permission));
+}
+
+/** Permissions of a membership with these roles, in catalogue order (the union). */
+export function permissionsForRoles(roles: readonly Role[]): readonly Permission[] {
+  return PERMISSIONS.filter((permission) => rolesHavePermission(roles, permission));
+}
+
+/** `canRoleTransition` for a membership: allowed when one of its roles allows it. */
+export function canRolesTransition(
+  roles: readonly Role[],
+  from: OrderStatus,
+  to: OrderStatus,
+): boolean {
+  return roles.some((role) => canRoleTransition(role, from, to));
+}
+
+/** Transitions a membership with these roles may perform from `from`. */
+export function allowedTransitionsForRoles(
+  roles: readonly Role[],
+  from: OrderStatus,
+): readonly OrderStatus[] {
+  const targets: readonly OrderStatus[] = [
+    'CONFIRMED',
+    'IN_PREPARATION',
+    'READY',
+    'DELIVERED',
+    'CANCELLED',
+  ];
+  return targets.filter((to) => canRolesTransition(roles, from, to));
+}

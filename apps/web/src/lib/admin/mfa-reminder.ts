@@ -6,9 +6,10 @@ import type { Role } from '@tableflow/types';
  * never blocks anything. Waiters are not asked (A-213: the only other role).
  */
 export function showsMfaReminder(
-  role: Role | null,
+  roles: readonly Role[] | null,
   mfa: { readonly enrolled: boolean; readonly required: boolean },
 ): boolean {
-  if (role !== 'OWNER') return false;
+  // An owner who also waits tables is an owner (A-213 B16).
+  if (roles?.includes('OWNER') !== true) return false;
   return !mfa.enrolled && !mfa.required;
 }

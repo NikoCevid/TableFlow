@@ -94,7 +94,7 @@ function InvitationSummary({ token }: { readonly token: string }) {
     <p className="invitation-summary" data-testid="invitation-summary">
       {t('account.inviteSummary', {
         venue: state.value.venueName,
-        role: t(`venues.role.${state.value.role}`),
+        role: state.value.roles.map((role) => t(`venues.role.${role}`)).join(', '),
         time: displayDateTime(state.value.expiresAt, DEFAULT_TIME_ZONE),
       })}
     </p>

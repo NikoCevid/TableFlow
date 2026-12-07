@@ -233,11 +233,16 @@ model VenueMember {
   id        String       @id @default(uuid(7)) @db.Uuid
   venueId   String       @map("venue_id") @db.Uuid
   userId    String       @map("user_id") @db.Uuid
-  role      MemberRole
+  /// Compatibility only (A-213 B16 expand step): the database keeps it equal to
+  /// the primary role of `roles`. Read `roles`; dropped in the contract step.
+  role      MemberRole   @default(WAITER)
   status    MemberStatus @default(ACTIVE)
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  /// Every role of the membership (A-213 B16): non-empty, each once (CHECK).
+  /// Last because the expand step added it to an existing table.
+  roles     MemberRole[]
 
   venue Venue @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   user  User  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -254,7 +259,8 @@ model VenueInvitation {
   id               String     @id @default(uuid(7)) @db.Uuid
   venueId          String     @map("venue_id") @db.Uuid
   email            String
-  role             MemberRole
+  /// Compatibility only (A-213 B16): kept equal to the primary role of `roles`.
+  role             MemberRole   @default(WAITER)
   tokenHash        String     @unique @map("token_hash") @db.Char(64)
   invitedByUserId  String     @map("invited_by_user_id") @db.Uuid
   expiresAt        DateTime   @map("expires_at") @db.Timestamptz(3)
@@ -262,6 +268,8 @@ model VenueInvitation {
   acceptedByUserId String?    @map("accepted_by_user_id") @db.Uuid
   revokedAt        DateTime?  @map("revoked_at") @db.Timestamptz(3)
   createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// The roles the person gets on accepting (A-213 B16).
+  roles            MemberRole[]
 
   venue      Venue @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   invitedBy  User  @relation("InvitationInvitedBy", fields: [invitedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)

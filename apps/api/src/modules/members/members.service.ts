@@ -5,14 +5,16 @@ import {
   MAX_PENDING_INVITATIONS_PER_VENUE,
   PLATFORM_LINK_TTL_DAYS,
   canManageRole,
-  hasPermission,
+  normalizeRoles,
+  primaryRole,
   uuidv7,
 } from '@tableflow/shared';
 import type { MemberStatus, Role } from '@tableflow/types';
-import type {
-  CreateInvitationInput,
-  LoginLinkInput,
-  UpdateMemberInput,
+import {
+  type CreateInvitationInput,
+  type LoginLinkInput,
+  type UpdateMemberInput,
+  requestedRoles,
 } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
@@ -36,7 +38,10 @@ export interface MemberView {
   readonly userId: string;
   readonly name: string;
   readonly email: string;
+  /** The primary role (OWNER, else WAITER), for older readers. */
   readonly role: Role;
+  /** Every role of the membership (A-213 B16). */
+  readonly roles: readonly Role[];
   readonly status: MemberStatus;
   readonly createdAt: Date;
 }
@@ -45,6 +50,7 @@ export interface InvitationView {
   readonly id: string;
   readonly email: string;
   readonly role: Role;
+  readonly roles: readonly Role[];
   readonly createdAt: Date;
   readonly expiresAt: Date;
   readonly expired: boolean;
@@ -65,7 +71,7 @@ export interface CreatedInvitation extends InvitationView {
 interface TargetMember {
   readonly id: string;
   readonly userId: string;
-  readonly role: Role;
+  readonly roles: readonly Role[];
   readonly status: MemberStatus;
 }
 
@@ -77,7 +83,9 @@ interface TargetMember {
  *  - an actor may only manage roles `canManageRole` allows (no privilege
  *    escalation); since A-213 only the platform holds `member.invite`,
  *    `member.disable` and `member.change_role`, so staff is the platform's;
- *  - the last active OWNER can never be removed, demoted or disabled;
+ *  - a member may hold several roles (A-213 B16); giving and taking away roles
+ *    is the platform's alone, and their sockets start over at once;
+ *  - the last active OWNER can never be removed, disabled or lose OWNER;
  *  - an invitation is only as good as its issuer's authority: when a member is
  *    removed, disabled or demoted, the pending invitations they could no longer
  *    issue are revoked in the same transaction.
@@ -112,7 +120,7 @@ export class MembersService {
    * or removed in the meantime, the stale role must not be used for one last
    * privileged action.
    */
-  private async currentRole(tx: TransactionClient, principal: VenueActor): Promise<Authority> {
+  private async currentRoles(tx: TransactionClient, principal: VenueActor): Promise<Authority> {
     // A platform administrator is never a member (A-188): its authority is the
     // platform's, re-checked here, and it manages every role.
     if ('platform' in principal) {
@@ -126,11 +134,11 @@ export class MembersService {
         status: 'ACTIVE',
         deletedAt: null,
       },
-      select: { role: true },
+      select: { roles: true },
     });
     if (actor === null)
       throw new AppError('FORBIDDEN', { details: { reason: 'membership_changed' } });
-    return actor.role;
+    return actor.roles;
   }
 
   async list(principal: VenueActor): Promise<MemberView[]> {
@@ -139,7 +147,7 @@ export class MembersService {
         where: { venueId: principal.venueId, deletedAt: null },
         select: {
           id: true,
-          role: true,
+          roles: true,
           status: true,
           createdAt: true,
           user: { select: { id: true, name: true, email: true } },
@@ -152,7 +160,8 @@ export class MembersService {
       userId: row.user.id,
       name: row.user.name,
       email: row.user.email,
-      role: row.role,
+      role: primaryRole(row.roles),
+      roles: row.roles,
       status: row.status,
       createdAt: row.createdAt,
     }));
@@ -182,10 +191,12 @@ export class MembersService {
         (platform ? PLATFORM_LINK_TTL_DAYS * 86_400_000 : INVITATION_TTL_DAYS * 86_400_000),
     );
     const invitationId = uuidv7();
+    const roles = normalizeRoles(requestedRoles(input) ?? []);
+    if (roles.length === 0) throw new AppError('VALIDATION_FAILED');
 
     const venueName = await this.db.run(this.context(principal), async (tx) => {
       await this.lockVenue(tx, principal.venueId);
-      if (!mayManage(await this.currentRole(tx, principal), input.role)) {
+      if (!mayManage(await this.currentRoles(tx, principal), roles)) {
         throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
       }
 
@@ -228,7 +239,7 @@ export class MembersService {
             id: invitationId,
             venueId: principal.venueId,
             email: input.email,
-            role: input.role,
+            roles: [...roles],
             tokenHash: sha256Hex(token),
             invitedByUserId: principal.userId,
             createdAt: now,
@@ -244,7 +255,7 @@ export class MembersService {
         action: 'invitation.created',
         entityType: 'venue_invitation',
         entityId: invitationId,
-        after: { role: input.role },
+        after: { roles },
         meta,
       });
       const venue = await tx.venue.findUnique({
@@ -263,7 +274,8 @@ export class MembersService {
     return {
       id: invitationId,
       email: input.email,
-      role: input.role,
+      role: primaryRole(roles),
+      roles,
       createdAt: now,
       expiresAt,
       expired: false,
@@ -346,11 +358,15 @@ export class MembersService {
     const rows = await this.db.run(this.context(principal), (tx) =>
       tx.venueInvitation.findMany({
         where: { venueId: principal.venueId, acceptedAt: null, revokedAt: null },
-        select: { id: true, email: true, role: true, createdAt: true, expiresAt: true },
+        select: { id: true, email: true, roles: true, createdAt: true, expiresAt: true },
         orderBy: { createdAt: 'desc' },
       }),
     );
-    return rows.map((row) => ({ ...row, expired: row.expiresAt <= now }));
+    return rows.map((row) => ({
+      ...row,
+      role: primaryRole(row.roles),
+      expired: row.expiresAt <= now,
+    }));
   }
 
   async revokeInvitation(
@@ -360,13 +376,13 @@ export class MembersService {
   ): Promise<void> {
     await this.db.run(this.context(principal), async (tx) => {
       await this.lockVenue(tx, principal.venueId);
-      const actorRole = await this.currentRole(tx, principal);
+      const actorRole = await this.currentRoles(tx, principal);
       const invitation = await tx.venueInvitation.findFirst({
         where: { id: invitationId, venueId: principal.venueId },
-        select: { id: true, role: true, acceptedAt: true, revokedAt: true },
+        select: { id: true, roles: true, acceptedAt: true, revokedAt: true },
       });
       if (invitation === null) throw new AppError('NOT_FOUND');
-      if (!mayManage(actorRole, invitation.role)) {
+      if (!mayManage(actorRole, invitation.roles)) {
         throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
       }
       const revoked = await tx.venueInvitation.updateMany({
@@ -383,7 +399,7 @@ export class MembersService {
         action: 'invitation.revoked',
         entityType: 'venue_invitation',
         entityId: invitationId,
-        before: { role: invitation.role },
+        before: { roles: invitation.roles },
         meta,
       });
     });
@@ -412,13 +428,13 @@ export class MembersService {
 
     const issued = await this.db.run(this.context(principal), async (tx) => {
       await this.lockVenue(tx, principal.venueId);
-      const actorRole = await this.currentRole(tx, principal);
+      const actorRole = await this.currentRoles(tx, principal);
       const old = await tx.venueInvitation.findFirst({
         where: { id: invitationId, venueId: principal.venueId },
-        select: { id: true, email: true, role: true },
+        select: { id: true, email: true, roles: true },
       });
       if (old === null) throw new AppError('NOT_FOUND');
-      if (!mayManage(actorRole, old.role)) {
+      if (!mayManage(actorRole, old.roles)) {
         throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
       }
       // Only a pending one: an accepted or revoked invitation is never revived.
@@ -434,7 +450,7 @@ export class MembersService {
             id: newId,
             venueId: principal.venueId,
             email: old.email,
-            role: old.role,
+            roles: old.roles,
             tokenHash: sha256Hex(token),
             invitedByUserId: principal.userId,
             createdAt: now,
@@ -450,14 +466,14 @@ export class MembersService {
         entityType: 'venue_invitation',
         entityId: newId,
         before: { invitation_id: invitationId },
-        after: { role: old.role, expires_at: expiresAt.toISOString() },
+        after: { roles: old.roles, expires_at: expiresAt.toISOString() },
         meta,
       });
       const venue = await tx.venue.findUnique({
         where: { id: principal.venueId },
         select: { name: true },
       });
-      return { email: old.email, role: old.role, venueName: venue?.name ?? '' };
+      return { email: old.email, roles: old.roles, venueName: venue?.name ?? '' };
     });
 
     const mail = !platform || (input.sendEmail === true && this.mailer.delivers);
@@ -474,7 +490,8 @@ export class MembersService {
     return {
       id: newId,
       email: issued.email,
-      role: issued.role,
+      role: primaryRole(issued.roles),
+      roles: issued.roles,
       createdAt: now,
       expiresAt,
       expired: false,
@@ -495,15 +512,15 @@ export class MembersService {
   ): Promise<TargetMember> {
     const member = await tx.venueMember.findFirst({
       where: { id: memberId, venueId: principal.venueId, deletedAt: null },
-      select: { id: true, userId: true, role: true, status: true },
+      select: { id: true, userId: true, roles: true, status: true },
     });
     if (member === null) throw new AppError('NOT_FOUND');
     return member;
   }
 
   /**
-   * Revokes the pending invitations `issuer` sent that their remaining role
-   * could not send today (`remainingRole` undefined: they keep no authority at
+   * Revokes the pending invitations `issuer` sent that their remaining roles
+   * could not send today (`remainingRoles` undefined: they keep no authority at
    * all). Without this, someone about to lose access could leave an invitation
    * behind and return through it, possibly with a higher role than anyone
    * still in the venue would grant.
@@ -512,7 +529,7 @@ export class MembersService {
     tx: TransactionClient,
     principal: VenueActor,
     issuer: TargetMember,
-    remainingRole: Role | undefined,
+    remainingRoles: readonly Role[] | undefined,
     meta: RequestMeta,
   ): Promise<void> {
     const pending = await tx.venueInvitation.findMany({
@@ -522,11 +539,11 @@ export class MembersService {
         acceptedAt: null,
         revokedAt: null,
       },
-      select: { id: true, role: true },
+      select: { id: true, roles: true },
       orderBy: { id: 'asc' },
     });
     for (const invitation of pending) {
-      if (remainingRole !== undefined && mayManage(remainingRole, invitation.role)) continue;
+      if (remainingRoles !== undefined && mayManage(remainingRoles, invitation.roles)) continue;
       // Guarded: an acceptance that commits first wins, and is not undone.
       const revoked = await tx.venueInvitation.updateMany({
         where: { id: invitation.id, acceptedAt: null, revokedAt: null },
@@ -540,7 +557,7 @@ export class MembersService {
         action: 'invitation.revoked',
         entityType: 'venue_invitation',
         entityId: invitation.id,
-        before: { role: invitation.role },
+        before: { roles: invitation.roles },
         after: { reason: 'issuer_lost_authority', issuer_member_id: issuer.id },
         meta,
       });
@@ -561,12 +578,18 @@ export class MembersService {
     const isSelf = target.userId === principal.userId;
     // Authorisation first: someone who may not manage this role learns nothing
     // about the venue's ownership from the answer.
-    if (!isSelf && !mayManage(actorRole, target.role)) {
+    if (!isSelf && !mayManage(actorRole, target.roles)) {
       throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
     }
-    if (losesOwnership && target.role === 'OWNER' && target.status === 'ACTIVE') {
+    if (losesOwnership && target.roles.includes('OWNER') && target.status === 'ACTIVE') {
+      // Members holding OWNER, whatever else they hold (A-213 B16).
       const activeOwners = await tx.venueMember.count({
-        where: { venueId: principal.venueId, role: 'OWNER', status: 'ACTIVE', deletedAt: null },
+        where: {
+          venueId: principal.venueId,
+          roles: { has: 'OWNER' },
+          status: 'ACTIVE',
+          deletedAt: null,
+        },
       });
       if (activeOwners <= 1) throw new AppError('LAST_OWNER');
     }
@@ -580,50 +603,52 @@ export class MembersService {
     memberId: string,
     input: UpdateMemberInput,
     meta: RequestMeta,
-  ): Promise<{ id: string; role: Role; status: MemberStatus }> {
+  ): Promise<{ id: string; role: Role; roles: readonly Role[]; status: MemberStatus }> {
     const result = await this.db.run(this.context(principal), async (tx) => {
       await this.lockVenue(tx, principal.venueId);
-      const actorRole = await this.currentRole(tx, principal);
+      const actorRoles = await this.currentRoles(tx, principal);
       const target = await this.target(tx, principal, memberId);
 
-      const role = input.role ?? target.role;
+      const asked = requestedRoles(input);
+      const roles = asked === undefined ? target.roles : normalizeRoles(asked);
       const status = input.status ?? target.status;
-      const roleChanges = role !== target.role;
+      const rolesChange = !sameRoles(roles, target.roles);
       const statusChanges = status !== target.status;
 
       await this.assertMayChange(
         tx,
         principal,
-        actorRole,
+        actorRoles,
         target,
-        role !== 'OWNER' || status !== 'ACTIVE',
+        !roles.includes('OWNER') || status !== 'ACTIVE',
       );
 
-      if (roleChanges) {
-        if (actorRole !== 'PLATFORM' && !hasPermission(actorRole, 'member.change_role')) {
+      if (rolesChange) {
+        // Giving and taking away roles is the platform's alone (A-213 B16).
+        if (actorRoles !== 'PLATFORM') {
           throw new AppError('FORBIDDEN', {
             details: { required_permission: 'member.change_role' },
           });
         }
-        if (!mayManage(actorRole, role)) {
-          throw new AppError('FORBIDDEN', { details: { reason: 'role_not_manageable' } });
-        }
+        if (roles.length === 0) throw new AppError('VALIDATION_FAILED');
       }
-      if (!roleChanges && !statusChanges) return { id: target.id, role, status, changed: false };
+      if (!rolesChange && !statusChanges) {
+        return { id: target.id, roles, status, changed: false };
+      }
 
       await tx.venueMember.updateMany({
         where: { id: target.id, deletedAt: null },
-        data: { role, status },
+        data: { roles: [...roles], status },
       });
       await this.revokeInvitationsIssuedBy(
         tx,
         principal,
         target,
-        status === 'ACTIVE' ? role : undefined,
+        status === 'ACTIVE' ? roles : undefined,
         meta,
       );
 
-      if (roleChanges) {
+      if (rolesChange) {
         await this.audit.record(tx, {
           venueId: principal.venueId,
           actorType: actorTypeOf(principal),
@@ -631,8 +656,12 @@ export class MembersService {
           action: 'member.role_changed',
           entityType: 'venue_member',
           entityId: target.id,
-          before: { role: target.role },
-          after: { role },
+          before: { roles: target.roles },
+          after: {
+            roles,
+            granted: roles.filter((role) => !target.roles.includes(role)),
+            revoked: target.roles.filter((role) => !roles.includes(role)),
+          },
           meta,
         });
       }
@@ -649,18 +678,24 @@ export class MembersService {
           meta,
         });
       }
-      return { id: target.id, role, status, changed: true };
+      return { id: target.id, roles, status, changed: true };
     });
-    // After the commit: the member's realtime connections start over with the new rights.
+    // After the commit: the member's realtime connections end at once and start
+    // over with the new rights (a role taken away is gone from the socket too).
     if (result.changed) this.realtime.endMember(result.id);
-    return { id: result.id, role: result.role, status: result.status };
+    return {
+      id: result.id,
+      role: primaryRole(result.roles),
+      roles: result.roles,
+      status: result.status,
+    };
   }
 
   /** Soft delete: the membership row stays for history, the person loses access immediately. */
   async remove(principal: VenueActor, memberId: string, meta: RequestMeta): Promise<void> {
     await this.db.run(this.context(principal), async (tx) => {
       await this.lockVenue(tx, principal.venueId);
-      const actorRole = await this.currentRole(tx, principal);
+      const actorRole = await this.currentRoles(tx, principal);
       const target = await this.target(tx, principal, memberId);
       await this.assertMayChange(tx, principal, actorRole, target, true);
 
@@ -676,7 +711,7 @@ export class MembersService {
         action: 'member.removed',
         entityType: 'venue_member',
         entityId: target.id,
-        before: { role: target.role, status: target.status },
+        before: { roles: target.roles, status: target.status },
         meta,
       });
     });
@@ -684,10 +719,20 @@ export class MembersService {
   }
 }
 
-/** Who decides about members: a member's current role, or the platform (A-188). */
-type Authority = Role | 'PLATFORM';
+/** Who decides about members: a member's current roles, or the platform (A-188). */
+type Authority = readonly Role[] | 'PLATFORM';
 
-/** `canManageRole`, with the platform managing every role (it sets venues up). */
-function mayManage(authority: Authority, target: Role): boolean {
-  return authority === 'PLATFORM' || canManageRole(authority, target);
+/**
+ * `canManageRole` for sets: every target role must be one the actor's roles
+ * may manage. The platform manages every role (it sets venues up).
+ */
+function mayManage(authority: Authority, targets: readonly Role[]): boolean {
+  if (authority === 'PLATFORM') return true;
+  return targets.every((target) => authority.some((role) => canManageRole(role, target)));
+}
+
+function sameRoles(a: readonly Role[], b: readonly Role[]): boolean {
+  const left = normalizeRoles(a);
+  const right = normalizeRoles(b);
+  return left.length === right.length && left.every((role, index) => role === right[index]);
 }

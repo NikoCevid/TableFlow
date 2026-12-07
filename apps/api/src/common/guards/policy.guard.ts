@@ -1,7 +1,7 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Env } from '@tableflow/config';
-import { hasPermission, platformMayUse } from '@tableflow/shared';
+import { type hasPermission, platformMayUse, rolesHavePermission } from '@tableflow/shared';
 import type { Request, Response } from 'express';
 import { Db } from '../../infra/db/db.service.ts';
 import type { AppLogger } from '../../infra/logging/logger.ts';
@@ -119,7 +119,7 @@ export class PolicyGuard implements CanActivate {
     const membership = await this.db.run({ userId: session.userId }, (tx) =>
       tx.venueMember.findFirst({
         where: { venueId, userId: session.userId, status: 'ACTIVE', deletedAt: null },
-        select: { id: true, role: true, venue: { select: { status: true } } },
+        select: { id: true, roles: true, venue: { select: { status: true } } },
       }),
     );
     if (membership === null) {
@@ -132,13 +132,13 @@ export class PolicyGuard implements CanActivate {
     if (membership.venue.status !== 'ACTIVE') {
       throw new AppError('FORBIDDEN', { details: { reason: 'venue_inactive' } });
     }
-    if (!hasPermission(membership.role, permission)) throw new AppError('FORBIDDEN');
+    if (!rolesHavePermission(membership.roles, permission)) throw new AppError('FORBIDDEN');
 
     requestState(req).principal = {
       userId: session.userId,
       venueId,
       memberId: membership.id,
-      role: membership.role,
+      roles: membership.roles,
     };
   }
 

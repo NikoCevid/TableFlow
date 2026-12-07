@@ -526,3 +526,13 @@ drops `worker_escalate_unacknowledged_orders()` (`order_escalations` stays as
 history). `20261207130000_platform_search` adds `tf_fold(text)` (lower case,
 Croatian and common Latin diacritics folded) and searches the platform's
 venue directory by a folded part of the name or legal name.
+
+A-213 part B. `20261208120000_member_roles` (B16, the expand step): a
+membership and an invitation hold `roles member_role[]` (non-empty, each role
+once: CHECK `venue_members_roles_valid`, `venue_invitations_roles_valid` via
+`tf_roles_valid()`). The trigger `tf_roles_sync()` keeps the list sorted and
+the old `role` column equal to the primary role (OWNER if held, else WAITER);
+a writer that sets only `role` sets `roles` to that one role, so older code
+keeps working. `resolve_invitation()` also returns `roles`. Permissions are
+the union of the roles' (the application). The contract step, dropping
+`role`, is a later migration once nothing reads it.

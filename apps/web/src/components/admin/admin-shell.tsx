@@ -130,7 +130,7 @@ export function AdminShell({
         access: {
           venueName: membership.venueName,
           permissions: membership.permissions,
-          role: membership.role,
+          roles: membership.roles,
         },
         venueId,
         routes: ADMIN_ROUTES,
@@ -150,7 +150,7 @@ export function AdminShell({
         }
         actions={
           <>
-            {showsBoardLink(membership.role) ? (
+            {showsBoardLink(membership.roles) ? (
               <Link className="tf-button tf-button--ghost" href={ROUTES.orders(venueId)}>
                 <Icon name="plan" />
                 {t('admin.nav.board')}
@@ -178,7 +178,7 @@ export function AdminShell({
           </ul>
         }
       >
-        {showsMfaReminder(membership.role, me.mfa) ? (
+        {showsMfaReminder(membership.roles, me.mfa) ? (
           // The test id on a wrapper: Alert passes on only its own props.
           <div data-testid="mfa-reminder">
             <Alert tone="info" live="none" className="mfa-reminder">

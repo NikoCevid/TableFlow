@@ -59,11 +59,12 @@ export function showsVenuesLink(me: {
 
 /**
  * The header's way to the waiter's board, from the administration (A-213):
- * only for someone who is a WAITER of that venue. An owner is not (until one
- * person may hold both roles, A-213 part B 16); the platform never sees orders.
+ * only for someone who holds WAITER in that venue, an owner too when the
+ * platform made them a waiter as well (A-213 B16). The platform never sees
+ * orders.
  */
-export function showsBoardLink(role: Me['memberships'][number]['role'] | null): boolean {
-  return role === 'WAITER';
+export function showsBoardLink(roles: Me['memberships'][number]['roles'] | null): boolean {
+  return roles?.includes('WAITER') ?? false;
 }
 
 export function routeForStep(

@@ -164,6 +164,16 @@
                               "WAITER"
                             ]
                           },
+                          "roles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "OWNER",
+                                "WAITER"
+                              ]
+                            }
+                          },
                           "permissions": {
                             "type": "array",
                             "items": {
@@ -202,6 +212,7 @@
                           "venueStatus",
                           "memberId",
                           "role",
+                          "roles",
                           "permissions"
                         ],
                         "additionalProperties": false
@@ -428,6 +439,16 @@
                               "WAITER"
                             ]
                           },
+                          "roles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "OWNER",
+                                "WAITER"
+                              ]
+                            }
+                          },
                           "permissions": {
                             "type": "array",
                             "items": {
@@ -466,6 +487,7 @@
                           "venueStatus",
                           "memberId",
                           "role",
+                          "roles",
                           "permissions"
                         ],
                         "additionalProperties": false
@@ -1373,6 +1395,16 @@
                         "WAITER"
                       ]
                     },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "OWNER",
+                          "WAITER"
+                        ]
+                      }
+                    },
                     "expiresAt": {
                       "type": "string",
                       "format": "date-time",
@@ -1382,6 +1414,7 @@
                   "required": [
                     "venueName",
                     "role",
+                    "roles",
                     "expiresAt"
                   ],
                   "additionalProperties": false
@@ -1569,6 +1602,16 @@
                               "WAITER"
                             ]
                           },
+                          "roles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "OWNER",
+                                "WAITER"
+                              ]
+                            }
+                          },
                           "permissions": {
                             "type": "array",
                             "items": {
@@ -1607,6 +1650,7 @@
                           "venueStatus",
                           "memberId",
                           "role",
+                          "roles",
                           "permissions"
                         ],
                         "additionalProperties": false
@@ -1873,6 +1917,16 @@
                               "WAITER"
                             ]
                           },
+                          "roles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "OWNER",
+                                "WAITER"
+                              ]
+                            }
+                          },
                           "permissions": {
                             "type": "array",
                             "items": {
@@ -1911,6 +1965,7 @@
                           "venueStatus",
                           "memberId",
                           "role",
+                          "roles",
                           "permissions"
                         ],
                         "additionalProperties": false
@@ -2062,6 +2117,16 @@
                           "WAITER"
                         ]
                       },
+                      "roles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "OWNER",
+                            "WAITER"
+                          ]
+                        }
+                      },
                       "permissions": {
                         "type": "array",
                         "items": {
@@ -2100,6 +2165,7 @@
                       "venueStatus",
                       "memberId",
                       "role",
+                      "roles",
                       "permissions"
                     ],
                     "additionalProperties": false
@@ -3801,6 +3867,16 @@
                           "WAITER"
                         ]
                       },
+                      "roles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "OWNER",
+                            "WAITER"
+                          ]
+                        }
+                      },
                       "status": {
                         "type": "string",
                         "enum": [
@@ -3820,6 +3896,7 @@
                       "name",
                       "email",
                       "role",
+                      "roles",
                       "status",
                       "createdAt"
                     ],
@@ -3954,6 +4031,18 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "roles": {
+                    "minItems": 1,
+                    "maxItems": 2,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "OWNER",
+                        "WAITER"
+                      ]
+                    }
+                  },
                   "role": {
                     "type": "string",
                     "enum": [
@@ -3993,6 +4082,16 @@
                         "WAITER"
                       ]
                     },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "OWNER",
+                          "WAITER"
+                        ]
+                      }
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -4004,6 +4103,7 @@
                   "required": [
                     "id",
                     "role",
+                    "roles",
                     "status"
                   ],
                   "additionalProperties": false
@@ -4346,6 +4446,16 @@
                           "WAITER"
                         ]
                       },
+                      "roles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "OWNER",
+                            "WAITER"
+                          ]
+                        }
+                      },
                       "createdAt": {
                         "type": "string",
                         "format": "date-time",
@@ -4364,6 +4474,7 @@
                       "id",
                       "email",
                       "role",
+                      "roles",
                       "createdAt",
                       "expiresAt",
                       "expired"
@@ -4493,6 +4604,18 @@
                     "minLength": 3,
                     "maxLength": 254
                   },
+                  "roles": {
+                    "minItems": 1,
+                    "maxItems": 2,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "OWNER",
+                        "WAITER"
+                      ]
+                    }
+                  },
                   "role": {
                     "type": "string",
                     "enum": [
@@ -4505,8 +4628,7 @@
                   }
                 },
                 "required": [
-                  "email",
-                  "role"
+                  "email"
                 ],
                 "additionalProperties": false
               }
@@ -4534,6 +4656,16 @@
                         "OWNER",
                         "WAITER"
                       ]
+                    },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "OWNER",
+                          "WAITER"
+                        ]
+                      }
                     },
                     "createdAt": {
                       "type": "string",
@@ -4576,6 +4708,7 @@
                     "id",
                     "email",
                     "role",
+                    "roles",
                     "createdAt",
                     "expiresAt",
                     "expired",
@@ -4824,6 +4957,16 @@
                         "WAITER"
                       ]
                     },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "OWNER",
+                          "WAITER"
+                        ]
+                      }
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -4865,6 +5008,7 @@
                     "id",
                     "email",
                     "role",
+                    "roles",
                     "createdAt",
                     "expiresAt",
                     "expired",

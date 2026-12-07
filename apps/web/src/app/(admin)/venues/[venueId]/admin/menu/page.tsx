@@ -136,7 +136,7 @@ export default function MenuPage() {
         </Alert>
       ) : null}
       {menu !== null &&
-      access.role === null &&
+      access.roles === null &&
       menu.categories.length === 0 &&
       menu.products.length === 0 &&
       menu.modifierGroups.length === 0 ? (
@@ -164,7 +164,7 @@ export default function MenuPage() {
             <div className="admin-section__head">
               <h3 id="menu-categories">{tm('categories')}</h3>
               <div className="row-actions">
-                {access.role === null ? (
+                {access.roles === null ? (
                   <Button
                     variant="secondary"
                     onClick={() => {
@@ -466,7 +466,7 @@ export default function MenuPage() {
             ))}
           </section>
 
-          {access.role === null ? (
+          {access.roles === null ? (
             <CatalogImportDialog
               open={importing}
               venueId={venueId}

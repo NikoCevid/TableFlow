@@ -1,9 +1,17 @@
 import { ORDER_STATUSES, ROLES, type OrderStatus, type Role } from '@tableflow/types';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { flowTransitionsForRole, flowTransitionsForRoles } from './order-flow.ts';
 import { canTransition } from './order-state.ts';
 import {
   PERMISSIONS,
   allowedTransitionsForRole,
+  allowedTransitionsForRoles,
+  canRolesTransition,
+  normalizeRoles,
+  permissionsForRoles,
+  primaryRole,
+  rolesHavePermission,
   canManageRole,
   canRoleTransition,
   hasPermission,
@@ -239,5 +247,102 @@ describe('canRoleTransition()', () => {
       }
     }
     expect(allowedTransitionsForRole('WAITER', 'READY')).toEqual(['DELIVERED']);
+  });
+});
+
+/**
+ * A-213 B16: a membership may hold several roles; it may do what ANY of them
+ * may (the union), never more. The matrix above is unchanged.
+ */
+describe('several roles per membership (A-213 B16)', () => {
+  /** REVIEWED SPECIFICATION: what OWNER + WAITER may, beside each role alone. */
+  it('OWNER + WAITER is the union of the two columns', () => {
+    const combined = Object.fromEntries(
+      PERMISSIONS.map((permission) => [
+        permission,
+        rolesHavePermission(['OWNER', 'WAITER'], permission) ? 'OWNER+WAITER' : '-',
+      ]),
+    );
+    expect(combined).toMatchInlineSnapshot(`
+      {
+        "analytics.read": "OWNER+WAITER",
+        "audit.read": "OWNER+WAITER",
+        "member.change_role": "-",
+        "member.disable": "-",
+        "member.invite": "-",
+        "member.read": "OWNER+WAITER",
+        "menu.availability": "OWNER+WAITER",
+        "menu.price": "OWNER+WAITER",
+        "menu.read": "OWNER+WAITER",
+        "menu.write": "-",
+        "order.cancel_started": "OWNER+WAITER",
+        "order.notes.redact": "OWNER+WAITER",
+        "order.read": "OWNER+WAITER",
+        "order.transition": "OWNER+WAITER",
+        "qr.manage": "-",
+        "qr.read": "OWNER+WAITER",
+        "table.ordering": "OWNER+WAITER",
+        "table.read": "OWNER+WAITER",
+        "table.write": "-",
+        "venue.ordering": "OWNER+WAITER",
+        "venue.read": "OWNER+WAITER",
+        "venue.update": "-",
+        "venue.update_legal": "-",
+      }
+    `);
+  });
+
+  const someRoles = fc.uniqueArray(fc.constantFrom(...ROLES), { minLength: 1 });
+
+  it('never more than the roles give: each permission comes from one of the roles (property)', () => {
+    fc.assert(
+      fc.property(someRoles, fc.constantFrom(...PERMISSIONS), (roles, permission) => {
+        expect(rolesHavePermission(roles, permission)).toBe(
+          roles.some((role) => hasPermission(role, permission)),
+        );
+        expect(permissionsForRoles(roles).includes(permission)).toBe(
+          rolesHavePermission(roles, permission),
+        );
+      }),
+    );
+  });
+
+  it('one role is exactly that role; the order and repeats of roles do not matter (property)', () => {
+    for (const role of ROLES) expect(permissionsForRoles([role])).toEqual(permissionsFor(role));
+    fc.assert(
+      fc.property(fc.array(fc.constantFrom(...ROLES), { minLength: 1 }), (roles) => {
+        const once = normalizeRoles(roles);
+        expect(permissionsForRoles(roles)).toEqual(permissionsForRoles(once));
+        expect(once).toEqual(ROLES.filter((role) => roles.includes(role)));
+      }),
+    );
+  });
+
+  it('order transitions are the union too, and stay within the state machine (property)', () => {
+    fc.assert(
+      fc.property(
+        someRoles,
+        fc.constantFrom(...ORDER_STATUSES),
+        fc.constantFrom(...ORDER_STATUSES),
+        (roles, from, to) => {
+          expect(canRolesTransition(roles, from, to)).toBe(
+            roles.some((role) => canRoleTransition(role, from, to)),
+          );
+          if (canRolesTransition(roles, from, to)) expect(canTransition(from, to)).toBe(true);
+          expect(new Set(allowedTransitionsForRoles(roles, from))).toEqual(
+            new Set(roles.flatMap((role) => allowedTransitionsForRole(role, from))),
+          );
+          expect(new Set(flowTransitionsForRoles(roles, from))).toEqual(
+            new Set(roles.flatMap((role) => flowTransitionsForRole(role, from))),
+          );
+        },
+      ),
+    );
+  });
+
+  it('the primary role is OWNER when held, else WAITER', () => {
+    expect(primaryRole(['WAITER', 'OWNER'])).toBe('OWNER');
+    expect(primaryRole(['OWNER'])).toBe('OWNER');
+    expect(primaryRole(['WAITER'])).toBe('WAITER');
   });
 });

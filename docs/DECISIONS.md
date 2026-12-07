@@ -4084,7 +4084,26 @@ false`, set when the order is created and never changed (trigger, like
       say so and where the link is; after an invitation the page says it
       was not mailed, that the demo never mails (only logs, `docker logs`),
       and that the link is right there to copy or scan.
-  - **Part B, a draft (not built, awaiting approval).**
+  - **Part B, approved 2026-12-07 with conditions; 16 built (15 next).** What
+    was built, where it differs from the draft below, and the conditions it
+    meets:
+    - **16 built.** Expand step only: `venue_members.roles` and
+      `venue_invitations.roles` (`member_role[]`, non-empty, each role once:
+      CHECK `*_roles_valid`; a trigger keeps them sorted and keeps the old
+      `role` equal to the primary role, OWNER if held, so a reader or writer
+      of `role` still works). Migration `20261208120000_member_roles`. The
+      contract step (dropping `role`) comes in a later migration, once
+      nothing reads it. Permissions are the union of the roles'
+      (`rolesHavePermission`; the matrix and its snapshot are unchanged, a
+      snapshot of OWNER + WAITER added). **Only the platform gives or takes a
+      role** (`PATCH .../members/:memberId` with `roles`: 403 for anyone
+      else); the last owner stays protected with mixed roles; taking a role
+      away ends that member's realtime connections at once (the same path as
+      disabling). `/auth/me`, the member list and invitations carry `roles`
+      (and the primary `role`). The header's "Ploča za konobare" shows only
+      for a membership holding WAITER. "Osoblje i prijave" shows a tick per
+      role, for the platform only; "Spremi uloge" asks first.
+  - **Part B, the draft as it was approved.**
     - **15. Checking that a guest is at the venue** (per venue, off by
       default). **EXTERNAL VALIDATION REQUIRED (GDPR):** a location is
       personal data; the lawful basis, the notice to guests and the

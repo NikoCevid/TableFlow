@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import type { Env } from '@tableflow/config';
-import { hasPermission } from '@tableflow/shared';
+import { rolesHavePermission } from '@tableflow/shared';
 import type { ErrorCode, Role } from '@tableflow/types';
 import { parse as parseCookies } from 'cookie';
 import { guestCookieName, sessionCookieName } from '../../common/http/session-cookie.ts';
@@ -33,7 +33,8 @@ export interface StaffConnection {
   readonly userId: string;
   readonly venueId: string;
   readonly memberId: string;
-  readonly role: Role;
+  /** The membership's roles when the socket opened (A-213 B16). */
+  readonly roles: readonly Role[];
 }
 
 export interface GuestConnection {
@@ -116,12 +117,12 @@ export async function checkStaff(
   const membership = await deps.db.run({ userId: session.userId }, (tx) =>
     tx.venueMember.findFirst({
       where: { venueId, userId: session.userId, status: 'ACTIVE', deletedAt: null },
-      select: { id: true, role: true, venue: { select: { status: true } } },
+      select: { id: true, roles: true, venue: { select: { status: true } } },
     }),
   );
   if (membership === null) return { ok: false, code: 'NOT_FOUND' };
   if (membership.venue.status !== 'ACTIVE') return { ok: false, code: 'FORBIDDEN' };
-  if (!hasPermission(membership.role, 'order.read')) return { ok: false, code: 'FORBIDDEN' };
+  if (!rolesHavePermission(membership.roles, 'order.read')) return { ok: false, code: 'FORBIDDEN' };
   // A re-check must find the SAME session and membership: a membership removed
   // and created again is a new one, and its socket starts over.
   if (
@@ -139,7 +140,7 @@ export async function checkStaff(
       userId: session.userId,
       venueId,
       memberId: membership.id,
-      role: membership.role,
+      roles: membership.roles,
     },
   };
 }

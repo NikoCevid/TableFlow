@@ -396,7 +396,7 @@ describe('"Pošalji novi link" for a pending invitation (A-212)', () => {
       actor_type: 'PLATFORM',
       entity_id: again.body.id,
       before: { invitation_id: first.body.id },
-      after: { role: 'OWNER' },
+      after: { roles: ['OWNER'] },
     });
     const everything = JSON.stringify(audit.rows);
     expect(everything).not.toContain(oldToken);

@@ -937,3 +937,23 @@ e2e:artifacts` packages api, worker and web exactly like the images
   venue ordering and product price routes. Database:
   `two-roles-migration.test.ts` (refuses with retired roles; the
   development conversion counts them).
+
+## A-213 part B
+
+- `apps/web/e2e/a213-b.spec.ts` (project `a212`).
+  B16: the platform ticks "Konobar" for an owner in "Osoblje i prijave" and
+  saves (stored `{OWNER,WAITER}`, primary `role` OWNER; no role ticked: no
+  save); that owner sees "Ploča za konobare" and the board opens; an owner
+  with OWNER only does not see it. Screenshots `B16-*` in
+  `docs/design/screens/a213/<A213_SHOTS or run>/` (not committed).
+- API: `members.test.ts` (B16: the union through `/auth/me`, only the
+  platform changes roles, last owner with mixed roles, invitations with
+  several roles, the database's sync and refusal of an empty set),
+  `realtime.test.ts` (taking a role away ends the socket at once),
+  `rbac.test.ts` (an OWNER + WAITER membership gets 403 exactly where
+  neither role has the permission, generated per route; the union
+  property; the route snapshot).
+- Unit: `packages/shared/src/permissions.test.ts` (the union, property
+  tests and a snapshot of OWNER + WAITER),
+  `packages/validation` (roles).
+- Database: `schema-drift.test.ts` (enum lists allowed).

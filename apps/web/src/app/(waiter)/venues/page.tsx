@@ -42,7 +42,9 @@ function Venues() {
                   <li key={membership.venueId} className="tf-card">
                     <div>
                       <strong>{membership.venueName}</strong>{' '}
-                      <Badge>{t(`venues.role.${membership.role}`)}</Badge>
+                      {membership.roles.map((role) => (
+                        <Badge key={role}>{t(`venues.role.${role}`)}</Badge>
+                      ))}
                       {membership.venueStatus === 'ACTIVE' ? null : (
                         <>
                           {' '}
