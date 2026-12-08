@@ -10,7 +10,8 @@ import { useErrorText } from '../../../../../../components/error-text.tsx';
 import { type Venue, api, call } from '../../../../../../lib/api.ts';
 import { tableStates } from '../../../../../../lib/board-tables.ts';
 import { boardStatus } from '../../../../../../lib/board.ts';
-import { ROUTES, withNext } from '../../../../../../lib/navigation.ts';
+import { ROUTES } from '../../../../../../lib/navigation.ts';
+import { signInAgain } from '../../../../../../lib/use-staff-session.ts';
 import { useNow } from '../../../../../../lib/use-now.ts';
 import { type VenueChange, useOrdersBoard } from '../../../../../../lib/use-orders-board.ts';
 import { usePublishedPlans } from '../../../../../../lib/use-published-plans.ts';
@@ -50,7 +51,7 @@ export default function LivePlanPage() {
   const onEnded = useCallback(
     (code: RealtimeEndCode) => {
       if (code === 'UNAUTHENTICATED' || code === 'SESSION_EXPIRED') {
-        router.replace(withNext(ROUTES.login, `/venues/${venueId}/admin/live`));
+        router.replace(signInAgain(`/venues/${venueId}/admin/live`));
       } else if (code === 'FORBIDDEN' || code === 'NOT_FOUND') {
         router.replace(ROUTES.venuesAccessEnded);
       }

@@ -48,6 +48,7 @@ import {
 } from '../../lib/board.ts';
 import { displayTime } from '../../lib/format.ts';
 import { ROUTES, homeFor, withNext } from '../../lib/navigation.ts';
+import { signInAgain } from '../../lib/use-staff-session.ts';
 import { useNow } from '../../lib/use-now.ts';
 import { type VenueChange, useOrdersBoard } from '../../lib/use-orders-board.ts';
 import { useProductAvailability } from '../../lib/use-product-availability.ts';
@@ -118,7 +119,7 @@ export function OrdersBoardView({
     (code: RealtimeEndCode) => {
       const here = ROUTES.orders(venueId);
       if (code === 'UNAUTHENTICATED' || code === 'SESSION_EXPIRED') {
-        router.replace(withNext(ROUTES.login, here));
+        router.replace(signInAgain(here));
       } else if (code === 'MFA_REQUIRED') {
         // The verify page sends on to enrolment when that is what is missing.
         router.replace(withNext(ROUTES.mfaVerify, here));

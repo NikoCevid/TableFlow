@@ -20,6 +20,16 @@ export type StaffSession =
 let signingOut = false;
 
 /**
+ * Where a page goes when the server says its session is gone: back to `here`
+ * after signing in, unless the user just signed out here (the socket of the
+ * board ends with the session; A-214: a waiter of one venue signs out on the
+ * board itself), when it is the plain sign-in page.
+ */
+export function signInAgain(here: string): string {
+  return signingOut ? ROUTES.login : withNext(ROUTES.login, here);
+}
+
+/**
  * The signed-in staff user, for pages that need one. Sends the browser to
  * sign in, or to finish the second factor, when that is what the server says.
  * The server checks every request anyway; this only picks the right page.
@@ -53,7 +63,7 @@ export function useStaffSession(): StaffSession {
           error instanceof ApiError &&
           (error.code === 'UNAUTHENTICATED' || error.code === 'SESSION_EXPIRED')
         ) {
-          router.replace(signingOut ? ROUTES.login : withNext(ROUTES.login, pathname));
+          router.replace(signInAgain(pathname));
           return;
         }
         setState({ status: 'error', error, retry });
