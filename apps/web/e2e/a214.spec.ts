@@ -86,7 +86,7 @@ async function openSheet(page: Page, token: string) {
   await page.waitForURL(/\/menu/);
   const products = page.locator('[data-testid="product"]');
   await expect(products.first()).toBeVisible();
-  await products.first().locator('.product-card__add').tap();
+  await products.first().locator('.product-card__name').tap();
   const add = page.locator('.product-sheet__add');
   await expect(add).toBeVisible();
   // The sheet's opening animation has ended.
@@ -149,7 +149,7 @@ async function phoneSheet(context: BrowserContext, label: string): Promise<void>
   const basket = page.locator('.guest-basket-bar__link');
   await expect(basket).toHaveAttribute('aria-label', /· 1 ·/);
   const toast = page.locator('.guest-toast .tf-toast');
-  await expect(toast).toContainText('Dodano u košaricu');
+  await expect(toast).toContainText('Dodano: ');
   const toastBox = await toast.boundingBox();
   const barBox = await page.locator('.guest-basket-bar').boundingBox();
   if (toastBox === null || barBox === null) throw new Error('no toast or basket bar');
@@ -451,7 +451,7 @@ test('5. a guest sees the new price on the menu and in the basket without reload
     const name = (await card.locator('h3').textContent()) ?? '';
     const price = card.locator('.product-card__price .price');
     const before = (await price.textContent()) ?? '';
-    await card.locator('.product-card__add').click();
+    await card.locator('.product-card__name').click();
     await page.locator('.product-sheet__add').click();
     await expect(page.locator('.product-sheet__add')).toBeHidden();
 

@@ -129,7 +129,7 @@ test('2. one tap on "Dodaj" adds the drink, even when the finger moves a little'
       await page.evaluate(() => {
         window.scrollTo(0, 200);
       });
-      await products.nth(round).locator('.product-card__add').tap();
+      await products.nth(round).locator('.product-card__name').tap();
       const add = page.locator('.product-sheet__add');
       await expect(add).toBeVisible();
       const box = await add.boundingBox();

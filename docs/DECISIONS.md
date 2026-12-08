@@ -4242,6 +4242,44 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
   - **8. Stricter sessions for platform administrators only**: a
     browser-session cookie, 30 minutes idle, 8 hours absolute
     (docs/SECURITY.md, "Platform administrators").
+- **A-215 Adding straight from the guest menu** (2026-12-08, asked for by
+  the product owner). Built.
+  - **A drink without options** (no modifier groups): "+" adds one at once,
+    no sheet; it then shows "− N +", N being every piece of the product in
+    the basket over all its lines. "+" adds to the line without a note; "−"
+    takes from that line (or the newest one) and on the last piece takes
+    the line away. The stepper's "+" sits where the round "+" was, so a
+    quick second tap lands on it and adds a second piece.
+  - **A drink with options**: "+" opens its groups right under it on the
+    list (no dialog, no navigation) and turns into "×" (close without
+    adding); one drink is open at a time. Nothing is chosen in advance: an
+    optional one-answer group therefore starts at "Bez" and "Dodaj" adds
+    the plain drink at once; a required group starts empty, and "Dodaj"
+    (always shown) answers a press without a choice with "Odaberite jednu
+    opciju" at the group (`aria-describedby`, `role="alert"`) and moves the
+    focus there. Several groups and groups of several answers follow the
+    server's min/max (`isSelectionValid`); the amount on "Dodaj" is priced
+    by the shared rules against the live menu. A choice is a tick and a
+    border, not only a colour. After "Dodaj": "Dodano: Macchiato (zobeno
+    mlijeko)". The same drink with another choice is another basket line;
+    the list then shows "U košarici: N" beside the price (over every
+    choice), not a stepper (which line would "−" take from?).
+  - **The name and the picture** open the product sheet as before, now
+    with a note on the line (quantity, choices, note).
+  - **No jumping:** the opened drink stays where it was under the finger
+    (the list's top is measured before and after, and the page scrolled by
+    the difference, instantly: a drink above that closes would otherwise
+    pull it up); when "Dodaj" lies below the basket bar, the page scrolls
+    it above the bar, smoothly, or at once with reduced motion.
+  - **Touch:** every list button acts on the touch's end and cancels the
+    click that follows (the A-213 `useTouchTap`, so the "+" that replaces
+    the pressed one is not pressed by its echo), with
+    `touch-action: manipulation` (no double-tap zoom, a scroll may still
+    start on it). The A-214 sheet (`svh`, safe area) is unchanged.
+  - **Live:** sold out while open closes the options with "Kakao: upravo
+    rasprodano. Opcije su zatvorene."; a new price changes the amount on
+    the open "Dodaj"; an option sold out since it was ticked is no longer
+    chosen (`currentChoices`).
 
 ### Configuration
 

@@ -138,7 +138,7 @@ test('a new venue, from the wizard to its first accepted order', async ({ page, 
     const guest = await phone.newPage();
     await guest.goto(`/t/${await rotateCode(venueId, table?.id ?? '')}`);
     await expect(guest).toHaveURL(/\/menu$/);
-    await guest.getByRole('button', { name: 'Dodaj Macchiato', exact: true }).click();
+    await guest.getByRole('button', { name: 'Macchiato', exact: true }).click();
     await guest
       .getByRole('dialog', { name: 'Macchiato' })
       .getByRole('button', { name: /^Dodaj ·/ })

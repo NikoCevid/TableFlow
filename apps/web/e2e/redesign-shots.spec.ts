@@ -113,7 +113,7 @@ test('guest', async ({ browser }) => {
   await page.goto(`/t/${token}`);
   await expect(page).toHaveURL(/\/menu$/);
   // Something in the basket first, so the basket bar shows as in Figma.
-  await page.getByRole('button', { name: 'Dodaj Espresso', exact: true }).click();
+  await page.getByRole('button', { name: 'Espresso', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Espresso' })
     .getByRole('button', { name: /^Dodaj ·/ })
@@ -128,7 +128,7 @@ test('guest', async ({ browser }) => {
   await both('07-guest-search');
   await page.getByRole('searchbox', { name: 'Pretraži meni' }).fill('');
 
-  await page.getByRole('button', { name: 'Dodaj Macchiato', exact: true }).click();
+  await page.getByRole('button', { name: 'Macchiato', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Macchiato' });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel(/^Zobeno mlijeko/).check();

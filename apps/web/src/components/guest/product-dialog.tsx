@@ -1,28 +1,22 @@
 'use client';
 
-import { isSelectionValid } from '@tableflow/shared';
-import { Badge, Button, Dialog, ProductImage } from '@tableflow/ui';
+import { Button, Dialog, ProductImage, TextAreaField } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
-import { useId, useState } from 'react';
-import {
-  API_ORIGIN,
-  type GuestMenu,
-  type GuestModifierGroup,
-  type GuestProduct,
-} from '../../lib/api.ts';
+import { useState } from 'react';
+import { API_ORIGIN, type GuestMenu, type GuestProduct } from '../../lib/api.ts';
 import { displayMoney } from '../../lib/format.ts';
-import { EMPTY_CART } from '../../lib/guest/cart.ts';
-import { priceCart } from '../../lib/guest/pricing.ts';
+import { NOTE_MAX } from '../../lib/guest/cart.ts';
+import { type Choices, choiceTotal, chosenIds, currentChoices } from '../../lib/guest/choices.ts';
 import { localized } from '../../lib/guest/text.ts';
 import { useMenuLocale } from '../../lib/guest/use-locale.ts';
 import { useTouchTap } from '../../lib/use-touch-tap.ts';
+import { ChoiceGroup } from './choice-group.tsx';
 import { QuantityStepper } from './quantity-stepper.tsx';
 
-type Choices = Readonly<Record<string, readonly string[]>>;
-
 /**
- * Choosing quantity and modifiers of one product (Figma 08: a sheet over the
- * whole phone). The rules (min/max per group, what can be chosen) and the
+ * Choosing quantity, modifiers and a note of one product (Figma 08: a sheet
+ * over the whole phone), opened from the product's name or picture; "+" on
+ * the list adds without it (A-215). The rules (min/max per group, what can be chosen) and the
  * price come from the shared rules the server uses; the server checks
  * everything again when the order is sent.
  */
@@ -34,37 +28,37 @@ export function ProductDialog({
 }: {
   readonly menu: GuestMenu;
   readonly product: GuestProduct | null;
-  readonly onAdd: (product: GuestProduct, modifierIds: readonly string[], quantity: number) => void;
+  readonly onAdd: (
+    product: GuestProduct,
+    modifierIds: readonly string[],
+    quantity: number,
+    note: string,
+  ) => void;
   readonly onClose: () => void;
 }) {
   const t = useTranslations('guest.product');
   const locale = useMenuLocale();
   const [quantity, setQuantity] = useState(1);
-  const [choices, setChoices] = useState<Choices>({});
+  const [picked, setChoices] = useState<Choices>({});
+  const [note, setNote] = useState('');
 
   const close = () => {
     setQuantity(1);
     setChoices({});
+    setNote('');
     onClose();
   };
 
   const groups = product?.modifierGroups ?? [];
-  const chosen = (group: GuestModifierGroup) => choices[group.id] ?? [];
-  const valid = groups.every((group) => isSelectionValid(group, chosen(group)));
-  const modifierIds = groups.flatMap(chosen);
-  const priced =
-    product === null || !valid
-      ? null
-      : priceCart(menu, {
-          ...EMPTY_CART,
-          lines: [{ key: 'x', productId: product.id, modifierIds, quantity, note: '' }],
-        });
-  const total = priced?.ok === true ? priced.totalGross : null;
+  // What went sold out since it was ticked is no longer chosen (A-214, A-215).
+  const choices = product === null ? picked : currentChoices(product, picked);
+  const modifierIds = product === null ? [] : chosenIds(product, choices);
+  const total = product === null ? null : choiceTotal(menu, product, choices, quantity);
   const name = product === null ? '' : localized(product.name, locale);
   // One tap adds, even when the finger moves a little (A-213, 2).
   const addTap = useTouchTap(() => {
     if (product === null || total === null) return;
-    onAdd(product, modifierIds, quantity);
+    onAdd(product, modifierIds, quantity, note);
     close();
   }, total === null);
 
@@ -111,110 +105,25 @@ export function ProductDialog({
               key={group.id}
               group={group}
               currency={menu.currency}
-              selected={chosen(group)}
+              selected={choices[group.id] ?? []}
               onChange={(ids) => {
                 setChoices((current) => ({ ...current, [group.id]: ids }));
               }}
             />
           ))}
+          <TextAreaField
+            label={t('note', { name })}
+            hint={t('noteHint', { count: note.length, max: NOTE_MAX })}
+            value={note}
+            maxLength={NOTE_MAX}
+            rows={2}
+            data-testid="sheet-note"
+            onChange={(event) => {
+              setNote(event.currentTarget.value);
+            }}
+          />
         </div>
       )}
     </Dialog>
-  );
-}
-
-function ChoiceGroup({
-  group,
-  currency,
-  selected,
-  onChange,
-}: {
-  readonly group: GuestModifierGroup;
-  readonly currency: string;
-  readonly selected: readonly string[];
-  readonly onChange: (ids: readonly string[]) => void;
-}) {
-  const t = useTranslations('guest.product');
-  const tm = useTranslations('guest.menu');
-  const locale = useMenuLocale();
-  const name = useId();
-  const single = group.maxSelect === 1;
-  const rule =
-    group.minSelect === 1 && group.maxSelect === 1
-      ? t('ruleOne')
-      : group.minSelect === 0
-        ? group.maxSelect === 1
-          ? t('ruleOptional')
-          : t('ruleOptionalMax', { max: group.maxSelect })
-        : group.minSelect === group.maxSelect
-          ? t('ruleExactly', { count: group.minSelect })
-          : t('ruleRange', { min: group.minSelect, max: group.maxSelect });
-  const full = selected.length >= group.maxSelect;
-
-  const price = (delta: number) =>
-    delta === 0 ? null : <span className="choice__price">+{displayMoney(delta, currency)}</span>;
-
-  return (
-    <fieldset className="choice-group">
-      <legend className="choice-group__legend">
-        <span className="choice-group__name">{localized(group.name, locale)}</span>{' '}
-        <span className="choice-group__rule">({rule})</span>
-      </legend>
-      <div className="choice-group__options">
-        {single && group.minSelect === 0 ? (
-          <label className="choice">
-            <input
-              type="radio"
-              name={name}
-              checked={selected.length === 0}
-              onChange={() => {
-                onChange([]);
-              }}
-            />
-            <span className="choice__name">{t('none')}</span>
-          </label>
-        ) : null}
-        {group.modifiers.map((modifier) => {
-          const checked = selected.includes(modifier.id);
-          const label = (
-            <>
-              <span className="choice__name">{localized(modifier.name, locale)}</span>
-              {modifier.available ? null : <Badge tone="warning">{tm('soldOut')}</Badge>}
-              {price(modifier.priceDeltaGross)}
-            </>
-          );
-          return single ? (
-            <label key={modifier.id} className="choice">
-              <input
-                type="radio"
-                name={name}
-                checked={checked}
-                disabled={!modifier.available}
-                onChange={() => {
-                  onChange([modifier.id]);
-                }}
-              />
-              {label}
-            </label>
-          ) : (
-            <label key={modifier.id} className="choice">
-              <input
-                type="checkbox"
-                checked={checked}
-                disabled={!modifier.available || (!checked && full)}
-                onChange={(event) => {
-                  onChange(
-                    event.currentTarget.checked
-                      ? [...selected, modifier.id]
-                      : selected.filter((id) => id !== modifier.id),
-                  );
-                }}
-              />
-              {label}
-            </label>
-          );
-        })}
-      </div>
-    </fieldset>
   );
 }

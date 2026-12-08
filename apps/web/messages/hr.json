@@ -323,7 +323,18 @@
       "results": "{count, plural, one {# rezultat} few {# rezultata} other {# rezultata}} za „{query}”",
       "noResults": "Nismo pronašli ništa za „{query}”.",
       "noResultsHint": "Pokušajte s drugom riječju ili pregledajte kategorije.",
-      "add": "Dodaj {name}"
+      "add": "Dodaj {name}",
+      "closeOptions": "Zatvori opcije",
+      "options": "Opcije: {name}",
+      "inCart": "U košarici: {count}",
+      "quantityOf": "{name} u košarici",
+      "more": "{name}: jedan više",
+      "less": "{name}: jedan manje",
+      "requiredOne": "Odaberite jednu opciju",
+      "requiredMin": "Odaberite barem {min}",
+      "requiredMax": "Odaberite najviše {max}",
+      "soldOutWhileOpen": "{name}: upravo rasprodano. Opcije su zatvorene.",
+      "openDetails": "Pojedinosti i napomena: {name}"
     },
     "product": {
       "quantity": "Količina",
@@ -334,13 +345,15 @@
       "ruleUpTo": "{max, plural, one {Po želji, najviše #} few {Po želji, najviše #} other {Po želji, najviše #}}",
       "none": "Bez",
       "add": "Dodaj · {total}",
-      "added": "Dodano u košaricu: {name}",
+      "added": "Dodano: {name}",
       "cancel": "Odustani",
       "incomplete": "Odaberite sve što je obavezno.",
       "ruleOne": "Odaberite jedno",
       "ruleOptional": "Neobavezno",
       "ruleOptionalMax": "Neobavezno · najviše {max}",
-      "close": "Zatvori"
+      "close": "Zatvori",
+      "note": "Napomena za {name} (nije obavezno)",
+      "noteHint": "Za alergije se slobodno obratite i konobaru. {count} / {max}"
     },
     "location": {
       "title": "Jeste li u kafiću?",

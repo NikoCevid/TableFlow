@@ -36,7 +36,7 @@ async function scan(page: Page, index: number) {
 }
 
 async function addToCart(page: Page, product: string, choice?: string, quantity = 1) {
-  await page.getByRole('button', { name: `Dodaj ${product}`, exact: true }).click();
+  await page.getByRole('button', { name: product, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: product });
   await expect(dialog).toBeVisible();
   if (choice !== undefined) await dialog.getByLabel(new RegExp(`^${choice}`)).check();

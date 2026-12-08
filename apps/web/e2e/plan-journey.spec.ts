@@ -123,7 +123,7 @@ test('the evening: published, a guest orders on the phone, the waiter accepts on
   try {
     await guest.goto(`/t/${await rotateCode(venueId, table.id)}`);
     await expect(guest).toHaveURL(/\/menu$/);
-    await guest.getByRole('button', { name: 'Dodaj Macchiato', exact: true }).click();
+    await guest.getByRole('button', { name: 'Macchiato', exact: true }).click();
     await guest
       .getByRole('dialog', { name: 'Macchiato' })
       .getByRole('button', { name: /^Dodaj ·/ })

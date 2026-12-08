@@ -226,7 +226,7 @@ test('7. product pictures: upright, wide and none, in the admin, the guest menu,
   await settle(guest);
   await guest.screenshot({ path: shot('7b-guest-menu') });
   for (const [index, product] of PICTURES.slice(0, 2).entries()) {
-    await guest.getByRole('button', { name: `Dodaj ${product.name}`, exact: true }).click();
+    await guest.getByRole('button', { name: product.name, exact: true }).click();
     const sheet = guest.getByRole('dialog', { name: product.name });
     await expect(sheet).toBeVisible();
     await settle(guest);

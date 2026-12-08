@@ -160,7 +160,7 @@ async function guestAt(
   await page.goto(`/t/${token}`);
   await page.waitForURL(/\/menu/);
   // One drink in the basket, then the basket.
-  await page.locator('[data-testid="product"]').first().locator('.product-card__add').click();
+  await page.locator('[data-testid="product"]').first().locator('.product-card__name').click();
   await page.locator('.product-sheet__add').click();
   await expect(page.locator('.product-sheet__add')).toBeHidden();
   await page.goto('/cart');

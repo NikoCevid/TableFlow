@@ -1028,3 +1028,42 @@ e2e:artifacts` packages api, worker and web exactly like the images
 - Unit: web `lib/navigation.test.ts` (one venue → its page by role),
   `lib/board-finish.test.ts` (pending finishes shown done, the held time
   clamped), shared `realtime.test.ts` (`menu.changed` to the guests' room).
+
+## A-215
+
+- `apps/web/e2e/a215.spec.ts` (project `a212`; alone:
+  `--project=a212 --no-deps a215`). A venue of its own (Coca-Cola;
+  Macchiato and Kakao with optional milk; Čaj with a required kind and up
+  to two extras; eight juices and Ledeni kakao last). Every scenario runs
+  on an **iPhone 15 in WebKit** and a **Pixel 7 in Chromium**, by touch.
+  Screenshots in `docs/design/screens/a215/<A215_SHOTS or run>/` (not
+  committed).
+  1. Coca-Cola: one tap adds (no dialog), "− 1 +" with "+" in the round
+     "+"'s place, "−" on 1 takes it away and the focus returns to "+"; two
+     quick taps on one spot add two, the visual viewport's scale stays 1.
+  2. Macchiato: options under it, `aria-expanded`, "Bez" chosen and
+     focused, "Dodaj · 2,00 €" adds the plain drink; then oat milk: tick
+     and border, "Dodaj · 2,50 €", "Dodano: Macchiato (zobeno mlijeko)",
+     "U košarici: 2", two basket lines.
+  3. Čaj: nothing chosen in the required group; "Dodaj" says "Odaberite
+     jednu opciju" at the group (tied by `aria-describedby`), focuses it,
+     adds nothing; with an answer and two extras the third is off, the
+     amount is the shared price.
+  4. "×" closes without adding; "+" on a second drink closes the first, and
+     the second stays where it was (±2 px).
+  5. At the bottom of the list: a drink added in one tap; the last drink's
+     "Dodaj" lies above the basket bar and adds in one tap.
+  6. A new price while open changes "Dodaj" (the choice stays); sold out
+     while open closes the options with the message, "+" off.
+  7. The name opens the sheet; quantity and a note reach the basket.
+     axe on the list, the open options and the required message; every
+     control there ≥ 44 × 44 px.
+- **What the emulation cannot show:** as for A-214 (Safari's toolbar tap
+  zone, the toolbar coming and going, safe-area insets, Playwright's WebKit
+  is not iOS Safari); in addition, whether a real finger's double tap is
+  recognised as a zoom gesture before the page sees it (the test checks
+  the zoom stays 1 and both taps add).
+- Unit: web `lib/guest/choices.test.ts` (the default choice, toggling
+  within min/max, a property check that toggling never leaves a selection
+  the server refuses, the amount and a live price, sold-out options
+  dropped, the confirmation's wording, the count and the line "−" takes).
