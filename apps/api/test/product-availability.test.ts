@@ -382,13 +382,22 @@ describe('the guest', () => {
     expect((await eventsOf(s.venue.secondProductId)).map((event) => event.type)).toEqual([
       'product.availability_changed',
     ]);
-    // A price change is not announced this way.
+    // A price change is announced as a change of the menu (A-214, 5), with nothing but the version.
     const price = await setup
       .patch(s.url)
       .set(browser)
       .set('If-Match', changed.headers.etag ?? '"0"')
       .send({ priceGross: 400 });
     expect(price.status).toBe(200);
-    expect(await eventsOf(s.venue.secondProductId)).toHaveLength(1);
+    const events = await eventsOf(s.venue.secondProductId);
+    expect(events.map((event) => event.type)).toEqual([
+      'product.availability_changed',
+      'menu.changed',
+    ]);
+    expect(events[1]).toEqual({
+      type: 'menu.changed',
+      aggregate_type: 'product',
+      payload: { version: (await row(s.venue.secondProductId))?.version },
+    });
   });
 });

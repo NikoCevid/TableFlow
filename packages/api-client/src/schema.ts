@@ -1301,7 +1301,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** "Dovršeno": every accepted order of the table becomes DELIVERED and the table's guest sessions end (a session still following a waiting order is kept). Requires Idempotency-Key (A-212 C). */
+    /** "Dovršeno": the accepted orders of the table (only those in `orderIds`, if given: what the waiter saw) become DELIVERED and the table's guest sessions end (a session still following an order that stays open, or that began within `heldMs`, is kept). Requires Idempotency-Key (A-212 C, A-214 3). */
     post: operations['TableFinishController_finish'];
     delete?: never;
     options?: never;
@@ -13982,7 +13982,14 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': {
+          orderIds?: string[];
+          heldMs?: number;
+        };
+      };
+    };
     responses: {
       /** @description Success */
       200: {
@@ -14096,6 +14103,7 @@ export interface operations {
               }[];
             }[];
             stillWaiting: number;
+            stillAccepted: number;
             sessionsEnded: number;
           };
         };
@@ -14303,7 +14311,8 @@ export interface operations {
                 | 'product.availability_changed'
                 | 'table.changed'
                 | 'table.finished'
-                | 'venue.ordering_changed';
+                | 'venue.ordering_changed'
+                | 'menu.changed';
               id: string;
               version: number;
               seq: number;

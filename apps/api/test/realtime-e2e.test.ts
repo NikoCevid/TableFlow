@@ -136,6 +136,70 @@ describe('order -> outbox -> worker -> Redis -> API -> socket', () => {
     expect(guestSocket.events[1]).toEqual({ type: 'order.confirmed', id, version: 1 });
   });
 
+  it('a new price reaches every guest of the venue as menu.changed, and nothing else (A-214, 5)', async (context) => {
+    if (t === undefined) return context.skip();
+    const app = t;
+    const venue = await createVenue(app, 'E2EPrice');
+    const other = await createVenue(app, 'E2EPriceOther');
+    const owner = await staffLogin(app, venue.owner.email);
+    const setup = await setupAgent(app);
+    const tableA = await createTable(setup, venue.venueId);
+    const tableB = await createTable(setup, venue.venueId);
+    const tableOther = await createTable(setup, other.venueId);
+    // Two guests at two tables of the venue, one of them with an order of its own.
+    const ordering = await guestLogin(app, tableA.token);
+    const browsing = await guestLogin(app, tableB.token);
+    const elsewhere = await guestLogin(app, tableOther.token);
+    const orderingSocket = recorder(
+      await connected(app, REALTIME.guestNamespace, { cookie: ordering.cookie }),
+    );
+    const browsingSocket = recorder(
+      await connected(app, REALTIME.guestNamespace, { cookie: browsing.cookie }),
+    );
+    const elsewhereSocket = recorder(
+      await connected(app, REALTIME.guestNamespace, { cookie: elsewhere.cookie }),
+    );
+    const placed = await placeOrder(ordering.agent, {
+      items: [{ productId: venue.secondProductId, quantity: 1 }],
+      expectedTotal: 320,
+    });
+    expect(placed.status).toBe(201);
+    await eventually(() => orderingSocket.events.length === 1, 5000, 'own order heard');
+
+    const url = `${API}/venues/${venue.venueId}/products/${venue.secondProductId}`;
+    const etag = (await owner.agent.get(url)).headers.etag ?? '"0"';
+    const changed = await owner.agent
+      .put(`${url}/price`)
+      .set(browser)
+      .set('If-Match', etag)
+      .send({ priceGross: 450 });
+    expect(changed.status).toBe(200);
+    const version = changed.body.version as number;
+    const expected = { type: 'menu.changed', id: venue.secondProductId, version };
+    await eventually(
+      () =>
+        browsingSocket.events.some(
+          (event) => (event as { type: string }).type === 'menu.changed',
+        ) &&
+        orderingSocket.events.some((event) => (event as { type: string }).type === 'menu.changed'),
+      5000,
+      'every guest of the venue hears the menu change',
+    );
+    // Minimal: the type, the product and its version; no price, no name.
+    expect(browsingSocket.events).toEqual([expected]);
+    expect(orderingSocket.events[1]).toEqual(expected);
+    // The guest at the other table never hears of the first guest's order.
+    expect(JSON.stringify(browsingSocket.events)).not.toContain(placed.body.id as string);
+    // Another venue's guest hears nothing.
+    expect(elsewhereSocket.events).toEqual([]);
+    // The menu read again shows the new price.
+    const menu = await browsing.agent.get(`${API}/guest/menu`);
+    const product = (menu.body.categories as { products: { id: string; priceGross: number }[] }[])
+      .flatMap((category) => category.products)
+      .find((candidate) => candidate.id === venue.secondProductId);
+    expect(product?.priceGross).toBe(450);
+  });
+
   it("a cancellation reaches the guest's socket without the staff's own text (A-201)", async (context) => {
     if (t === undefined) return context.skip();
     const app = t;

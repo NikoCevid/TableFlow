@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import {
   type APIRequestContext,
   type BrowserContext,
+  type Locator,
   type Page,
   type WebSocketRoute,
   expect,
@@ -31,6 +32,25 @@ export async function expectAccessible(page: Page): Promise<void> {
   ).toEqual([]);
 }
 
+/**
+ * Where a signed-in member lands (A-214, 2): the list of venues for a member
+ * of several, straight to the one venue's administration (an owner) or board
+ * (a waiter) for a member of one.
+ */
+export const SIGNED_IN = /\/venues(\/[0-9a-f-]{36}\/(admin|orders))?$/;
+
+/** Signed in, then on this page of the venue (the demo venue unless another is named). */
+export async function openVenuePage(
+  page: Page,
+  path: 'orders' | 'admin',
+  venue?: string,
+): Promise<void> {
+  await expect(page).toHaveURL(SIGNED_IN);
+  const target = `/venues/${venue ?? (await demoVenueId())}/${path}`;
+  if (!page.url().endsWith(target)) await page.goto(target);
+  await expect(page).toHaveURL(new RegExp(`${target}$`));
+}
+
 export async function signIn(page: Page, email: string): Promise<void> {
   await page.goto('/login');
   await page.getByLabel('E-mail').fill(email);
@@ -49,8 +69,7 @@ export async function openBoardAsWaiter(
   view: 'list' | 'plan' = 'list',
 ): Promise<void> {
   await signIn(page, seed.waiter);
-  await expect(page.getByRole('heading', { name: 'Odaberite lokal' })).toBeVisible();
-  await page.getByRole('link', { name: 'Otvori narudžbe' }).click();
+  await openVenuePage(page, 'orders');
   await expect(page.getByRole('heading', { name: 'Narudžbe', level: 1 })).toBeVisible();
   if (live) await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'connected');
   // The list's columns, or the switch a venue with a plan has: the board has loaded.
@@ -153,6 +172,22 @@ export const ticketOf = (page: Page, number: number) =>
 /** A table's accepted orders, with "Dovršeno" (A-212 C). */
 export const acceptedOf = (page: Page, number: number) =>
   page.getByTestId('table-accepted').filter({ has: card(page, number) });
+
+/**
+ * "Dovršeno" (A-214, 3): no question. The bar "Stol N dovršen · Poništi"
+ * shows for 5 s, then the request goes to the server; this waits until the bar
+ * is gone and the server has confirmed it (its toast).
+ */
+export async function pressFinished(page: Page, scope: Locator): Promise<void> {
+  await scope.getByRole('button', { name: 'Dovršeno' }).click();
+  const bar = page.locator('.finish-undo');
+  await expect(bar).toBeVisible();
+  await expect(bar).toBeHidden({ timeout: 15_000 });
+  await expect(page.locator('.tf-toast-region[role="status"]')).toContainText(
+    /Stol \S+ je dovršen/,
+    { timeout: 15_000 },
+  );
+}
 
 /** "Prihvati" on the ticket that holds order #n. */
 export const accept = (page: Page, number: number) =>

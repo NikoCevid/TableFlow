@@ -61,7 +61,10 @@ test('the catalogue: Hidra entered once, added to two venues, priced differently
 
   // The catalogue, from the console.
   await page.goto('/platform');
-  await page.getByRole('link', { name: 'Katalog proizvoda' }).click();
+  await page
+    .getByRole('navigation', { name: 'Platforma' })
+    .getByRole('link', { name: 'Katalog' })
+    .click();
   await expect(page.getByRole('heading', { name: 'Katalog proizvoda', level: 1 })).toBeVisible();
 
   await page.getByRole('button', { name: 'Nova kategorija' }).click();

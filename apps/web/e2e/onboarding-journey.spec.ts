@@ -76,8 +76,9 @@ test('a new venue, from the wizard to its first accepted order', async ({ page, 
   // 2. The owner accepts on their own device: a password, and in (no second factor, A-192).
   const owner = await acceptInvitation(browser, ownerLink, 'Vlasnica Uvod', 'vlasnicina-lozinka-1');
   try {
-    await expect(owner.page.getByRole('heading', { name: 'Odaberite lokal' })).toBeVisible();
-    await expect(owner.page.getByText(venueName)).toBeVisible();
+    // A-214, 2: an owner of one venue goes straight to its administration.
+    await expect(owner.page).toHaveURL(new RegExp(`/venues/${venueId}/admin$`));
+    await expect(owner.page.getByRole('heading', { level: 1 })).toContainText(venueName);
   } finally {
     await owner.close();
   }
@@ -125,8 +126,8 @@ test('a new venue, from the wizard to its first accepted order', async ({ page, 
   const board = waiter.page;
   const phone = await browser.newContext({ ...devices['Pixel 7'], baseURL: WEB_ORIGIN });
   try {
-    await expect(board.getByRole('heading', { name: 'Odaberite lokal' })).toBeVisible();
-    await board.getByRole('link', { name: 'Otvori narudžbe' }).click();
+    // A-214, 2: a waiter of one venue goes straight to its board.
+    await expect(board).toHaveURL(new RegExp(`/venues/${venueId}/orders$`));
     await expect(board.getByTestId('connection')).toHaveAttribute('data-state', 'connected');
     const onPlan = board
       .getByTestId('plan-canvas')

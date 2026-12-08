@@ -36,6 +36,20 @@ export const PLATFORM_LINK_TTL_DAYS = INVITATION_TTL_DAYS;
 /** A session's last_seen_at / sliding expiry is written at most this often. */
 export const SESSION_TOUCH_INTERVAL_SECONDS = 300;
 
+/**
+ * A platform administrator's session is stricter (A-214, 8): it can set up
+ * any venue. It ends after this many minutes without a request (or the
+ * deployment's SESSION_IDLE_MINUTES, if shorter), ...
+ */
+export const PLATFORM_SESSION_IDLE_MINUTES = 30;
+/** ... after this many hours whatever happens (or SESSION_ABSOLUTE_HOURS, if shorter), ... */
+export const PLATFORM_SESSION_ABSOLUTE_HOURS = 8;
+/** ... its activity is written this often, so the idle limit is kept to the minute, ... */
+export const PLATFORM_SESSION_TOUCH_INTERVAL_SECONDS = 60;
+// ... and its cookie has no expiry: the browser forgets it when it closes.
+// Waiters and owners keep the deployment's limits and a cookie that lasts
+// (a tablet at the bar must not ask to sign in all the time).
+
 export const TOTP = {
   issuer: 'TableFlow',
   algorithm: 'SHA1',

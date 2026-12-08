@@ -213,6 +213,7 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
       />
       <BasketBar menu={menu} />
       <Toast
+        className="guest-toast"
         message={
           added === null
             ? null

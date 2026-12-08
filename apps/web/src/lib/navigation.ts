@@ -1,3 +1,4 @@
+import { canAdminister } from './admin/permissions.ts';
 import type { Me } from './api.ts';
 
 /** Where a signed-in (or half signed-in) staff user belongs right now. */
@@ -32,18 +33,46 @@ export const ROUTES = {
   platformVenue: (venueId: string) => `/platform/venues/${encodeURIComponent(venueId)}`,
   forgotPassword: '/forgot-password',
   orders: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/orders`,
+  /** A venue's administration (its overview). */
+  venueAdmin: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/admin`,
   floorPlan: (venueId: string) => `/venues/${encodeURIComponent(venueId)}/floor-plan`,
   floorPlanEditor: (venueId: string) =>
     `/platform/venues/${encodeURIComponent(venueId)}/floor-plans`,
 } as const;
 
+/** What deciding a user's home reads of a membership. */
+export type HomeMembership = Pick<
+  Me['memberships'][number],
+  'venueId' | 'venueStatus' | 'roles' | 'permissions'
+>;
+
 /**
- * Where a signed-in user starts (A-212): a platform administrator is never a
- * member of a venue (A-195), so "Lokali" means the platform's list of every
- * venue; everyone else, the venues they are a member of.
+ * Where a signed-in user starts (A-212, A-214 2):
+ *  - a platform administrator is never a member of a venue (A-195): the
+ *    platform's list of every venue;
+ *  - a member of exactly one venue (and it is open) has nothing to choose:
+ *    straight to it. An owner goes to the administration (an owner who is
+ *    also a waiter too: the administration has the way to the board); a
+ *    waiter goes to the board;
+ *  - everyone else (several venues, none, or the one venue closed) chooses
+ *    on "Odaberite lokal".
  */
-export function homeFor(me: { readonly user: Pick<Me['user'], 'isPlatformAdmin'> }): string {
-  return me.user.isPlatformAdmin ? ROUTES.platform : ROUTES.venues;
+export function homeFor(me: {
+  readonly user: Pick<Me['user'], 'isPlatformAdmin'>;
+  readonly memberships: readonly HomeMembership[];
+}): string {
+  if (me.user.isPlatformAdmin) return ROUTES.platform;
+  return singleVenueHome(me.memberships) ?? ROUTES.venues;
+}
+
+/** The one venue's page for a member of exactly one open venue; null otherwise. */
+export function singleVenueHome(memberships: readonly HomeMembership[]): string | null {
+  if (memberships.length !== 1) return null;
+  const only = memberships[0];
+  if (only?.venueStatus !== 'ACTIVE') return null;
+  if (canAdminister(only)) return ROUTES.venueAdmin(only.venueId);
+  if (only.roles.includes('WAITER')) return ROUTES.orders(only.venueId);
+  return null;
 }
 
 /**

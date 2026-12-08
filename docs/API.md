@@ -726,7 +726,10 @@ guests checked to be in it. `location.outcome`: this session's check so far
   guest pays is settled with the waiter, and none of this is a receipt.
 - `ETag` plus `Cache-Control: private, no-cache`: always ask again with
   `If-None-Match` and expect 304 while nothing changed.
-- `product.availability_changed` on the guest socket says to read it again.
+- `product.availability_changed` or `menu.changed` (A-214: a price, a name,
+  a description, a product added or removed, a modifier changed; payload
+  `{ type, id, version }` and nothing else) on the guest socket says to read
+  it again.
 - Images: `GET <imagePath>` with the guest cookie (an `<img>` on the web app
   does this by itself when the API and the web app are on the same site).
 
@@ -800,14 +803,14 @@ guests checked to be in it. `location.outcome`: this session's check so far
 
 ## Orders (`/venues/:venueId/orders`)
 
-| Method and path                         | Permission           | Body / headers                                          | Success                                                                    |
-| --------------------------------------- | -------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `GET .../orders`                        | `order.read`         | query below                                             | 200 `{ items, nextCursor }`, newest first                                  |
-| `GET .../orders/:orderId`               | `order.read`         |                                                         | 200 the order with `history`; `ETag: "<version>"`                          |
-| `POST .../orders/:orderId/transitions`  | `order.transition`   | `If-Match: "<version>"`; `{ to, reasonCode?, reason? }` | 200 `{ changed, order }`; `ETag` of the new version                        |
-| `POST .../orders/:orderId/acknowledge`  | `order.transition`   | `If-Match: "<version>"`                                 | 200 `{ changed, order }`                                                   |
-| `POST .../orders/:orderId/notes/redact` | `order.notes.redact` | none                                                    | 200 `{ redacted, order }`                                                  |
-| `POST .../tables/:tableId/finish`       | `order.transition`   | **`Idempotency-Key`**                                   | 200 `{ tableId, delivered, stillWaiting, sessionsEnded }` (A-212 C, below) |
+| Method and path                         | Permission           | Body / headers                                          | Success                                                                                          |
+| --------------------------------------- | -------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `GET .../orders`                        | `order.read`         | query below                                             | 200 `{ items, nextCursor }`, newest first                                                        |
+| `GET .../orders/:orderId`               | `order.read`         |                                                         | 200 the order with `history`; `ETag: "<version>"`                                                |
+| `POST .../orders/:orderId/transitions`  | `order.transition`   | `If-Match: "<version>"`; `{ to, reasonCode?, reason? }` | 200 `{ changed, order }`; `ETag` of the new version                                              |
+| `POST .../orders/:orderId/acknowledge`  | `order.transition`   | `If-Match: "<version>"`                                 | 200 `{ changed, order }`                                                                         |
+| `POST .../orders/:orderId/notes/redact` | `order.notes.redact` | none                                                    | 200 `{ redacted, order }`                                                                        |
+| `POST .../tables/:tableId/finish`       | `order.transition`   | **`Idempotency-Key`**; `{ orderIds?, heldMs? }`         | 200 `{ tableId, delivered, stillWaiting, stillAccepted, sessionsEnded }` (A-212 C, A-214, below) |
 
 Query: `limit`, `cursor`, `status=PENDING,CONFIRMED`, `active=true|false`
 (not DELIVERED/CANCELLED), `businessDate=YYYY-MM-DD`, `tableId`. Or
@@ -843,6 +846,15 @@ A-182 is gone; an accepted order stays until "Dovršeno").
     again answers the same with `Idempotent-Replayed: true`; the same key for
     another table is 422 `IDEMPOTENCY_CONFLICT`. Nothing to deliver: 200 with
     an empty `delivered`. Unknown table: 404.
+  - **The body (A-214, optional):** `orderIds` (≤ 200 uuids) are the accepted
+    orders the waiter saw when pressing "Dovršeno"; only those are delivered,
+    and an accepted order not among them stays (`stillAccepted` counts them),
+    with its guest session. `heldMs` (0–600000) is how long the board held the
+    press (the 5 s of "Poništi"): a guest session that began within that time
+    before the request is kept. Anything else in the body: 422
+    `VALIDATION_FAILED`. The key's request includes the sorted `orderIds`, so
+    the same key with other orders is `IDEMPOTENCY_CONFLICT`. Without a body:
+    every accepted order, as before.
 - Cancelling or rejecting (A-201): `reasonCode` is what the GUEST is told,
   one of `SOLD_OUT`, `NOT_SERVING_NOW`, `DUPLICATE`, `ASK_STAFF`, `OTHER`,
   `NOBODY_AT_TABLE` (A-212 D); the client translates it. `NOBODY_AT_TABLE`

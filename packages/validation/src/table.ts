@@ -1,6 +1,6 @@
 import { MAX_QR_GRACE_MINUTES, tableNumberRange } from '@tableflow/shared';
 import { z } from 'zod';
-import { opaqueTokenSchema, singleLineText, typeError } from './primitives.ts';
+import { opaqueTokenSchema, singleLineText, typeError, uuidSchema } from './primitives.ts';
 import { coordinateSchema } from './venue.ts';
 
 /** Limits mirror the CHECK constraints on `tables`. */
@@ -91,6 +91,36 @@ export const tableOrderingSchema = z
   .object({ orderingEnabled: z.boolean(typeError('must_be_boolean')) })
   .strict();
 export type TableOrderingInput = z.infer<typeof tableOrderingSchema>;
+
+/** A table has far fewer open orders than this; a list longer is refused. */
+export const TABLE_FINISH_MAX_ORDERS = 200;
+/** How long a "Dovršeno" may have waited for "Poništi" before it was sent (ms). */
+export const TABLE_FINISH_MAX_HELD_MS = 10 * 60_000;
+
+/**
+ * POST /venues/:venueId/tables/:tableId/finish (A-214, 3), all optional:
+ * - `orderIds`: the accepted orders the waiter saw when pressing "Dovršeno".
+ *   Only these are delivered; one accepted after the press stays accepted.
+ * - `heldMs`: how long the board held the request for "Poništi". A guest who
+ *   scanned the table's code within that time keeps the session.
+ * Without a body: every accepted order of the table, as in A-212 C.
+ */
+export const tableFinishBodySchema = z
+  .object({
+    orderIds: z
+      .array(uuidSchema, typeError('must_be_array'))
+      .max(TABLE_FINISH_MAX_ORDERS, 'too_many')
+      .optional(),
+    heldMs: z
+      .number(typeError('must_be_integer'))
+      .int('must_be_integer')
+      .min(0, 'too_small')
+      .max(TABLE_FINISH_MAX_HELD_MS, 'too_large')
+      .optional(),
+  })
+  .strict()
+  .optional();
+export type TableFinishInput = z.infer<typeof tableFinishBodySchema>;
 
 /**
  * POST /venues/:venueId/tables/:tableId/qr/rotate.

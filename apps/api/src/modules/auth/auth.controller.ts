@@ -72,7 +72,12 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<MeView> {
     const result = await this.auth.login(body, meta);
-    setSessionCookie(res, this.env, result.session.token, result.session.absoluteExpiresAt);
+    setSessionCookie(
+      res,
+      this.env,
+      result.session.token,
+      result.session.persistent ? result.session.absoluteExpiresAt : null,
+    );
     return result.me;
   }
 
@@ -278,7 +283,12 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<MeView> {
     const result = await this.auth.acceptInvitation(body, meta);
-    setSessionCookie(res, this.env, result.session.token, result.session.absoluteExpiresAt);
+    setSessionCookie(
+      res,
+      this.env,
+      result.session.token,
+      result.session.persistent ? result.session.absoluteExpiresAt : null,
+    );
     return result.me;
   }
 

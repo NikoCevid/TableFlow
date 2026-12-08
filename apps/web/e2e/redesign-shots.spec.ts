@@ -14,6 +14,7 @@ import {
   signIn,
   staffApi,
   tableWithCode,
+  SIGNED_IN,
 } from './support.ts';
 
 /**
@@ -250,7 +251,7 @@ test('admin', async ({ browser }) => {
   const owner = await extraUser('owner', `shots${String(Date.now())}`);
   const page = await device(browser, 'tablet');
   await signIn(page, owner.email);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   for (const [path, name] of [
     ['', 'admin-overview'],
     ['/menu', 'admin-menu'],
@@ -357,7 +358,7 @@ test('narrow', async ({ browser }) => {
 
       const admin = await sized(browser, width, height);
       await signIn(admin, owner.email);
-      await expect(admin).toHaveURL(/\/venues$/);
+      await expect(admin).toHaveURL(SIGNED_IN);
       for (const [path, name] of [
         ['', 'admin-overview'],
         ['/menu', 'admin-menu'],
@@ -399,7 +400,7 @@ test('print', async ({ browser }) => {
   const owner = await extraUser('owner', `print${String(Date.now())}`);
   const page = await device(browser, 'tablet');
   await signIn(page, owner.email);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   await page.goto(`/venues/${venueId}/admin/tables/print`);
   await expect(page.locator('.qr-card').first()).toBeVisible();
   await page.emulateMedia({ media: 'print' });

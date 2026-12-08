@@ -86,20 +86,9 @@ function Workspace({
     [venueId],
   );
 
-  const actions = (
-    <>
-      <Link className="tf-button tf-button--ghost" href={ROUTES.platform}>
-        {tw('back')}
-      </Link>
-      <Link className="tf-button tf-button--ghost" href={ROUTES.account}>
-        {t('nav.account')}
-      </Link>
-    </>
-  );
-
   if (venue.state.status !== 'ready') {
     return (
-      <PlatformFrame title={t('platform.console')} actions={actions}>
+      <PlatformFrame title={t('platform.console')}>
         <div className="tf-stack">
           {venue.state.status === 'error' ? (
             <Alert tone="danger" live="alert">
@@ -133,7 +122,6 @@ function Workspace({
     >
       <PlatformFrame
         title={t('platform.console')}
-        actions={actions}
         navLabel={tw('label')}
         nav={
           <ul>

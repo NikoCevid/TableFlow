@@ -39,14 +39,7 @@ export default function NewVenuePage() {
     );
   }
   return (
-    <PlatformFrame
-      title={t('platform.wizard.title')}
-      actions={
-        <Link className="tf-button tf-button--ghost" href={ROUTES.platform}>
-          {t('platform.workspace.back')}
-        </Link>
-      }
-    >
+    <PlatformFrame title={t('platform.wizard.title')}>
       <VenueWizard />
     </PlatformFrame>
   );

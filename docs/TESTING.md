@@ -979,3 +979,52 @@ e2e:artifacts` packages api, worker and web exactly like the images
 - Database: `schema-drift.test.ts` (enum lists and `double precision`
   allowed for these columns only), `rls.test.ts` (the runtime role may
   update the four location columns of `venues`).
+
+## A-214
+
+- `apps/web/e2e/a214.spec.ts` (project `a212`, last of the chain; alone:
+  `--project a212 --no-deps a214`). Screenshots in
+  `docs/design/screens/a214/<A214_SHOTS or run>/` (not committed).
+  1. The product sheet on an **iPhone 15 in WebKit** (`webkit.launch()`:
+     the job installs WebKit next to Chromium) and on a **Pixel 7 in
+     Chromium**: the sheet starts at the top and is as tall as the small
+     viewport (`svh` supported), "Dodaj" keeps ≥ 24 px from the bottom edge;
+     the viewport shrunk by 80 px (the toolbar coming in) moves neither;
+     one `tap()` adds, the page stays on the menu, and the toast's bottom is
+     above the basket bar's top.
+  2. Owner of one venue: straight to its administration, also from
+     `/venues` and `/login`, no "Lokali", no board. Owner of two: the list,
+     "Otvori narudžbe" nowhere, then only in the venue where they also wait
+     tables. A waiter of one venue: the board. An owner-waiter of one: the
+     administration with "Ploča za konobare".
+  3. "Dovršeno": no dialog, the bar with "Poništi", the order still
+     CONFIRMED during the 5 s, then DELIVERED with the toast; "Poništi":
+     still CONFIRMED 6 s later; a 500 from the server: the reason and the
+     orders back, never "je dovršen"; an order sent during the 5 s stays
+     PENDING and its guest can still read it.
+  4. The owner's overview counts and list of orders follow a guest's order
+     and its acceptance without a reload ("Uživo").
+  5. A new price (the owner's `PUT .../price`) changes the guest's menu card
+     and basket without a reload; the old price is put back.
+  6. The catalogue: one title, the sections, no results, the new-item
+     dialog, no sideways scroll at 390 px; the platform's cookie has no
+     expiry. 7. The top bar on `/platform`, the catalogue, the wizard, a
+     workspace and `/account`; "Odjava" signs out. 8. A waiter's cookie
+     still lasts days.
+- **What the emulation cannot show (checked on a real iPhone only):** the
+  tap zone of Safari's bottom toolbar (a tap there first shows the toolbar;
+  no engine emulates that), the toolbar really coming and going while
+  scrolling (the test shrinks the viewport instead), the difference between
+  `svh`, `lvh` and `dvh` (in an emulated page they are all the viewport),
+  `env(safe-area-inset-bottom)` and the home indicator (0 in emulation),
+  and WebKit on Windows/Linux is Playwright's build, not iOS Safari.
+- API: `platform-session.test.ts` (no `Expires` on the platform cookie,
+  7 days for others, 30 min idle, 8 h absolute, a waiter unaffected, a
+  promotion applies at once, `last_seen_at` once a minute),
+  `table-finish.test.ts` (only the orders seen are delivered, a session that
+  began during the hold stays, the body validated, idempotency with the
+  body), `realtime-e2e.test.ts` (a new price reaches every guest of the
+  venue as `menu.changed`, nothing more), `product-availability.test.ts`.
+- Unit: web `lib/navigation.test.ts` (one venue → its page by role),
+  `lib/board-finish.test.ts` (pending finishes shown done, the held time
+  clamped), shared `realtime.test.ts` (`menu.changed` to the guests' room).

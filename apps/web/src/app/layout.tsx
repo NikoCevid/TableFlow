@@ -22,6 +22,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  // A-214, 1: the page reaches the screen's edges, so env(safe-area-inset-*)
+  // has values on an iPhone; what sits at the bottom keeps clear of the home
+  // indicator by --tf-bottom-gap.
+  viewportFit: 'cover',
   themeColor: THEME.browserBar,
 };
 

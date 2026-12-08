@@ -18,6 +18,7 @@ import {
   staffApi,
   tableWithCode,
   ticketOf,
+  pressFinished,
 } from './support.ts';
 
 /**
@@ -267,8 +268,7 @@ test('the board opens on the plan: a new table glows and counts, accepted turns 
       [b, third],
     ] as const) {
       await onPlan(page, table.number).click();
-      await acceptedOf(page, order.number).getByRole('button', { name: 'Dovršeno' }).click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Da, dovršeno' }).click();
+      await pressFinished(page, acceptedOf(page, order.number));
       await tone(page, table.number, 'free');
     }
   } finally {

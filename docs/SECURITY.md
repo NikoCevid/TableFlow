@@ -187,6 +187,37 @@ its inline snapshot test is the reviewed specification.
   making someone a platform administrator demands a second factor on the very
   next request.
 
+### Platform administrators (A-214)
+
+A platform administrator can open and set up every venue, so their session is
+stricter; waiters and owners keep the rules above.
+
+- **A browser-session cookie**: the cookie has no `Expires`/`Max-Age`, so the
+  browser drops it when it is closed (fully: every window of that browser).
+- **30 minutes idle**: a request after 30 minutes without one is refused
+  (401) and the administrator signs in again (with the second factor).
+  `last_seen_at` is written at most once a minute for these sessions, so the
+  idle limit is exact to the minute.
+- **8 hours absolute**, however active the session.
+- Both limits are judged by the server on every request from
+  `users.is_platform_admin` (live), against the earlier of the stored expiry
+  and `created_at`/`last_seen_at` plus the limit: a member made a platform
+  administrator mid-session gets the stricter limits at once.
+- The constants live in `@tableflow/shared` (`PLATFORM_SESSION_IDLE_MINUTES`,
+  `PLATFORM_SESSION_ABSOLUTE_HOURS`, `PLATFORM_SESSION_TOUCH_INTERVAL_SECONDS`);
+  tests: `apps/api/test/platform-session.test.ts`, e2e `a214.spec.ts` (6).
+
+**Why the same browser opens without signing in, but a private window asks.**
+The session lives in a cookie of that browser profile. While the browser is
+open and the session is valid (used within 30 minutes, under 8 hours old), every
+tab and every new window of the same profile sends the same cookie, so the
+platform opens without a sign-in. A private (incognito) window is a separate,
+empty cookie store: it has no session cookie, so it asks for the sign-in, and
+closing it throws its cookies away. Closing the whole normal browser drops the
+platform cookie too (it has no expiry); a browser set to "continue where you
+left off" may restore session cookies, which is why the server-side 30-minute
+and 8-hour limits hold whatever the browser keeps.
+
 ## Second factor (TOTP)
 
 - **Mandatory only for platform administrators** (A-192, replacing

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 import type { Me } from '../lib/api.ts';
-import { ROUTES, homeFor, showsVenuesLink } from '../lib/navigation.ts';
+import { homeFor, showsVenuesLink } from '../lib/navigation.ts';
 import { type StaffSession, signOut, useStaffSession } from '../lib/use-staff-session.ts';
 import { useErrorText } from './error-text.tsx';
 
@@ -55,11 +55,9 @@ export function StaffShell({
           {titleFor !== undefined && session.status === 'ready' ? titleFor(session.me) : title}
         </h1>
         {status}
-        {showVenuesLink ? (
-          <Link
-            className="tf-button tf-button--ghost"
-            href={session.status === 'ready' ? homeFor(session.me) : ROUTES.venues}
-          >
+        {/* A-214, 2: "Lokali" only for someone with a choice to make (showsVenuesLink). */}
+        {showVenuesLink && session.status === 'ready' && showsVenuesLink(session.me) ? (
+          <Link className="tf-button tf-button--ghost" href={homeFor(session.me)}>
             {t('nav.venues')}
           </Link>
         ) : null}
@@ -92,33 +90,15 @@ export function StaffShell({
   );
 }
 
-/**
- * The signed-in person in a top bar: initials and name, the venues, sign out
- * (an error stays beside it until the next try).
- */
-export function StaffAccount({ me }: { readonly me: Me }) {
+/** "Odjava": signs out and goes to the sign-in page; a failure stays beside it until the next try. */
+export function SignOutButton() {
   const t = useTranslations();
   const router = useRouter();
   const errorText = useErrorText();
   const [leaving, setLeaving] = useState(false);
   const [logoutError, setLogoutError] = useState<unknown>(null);
-  const initials = me.user.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toLocaleUpperCase('hr') ?? '')
-    .join('');
   return (
-    <div className="staff-account">
-      <span className="staff-account__avatar" aria-hidden="true">
-        {initials}
-      </span>
-      <span className="staff-account__name">{me.user.name}</span>
-      {showsVenuesLink(me) ? (
-        <Link className="tf-button tf-button--ghost" href={homeFor(me)}>
-          {t('nav.venues')}
-        </Link>
-      ) : null}
+    <>
       <Button
         variant="secondary"
         busy={leaving}
@@ -140,6 +120,34 @@ export function StaffAccount({ me }: { readonly me: Me }) {
           {t('nav.logoutFailed')} {errorText(logoutError)}
         </Alert>
       )}
+    </>
+  );
+}
+
+/**
+ * The signed-in person in a top bar: initials and name, the venues, sign out
+ * (an error stays beside it until the next try).
+ */
+export function StaffAccount({ me }: { readonly me: Me }) {
+  const t = useTranslations();
+  const initials = me.user.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toLocaleUpperCase('hr') ?? '')
+    .join('');
+  return (
+    <div className="staff-account">
+      <span className="staff-account__avatar" aria-hidden="true">
+        {initials}
+      </span>
+      <span className="staff-account__name">{me.user.name}</span>
+      {showsVenuesLink(me) ? (
+        <Link className="tf-button tf-button--ghost" href={homeFor(me)}>
+          {t('nav.venues')}
+        </Link>
+      ) : null}
+      <SignOutButton />
     </div>
   );
 }

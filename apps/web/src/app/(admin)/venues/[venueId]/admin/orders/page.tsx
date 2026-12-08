@@ -4,7 +4,7 @@ import { ApiError } from '@tableflow/api-client';
 import { ORDER_STATUSES } from '@tableflow/types';
 import { Alert, Badge, Button, Dialog } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
-import { type SubmitEvent, useState } from 'react';
+import { type SubmitEvent, useEffect, useRef, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import {
   type CancelChoice,
@@ -20,6 +20,8 @@ import {
   ordersQuery,
 } from '../../../../../../lib/admin/orders-query.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
+import { isOrderOrTableEvent, useVenueLive } from '../../../../../../lib/use-venue-live.ts';
+import { LiveStatus } from '../../../../../../components/admin/live-status.tsx';
 import { displayMoney, displayTime } from '../../../../../../lib/format.ts';
 import { formText } from '../../../../../../lib/form.ts';
 import { DEFAULT_TIME_ZONE } from '../../../../../../i18n/locales.ts';
@@ -62,9 +64,24 @@ export default function AdminOrdersPage() {
   const timeZone =
     context.state.status === 'ready' ? context.state.value.timeZone : DEFAULT_TIME_ZONE;
   const tables = context.state.status === 'ready' ? context.state.value.tables : [];
+  // A-214, 4: the list follows the venue live (the first page is read again;
+  // an order that moved meanwhile is shown once, as the first page has it).
+  const [liveRevision, setLiveRevision] = useState(0);
+  const live = useVenueLive(
+    venueId,
+    () => {
+      reload();
+      setLiveRevision((n) => n + 1);
+    },
+    { filter: isOrderOrTableEvent },
+  );
   const first = state.status === 'ready' ? state.value : null;
   const more = extra?.filters === filters ? extra : null;
-  const items = first === null ? [] : [...first.items, ...(more?.items ?? [])];
+  const firstIds = new Set(first?.items.map((order) => order.id) ?? []);
+  const items =
+    first === null
+      ? []
+      : [...first.items, ...(more?.items ?? []).filter((order) => !firstIds.has(order.id))];
   const nextCursor = more === null ? (first?.nextCursor ?? null) : more.cursor;
 
   const apply = (event: SubmitEvent<HTMLFormElement>) => {
@@ -112,6 +129,7 @@ export default function AdminOrdersPage() {
     <section>
       <div className="admin-section__head">
         <h2 className="admin-title">{to('title')}</h2>
+        <LiveStatus connection={live} />
       </div>
       <p className="muted">{to('notReceipt')}</p>
       <form
@@ -230,6 +248,7 @@ export default function AdminOrdersPage() {
       <OrderDetail
         orderId={openId}
         timeZone={timeZone}
+        revision={liveRevision}
         onClose={() => {
           setOpenId(null);
         }}
@@ -245,11 +264,14 @@ export default function AdminOrdersPage() {
 function OrderDetail({
   orderId,
   timeZone,
+  revision,
   onClose,
   onChanged,
 }: {
   readonly orderId: string | null;
   readonly timeZone: string;
+  /** Moves when the venue changed (A-214, 4): the open order is read again. */
+  readonly revision: number;
   readonly onClose: () => void;
   readonly onChanged: () => void;
 }) {
@@ -269,6 +291,13 @@ function OrderDetail({
           ),
     [venueId, orderId],
   );
+  // Read again when the venue changed; not on the first render (it was just read).
+  const seenRevision = useRef(revision);
+  useEffect(() => {
+    if (seenRevision.current === revision) return;
+    seenRevision.current = revision;
+    reload();
+  }, [revision, reload]);
   const [cancelling, setCancelling] = useState<StaffOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);

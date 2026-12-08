@@ -15,6 +15,7 @@ import {
   sql,
   staffApi,
   tableWithCode,
+  SIGNED_IN,
 } from './support.ts';
 
 /**
@@ -88,9 +89,9 @@ test('1. a signed-in user who opens the sign-in page goes on, by role', async ({
   browser,
 }) => {
   await signIn(page, seed.waiter);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   await page.goto('/login');
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   await page.goto('/login?next=%2Faccount');
   await expect(page).toHaveURL(/\/account$/);
 
@@ -155,7 +156,7 @@ test('4. the figures of the overview and the analytics never run into their labe
   page,
 }) => {
   await signIn(page, seed.owner);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   const venueId = await demoVenueId();
   for (const width of [1440, 1024, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -453,7 +454,7 @@ test('12. the owner sees everything, changes a price and "sold out"; sets nothin
   // owner more venues, and then "Lokali" rightly shows).
   const owner = await extraUser('owner', `a213o${stamp}`, venueId);
   await signIn(page, owner.email);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   const admin = `/venues/${venueId}/admin`;
   await page.goto(admin);
   await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();

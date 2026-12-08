@@ -4187,6 +4187,61 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
       - _Risks:_ every place that reads `role` must change (types, guards,
         audit, analytics by role); a stale session keeps old permissions
         until its next request (as today, `assertActorStillPermitted`).
+- **A-214 After the third test on a tablet and a phone** (2026-12-08, asked
+  for by the product owner). Built.
+  - **1. "Dodaj" at the bottom of the iPhone's product sheet.** **Cause:** on
+    iPhone Safari a tap in the bottom ~44 px of the screen, while the
+    toolbar is hidden, first brings the toolbar back and is not delivered to
+    the page; the sheet was `100vh` tall (the LARGE viewport, toolbar
+    hidden) and anchored to the bottom, so "Dodaj" sat in that zone and the
+    sheet moved up when the toolbar came. **Fix:** the phone sheet is
+    `100svh` tall (the SMALL viewport: the height with the toolbar shown)
+    and anchored to the TOP, so it does not move when the toolbar comes or
+    goes; its actions keep `env(safe-area-inset-bottom)` plus 1 rem under
+    "Dodaj" (`--tf-bottom-gap`, `viewport-fit=cover`); `vh` stays only as
+    the fallback of browsers without `svh`. `dvh` was rejected: it follows
+    the toolbar and so moves the sheet, which is the complaint. The guest's
+    "Dodano u košaricu" toast sits above the basket bar
+    (`--guest-basket-bar-height`). The A-213 one-tap fix (`useTouchTap`)
+    stays for Android.
+  - **2. Where a member lands.** One ACTIVE membership: an owner goes to the
+    venue's administration (with "Ploča za konobare" when also a waiter), a
+    waiter to the board; `/venues` and `/login` send them there too, and the
+    header shows no "Lokali". Several: the list, where "Otvori narudžbe"
+    shows only in a venue where the member is a WAITER
+    (`homeFor`/`singleVenueHome` in `lib/navigation.ts`).
+  - **3. "Dovršeno" without a question.** The table shows done at once, with
+    the bar "Stol N dovršen · Poništi" for 5 s (`FINISH_UNDO_MS`); then the
+    request goes. Hidden page, closed page or unmounted board: it goes at
+    once (`keepalive`). A server error puts the orders back and says why;
+    success is only ever said after the server's answer. **An order sent
+    during the 5 s is not finished:** the request names the accepted orders
+    the waiter saw (`orderIds`) and how long the press was held (`heldMs`);
+    the server delivers only those, and keeps every guest session that
+    began after the press (`stillAccepted` counts accepted orders it did
+    not see). Older clients without a body behave as before.
+  - **4. The owner sees it live.** The overview (pending and accepted
+    counts) and the list of orders (rows, the open order) read again on the
+    staff socket's order and table events, debounced, with the board's
+    polling fallback and a "Uživo" pill (`useVenueLive`). The owner only
+    looks; nothing new can be done from there.
+  - **5. A new price reaches the guest.** Every menu change a guest can see
+    (price, name, description, a new or removed product, a
+    modifier) appends `menu.changed` `{ type, id, version }` to the outbox;
+    the relay sends it to the venue's guest room. The guest app reads the
+    menu again; the basket prices from it. No price travels in the event,
+    and a guest never hears another guest's orders. `PRICE_CHANGED` on
+    sending stays.
+  - **6. The catalogue**, reviewed as a first-time user: one title, the list
+    under "Proizvodi", the categories as a list of rows of their own,
+    the notice "Spremljeno." closable, an explanation instead of a silently
+    disabled "Novi proizvod", the table scrolling inside its box on a
+    phone. Bigger changes are proposals only (report A-214).
+  - **7. The platform's top bar** on every platform page (AppShell): word
+    mark, title, "Kafići", "Katalog", "Moj račun", "Odjava".
+  - **8. Stricter sessions for platform administrators only**: a
+    browser-session cookie, 30 minutes idle, 8 hours absolute
+    (docs/SECURITY.md, "Platform administrators").
 
 ### Configuration
 

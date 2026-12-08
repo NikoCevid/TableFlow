@@ -32105,6 +32105,32 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "orderIds": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "heldMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 600000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success",
@@ -32488,6 +32514,11 @@
                       "minimum": 0,
                       "maximum": 9007199254740991
                     },
+                    "stillAccepted": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "sessionsEnded": {
                       "type": "integer",
                       "minimum": 0,
@@ -32498,6 +32529,7 @@
                     "tableId",
                     "delivered",
                     "stillWaiting",
+                    "stillAccepted",
                     "sessionsEnded"
                   ],
                   "additionalProperties": false
@@ -32675,7 +32707,7 @@
             "cookie": []
           }
         ],
-        "summary": "\"Dovršeno\": every accepted order of the table becomes DELIVERED and the table's guest sessions end (a session still following a waiting order is kept). Requires Idempotency-Key (A-212 C).",
+        "summary": "\"Dovršeno\": the accepted orders of the table (only those in `orderIds`, if given: what the waiter saw) become DELIVERED and the table's guest sessions end (a session still following an order that stays open, or that began within `heldMs`, is kept). Requires Idempotency-Key (A-212 C, A-214 3).",
         "tags": [
           "TableFinish",
           "orders"
@@ -32925,7 +32957,8 @@
                               "product.availability_changed",
                               "table.changed",
                               "table.finished",
-                              "venue.ordering_changed"
+                              "venue.ordering_changed",
+                              "menu.changed"
                             ]
                           },
                           "id": {

@@ -129,6 +129,29 @@ describe('routeOutboxEvent', () => {
     ]);
   });
 
+  it('a menu change (A-214, 5) reaches every guest of the venue, minimal, even with a session in the payload', () => {
+    const deliveries = routeOutboxEvent({
+      venueId,
+      seq: 10,
+      type: 'menu.changed',
+      aggregateId: orderId,
+      // Never sent by the API; if it were, the event still goes to the venue's room only.
+      payload: { version: 5, guestSessionId: orderId, priceGross: 450 },
+    });
+    expect(deliveries).toEqual([
+      {
+        namespace: REALTIME.staffNamespace,
+        room: realtimeRooms.venueStaff(venueId),
+        event: { type: 'menu.changed', id: orderId, version: 5, seq: 10 },
+      },
+      {
+        namespace: REALTIME.guestNamespace,
+        room: realtimeRooms.venueGuests(venueId),
+        event: { type: 'menu.changed', id: orderId, version: 5 },
+      },
+    ]);
+  });
+
   it('every known event type reaches the staff', () => {
     for (const type of DOMAIN_EVENT_TYPES) {
       const deliveries = routeOutboxEvent({

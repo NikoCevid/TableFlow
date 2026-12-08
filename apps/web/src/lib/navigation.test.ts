@@ -7,6 +7,7 @@ import {
   safeNextPath,
   showsBoardLink,
   showsVenuesLink,
+  singleVenueHome,
   stepFor,
   withNext,
 } from './navigation.ts';
@@ -75,15 +76,15 @@ describe('where a user goes', () => {
 });
 
 describe('the home of a signed-in user (A-212)', () => {
-  const admin = { user: { isPlatformAdmin: true } };
-  const staff = { user: { isPlatformAdmin: false } };
+  const admin = { user: { isPlatformAdmin: true }, memberships: [] };
+  const staff = { user: { isPlatformAdmin: false }, memberships: [] };
 
   it('is the platform list for a platform administrator, never the empty /venues', () => {
     expect(homeFor(admin)).toBe(ROUTES.platform);
     expect(routeForStep('ready', null, homeFor(admin))).toBe(ROUTES.platform);
   });
 
-  it('is the venues of a member for everyone else', () => {
+  it('is the list of venues for a member of none', () => {
     expect(homeFor(staff)).toBe(ROUTES.venues);
     expect(routeForStep('ready', null, homeFor(staff))).toBe(ROUTES.venues);
     expect(routeForStep('ready', null)).toBe(ROUTES.venues);
@@ -93,6 +94,55 @@ describe('the home of a signed-in user (A-212)', () => {
     expect(routeForStep('ready', '/platform/catalog', homeFor(admin))).toBe('/platform/catalog');
     expect(routeForStep('ready', '//evil', homeFor(admin))).toBe(ROUTES.platform);
     expect(routeForStep('mfa-verify', null, homeFor(admin))).toBe(ROUTES.mfaVerify);
+  });
+});
+
+describe('a member of one venue goes straight to it (A-214, 2)', () => {
+  const OWNER = ['member.read', 'analytics.read', 'audit.read', 'order.read'] as const;
+  const WAITER = ['order.read', 'order.transition'] as const;
+  const membership = (
+    venueId: string,
+    roles: ('OWNER' | 'WAITER')[],
+    venueStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED' = 'ACTIVE',
+  ) => ({
+    venueId,
+    venueStatus,
+    roles,
+    permissions: [...(roles.includes('OWNER') ? OWNER : []), ...WAITER],
+  });
+  const member = (...memberships: ReturnType<typeof membership>[]) => ({
+    user: { isPlatformAdmin: false },
+    memberships,
+  });
+
+  it('an owner of one venue: its administration', () => {
+    expect(homeFor(member(membership('v1', ['OWNER'])))).toBe('/venues/v1/admin');
+  });
+
+  it('an owner who also waits tables: the administration (it has the way to the board)', () => {
+    expect(homeFor(member(membership('v1', ['OWNER', 'WAITER'])))).toBe('/venues/v1/admin');
+  });
+
+  it('a waiter of one venue: the board', () => {
+    expect(homeFor(member(membership('v1', ['WAITER'])))).toBe('/venues/v1/orders');
+  });
+
+  it('a member of several venues chooses on the list', () => {
+    expect(homeFor(member(membership('v1', ['OWNER']), membership('v2', ['WAITER'])))).toBe(
+      ROUTES.venues,
+    );
+    expect(singleVenueHome([membership('v1', ['OWNER']), membership('v2', ['OWNER'])])).toBeNull();
+  });
+
+  it('a venue that is not open is not a home: the list says so', () => {
+    expect(homeFor(member(membership('v1', ['OWNER'], 'SUSPENDED')))).toBe(ROUTES.venues);
+  });
+
+  it('after sign-in: a safe ?next= first, then the venue', () => {
+    const owner = member(membership('v1', ['OWNER']));
+    expect(routeForStep('ready', null, homeFor(owner))).toBe('/venues/v1/admin');
+    expect(routeForStep('ready', '/account', homeFor(owner))).toBe('/account');
+    expect(routeForStep('mfa-verify', null, homeFor(owner))).toBe(ROUTES.mfaVerify);
   });
 });
 

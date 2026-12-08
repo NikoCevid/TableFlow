@@ -1,5 +1,12 @@
 /* App layout only. Colours, type and components come from @tableflow/ui. */
 
+/* A-214, 1: with viewport-fit=cover, a phone held sideways keeps the page
+   clear of its notch. */
+body {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
 .skip-link {
   position: absolute;
   left: var(--tf-space-2);
@@ -958,8 +965,12 @@
   font-size: var(--tf-text-xs);
   align-self: center;
 }
+/* A-214, 1: the basket bar's height, so what must stay above it can. */
+:root {
+  --guest-basket-bar-height: calc(3.5rem + 2 * var(--tf-space-3) + var(--tf-bottom-gap));
+}
 .guest-main {
-  padding: var(--tf-space-5) var(--tf-space-4) 7rem;
+  padding: var(--tf-space-5) var(--tf-space-4) calc(var(--guest-basket-bar-height) + 2.5rem);
   max-width: 40rem;
   margin: 0 auto;
 }
@@ -1117,8 +1128,12 @@
   left: 0;
   right: 0;
   bottom: 0;
-  padding: var(--tf-space-3) var(--tf-space-4) calc(var(--tf-space-3) + env(safe-area-inset-bottom));
+  padding: var(--tf-space-3) var(--tf-space-4) calc(var(--tf-space-3) + var(--tf-bottom-gap));
   background: linear-gradient(to top, var(--tf-surface-2) 70%, transparent);
+}
+/* A-214, 1: "Dodano u košaricu: …" shows above the basket bar, never over it. */
+.tf-toast-region.guest-toast {
+  bottom: calc(var(--guest-basket-bar-height) + var(--tf-space-2));
 }
 .guest-basket-bar__link {
   display: flex;
@@ -2472,4 +2487,101 @@ fieldset.row-actions {
 }
 .location-steps__picture .lp-knob {
   fill: var(--tf-surface);
+}
+
+/* A-214, 7: the platform's top bar: its places, then "Odjava". */
+.platform-top-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-1);
+}
+.platform-top-nav [aria-current='page'] {
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent-ink);
+}
+.account-page--framed {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+}
+.account-page--framed > * {
+  width: min(28rem, 100%);
+}
+
+/* A-214, 3: "Stol N dovršen · Poništi", at the bottom for 5 s after "Dovršeno". */
+.finish-undo-region {
+  position: fixed;
+  z-index: 55;
+  left: 50%;
+  bottom: calc(var(--tf-space-5) + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  display: grid;
+  gap: var(--tf-space-2);
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+}
+.finish-undo {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-4);
+  padding: var(--tf-space-2) var(--tf-space-2) var(--tf-space-2) var(--tf-space-4);
+  border-radius: var(--tf-radius-lg);
+  background: var(--tf-bar);
+  color: var(--tf-bar-text);
+  box-shadow: var(--tf-shadow-lifted);
+  font-weight: 600;
+}
+.finish-undo .tf-button {
+  min-height: var(--tf-touch);
+}
+
+/* A-214, 6: the platform's catalogue. */
+.catalog-tools {
+  display: grid;
+  gap: var(--tf-space-3);
+  margin-top: var(--tf-space-3);
+}
+.catalog-tools .platform-search {
+  margin-bottom: 0;
+}
+.catalog-hint {
+  margin: 0;
+  padding: var(--tf-space-3) var(--tf-space-4);
+  border-radius: var(--tf-radius);
+  background: var(--tf-info-soft);
+  color: var(--tf-info);
+}
+.catalog-empty {
+  margin: 0;
+  max-width: 40rem;
+}
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.table-scroll > .tf-table {
+  min-width: 44rem;
+}
+.catalog-categories {
+  display: grid;
+  gap: var(--tf-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 40rem;
+}
+.catalog-categories > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-2) var(--tf-space-2) var(--tf-space-2) var(--tf-space-4);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+  background: var(--tf-surface);
+}
+.catalog-categories__name {
+  flex: 1 1 10rem;
+  font-weight: 600;
 }

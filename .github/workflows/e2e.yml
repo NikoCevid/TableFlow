@@ -107,17 +107,18 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          key: playwright-chromium-webkit-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
-      - name: Install Chromium for Playwright
+      # WebKit too: the iPhone's product sheet is checked in Safari's engine (A-214, 1).
+      - name: Install Chromium and WebKit for Playwright
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         working-directory: apps/web
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium webkit
 
-      - name: Install Chromium's system libraries (browser from the cache)
+      - name: Install the browsers' system libraries (browsers from the cache)
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         working-directory: apps/web
-        run: pnpm exec playwright install-deps chromium
+        run: pnpm exec playwright install-deps chromium webkit
 
       # Fresh e2e database (migrated and seeded), then the real API, worker and
       # a production build of the web app. Development credentials only.

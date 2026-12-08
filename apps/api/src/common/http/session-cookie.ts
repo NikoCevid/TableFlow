@@ -26,14 +26,21 @@ export function sessionCookieName(env: Env): string {
     : SESSION_COOKIE_NAME;
 }
 
-/** Sets the session cookie. It expires with the session's absolute limit. */
+/**
+ * Sets the session cookie. It expires with the session's absolute limit, or,
+ * with `expires` null (a platform administrator, A-214 8), it has no expiry:
+ * a cookie of the browser's session, forgotten when the browser closes.
+ */
 export function setSessionCookie(
   res: Response,
   env: Env,
   token: string,
-  absoluteExpiresAt: Date,
+  expires: Date | null,
 ): void {
-  res.cookie(sessionCookieName(env), token, { ...baseOptions(env), expires: absoluteExpiresAt });
+  res.cookie(sessionCookieName(env), token, {
+    ...baseOptions(env),
+    ...(expires === null ? {} : { expires }),
+  });
 }
 
 export function clearSessionCookie(res: Response, env: Env): void {

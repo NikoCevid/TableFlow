@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
 import { MfaSection } from '../../../components/account/mfa-section.tsx';
+import { PlatformFrame } from '../../../components/platform/platform-frame.tsx';
 import { useFieldError } from '../../../components/admin/use-field-error.ts';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { newPasswordErrors } from '../../../lib/account/password.ts';
@@ -40,6 +41,7 @@ export default function AccountPage() {
     );
   }
   const email = session.me.user.email;
+  const framed = session.me.user.isPlatformAdmin;
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,15 +71,16 @@ export default function AccountPage() {
     }
   }
 
-  return (
-    <main id="content" className="auth-page account-page">
+  const page = (
+    <>
       <form
         method="post"
         className="tf-card auth-card tf-stack"
         onSubmit={(e) => void submit(e)}
         noValidate
       >
-        <h1>{t('title')}</h1>
+        {/* In the platform's frame the page title is the top bar's h1. */}
+        {framed ? <h2>{t('title')}</h2> : <h1>{t('title')}</h1>}
         <p>
           {session.me.user.name} · {email}
         </p>
@@ -127,6 +130,19 @@ export default function AccountPage() {
         </p>
       </form>
       <MfaSection me={session.me} />
+    </>
+  );
+  // A-214, 7: a platform administrator keeps the platform's top bar here too.
+  if (framed) {
+    return (
+      <PlatformFrame title={t('title')}>
+        <div className="account-page account-page--framed">{page}</div>
+      </PlatformFrame>
+    );
+  }
+  return (
+    <main id="content" className="auth-page account-page">
+      {page}
     </main>
   );
 }

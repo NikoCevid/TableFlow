@@ -18,6 +18,7 @@ import {
   staffApi,
   tableWithCode,
   ticketOf,
+  openVenuePage,
 } from './support.ts';
 
 /**
@@ -352,7 +353,7 @@ test.describe('failures', () => {
   test('a waiter disabled mid-shift is taken off the board', async ({ page }) => {
     const waiter = await extraWaiter(unique('disabled'));
     await signIn(page, waiter.email);
-    await page.getByRole('link', { name: 'Otvori narudžbe' }).click();
+    await openVenuePage(page, 'orders');
     await expect(page.getByRole('heading', { name: 'Narudžbe', level: 1 })).toBeVisible();
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'connected');
     await sql(`UPDATE venue_members SET status = 'DISABLED' WHERE user_id = $1`, [waiter.userId]);
@@ -364,7 +365,7 @@ test.describe('failures', () => {
   test('a session revoked mid-shift sends the board to sign-in', async ({ page }) => {
     const waiter = await extraWaiter(unique('revoked'));
     await signIn(page, waiter.email);
-    await page.getByRole('link', { name: 'Otvori narudžbe' }).click();
+    await openVenuePage(page, 'orders');
     await expect(page.getByRole('heading', { name: 'Narudžbe', level: 1 })).toBeVisible();
     await sql(
       `UPDATE user_sessions SET revoked_at = now(), revoked_reason = 'user_disabled'

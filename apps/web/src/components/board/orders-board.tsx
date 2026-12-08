@@ -1,6 +1,6 @@
 'use client';
 
-import { businessDate, uuidv7 } from '@tableflow/shared';
+import { businessDate } from '@tableflow/shared';
 import {
   Alert,
   AppShell,
@@ -29,6 +29,14 @@ import {
 } from '../../lib/api.ts';
 import { newBySpace, tableStates, waitingForAcceptance } from '../../lib/board-tables.ts';
 import {
+  FINISH_UNDO_MS,
+  type PendingFinish,
+  finishOrderIds,
+  heldMs,
+  pressedFinish,
+  withPendingFinishes,
+} from '../../lib/board-finish.ts';
+import {
   ACTIVE_COLUMNS,
   type TableGroup,
   acceptTicket,
@@ -39,7 +47,7 @@ import {
   ticketSounds,
 } from '../../lib/board.ts';
 import { displayTime } from '../../lib/format.ts';
-import { ROUTES, withNext } from '../../lib/navigation.ts';
+import { ROUTES, homeFor, withNext } from '../../lib/navigation.ts';
 import { useNow } from '../../lib/use-now.ts';
 import { type VenueChange, useOrdersBoard } from '../../lib/use-orders-board.ts';
 import { useProductAvailability } from '../../lib/use-product-availability.ts';
@@ -53,13 +61,7 @@ import { BoardPlan } from './board-plan.tsx';
 import { type CancelChoice, CancelDialog } from './cancel-dialog.tsx';
 import { OfferPanel } from './offer-panel.tsx';
 import { OrderCard } from './order-card.tsx';
-import {
-  type FailedOrder,
-  FinishDialog,
-  type FinishRequest,
-  TableAccepted,
-  TableTicket,
-} from './table-ticket.tsx';
+import { type FailedOrder, TableAccepted, TableTicket } from './table-ticket.tsx';
 
 /** How long a success message shows (ms). */
 const TOAST_MS = 3000;
@@ -147,6 +149,12 @@ export function OrdersBoardView({
       ? null
       : businessDate(new Date(now), venue.timezone, venue.businessDayCutoffMinutes);
   const board = useOrdersBoard(venueId, onEnded, onVenueChange, today);
+  // "Dovršeno" pressed and not yet answered (A-214, 3): shown as done meanwhile.
+  const [pendingFinishes, setPendingFinishes] = useState<readonly PendingFinish[]>([]);
+  const shownOrders = useMemo(
+    () => withPendingFinishes(board.orders, pendingFinishes),
+    [board.orders, pendingFinishes],
+  );
 
   // Pause or resume ordering on one table from its panel (A-212 B). Hidden
   // for a role without `table.ordering`; the server checks it again.
@@ -273,13 +281,13 @@ export function OrdersBoardView({
   const alertSeconds = venue?.unacknowledgedAlertSeconds ?? 60;
   const timeZone = venue?.timezone ?? DEFAULT_TIME_ZONE;
   const state = useMemo(
-    () => ({ orders: board.orders, loaded: board.loaded }),
-    [board.orders, board.loaded],
+    () => ({ orders: shownOrders, loaded: board.loaded }),
+    [shownOrders, board.loaded],
   );
   const lists = useMemo(() => columns(state, today), [state, today]);
   const alarming = alarmingOrders(state, now, alertSeconds);
   const alarmCount = alarming.length;
-  const tables = useMemo(() => tableStates(board.orders.values()), [board.orders]);
+  const tables = useMemo(() => tableStates(shownOrders.values()), [shownOrders]);
   const waiting = waitingForAcceptance(tables);
   const spaces = plans.value?.plans ?? [];
   const newCounts = newBySpace(spaces, tables);
@@ -416,48 +424,95 @@ export function OrdersBoardView({
     );
   };
 
-  // "Dovršeno" for a table (A-212 C, 10). One key per confirmation: a retry
-  // after a lost answer is the same request, done once.
-  const [finishing, setFinishing] = useState<FinishRequest | null>(null);
-  const [finishError, setFinishError] = useState<string | null>(null);
-  const [finishBusy, setFinishBusy] = useState(false);
-  const finishKey = useRef<string | null>(null);
-  const askFinish = (group: TableGroup) => {
+  // "Dovršeno" for a table (A-212 C, A-214 3): no question. The table shows
+  // as finished at once and "Stol N dovršen · Poništi" stays for 5 s; only
+  // then is it sent (at once when the page goes to the background or closes).
+  // Success is said only when the server answers; a failure puts the table
+  // back. One Idempotency-Key per press.
+  // The truth for the handlers below; the state above is what renders.
+  const finishes = useRef<readonly PendingFinish[]>([]);
+  const finishTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const dropFinish = (key: string) => {
+    clearTimeout(finishTimers.current.get(key));
+    finishTimers.current.delete(key);
+    finishes.current = finishes.current.filter((finish) => finish.key !== key);
+    setPendingFinishes(finishes.current);
+  };
+  const sendFinish = (key: string, keepalive = false) => {
+    const finish = finishes.current.find((candidate) => candidate.key === key);
+    if (finish === undefined || finish.sending) return;
+    clearTimeout(finishTimers.current.get(key));
+    finishTimers.current.delete(key);
+    finishes.current = finishes.current.map((candidate) =>
+      candidate.key === key ? { ...candidate, sending: true } : candidate,
+    );
+    setPendingFinishes(finishes.current);
+    board
+      .finishTable(
+        finish.tableId,
+        key,
+        { orderIds: finish.orderIds, heldMs: heldMs(finish) },
+        { keepalive },
+      )
+      .then(
+        (result) => {
+          // The board now holds the server's delivered orders.
+          dropFinish(key);
+          setFeedback({
+            tone: 'success',
+            text: t('finish.done', { number: finish.number, count: result.delivered.length }),
+          });
+        },
+        (error: unknown) => {
+          // Back as it was, and why.
+          dropFinish(key);
+          setFeedback({
+            tone: 'danger',
+            text: t('finish.failed', { number: finish.number, reason: errorText(error) }),
+          });
+        },
+      );
+  };
+  const finishLatest = useRef(sendFinish);
+  useEffect(() => {
+    finishLatest.current = sendFinish;
+  });
+  const pressFinish = (group: TableGroup) => {
     const table = tables.get(group.tableId);
-    finishKey.current = uuidv7();
-    setFinishError(null);
-    setFinishing({
-      tableId: group.tableId,
-      number: group.number,
-      delivers:
-        table === undefined ? group.orders.length : table.orders.length - table.pendingCount,
-      waiting: table?.pendingCount ?? 0,
-    });
-  };
-  const closeFinish = () => {
-    finishKey.current = null;
-    setFinishing(null);
-    setFinishError(null);
-  };
-  const confirmFinish = async (request: FinishRequest) => {
-    finishKey.current ??= uuidv7();
-    setFinishBusy(true);
-    setFinishError(null);
+    const finish = pressedFinish(group, finishOrderIds(table?.orders ?? group.orders));
     setFeedback(null);
-    try {
-      const result = await board.finishTable(request.tableId, finishKey.current);
-      closeFinish();
-      setFeedback({
-        tone: 'success',
-        text: t('finish.done', { number: request.number, count: result.delivered.length }),
-      });
-    } catch (error) {
-      // The dialog stays: "Dovrši" again sends the same key.
-      setFinishError(errorText(error));
-    } finally {
-      setFinishBusy(false);
-    }
+    finishes.current = [...finishes.current, finish];
+    setPendingFinishes(finishes.current);
+    finishTimers.current.set(
+      finish.key,
+      setTimeout(() => {
+        finishLatest.current(finish.key);
+      }, FINISH_UNDO_MS),
+    );
   };
+  const undoFinish = (key: string) => {
+    const finish = finishes.current.find((candidate) => candidate.key === key);
+    if (finish === undefined || finish.sending) return;
+    dropFinish(key);
+  };
+  // Leaving the page (background, closing, another page): what is held is sent now.
+  useEffect(() => {
+    const flush = () => {
+      for (const finish of finishes.current) {
+        if (!finish.sending) finishLatest.current(finish.key, true);
+      }
+    };
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
 
   const card = (
     order: StaffOrder,
@@ -504,10 +559,10 @@ export function OrdersBoardView({
       <TableAccepted
         group={group}
         inPanel={inPanel}
-        busy={finishBusy && finishing?.tableId === group.tableId}
+        busy={false}
         mayFinish={mayFinish}
         renderOrder={(order) => card(order, true)}
-        onFinish={askFinish}
+        onFinish={pressFinish}
       />
     </li>
   );
@@ -590,7 +645,7 @@ export function OrdersBoardView({
       rail
       className="board-shell"
       brand={
-        <Link href={ROUTES.venues} aria-label={t('home')}>
+        <Link href={homeFor(me)} aria-label={t('home')}>
           <Wordmark name="TableFlow" />
         </Link>
       }
@@ -881,15 +936,23 @@ export function OrdersBoardView({
             setOfferOpen(false);
           }}
         />
-        <FinishDialog
-          request={finishing}
-          busy={finishBusy}
-          error={finishError}
-          onConfirm={(request) => {
-            void confirmFinish(request);
-          }}
-          onClose={closeFinish}
-        />
+        <div className="finish-undo-region" data-testid="finish-undo">
+          {pendingFinishes
+            .filter((finish) => !finish.sending)
+            .map((finish) => (
+              <div key={finish.key} className="finish-undo" role="status">
+                <span>{t('finish.undoBar', { number: finish.number })}</span>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    undoFinish(finish.key);
+                  }}
+                >
+                  {t('finish.undo')}
+                </Button>
+              </div>
+            ))}
+        </div>
         {venue === null ? null : (
           <ConfirmDialog
             open={venuePause !== null}

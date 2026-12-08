@@ -9,6 +9,7 @@ import {
   extraWaiter,
   query,
   signIn,
+  SIGNED_IN,
 } from './support.ts';
 
 /**
@@ -394,7 +395,7 @@ test('the platform administrator lays out a space, adds a table and publishes it
 test('a waiter sees the published plan, with nothing to move or add', async ({ page }) => {
   const waiter = await extraWaiter(`fp${String(Date.now())}`, venueId);
   await signIn(page, waiter.email);
-  await expect(page.getByRole('heading', { name: 'Odaberite lokal' })).toBeVisible();
+  await expect(page).toHaveURL(SIGNED_IN);
   await page.goto(`/venues/${venueId}/floor-plan`);
   await expect(page.getByRole('tab', { name: 'Unutra' })).toBeVisible();
   const table = canvas(page).locator(`[data-number="${tableNumber}"]`);
@@ -413,7 +414,7 @@ test('a waiter sees the published plan, with nothing to move or add', async ({ p
 test('an owner has no editor: not in the administration, refused on the page', async ({ page }) => {
   const owner = await extraUser('owner', `fp${String(Date.now())}`, venueId);
   await signIn(page, owner.email);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   await page.goto(`/venues/${venueId}/admin`);
   await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
   // A-213: the owner sees the plan live (read only), never the editor.

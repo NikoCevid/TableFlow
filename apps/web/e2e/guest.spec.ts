@@ -14,6 +14,7 @@ import {
   signIn,
   sql,
   tableWithCode,
+  openVenuePage,
 } from './support.ts';
 
 const SCREENS = new URL('../../../docs/design/screens/', import.meta.url);
@@ -207,8 +208,7 @@ test.describe('guest', () => {
     const owner = await ownerContext.newPage();
     try {
       await signIn(owner, seed.owner);
-      await expect(owner).toHaveURL(/\/venues$/);
-      await owner.getByRole('link', { name: 'Administracija' }).click();
+      await openVenuePage(owner, 'admin');
       await owner
         .getByRole('navigation', { name: 'Administracija lokala' })
         .getByRole('link', { name: 'Narudžbe' })

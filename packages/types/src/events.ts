@@ -34,6 +34,13 @@ export const DOMAIN_EVENT_TYPES = [
    * guest of the venue (it says nothing about anyone): boards and menus read it again.
    */
   'venue.ordering_changed',
+  /**
+   * The guest's menu changed (A-214, 5): a price, a product or a modifier was
+   * changed, added or removed. Staff and every guest of the venue (it says
+   * nothing about anyone): menus and baskets read the menu again. The
+   * aggregate is the product or modifier, with its version.
+   */
+  'menu.changed',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
@@ -80,5 +87,12 @@ export const REALTIME = {
   endedEventName: 'ended',
 } as const;
 
-export const OUTBOX_AGGREGATES = ['order', 'floor_plan', 'product', 'table', 'venue'] as const;
+export const OUTBOX_AGGREGATES = [
+  'order',
+  'floor_plan',
+  'product',
+  'modifier',
+  'table',
+  'venue',
+] as const;
 export type OutboxAggregate = (typeof OUTBOX_AGGREGATES)[number];

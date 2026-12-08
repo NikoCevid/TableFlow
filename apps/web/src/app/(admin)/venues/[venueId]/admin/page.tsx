@@ -9,22 +9,35 @@ import { ConfirmDialog } from '../../../../../components/admin/confirm-dialog.ts
 import { useErrorText } from '../../../../../components/error-text.tsx';
 import { type Venue, api, call, ifMatch } from '../../../../../lib/api.ts';
 import { useResource } from '../../../../../lib/admin/use-resource.ts';
+import { useVenueLive } from '../../../../../lib/use-venue-live.ts';
+import { LiveStatus } from '../../../../../components/admin/live-status.tsx';
 
 /** Waiting orders counted on the overview; more than this shows as "100+". */
 const PENDING_COUNTED = 100;
 
-/** A snapshot of the venue right now. Analytics (Phase 9) come from their own API. */
+/**
+ * The venue right now, kept live (A-214, 4): the board's events make it read
+ * its figures again. Analytics (Phase 9) come from their own API.
+ */
 export default function AdminOverviewPage() {
   const t = useTranslations();
   const to = useTranslations('admin.overview');
   const errorText = useErrorText();
   const { venueId } = useAdmin();
-  const { state } = useResource(async () => {
+  const { state, reload } = useResource(async () => {
     const params = { path: { venueId } };
-    const [orders, tables, menu] = await Promise.all([
+    const [orders, accepted, tables, menu] = await Promise.all([
       call(
         api().GET('/api/v1/venues/{venueId}/orders', {
           params: { ...params, query: { status: 'PENDING', limit: PENDING_COUNTED } },
+        }),
+      ),
+      call(
+        api().GET('/api/v1/venues/{venueId}/orders', {
+          params: {
+            ...params,
+            query: { status: 'CONFIRMED,IN_PREPARATION,READY', limit: PENDING_COUNTED },
+          },
         }),
       ),
       call(api().GET('/api/v1/venues/{venueId}/tables', { params })),
@@ -34,6 +47,7 @@ export default function AdminOverviewPage() {
     const more = orders.nextCursor !== null;
     return {
       pending: shown(orders.items.length, more),
+      accepted: shown(accepted.items.length, accepted.nextCursor !== null),
       tables: tables.filter((table) => table.active).length,
       tablesPaused: tables.filter((table) => table.active && !table.orderingEnabled).length,
       products: menu.products.filter((product) => product.active).length,
@@ -42,11 +56,13 @@ export default function AdminOverviewPage() {
       unpriced: menu.products.filter((product) => product.priceGross === 0).length,
     };
   }, [venueId]);
+  const live = useVenueLive(venueId, reload);
 
   return (
     <section>
       <div className="admin-section__head">
         <h2 className="admin-title">{to('title')}</h2>
+        <LiveStatus connection={live} />
         <Link className="tf-button tf-button--secondary" href={ADMIN_ROUTES.orders(venueId)}>
           {t('admin.nav.orders')}
         </Link>
@@ -66,6 +82,7 @@ export default function AdminOverviewPage() {
             icon="bell"
             attention={state.value.pending !== '0'}
           />
+          <Stat label={to('accepted')} value={state.value.accepted} icon="check" />
           <Stat
             label={to('tables')}
             icon="qr"

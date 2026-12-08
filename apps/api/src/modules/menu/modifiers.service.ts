@@ -15,6 +15,7 @@ import { CLOCK } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import {
+  announceMenuChanged,
   DISPLAY_ORDER,
   GROUP_SELECT,
   MODIFIER_SELECT,
@@ -377,6 +378,13 @@ export class ModifiersService {
           after: other,
         });
       }
+      // A-214, 5: a guest choosing this modifier sees the change at once.
+      await announceMenuChanged(
+        tx,
+        principal.venueId,
+        { type: 'modifier', id: modifierId, version: row.version + 1 },
+        this.clock.now(),
+      );
       const after = await this.findModifier(tx, principal, groupId, modifierId);
       if (after === null) throw new AppError('NOT_FOUND');
       return toModifierView(after);

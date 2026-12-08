@@ -19,6 +19,8 @@ import {
   orderPageSchema,
   staffOrderViewSchema,
   tableFinishSchema,
+  type TableFinishInput,
+  tableFinishBodySchema,
   type TransitionOrderInput,
   transitionOrderSchema,
 } from '@tableflow/validation';
@@ -207,7 +209,8 @@ export class TableFinishController {
     idempotencyKey: true,
     tag: 'orders',
     summary:
-      '"Dovršeno": every accepted order of the table becomes DELIVERED and the table\'s guest sessions end (a session still following a waiting order is kept). Requires Idempotency-Key (A-212 C).',
+      '"Dovršeno": the accepted orders of the table (only those in `orderIds`, if given: what the waiter saw) become DELIVERED and the table\'s guest sessions end (a session still following an order that stays open, or that began within `heldMs`, is kept). Requires Idempotency-Key (A-212 C, A-214 3).',
+    body: tableFinishBodySchema,
     response: tableFinishSchema,
     errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'RATE_LIMITED'],
   })
@@ -215,11 +218,12 @@ export class TableFinishController {
     @CurrentPrincipal() principal: StaffPrincipal,
     @Param('tableId', new UuidParamPipe()) tableId: string,
     @Headers('idempotency-key') idempotencyKey: unknown,
+    @Body(new ZodPipe(tableFinishBodySchema)) body: TableFinishInput,
     @Meta() meta: RequestMeta,
     @Res() res: Response,
   ): Promise<void> {
     const key = requireIdempotencyKey(idempotencyKey);
-    const outcome = await this.orders.finishTable(principal, tableId, key, meta);
+    const outcome = await this.orders.finishTable(principal, tableId, key, meta, body ?? {});
     if (outcome.replayed) res.setHeader(IDEMPOTENT_REPLAY_HEADER, 'true');
     else {
       const delivered = (outcome.body as { delivered: unknown[] }).delivered.length;

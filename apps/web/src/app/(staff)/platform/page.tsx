@@ -92,22 +92,7 @@ function PlatformAdmin() {
   const venues = (state.status === 'ready' ? state.value : lastReady).slice(0, PAGE);
   const hasNext = state.status === 'ready' && state.value.length > PAGE;
   return (
-    <PlatformFrame
-      title={tp('console')}
-      actions={
-        <>
-          <Link className="tf-button tf-button--ghost" href={ROUTES.platformCatalog}>
-            {tp('catalogLink')}
-          </Link>
-          <Link className="tf-button tf-button--ghost" href={ROUTES.platform}>
-            {t('nav.venues')}
-          </Link>
-          <Link className="tf-button tf-button--ghost" href={ROUTES.account}>
-            {t('nav.account')}
-          </Link>
-        </>
-      }
-    >
+    <PlatformFrame title={tp('console')}>
       <section className="admin-section" aria-labelledby="platform-venues">
         <div className="admin-section__head">
           <h2 id="platform-venues" className="admin-title">

@@ -1,7 +1,15 @@
 import { mkdirSync } from 'node:fs';
 import { type Page, expect, test } from '@playwright/test';
 import { WEB_ORIGIN } from './env.ts';
-import { demoVenueId, enrolMfa, expectAccessible, extraUser, query, signIn } from './support.ts';
+import {
+  demoVenueId,
+  enrolMfa,
+  expectAccessible,
+  extraUser,
+  query,
+  signIn,
+  SIGNED_IN,
+} from './support.ts';
 
 /**
  * A-189: the platform adds a waiter with a single-use link shown once (QR and
@@ -85,8 +93,8 @@ test('the waiter opens the link on their own device and sets a password', async 
     await expectAccessible(page);
     await page.screenshot({ path: shot('16-setup-password-page.png') });
     await page.getByRole('button', { name: 'Prihvati pozivnicu' }).click();
-    await expect(page.getByRole('heading', { name: 'Odaberite lokal' })).toBeVisible();
-    await expect(page.getByText('Kafić Demo')).toBeVisible();
+    await expect(page).toHaveURL(SIGNED_IN);
+    await expect(page.getByText('Kafić Demo').first()).toBeVisible();
     const [member] = await query<{ roles: string }>(
       `SELECT m.roles::text AS roles FROM venue_members m JOIN users u ON u.id = m.user_id
         WHERE u.email = $1 AND m.venue_id = $2`,
@@ -110,7 +118,7 @@ test('"Nova prijava": a new link, the waiter is signed out everywhere and sets a
     await waiter.getByLabel('E-mail').fill(email);
     await waiter.getByLabel('Lozinka').fill('ivina-sigurna-lozinka');
     await waiter.getByRole('button', { name: 'Prijava' }).click();
-    await expect(waiter.getByRole('heading', { name: 'Odaberite lokal' })).toBeVisible();
+    await expect(waiter).toHaveURL(SIGNED_IN);
 
     await openStaff(page);
     const row = page.getByTestId('member-row').filter({ hasText: email });
@@ -137,7 +145,7 @@ test('"Nova prijava": a new link, the waiter is signed out everywhere and sets a
     await waiter.getByLabel('E-mail').fill(email);
     await waiter.getByLabel('Lozinka').fill('ivina-nova-lozinka-2');
     await waiter.getByRole('button', { name: 'Prijava' }).click();
-    await expect(waiter.getByRole('heading', { name: 'Odaberite lokal' })).toBeVisible();
+    await expect(waiter).toHaveURL(SIGNED_IN);
   } finally {
     await tablet.close();
   }

@@ -40,9 +40,21 @@ export function Alert({
  * A short message that floats over the page and goes by itself: it moves
  * nothing. The live region is always there, so screen readers hear each text.
  */
-export function Toast({ message }: { readonly message: string | null }) {
+export function Toast({
+  message,
+  className,
+}: {
+  readonly message: string | null;
+  /** Placement of the page's own (the guest's sits above the basket bar). */
+  readonly className?: string;
+}) {
   return (
-    <div className="tf-toast-region" role="status" aria-live="polite" aria-atomic="true">
+    <div
+      className={className === undefined ? 'tf-toast-region' : `tf-toast-region ${className}`}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
       {message === null ? null : <div className="tf-toast">{message}</div>}
     </div>
   );

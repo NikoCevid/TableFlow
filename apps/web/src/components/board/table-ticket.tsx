@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Badge, Button, Dialog, Icon } from '@tableflow/ui';
+import { Alert, Badge, Button, Icon } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import type { StaffOrder } from '../../lib/api.ts';
@@ -146,70 +146,6 @@ export function TableAccepted({
       ) : null}
       <ol className="table-ticket__orders">{group.orders.map(renderOrder)}</ol>
     </article>
-  );
-}
-
-/** What "Dovršeno" is about to do, before it is done. */
-export interface FinishRequest {
-  readonly tableId: string;
-  readonly number: string;
-  readonly delivers: number;
-  /** Orders on the table not accepted yet: they stay. */
-  readonly waiting: number;
-}
-
-/** "Dovršiti stol 7?": what "Dovršeno" delivers, what stays, that the guests sign out. */
-export function FinishDialog({
-  request,
-  busy,
-  error,
-  onConfirm,
-  onClose,
-}: {
-  readonly request: FinishRequest | null;
-  readonly busy: boolean;
-  /** Why it did not go through; "Da, dovršeno" again tries once more. */
-  readonly error: string | null;
-  readonly onConfirm: (request: FinishRequest) => void;
-  readonly onClose: () => void;
-}) {
-  const t = useTranslations('board.finish');
-  return (
-    <Dialog
-      open={request !== null}
-      title={request === null ? '' : t('title', { number: request.number })}
-      onClose={onClose}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            {t('keep')}
-          </Button>
-          <Button
-            busy={busy}
-            onClick={() => {
-              if (request !== null) onConfirm(request);
-            }}
-          >
-            {t('confirm')}
-          </Button>
-        </>
-      }
-    >
-      {request === null ? null : (
-        <div className="tf-stack" data-testid="finish-dialog">
-          <p>{t('body', { count: request.delivers })}</p>
-          {request.waiting === 0 ? null : (
-            <Alert tone="warning">{t('waiting', { count: request.waiting })}</Alert>
-          )}
-          <p className="meta">{t('guests')}</p>
-          {error === null ? null : (
-            <Alert tone="danger" live="alert">
-              {error}
-            </Alert>
-          )}
-        </div>
-      )}
-    </Dialog>
   );
 }
 

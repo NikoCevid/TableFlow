@@ -107,10 +107,16 @@ export interface OrdersBoard {
   ) => Promise<TransitionResult>;
   readonly acknowledge: (order: StaffOrder) => Promise<TransitionResult>;
   /**
-   * "Dovršeno" for a table (A-212 C): delivers its accepted orders. The same
-   * `key` again (a retry after a lost answer) does it once.
+   * "Dovršeno" for a table (A-212 C): delivers the accepted orders the waiter
+   * saw (`orderIds`, A-214 3). The same `key` again (a retry after a lost
+   * answer) does it once. `keepalive`: sent while the page is closing.
    */
-  readonly finishTable: (tableId: string, key: string) => Promise<TableFinish>;
+  readonly finishTable: (
+    tableId: string,
+    key: string,
+    body: { readonly orderIds: readonly string[]; readonly heldMs: number },
+    options?: { readonly keepalive?: boolean },
+  ) => Promise<TableFinish>;
 }
 
 function subscribeOnline(listener: () => void): () => void {
@@ -201,7 +207,9 @@ export function useOrdersBoard(
       store,
       {
         other(event) {
-          if (event.type === 'product.availability_changed') venueChange.current?.('product');
+          // Sold out, or a price or product changed (A-214, 5): the offer reads the menu again.
+          if (event.type === 'product.availability_changed' || event.type === 'menu.changed')
+            venueChange.current?.('product');
           else if (event.type === 'floor_plan.changed') venueChange.current?.('floor_plan');
           else if (event.type === 'table.changed') venueChange.current?.('table');
           // Ordering stopped or resumed for the whole venue (A-213), on any device.
@@ -307,11 +315,13 @@ export function useOrdersBoard(
   );
 
   const finishTable = useCallback<OrdersBoard['finishTable']>(
-    async (tableId, key) => {
+    async (tableId, key, body, options = {}) => {
       try {
         const result = await call(
           api().POST('/api/v1/venues/{venueId}/tables/{tableId}/finish', {
             params: { path: { venueId, tableId }, header: { 'Idempotency-Key': key } },
+            body: { orderIds: [...body.orderIds], heldMs: body.heldMs },
+            ...(options.keepalive === true ? { keepalive: true } : {}),
           }),
         );
         for (const order of result.delivered) store.upsert(order);

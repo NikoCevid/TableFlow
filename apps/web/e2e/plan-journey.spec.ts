@@ -9,6 +9,8 @@ import {
   openBoardAsWaiter,
   rotateCode,
   signIn,
+  pressFinished,
+  SIGNED_IN,
 } from './support.ts';
 
 /**
@@ -159,8 +161,7 @@ test('the evening: published, a guest orders on the phone, the waiter accepts on
     await page.clock.install();
     await page.clock.fastForward('16:00');
     await expect(onPlan.locator('.tf-fp-table--accepted')).toHaveCount(1);
-    await panel.getByRole('button', { name: 'Dovršeno' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Da, dovršeno' }).click();
+    await pressFinished(page, panel);
     await expect(onPlan.locator('.tf-fp-table--free')).toHaveCount(1);
   } finally {
     await phone.close();
@@ -170,7 +171,7 @@ test('the evening: published, a guest orders on the phone, the waiter accepts on
 test('an owner cannot change a floor plan through the API either', async ({ page }) => {
   const owner = await extraUser('owner', `ja${String(Date.now())}`);
   await signIn(page, owner.email);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   const base = `${API}/platform/venues/${venueId}/floor-plans`;
   const headers = { Origin: WEB_ORIGIN };
   // With the second factor, so the answer is about the role, not the factor.

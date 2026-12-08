@@ -2,6 +2,7 @@ import type { Prisma, TransactionClient } from '@tableflow/database';
 import type { I18nText } from '@tableflow/types';
 import { AppError } from '../../common/errors/app-error.ts';
 import { apiPath } from '../../common/http/api-paths.ts';
+import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
 import type { RequestMeta } from '../../common/http/request-context.ts';
 import {
   type VenueActor,
@@ -27,6 +28,33 @@ export async function lockMenu(
   permission: 'menu.write' | 'menu.availability' | 'menu.price' = 'menu.write',
 ): Promise<void> {
   await assertActorStillPermitted(tx, principal, permission, 'exclusive');
+}
+
+/**
+ * Tells the boards and every guest of the venue that the guest's menu changed
+ * (A-214, 5): `menu.changed` with the product's or modifier's id and new
+ * version, nothing else. Guests read the menu again (an ETag answers 304 when
+ * nothing they see changed); a basket shows the new price at once, and the
+ * server still refuses an order sent with an old one (PRICE_CHANGED).
+ */
+export async function announceMenuChanged(
+  tx: TransactionClient,
+  venueId: string,
+  aggregate: {
+    readonly type: 'product' | 'modifier';
+    readonly id: string;
+    readonly version: number;
+  },
+  now: Date,
+): Promise<void> {
+  await appendOutboxEvent(tx, {
+    venueId,
+    type: 'menu.changed',
+    aggregateType: aggregate.type,
+    aggregateId: aggregate.id,
+    payload: { version: aggregate.version },
+    createdAt: now,
+  });
 }
 
 export function context(principal: VenueActor) {

@@ -64,7 +64,9 @@ test('1. a platform administrator starts on the list of every venue, never on an
   await expect(page).toHaveURL(/\/platform$/);
   await expect(page.getByRole('heading', { name: 'Konzola platforme', level: 1 })).toBeVisible();
   await expect(page.getByTestId('platform-venue').first()).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Lokali' })).toHaveAttribute('href', '/platform');
+  await expect(
+    page.getByRole('navigation', { name: 'Platforma' }).getByRole('link', { name: 'Kafići' }),
+  ).toHaveAttribute('href', '/platform');
   await settle(page);
   await page.screenshot({ path: shot('1-platform-home') });
 
@@ -72,7 +74,9 @@ test('1. a platform administrator starts on the list of every venue, never on an
   await page.goto('/venues');
   await expect(page).toHaveURL(/\/platform$/);
   await page.goto('/account');
-  await expect(page.getByRole('link', { name: 'Lokali' })).toHaveAttribute('href', '/platform');
+  await expect(
+    page.getByRole('navigation', { name: 'Platforma' }).getByRole('link', { name: 'Kafići' }),
+  ).toHaveAttribute('href', '/platform');
 
   // 2. "Pošalji novi link": a pending invitation gets a new link of 7 days; the old one stops.
   const venueId = await demoVenueId();

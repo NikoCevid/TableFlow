@@ -1,6 +1,6 @@
 import { TOTP } from 'otpauth';
 import { expect, test } from '@playwright/test';
-import { alert, expectAccessible, seed, signIn } from './support.ts';
+import { alert, expectAccessible, seed, signIn, SIGNED_IN, openVenuePage } from './support.ts';
 
 test('the sign-in page is accessible and refuses a wrong password without saying why', async ({
   page,
@@ -39,8 +39,8 @@ test('a staff page without a session sends to sign-in and back', async ({ page }
   await page.getByLabel('E-mail').fill(seed.waiter);
   await page.getByLabel('Lozinka').fill(seed.password);
   await page.getByRole('button', { name: 'Prijava' }).click();
-  await expect(page).toHaveURL(/\/venues$/);
-  await expect(page.getByRole('link', { name: 'Otvori narudžbe' })).toBeVisible();
+  // A-214, 2: back to /venues, which sends a waiter of one venue on to its board.
+  await expect(page).toHaveURL(SIGNED_IN);
 });
 
 test('signing out without a network does not pretend: the session stays and says so', async ({
@@ -48,11 +48,11 @@ test('signing out without a network does not pretend: the session stays and says
   context,
 }) => {
   await signIn(page, seed.waiter);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Odjava' }).click();
   await expect(alert(page).filter({ hasText: 'Odjava nije uspjela' })).toBeVisible();
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   await context.setOffline(false);
   await page.getByRole('button', { name: 'Odjava' }).click();
   await expect(page).toHaveURL(/\/login$/);
@@ -62,7 +62,7 @@ test('an owner signs in with a password alone, turns the optional second factor 
   page,
 }) => {
   await signIn(page, seed.owner);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   await expectAccessible(page);
 
   // "Moj račun": off, and turned on with the usual enrolment; the codes are shown once.
@@ -93,8 +93,7 @@ test('an owner signs in with a password alone, turns the optional second factor 
 
   // The owner opens the administration of the demo venue.
   await page.goto('/venues');
-  await page.getByRole('link', { name: 'Administracija' }).click();
-  await expect(page).toHaveURL(/\/venues\/[0-9a-f-]{36}\/admin$/);
+  await openVenuePage(page, 'admin');
   await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
   await page.goto('/venues');
 
@@ -111,7 +110,7 @@ test('an owner signs in with a password alone, turns the optional second factor 
   await page.getByRole('button', { name: /kod za oporavak/ }).click();
   await page.getByLabel('Kod za oporavak').fill(recoveryCode);
   await page.getByRole('button', { name: 'Potvrdi' }).click();
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
 
   await page.getByRole('button', { name: 'Odjava' }).click();
   await signIn(page, seed.owner);
@@ -121,7 +120,7 @@ test('an owner signs in with a password alone, turns the optional second factor 
   await expect(alert(page)).toHaveText('Kod nije ispravan. Pokušajte ponovno.');
   await page.getByLabel('Kod za oporavak').fill(secondRecoveryCode);
   await page.getByRole('button', { name: 'Potvrdi' }).click();
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   // The next time step: newer than the one the enrolment used, and in the window.
   const next = () =>
     new TOTP({ secret, digits: 6, period: 30, algorithm: 'SHA1' }).generate({
@@ -143,5 +142,5 @@ test('an owner signs in with a password alone, turns the optional second factor 
   await page.goto('/venues');
   await page.getByRole('button', { name: 'Odjava' }).click();
   await signIn(page, seed.owner);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
 });

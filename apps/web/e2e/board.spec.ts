@@ -13,6 +13,7 @@ import {
   query,
   sql,
   ticketOf,
+  pressFinished,
 } from './support.ts';
 
 test.describe('waiter board', () => {
@@ -47,11 +48,8 @@ test.describe('waiter board', () => {
       await page.clock.install();
       await page.clock.fastForward('16:00');
       await expect(column(page, 'CONFIRMED').locator(order)).toBeVisible();
-      await acceptedOf(page, placed.number).getByRole('button', { name: 'Dovršeno' }).click();
-      const dialog = page.getByRole('dialog', { name: /^Dovršiti stol/ });
       // Other tests may have left accepted orders on this table: they go too.
-      await expect(dialog).toContainText(/prihvać\S+ narudžb\S+ bit će označen/);
-      await dialog.getByRole('button', { name: 'Da, dovršeno' }).click();
+      await pressFinished(page, acceptedOf(page, placed.number));
       await expect(column(page, 'finished').locator(order)).toHaveAttribute(
         'data-status',
         'DELIVERED',

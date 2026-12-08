@@ -139,7 +139,7 @@ export function AdminShell({
       <AppShell
         className="admin-shell"
         brand={
-          <Link href={ROUTES.venues} aria-label={t('board.home')}>
+          <Link href={homeFor(me)} aria-label={t('board.home')}>
             <Wordmark name="TableFlow" />
           </Link>
         }

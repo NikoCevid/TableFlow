@@ -214,6 +214,11 @@ export const tableFinishSchema = z
     delivered: z.array(staffOrderViewSchema),
     /** Orders of the table still waiting to be accepted: not touched, the table stays new. */
     stillWaiting: z.number().int().nonnegative(),
+    /**
+     * Accepted orders the waiter had not seen when pressing "Dovršeno" (A-214,
+     * 3: accepted during the time to undo it): not delivered, still accepted.
+     */
+    stillAccepted: z.number().int().nonnegative(),
     /** Guest sessions of the table that ended (one that sent a waiting order is kept). */
     sessionsEnded: z.number().int().nonnegative(),
   })

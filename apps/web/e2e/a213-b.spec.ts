@@ -19,6 +19,7 @@ import {
   sql,
   staffApi,
   tableWithCode,
+  SIGNED_IN,
 } from './support.ts';
 
 /**
@@ -111,7 +112,7 @@ test('B16-1. the platform ticks "Konobar" for an owner in "Osoblje i prijave"', 
 
 test('B16-2. an owner who also waits tables sees "Ploča za konobare"', async ({ page }) => {
   await signIn(page, ownerWaiter.email);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   await page.goto(`/venues/${venueId}/admin`);
   await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
   const board = page.getByRole('link', { name: 'Ploča za konobare' });
@@ -126,7 +127,7 @@ test('B16-2. an owner who also waits tables sees "Ploča za konobare"', async ({
 
 test('B16-3. an owner without the waiter role does not', async ({ page }) => {
   await signIn(page, ownerOnly.email);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   await page.goto(`/venues/${venueId}/admin`);
   await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ploča za konobare' })).toHaveCount(0);

@@ -15,6 +15,7 @@ import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
 import {
+  announceMenuChanged,
   DISPLAY_ORDER,
   PRODUCT_SELECT,
   type ProductView,
@@ -234,6 +235,12 @@ export class ProductsService {
         const created = await this.find(tx, principal, id);
         if (created === null) throw new Error('The product that was just created is not visible');
         const view = toProductView(principal.venueId, created);
+        await announceMenuChanged(
+          tx,
+          principal.venueId,
+          { type: 'product', id, version: view.version },
+          now,
+        );
         await this.audit.record(tx, {
           ...staffAudit(principal, meta),
           action: 'product.created',
@@ -321,6 +328,13 @@ export class ProductsService {
           where: { id: productId, venueId: principal.venueId, deletedAt: null },
           data: { priceGross, version: { increment: 1 } },
         });
+        // A-214, 5: a guest with the menu open sees the new price at once.
+        await announceMenuChanged(
+          tx,
+          principal.venueId,
+          { type: 'product', id: productId, version: row.version + 1 },
+          this.clock.now(),
+        );
         await this.audit.record(tx, {
           ...staffAudit(principal, meta),
           action: 'product.price_changed',
@@ -439,6 +453,15 @@ export class ProductsService {
         if (changed.available !== undefined) {
           await this.announceAvailability(tx, principal, productId, row.version + 1, now);
         }
+        // Anything else a guest sees (A-214, 5): the price, the name, the picture...
+        if (priceGross !== undefined || otherFields.some((field) => field !== 'available')) {
+          await announceMenuChanged(
+            tx,
+            principal.venueId,
+            { type: 'product', id: productId, version: row.version + 1 },
+            now,
+          );
+        }
 
         const after = await this.find(tx, principal, productId);
         if (after === null) throw new AppError('NOT_FOUND');
@@ -469,6 +492,12 @@ export class ProductsService {
         where: { id: productId, venueId: principal.venueId, deletedAt: null },
         data: { deletedAt: this.clock.now(), version: { increment: 1 } },
       });
+      await announceMenuChanged(
+        tx,
+        principal.venueId,
+        { type: 'product', id: productId, version: row.version + 1 },
+        this.clock.now(),
+      );
       await this.audit.record(tx, {
         ...staffAudit(principal, meta),
         action: 'product.deleted',

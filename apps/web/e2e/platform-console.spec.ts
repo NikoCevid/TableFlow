@@ -8,6 +8,7 @@ import {
   query,
   signIn,
   sql,
+  SIGNED_IN,
 } from './support.ts';
 
 /**
@@ -169,7 +170,7 @@ test('orders, analytics and the audit log are not in the workspace: their URLs a
 test("the owner's audit log names the platform's changes: Platforma (name)", async ({ page }) => {
   const owner = await extraUser('owner', `aud${String(Date.now())}`);
   await signIn(page, owner.email);
-  await expect(page).toHaveURL(/\/venues$/);
+  await expect(page).toHaveURL(SIGNED_IN);
   await page.goto(`/venues/${venueId}/admin/audit`);
   await expect(page.getByRole('heading', { name: 'Zapisnik promjena' })).toBeVisible();
   const row = page.getByRole('row').filter({ hasText: 'Proizvodi: promijenjena cijena' }).first();

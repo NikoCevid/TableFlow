@@ -158,13 +158,10 @@
     },
     "finish": {
       "action": "Dovršeno",
-      "title": "Dovršiti stol {number}?",
-      "body": "{count, plural, =0 {Na stolu nema prihvaćenih narudžbi.} one {# prihvaćena narudžba bit će označena kao dostavljena.} few {# prihvaćene narudžbe bit će označene kao dostavljene.} other {# prihvaćenih narudžbi bit će označeno kao dostavljeno.}}",
-      "waiting": "Na stolu je još {count, plural, one {# neprihvaćena narudžba; ona ostaje} few {# neprihvaćene narudžbe; one ostaju} other {# neprihvaćenih narudžbi; one ostaju}}.",
-      "guests": "Gosti za stolom vide da je narudžba dostavljena; za novu narudžbu ponovno skeniraju QR kod.",
-      "keep": "Ne",
-      "confirm": "Da, dovršeno",
-      "done": "Stol {number} je dovršen: {count, plural, one {# narudžba dostavljena} few {# narudžbe dostavljene} other {# narudžbi dostavljeno}}."
+      "undoBar": "Stol {number} dovršen",
+      "undo": "Poništi",
+      "done": "Stol {number} je dovršen: {count, plural, one {# narudžba dostavljena} few {# narudžbe dostavljene} other {# narudžbi dostavljeno}}.",
+      "failed": "Stol {number} nije dovršen: {reason} Narudžbe su vraćene na stol; pokušajte ponovno."
     },
     "done": "Gotovo: narudžba #{number} je sada „{status}”.",
     "cancelTitle": "Otkazati narudžbu #{number}?",
@@ -260,7 +257,7 @@
       "tables": "Stolovi s narudžbom",
       "tablesHint": "na tlocrtu sada"
     },
-    "home": "Moji lokali",
+    "home": "Na početnu",
     "soundOffBanner": "Zvuk isključen — dodirnite za uključivanje",
     "venueOrdering": {
       "pause": "Zaustavi naručivanje",
@@ -536,6 +533,7 @@
     "overview": {
       "title": "Pregled",
       "pending": "Čekaju prihvaćanje",
+      "accepted": "Prihvaćene, u radu",
       "tables": "Stolova",
       "tablesPaused": "s pauziranim naručivanjem",
       "products": "Proizvoda u meniju",
@@ -1155,11 +1153,16 @@
       "removeItemBody": "„{name}” se više ne može dodati kafićima. Kafići koji ga već imaju zadržavaju svoj proizvod.",
       "removeCategory": "Ukloniti kategoriju?",
       "removeCategoryBody": "Kategorija „{name}” nestaje iz kataloga.",
-      "empty": "Katalog je prazan.",
+      "empty": "Katalog je prazan. Proizvodi koje ovdje unesete dodaju se kafićima iz njihova radnog prostora („Dodaj iz kataloga”).",
       "noneFound": "Nijedan proizvod ne odgovara pretrazi.",
       "count": "{count, plural, one {# proizvod} few {# proizvoda} other {# proizvoda}}",
-      "saved": "Spremljeno."
-    }
+      "saved": "Spremljeno.",
+      "itemsTitle": "Proizvodi",
+      "noCategoryHint": "Proizvod uvijek pripada kategoriji: najprije dodajte kategoriju („Nova kategorija”), zatim proizvode.",
+      "noCategories": "Još nema kategorija."
+    },
+    "catalogNav": "Katalog",
+    "topNav": "Platforma"
   },
   "floorPlan": {
     "title": "Tlocrt",

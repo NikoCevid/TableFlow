@@ -160,7 +160,7 @@ describe('POST /venues/:venueId/tables/:tableId/finish ("Dovršeno")', () => {
         entity_id: table.id,
         actor_type: 'STAFF',
         actor_user_id: venue.waiter.id,
-        after: { delivered: [a, b], still_waiting: 1, sessions_ended: 2 },
+        after: { delivered: [a, b], still_waiting: 1, still_accepted: 0, sessions_ended: 2 },
       },
     ]);
     const ended = sessions.filter((s) => s.status === 'REVOKED').map((s) => s.id);
@@ -249,6 +249,79 @@ describe('POST /venues/:venueId/tables/:tableId/finish ("Dovršeno")', () => {
     // Nothing happened.
     expect(await statusOf(a)).toBe('CONFIRMED');
     expect((await guest.agent.get(`${API}/guest/session`)).status).toBe(200);
+  });
+
+  it('A-214, 3: only the orders the waiter saw; one accepted or sent during the 5 s stays, with its guest', async () => {
+    const table = await createTable(await setupAgent(t), venue.venueId);
+    const seenGuest = await seatGuest(t, venue.venueId, table);
+    const lateAccepted = await seatGuest(t, venue.venueId, table);
+    const lateSent = await seatGuest(t, venue.venueId, table);
+    const seen = await order(seenGuest);
+    await accept(seen);
+    t.clock.advanceMinutes(1);
+    // The waiter presses "Dovršeno" now; during the 5 s to undo it:
+    const accepted = await order(lateAccepted);
+    await accept(accepted);
+    const sent = await order(lateSent);
+
+    const done = await finish(waiter, table).send({ orderIds: [seen], heldMs: 5000 });
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    expect(done.body).toMatchObject({ stillWaiting: 1, stillAccepted: 1, sessionsEnded: 1 });
+    expect((done.body.delivered as { id: string }[]).map((o) => o.id)).toEqual([seen]);
+    expect(await statusOf(seen)).toBe('DELIVERED');
+    expect(await statusOf(accepted)).toBe('CONFIRMED');
+    expect(await statusOf(sent)).toBe('PENDING');
+    // Only the guest whose order was delivered is signed out.
+    expect((await seenGuest.agent.get(`${API}/guest/session`)).status).toBe(401);
+    expect((await lateAccepted.agent.get(`${API}/guest/session`)).status).toBe(200);
+    expect((await lateSent.agent.get(`${API}/guest/session`)).status).toBe(200);
+    expect(await auditOf('table.finished', [table.id])).toMatchObject([
+      { after: { delivered: [seen], still_waiting: 1, still_accepted: 1, sessions_ended: 1 } },
+    ]);
+  });
+
+  it('A-214, 3: a guest who sat down during the 5 s keeps the session; one from before does not', async () => {
+    const table = await createTable(await setupAgent(t), venue.venueId);
+    const before = await seatGuest(t, venue.venueId, table);
+    t.clock.advanceMinutes(1);
+    const during = await seatGuest(t, venue.venueId, table);
+    t.clock.advanceMinutes(0.05);
+    const done = await finish(waiter, table).send({ orderIds: [], heldMs: 5000 });
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    expect(done.body).toMatchObject({ delivered: [], sessionsEnded: 1 });
+    expect((await before.agent.get(`${API}/guest/session`)).status).toBe(401);
+    expect((await during.agent.get(`${API}/guest/session`)).status).toBe(200);
+  });
+
+  it('A-214, 3: the body is checked; the same key with other orders is another request', async () => {
+    const table = await createTable(await setupAgent(t), venue.venueId);
+    const guest = await seatGuest(t, venue.venueId, table);
+    const a = await order(guest);
+    await accept(a);
+    for (const body of [
+      { orderIds: ['not-a-uuid'] },
+      { orderIds: a },
+      { heldMs: -1 },
+      { heldMs: 10 * 60_000 + 1 },
+      { heldMs: 1.5 },
+      { orderIds: [a], extra: true },
+    ]) {
+      const refused = await finish(waiter, table).send(body);
+      expect(refused.status, JSON.stringify(body)).toBe(422);
+      expect(refused.body.error.code).toBe('VALIDATION_FAILED');
+    }
+    expect(await statusOf(a)).toBe('CONFIRMED');
+
+    const key = uuidv7();
+    const first = await finish(waiter, table, key).send({ orderIds: [a], heldMs: 5000 });
+    expect(first.status).toBe(200);
+    // A retry after a lost answer sends the same: the same answer, done once.
+    const again = await finish(waiter, table, key).send({ orderIds: [a], heldMs: 5200 });
+    expect(again.status).toBe(200);
+    expect(again.headers['idempotent-replayed']).toBe('true');
+    const other = await finish(waiter, table, key).send({ orderIds: [], heldMs: 5000 });
+    expect(other.status).toBe(422);
+    expect(other.body.error.code).toBe('IDEMPOTENCY_CONFLICT');
   });
 
   it('one order cannot be delivered on its own: the transition route still only accepts or cancels', async () => {

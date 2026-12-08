@@ -16,6 +16,7 @@ import {
   staffApi,
   tableWithCode,
   ticketOf,
+  pressFinished,
 } from './support.ts';
 
 /**
@@ -237,8 +238,7 @@ test('C1. a table on the plan: white, red with a bell, yellow with a tick, white
 
     // 4. "Dovršeno": white again.
     await onPlan(page, table.number).click();
-    await panel(page).getByRole('button', { name: 'Dovršeno' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Da, dovršeno' }).click();
+    await pressFinished(page, panel(page));
     await tone(page, table.number, 'free');
     await expect(onPlan(page, table.number)).not.toContainText('Prihvaćeno');
     await panel(page).getByRole('button', { name: 'Zatvori' }).click();
@@ -326,15 +326,8 @@ test('C2–C4. one ticket per table; a failed order marked; "Dovršeno"; "Završ
     await expect(first.getByTestId('guest-order-status')).toHaveText('Narudžba je prihvaćena');
 
     // C10: "Dovršeno" for the table, with one order still waiting: it stays.
-    await acceptedOf(page, a1.number).getByRole('button', { name: 'Dovršeno' }).click();
-    const dialog = page.getByRole('dialog', { name: `Dovršiti stol ${table.number}?` });
-    await expect(dialog).toContainText('2 prihvaćene narudžbe bit će označene kao dostavljene.');
-    await expect(dialog).toContainText('Na stolu je još 1 neprihvaćena narudžba; ona ostaje.');
-    await expectAccessible(page);
-    await settle(page);
-    await page.screenshot({ path: shot('C3a-finish-dialog') });
-    await dialog.getByRole('button', { name: 'Da, dovršeno' }).click();
-    await expect(dialog).toBeHidden();
+    // A-214, 3: no question any more; "Poništi" for 5 s instead.
+    await pressFinished(page, acceptedOf(page, a1.number));
     await expect(page.locator('.tf-toast-region[role="status"]')).toContainText(
       `Stol ${table.number} je dovršen: 2 narudžbe dostavljene.`,
     );

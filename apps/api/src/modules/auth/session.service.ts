@@ -1,7 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Env } from '@tableflow/config';
 import type { TransactionClient } from '@tableflow/database';
-import { SESSION_TOUCH_INTERVAL_SECONDS, uuidv7 } from '@tableflow/shared';
+import {
+  PLATFORM_SESSION_ABSOLUTE_HOURS,
+  PLATFORM_SESSION_IDLE_MINUTES,
+  PLATFORM_SESSION_TOUCH_INTERVAL_SECONDS,
+  SESSION_TOUCH_INTERVAL_SECONDS,
+  uuidv7,
+} from '@tableflow/shared';
 import type { MfaState } from '@tableflow/types';
 import type { Clock } from '../../common/clock.ts';
 import type {
@@ -22,6 +28,19 @@ export interface CreatedSession {
   readonly sessionId: string;
   readonly expiresAt: Date;
   readonly absoluteExpiresAt: Date;
+  /**
+   * Whether the cookie outlives the browser (until `absoluteExpiresAt`).
+   * False for a platform administrator (A-214, 8): a cookie without an expiry,
+   * forgotten when the browser closes.
+   */
+  readonly persistent: boolean;
+}
+
+/** How long a session lasts: the deployment's, or the platform's stricter limits. */
+interface SessionLimits {
+  readonly idleMs: number;
+  readonly absoluteMs: number;
+  readonly touchMs: number;
 }
 
 export type SessionResolution =
@@ -40,12 +59,41 @@ export class SessionService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  /** Creates a session inside the caller's transaction (context: the user). */
-  async create(tx: TransactionClient, userId: string, meta: RequestMeta): Promise<CreatedSession> {
+  /**
+   * The limits of a session: the deployment's (SESSION_IDLE_MINUTES,
+   * SESSION_ABSOLUTE_HOURS), and for a platform administrator 30 minutes idle
+   * and 8 hours in all, or the deployment's where those are shorter (A-214, 8).
+   */
+  limits(platformAdmin: boolean): SessionLimits {
+    const idleMs = this.env.sessionIdleMinutes * 60_000;
+    const absoluteMs = this.env.sessionAbsoluteHours * 3_600_000;
+    if (!platformAdmin) {
+      return { idleMs, absoluteMs, touchMs: SESSION_TOUCH_INTERVAL_SECONDS * 1000 };
+    }
+    return {
+      idleMs: Math.min(idleMs, PLATFORM_SESSION_IDLE_MINUTES * 60_000),
+      absoluteMs: Math.min(absoluteMs, PLATFORM_SESSION_ABSOLUTE_HOURS * 3_600_000),
+      touchMs: PLATFORM_SESSION_TOUCH_INTERVAL_SECONDS * 1000,
+    };
+  }
+
+  /**
+   * Creates a session inside the caller's transaction (context: the user).
+   * `platformAdmin`: the user is a platform administrator now (A-214, 8);
+   * the limits are checked again on every request, so a later promotion is
+   * caught too.
+   */
+  async create(
+    tx: TransactionClient,
+    userId: string,
+    meta: RequestMeta,
+    { platformAdmin = false }: { readonly platformAdmin?: boolean } = {},
+  ): Promise<CreatedSession> {
     const now = this.clock.now();
     const token = generateOpaqueToken();
-    const absoluteExpiresAt = new Date(now.getTime() + this.env.sessionAbsoluteHours * 3_600_000);
-    const expiresAt = this.slidingExpiry(now, absoluteExpiresAt);
+    const limits = this.limits(platformAdmin);
+    const absoluteExpiresAt = new Date(now.getTime() + limits.absoluteMs);
+    const expiresAt = this.slidingExpiry(now, absoluteExpiresAt, limits);
     const sessionId = uuidv7();
     await tx.userSession.createMany({
       data: [
@@ -62,7 +110,7 @@ export class SessionService {
         },
       ],
     });
-    return { token, sessionId, expiresAt, absoluteExpiresAt };
+    return { token, sessionId, expiresAt, absoluteExpiresAt, persistent: !platformAdmin };
   }
 
   /**
@@ -91,16 +139,24 @@ export class SessionService {
     }
 
     const now = this.clock.now();
-    if (now >= row.expires_at || now >= row.absolute_expires_at)
-      return { ok: false, problem: 'expired' };
+    // The limits as they are NOW: a session of a user who became a platform
+    // administrator after signing in gets the platform's limits at once,
+    // counted from the session's own start and last activity (A-214, 8).
+    const limits = this.limits(row.is_platform_admin);
+    const absoluteExpiresAt = earlier(
+      row.absolute_expires_at,
+      new Date(row.created_at.getTime() + limits.absoluteMs),
+    );
+    const idleExpiresAt = earlier(
+      row.expires_at,
+      new Date(row.last_seen_at.getTime() + limits.idleMs),
+    );
+    if (now >= idleExpiresAt || now >= absoluteExpiresAt) return { ok: false, problem: 'expired' };
 
-    let expiresAt = row.expires_at;
+    let expiresAt = idleExpiresAt;
     // `touch: false` (re-checking an open socket): a check is not activity.
-    if (
-      options.touch !== false &&
-      now.getTime() - row.last_seen_at.getTime() >= SESSION_TOUCH_INTERVAL_SECONDS * 1000
-    ) {
-      expiresAt = this.slidingExpiry(now, row.absolute_expires_at);
+    if (options.touch !== false && now.getTime() - row.last_seen_at.getTime() >= limits.touchMs) {
+      expiresAt = this.slidingExpiry(now, absoluteExpiresAt, limits);
       await this.db.run({ userId: row.user_id }, (tx) =>
         tx.userSession.updateMany({
           where: { id: row.session_id, revokedAt: null },
@@ -121,7 +177,7 @@ export class SessionService {
         mfaEnrolled: row.mfa_enrolled,
         mfaRequired: row.role_requires_mfa && this.env.mfaEnforcement,
         expiresAt,
-        absoluteExpiresAt: row.absolute_expires_at,
+        absoluteExpiresAt,
       },
     };
   }
@@ -140,9 +196,8 @@ export class SessionService {
       : 'NOT_REQUIRED';
   }
 
-  private slidingExpiry(now: Date, absoluteExpiresAt: Date): Date {
-    const idle = new Date(now.getTime() + this.env.sessionIdleMinutes * 60_000);
-    return idle < absoluteExpiresAt ? idle : absoluteExpiresAt;
+  private slidingExpiry(now: Date, absoluteExpiresAt: Date, limits: SessionLimits): Date {
+    return earlier(new Date(now.getTime() + limits.idleMs), absoluteExpiresAt);
   }
 
   /** Marks this session as having passed the second factor. */
@@ -177,4 +232,8 @@ export class SessionService {
     });
     return result.count;
   }
+}
+
+function earlier(a: Date, b: Date): Date {
+  return a < b ? a : b;
 }

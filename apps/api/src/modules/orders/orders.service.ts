@@ -433,12 +433,20 @@ export class OrdersService {
    * With an Idempotency-Key: the same request again answers what the first
    * one did and changes nothing. The role is read again (the kitchen may
    * not). Nothing accepted: nothing is delivered, the sessions still end.
+   *
+   * A-214, 3: the board sends "Dovršeno" after 5 s to undo it, so the table
+   * may have changed meanwhile. `orderIds` are the accepted orders the waiter
+   * saw: an order accepted after the press is not delivered and keeps its
+   * guest's session; an order sent meanwhile waits to be accepted anyway. A
+   * guest session that began within `heldMs` (a guest who scanned during
+   * those seconds) is kept too.
    */
   async finishTable(
     principal: StaffPrincipal,
     tableId: string,
     idempotencyKey: string,
     meta: RequestMeta,
+    input: { readonly orderIds?: readonly string[]; readonly heldMs?: number } = {},
   ): Promise<{ status: number; body: unknown; replayed: boolean }> {
     const now = this.clock.now();
     const venueId = principal.venueId;
@@ -460,7 +468,10 @@ export class OrdersService {
           scope: `table_finish:${venueId}:${principal.userId}`,
           key: idempotencyKey,
           venueId,
-          request: { tableId },
+          request:
+            input.orderIds === undefined
+              ? { tableId }
+              : { tableId, orderIds: [...new Set(input.orderIds)].sort() },
           hashSecret: this.env.idempotencyHashSecret,
           now,
         });
@@ -478,7 +489,14 @@ export class OrdersService {
              AND status NOT IN ('DELIVERED', 'CANCELLED')
            ORDER BY id
              FOR UPDATE`;
-        const accepted = open.filter((order) => isAcceptedStatus(order.status));
+        const seen = input.orderIds === undefined ? null : new Set(input.orderIds);
+        const accepted = open.filter(
+          (order) => isAcceptedStatus(order.status) && (seen === null || seen.has(order.id)),
+        );
+        // Accepted after the waiter pressed "Dovršeno" (A-214, 3): left as it is.
+        const unseen = open.filter(
+          (order) => isAcceptedStatus(order.status) && seen !== null && !seen.has(order.id),
+        );
         const waiting = open.filter((order) => !isAcceptedStatus(order.status));
         const delivered: { id: string; version: number; guestSessionId: string }[] = [];
 
@@ -518,10 +536,19 @@ export class OrdersService {
           delivered.push({ id: order.id, version, guestSessionId: order.guest_session_id });
         }
 
-        // The guests of the table: those still following a waiting order stay.
-        const keep = [...new Set(waiting.map((order) => order.guest_session_id))];
+        // The guests of the table: those still following an order that stays
+        // open stay, and so do those who sat down after the press (A-214, 3).
+        const keep = [...new Set([...waiting, ...unseen].map((order) => order.guest_session_id))];
+        const pressedAt =
+          input.heldMs === undefined ? null : new Date(now.getTime() - input.heldMs);
         const sessions = await tx.guestSession.findMany({
-          where: { venueId, tableId, status: 'ACTIVE', id: { notIn: keep } },
+          where: {
+            venueId,
+            tableId,
+            status: 'ACTIVE',
+            id: { notIn: keep },
+            ...(pressedAt === null ? {} : { createdAt: { lte: pressedAt } }),
+          },
           select: { id: true },
         });
         if (sessions.length > 0) {
@@ -558,6 +585,7 @@ export class OrdersService {
           after: {
             delivered: accepted.map((order) => order.id),
             still_waiting: waiting.length,
+            still_accepted: unseen.length,
             sessions_ended: sessions.length,
           },
           meta,
@@ -572,6 +600,7 @@ export class OrdersService {
           tableId,
           delivered: rows.map((row) => toStaffOrderView(row, roles)),
           stillWaiting: waiting.length,
+          stillAccepted: unseen.length,
           sessionsEnded: sessions.length,
         };
         await rememberResponse(tx, claim.id, {

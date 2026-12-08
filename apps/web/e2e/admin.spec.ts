@@ -13,6 +13,8 @@ import {
   sql,
   tableWithCode,
   watchCsp,
+  SIGNED_IN,
+  openVenuePage,
 } from './support.ts';
 
 /** A 1x1 PNG: the server inspects and re-encodes every upload. */
@@ -50,9 +52,7 @@ test.describe.serial('venue administration (owner)', () => {
 
   test('the owner reaches the administration with a password alone (A-192)', async () => {
     await signIn(page, seed.owner);
-    await expect(page).toHaveURL(/\/venues$/);
-    await page.getByRole('link', { name: 'Administracija' }).click();
-    await expect(page).toHaveURL(/\/venues\/[0-9a-f-]{36}\/admin$/);
+    await openVenuePage(page, 'admin');
     await expect(page.getByRole('heading', { name: 'Pregled' })).toBeVisible();
     await expect(page.getByText('Čekaju prihvaćanje')).toBeVisible();
     // A-204: no second factor yet, so a quiet reminder that blocks nothing.
@@ -279,7 +279,7 @@ test.describe.serial('venue administration (owner)', () => {
     const waiter = await waiterContext.newPage();
     try {
       await signIn(waiter, seed.waiter);
-      await expect(waiter).toHaveURL(/\/venues$/);
+      await expect(waiter).toHaveURL(SIGNED_IN);
       await expect(waiter.getByRole('link', { name: 'Administracija' })).toHaveCount(0);
       await waiter.goto(adminUrl);
       await expect(waiter.getByText('Za administraciju ovog lokala nemate ovlasti.')).toBeVisible();
