@@ -1,5 +1,5 @@
 import type supertest from 'supertest';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256Hex } from '../src/common/security/tokens.ts';
 import { Db } from '../src/infra/db/db.service.ts';
 import { qrImageKey } from '../src/infra/storage/storage-provider.ts';
@@ -38,6 +38,12 @@ beforeAll(async () => {
   admin = await signIn(t, a.platform.email);
   waiter = await signIn(t, a.waiter.email);
   secondWaiter = await signIn(t, a.secondWaiter.email);
+});
+
+// A platform administrator's session ends after 30 idle minutes (A-214), and
+// these tests move the clock by hours: each starts signed in afresh.
+beforeEach(async () => {
+  admin = await signIn(t, a.platform.email);
 });
 
 afterAll(async () => {

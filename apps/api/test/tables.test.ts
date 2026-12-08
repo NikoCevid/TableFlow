@@ -1,6 +1,6 @@
 import { insertOrder, transitionOrder } from '@tableflow/database/testing';
 import type supertest from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sha256Hex } from '../src/common/security/tokens.ts';
 import { qrImageKey } from '../src/infra/storage/storage-provider.ts';
 import {
@@ -35,6 +35,12 @@ beforeAll(async () => {
   admin = await signIn(t, a.platform.email);
   waiter = await signIn(t, a.waiter.email);
   secondWaiter = await signIn(t, a.secondWaiter.email);
+});
+
+// A platform administrator's session ends after 30 idle minutes (A-214), and
+// these tests move the clock by hours: each starts signed in afresh.
+beforeEach(async () => {
+  admin = await signIn(t, a.platform.email);
 });
 
 afterAll(async () => {
@@ -538,6 +544,8 @@ describe('DELETE /venues/:venueId/tables/:tableId', () => {
     );
     expect((await remove(admin, a.tableId)).status).toBe(409);
     t.clock.advanceMinutes(240);
+    // Hours later the platform administrator has signed in again (30 idle minutes, A-214).
+    admin = await signIn(t, a.platform.email);
     expect((await remove(admin, a.tableId)).status).toBe(409);
     expect(await transitionOrder(t.db.owner, accepted.orderId, 'CONFIRMED', 'DELIVERED', 2)).toBe(
       1,

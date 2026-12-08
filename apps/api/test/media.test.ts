@@ -3,7 +3,7 @@ import { IMAGE_UPLOAD, MENU_LIMITS, SESSION_COOKIE_NAME, sniffImageType } from '
 import sharp from 'sharp';
 import supertest from 'supertest';
 import { connect } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.factory.ts';
 import { IMAGE_CACHE_SECONDS } from '../src/common/http/image-response.ts';
 import { createLogger } from '../src/infra/logging/logger.ts';
@@ -45,6 +45,14 @@ beforeAll(async () => {
   admin = await signIn(t, a.platform.email);
   waiter = await signIn(t, a.waiter.email);
   secondWaiter = await signIn(t, a.secondWaiter.email);
+  otherEditor = await signIn(t, b.platform.email);
+});
+
+// A platform administrator's session ends after 30 idle minutes (A-214), and
+// these tests move the clock by hours: each starts signed in afresh.
+beforeEach(async () => {
+  admin = await signIn(t, a.platform.email);
+  editor = await signIn(t, a.platform.email);
   otherEditor = await signIn(t, b.platform.email);
 });
 
@@ -1152,7 +1160,7 @@ const MAKE_READY = `
 describe('limits', () => {
   it('announced uploads that nobody completed are closed after an hour and stop counting', async () => {
     const venue = await createVenue(t, 'Stale');
-    const agent = await signIn(t, venue.platform.email);
+    let agent = await signIn(t, venue.platform.email);
     const image = await sampleImage();
     const post = () =>
       agent
@@ -1167,10 +1175,13 @@ describe('limits', () => {
       .set('Content-Type', IMAGE_TYPE.jpeg)
       .send(image);
     t.clock.advanceMinutes(59);
+    // Hours later the platform administrator has signed in again (30 idle minutes, A-214).
+    agent = await signIn(t, venue.platform.email);
     const recent = (await post()).body as Announced;
     expect((await rowOf(stale.media.id)).status).toBe('PENDING');
 
     t.clock.advanceMinutes(2);
+    agent = await signIn(t, venue.platform.email);
     expect((await post()).status).toBe(201);
     const closed = await rowOf(stale.media.id);
     expect(closed.status).toBe('REJECTED');
@@ -1194,6 +1205,8 @@ describe('limits', () => {
   it('an upload that was left for more than an hour can no longer be completed', async () => {
     const mediaId = await sent(editor, await sampleImage());
     t.clock.advanceMinutes(61);
+    // Hours later the platform administrator has signed in again (30 idle minutes, A-214).
+    editor = await signIn(t, a.platform.email);
     const late = await complete(editor, mediaId);
     expect(late.status).toBe(409);
     expect(late.body.error.details).toEqual({ reason: 'upload_expired' });
@@ -1203,9 +1216,11 @@ describe('limits', () => {
 
   it('closing stale uploads never touches an image that became READY', async () => {
     const venue = await createVenue(t, 'StaleReady');
-    const agent = await signIn(t, venue.platform.email);
+    let agent = await signIn(t, venue.platform.email);
     const image = await uploadImage(agent, venue.venueId);
     t.clock.advanceMinutes(120);
+    // Hours later the platform administrator has signed in again (30 idle minutes, A-214).
+    agent = await signIn(t, venue.platform.email);
     const response = await agent
       .post(mediaUrl(venue.venueId))
       .set(browser)

@@ -1,7 +1,7 @@
 import { Writable } from 'node:stream';
 import { insertOrder, transitionOrder } from '@tableflow/database/testing';
 import supertest from 'supertest';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.factory.ts';
 import { AppError } from '../src/common/errors/app-error.ts';
 import { sha256Hex } from '../src/common/security/tokens.ts';
@@ -46,6 +46,12 @@ beforeAll(async () => {
   b = await createVenue(t, 'B');
   admin = await signIn(t, a.platform.email);
   otherAdmin = await signIn(t, b.platform.email);
+});
+
+// A platform administrator's session ends after 30 idle minutes (A-214), and
+// these tests move the clock by hours: each starts signed in afresh.
+beforeEach(async () => {
+  admin = await signIn(t, a.platform.email);
 });
 
 afterAll(async () => {
@@ -483,6 +489,11 @@ describe('live sessions per code are bounded in the database (whatever the rate 
       },
     });
     venue = await createVenue(capped, 'A');
+    staff = await signIn(capped, venue.platform.email);
+  });
+
+  // Each test starts with the platform administrator signed in afresh (A-214).
+  beforeEach(async () => {
     staff = await signIn(capped, venue.platform.email);
   });
 
