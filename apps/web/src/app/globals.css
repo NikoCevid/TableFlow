@@ -2975,13 +2975,7 @@ fieldset.row-actions {
   }
 }
 
-/* The tick before a picture is uploaded; the English name proposed in the catalogue. */
-.rights-check .checkbox {
-  align-items: flex-start;
-}
-.rights-check .tf-field__error {
-  margin: var(--tf-space-1) 0 0;
-}
+/* The English name proposed in the catalogue. */
 .name-suggestion {
   display: flex;
   flex-wrap: wrap;

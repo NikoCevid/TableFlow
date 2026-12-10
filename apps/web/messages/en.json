@@ -657,9 +657,7 @@
       "filterUntranslated": "Showing only products without an English name.",
       "filterAll": "Show all",
       "englishLabel": "English:",
-      "noEnglish": "No English name",
-      "rightsConfirm": "I confirm that I have the right to use this picture (my own photograph or permission from its author).",
-      "rightsMissing": "First tick that you have the right to use the picture, then choose it again."
+      "noEnglish": "No English name"
     },
     "tables": {
       "title": "Tables and QR codes",
@@ -972,8 +970,7 @@
         "finished": "finished (“Done”)",
         "table_placed": "table placed on the floor plan",
         "table_removed": "table removed from the floor plan",
-        "location_pass": "ordering allowed without the location check",
-        "rights_confirmed": "right to use the picture confirmed"
+        "location_pass": "ordering allowed without the location check"
       },
       "platformActor": "Platform ({name})"
     },

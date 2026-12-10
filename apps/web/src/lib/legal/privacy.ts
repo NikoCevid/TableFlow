@@ -1,4 +1,4 @@
-import { BACKUP_DAYS, type LegalText, list, p } from './document.ts';
+import { type LegalText, UNDETERMINED, list, p } from './document.ts';
 
 /**
  * Privacy policy for guests (A-218). DRAFT, EXTERNAL VALIDATION REQUIRED: it
@@ -8,7 +8,6 @@ import { BACKUP_DAYS, type LegalText, list, p } from './document.ts';
 export const privacy: LegalText = ({ noteRetentionDays, sessionRetentionDays }) => {
   const notes = String(noteRetentionDays);
   const sessions = String(sessionRetentionDays);
-  const backups = String(BACKUP_DAYS);
   return {
     hr: {
       title: 'Politika privatnosti',
@@ -54,7 +53,7 @@ export const privacy: LegalText = ({ noteRetentionDays, sessionRetentionDays }) 
                 [
                   'Sesija za stolom: slučajna oznaka vašeg preglednika, stol i vrijeme. Oznaku u bazi čuvamo samo kao otisak.',
                   'Da možete naručiti bez korisničkog računa i pratiti svoju narudžbu.',
-                  `Sesija vrijedi ograničeno vrijeme koje određuje kafić. Zapis se briše nakon isteka, u roku od ${sessions} dana, osim ako je iz sesije nešto naručeno. Tada ostaje uz narudžbu, bez otiska IP adrese.`,
+                  `Sesija vrijedi ograničeno vrijeme koje određuje kafić. Zapis se briše nakon isteka, u roku od ${sessions} dana, osim ako je iz sesije nešto naručeno. Tada ostaje uz narudžbu, bez otiska IP adrese. ${UNDETERMINED.hr}`,
                 ],
                 [
                   'IP adresa, spremljena samo kao otisak izračunat tajnim ključem (HMAC). Izvornu adresu ne spremamo.',
@@ -64,7 +63,7 @@ export const privacy: LegalText = ({ noteRetentionDays, sessionRetentionDays }) 
                 [
                   'Narudžba: proizvodi, količine, cijene, stol, vrijeme i stanje narudžbe.',
                   'Da je kafić može pripremiti, poslužiti i voditi pregled svojih narudžbi.',
-                  'Ostaje u povijesti narudžbi kafića. Rok brisanja još nije određen.',
+                  `Ostaje u povijesti narudžbi kafića. ${UNDETERMINED.hr}`,
                 ],
                 [
                   'Napomene koje sami upišete uz narudžbu ili proizvod.',
@@ -143,7 +142,7 @@ export const privacy: LegalText = ({ noteRetentionDays, sessionRetentionDays }) 
           title: 'Sigurnosne kopije',
           blocks: [
             p(
-              `Obrisani podaci mogu ostati u šifriranim sigurnosnim kopijama baze, a najviše ${backups} dana. Nakon toga nestaju i iz njih.`,
+              `Obrisani podaci mogu još neko vrijeme ostati u šifriranim sigurnosnim kopijama baze. ${UNDETERMINED.hr}`,
             ),
           ],
         },
@@ -174,8 +173,9 @@ export const privacy: LegalText = ({ noteRetentionDays, sessionRetentionDays }) 
           title: 'Za osoblje kafića',
           blocks: [
             p(
-              'Za korisnički račun osoblja obrađuju se ime, e-mail, odabrani jezik, otisak lozinke, prijave i zapisi o radnjama u sustavu. Zapisi o prijavama brišu se 30 dana nakon završetka, a rok za zapise o radnjama još nije određen. Za svoja prava obratite se kafiću u kojem radite ili na e-mail za privatnost.',
+              `Za korisnički račun osoblja obrađuju se ime, e-mail, odabrani jezik, otisak lozinke, prijave i zapisi o radnjama u sustavu. ${UNDETERMINED.hr}`,
             ),
+            p('Za svoja prava obratite se kafiću u kojem radite ili na e-mail za privatnost.'),
           ],
         },
         {
@@ -231,7 +231,7 @@ export const privacy: LegalText = ({ noteRetentionDays, sessionRetentionDays }) 
                 [
                   'Your session at the table: a random identifier of your browser, the table and the time. The database holds only a fingerprint of the identifier.',
                   'So that you can order without an account and follow your order.',
-                  `The session lasts for a limited time set by the café. Its record is deleted after it ends, within ${sessions} days, unless something was ordered from it. Then it stays with the order, without the fingerprint of the IP address.`,
+                  `The session lasts for a limited time set by the café. Its record is deleted after it ends, within ${sessions} days, unless something was ordered from it. Then it stays with the order, without the fingerprint of the IP address. ${UNDETERMINED.en}`,
                 ],
                 [
                   'Your IP address, stored only as a fingerprint made with a secret key (HMAC). We do not store the original address.',
@@ -241,7 +241,7 @@ export const privacy: LegalText = ({ noteRetentionDays, sessionRetentionDays }) 
                 [
                   'The order: products, quantities, prices, table, time and status.',
                   'So that the café can prepare it, serve it and keep an overview of its orders.',
-                  'It stays in the order history of the café. A deletion period has not been set yet.',
+                  `It stays in the order history of the café. ${UNDETERMINED.en}`,
                 ],
                 [
                   'Notes you write yourself on an order or a product.',
@@ -320,7 +320,7 @@ export const privacy: LegalText = ({ noteRetentionDays, sessionRetentionDays }) 
           title: 'Backups',
           blocks: [
             p(
-              `Deleted data can remain in encrypted backups of the database for at most ${backups} days. After that it is gone from them too.`,
+              `Deleted data can remain in encrypted backups of the database for some time. ${UNDETERMINED.en}`,
             ),
           ],
         },
@@ -353,8 +353,9 @@ export const privacy: LegalText = ({ noteRetentionDays, sessionRetentionDays }) 
           title: 'For the staff of the café',
           blocks: [
             p(
-              'For a staff account we process the name, e-mail, chosen language, a fingerprint of the password, sign-ins and records of actions in the system. Records of sign-ins are deleted 30 days after they end; a period for records of actions has not been set yet. For your rights, contact the café you work for or the privacy e-mail.',
+              `For a staff account we process the name, e-mail, chosen language, a fingerprint of the password, sign-ins and records of actions in the system. ${UNDETERMINED.en}`,
             ),
+            p('For your rights, contact the café you work for or the privacy e-mail.'),
           ],
         },
         {

@@ -172,7 +172,7 @@ export class CatalogImagesService {
         action: 'catalog.image_announced',
         entityType: 'catalog_image',
         entityId: id,
-        after: { rights_note: input.rightsNote, rights_confirmed: input.rightsConfirmed },
+        after: { rights_note: input.rightsNote },
         meta,
       });
       return this.find(tx, id);

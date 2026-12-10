@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
   DEV_ONLY,
   EnvValidationError,
+  LEGAL_VARIABLES,
   loadBackupEnv,
   loadEnv,
+  loadLegalEnv,
   loadToolingEnv,
   loadWorkerEnv,
 } from './env.ts';
@@ -680,6 +682,96 @@ describe('loadToolingEnv()', () => {
       return;
     }
     throw new Error('Expected loadToolingEnv to throw');
+  });
+});
+
+describe('loadLegalEnv() (A-219)', () => {
+  // Made up for this test: a valid check digit, nobody's OIB on purpose.
+  const COMPANY: Source = {
+    LEGAL_OPERATOR_NAME: 'TEST d.o.o.',
+    LEGAL_OPERATOR_OIB: '00000000001',
+    LEGAL_OPERATOR_ADDRESS: 'Testna ulica 1, Zagreb',
+    LEGAL_PRIVACY_EMAIL: 'privatnost@tableflow.test',
+  };
+  const errorOf = (source: Source): EnvValidationError => {
+    try {
+      loadLegalEnv(source);
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvValidationError);
+      return error as EnvValidationError;
+    }
+    throw new Error('Expected loadLegalEnv to throw');
+  };
+
+  it.each(['development', 'test', undefined])(
+    'APP_ENV=%s starts without company data: null, never made up',
+    (appEnv) => {
+      const env = loadLegalEnv({ APP_ENV: appEnv, LEGAL_OPERATOR_NAME: '  ' });
+      expect(env.operator).toEqual({ name: null, oib: null, address: null, email: null });
+      expect(env).toMatchObject({ noteRetentionDays: 30, sessionRetentionDays: 30 });
+    },
+  );
+
+  it.each(['staging', 'production'])('%s needs every field, all named at once', (appEnv) => {
+    const error = errorOf({ APP_ENV: appEnv });
+    expect(error.issues).toEqual(
+      LEGAL_VARIABLES.map((variable) => ({
+        variable,
+        message: `is required when APP_ENV=${appEnv}`,
+      })),
+    );
+    for (const variable of LEGAL_VARIABLES) {
+      for (const empty of [undefined, '', '   ']) {
+        const one = errorOf({ ...COMPANY, APP_ENV: appEnv, [variable]: empty });
+        expect(one.issues.map((issue) => issue.variable)).toEqual([variable]);
+        // Names only: nothing of what IS set.
+        for (const value of Object.values(COMPANY)) expect(one.message).not.toContain(value);
+      }
+    }
+  });
+
+  it.each(['staging', 'production'])('%s starts with valid data', (appEnv) => {
+    expect(loadLegalEnv({ ...COMPANY, APP_ENV: appEnv })).toEqual({
+      appEnv,
+      operator: {
+        name: 'TEST d.o.o.',
+        oib: '00000000001',
+        address: 'Testna ulica 1, Zagreb',
+        email: 'privatnost@tableflow.test',
+      },
+      noteRetentionDays: 30,
+      sessionRetentionDays: 30,
+    });
+  });
+
+  it.each([
+    ['LEGAL_OPERATOR_OIB', '00000000002', 'must be an OIB: 11 digits with a valid check digit'],
+    ['LEGAL_OPERATOR_OIB', '1234', 'must be an OIB: 11 digits with a valid check digit'],
+    ['LEGAL_PRIVACY_EMAIL', 'privatnost.tableflow.test', 'must be an e-mail address'],
+  ])('a wrong %s is refused everywhere, without its value', (variable, value, message) => {
+    for (const appEnv of ['development', 'staging', 'production']) {
+      const error = errorOf({ ...COMPANY, APP_ENV: appEnv, [variable]: value });
+      expect(error.issues).toEqual([{ variable, message }]);
+      expect(error.message).not.toContain(value);
+    }
+  });
+
+  it("the periods are the worker's: the same values, the same limits", () => {
+    const periods = { ORDER_NOTE_RETENTION_DAYS: '14', GUEST_SESSION_RETENTION_DAYS: '61' };
+    const worker = loadWorkerEnv({
+      ...periods,
+      WORKER_DATABASE_URL: 'postgresql://tableflow_worker:tableflow_worker@localhost/tableflow',
+      REDIS_URL: 'redis://localhost:6379',
+    });
+    expect(loadLegalEnv(periods)).toMatchObject({
+      noteRetentionDays: worker.orderNoteRetentionDays,
+      sessionRetentionDays: worker.guestSessionRetentionDays,
+    });
+    for (const value of ['0', '366', '1.5', 'trideset']) {
+      expect(errorOf({ ORDER_NOTE_RETENTION_DAYS: value }).issues[0]?.variable).toBe(
+        'ORDER_NOTE_RETENTION_DAYS',
+      );
+    }
   });
 });
 

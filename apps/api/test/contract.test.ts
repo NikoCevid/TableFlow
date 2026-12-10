@@ -224,7 +224,7 @@ describe('responses match their documented schemas', () => {
     const announced = await setup
       .post(`${base}/media`)
       .set(browser)
-      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length, rightsConfirmed: true });
+      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length });
     expect(announced.status).toBe(201);
     conforms(announcedUploadSchema, announced.body);
     const mediaId = announced.body.media.id as string;

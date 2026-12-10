@@ -4416,6 +4416,28 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
     (`guide-shots.spec.ts`) and committed. After a change of those screens
     they are made again.
 
+- **A-219 Closing A-218 before the push** (2026-12-11, decided by the product
+  owner).
+  - **The tick for the right to a picture is removed**, with its check on the
+    server, its field, its audit entry and its texts. This withdraws that
+    part of A-218; nothing takes its place. An upload works as before
+    A-218 (types, inspection, size limit, re-encoding, no metadata). A-218 was
+    never pushed and had added no column, so no migration is needed. The
+    catalogue's `rights_note` (A-194) is older and stays. The icon where a
+    product has no picture stays.
+  - **Company data is required in staging and production.** The web server
+    (`loadLegalEnv`, checked in `instrumentation.ts` before it answers) stops
+    and names the missing or wrong variables, never their values; `deploy.sh`
+    refuses earlier, before anything is stopped. The OIB is checked by its
+    check digit. Development and tests start without them ("nije upisano").
+  - **No period without a setting.** The pages name a period only where a
+    setting decides it and the worker deletes by it (notes, guest sessions);
+    both read one definition. Orders, staff accounts, sign-ins, the audit log
+    and backups say "Rok čuvanja još se utvrđuje." That includes the 30 days
+    of sign-ins and the 60 of backups: the software does both today, but no
+    setting and no lawyer has decided them. The drafts in `docs/legal/` follow
+    the same rule ("Za pravnika"), held by a test.
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP

@@ -91,16 +91,19 @@ Both are compiled into the browser code, so **a web build (image) belongs to
 one environment** (A-160): staging and production each build their own web
 image from the same commit. At run time the standalone server reads
 `PORT` and `HOSTNAME`, for its own error reports (A-217) `APP_ENV` and
-`SENTRY_DSN` (it holds no other secret), and for the legal pages (A-218):
+`SENTRY_DSN` (it holds no other secret), and for the legal pages (A-218) the
+variables below. `loadLegalEnv` in `packages/config` checks them when the server starts (A-219): in staging and
+production it stops without the four `LEGAL_*`, naming the variables and never
+a value. Elsewhere an unset one is shown as "nije upisano".
 
-| Variable                       | Default | Description                                                                                                 |
-| ------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------- |
-| `LEGAL_OPERATOR_NAME`          | unset   | The operator's company name on `/privatnost` and `/uvjeti`. Unset = the page says "nije upisano".           |
-| `LEGAL_OPERATOR_OIB`           | unset   | The operator's OIB, as above.                                                                               |
-| `LEGAL_OPERATOR_ADDRESS`       | unset   | The operator's address, as above.                                                                           |
-| `LEGAL_PRIVACY_EMAIL`          | unset   | Where requests about personal data go, as above.                                                            |
-| `ORDER_NOTE_RETENTION_DAYS`    | `30`    | **The worker's value.** The page states it. `compose.yml` of production gives both the one value of `.env`. |
-| `GUEST_SESSION_RETENTION_DAYS` | `30`    | As above.                                                                                                   |
+| Variable                       | Default | Description                                                                                                      |
+| ------------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------- |
+| `LEGAL_OPERATOR_NAME`          | unset   | The operator's company name on `/privatnost` and `/uvjeti`. **Required in staging and production.**              |
+| `LEGAL_OPERATOR_OIB`           | unset   | The operator's OIB; the check digit must be right, in every environment. **Required in staging and production.** |
+| `LEGAL_OPERATOR_ADDRESS`       | unset   | The operator's address. **Required in staging and production.**                                                  |
+| `LEGAL_PRIVACY_EMAIL`          | unset   | Where requests about personal data go; must be an e-mail address. **Required in staging and production.**        |
+| `ORDER_NOTE_RETENTION_DAYS`    | `30`    | **The worker's value.** The page states it. `compose.yml` of production gives both the one value of `.env`.      |
+| `GUEST_SESSION_RETENTION_DAYS` | `30`    | As above.                                                                                                        |
 
 ### Operations (`ops` image, `packages/database/scripts/ops.ts`)
 

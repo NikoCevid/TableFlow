@@ -237,6 +237,9 @@ importers:
       '@tableflow/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@tableflow/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@tableflow/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -387,6 +390,9 @@ importers:
 
   packages/config:
     dependencies:
+      '@tableflow/shared':
+        specifier: workspace:*
+        version: link:../shared
       zod:
         specifier: ^4.6.7
         version: 4.6.7

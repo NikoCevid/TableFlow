@@ -497,7 +497,6 @@ describe('products', () => {
     const pending = await post(admin, 'media', {
       contentType: IMAGE_TYPE.jpeg,
       sizeBytes: bytes.length,
-      rightsConfirmed: true,
     });
     const pendingId = (pending.body as { media: { id: string } }).media.id;
 

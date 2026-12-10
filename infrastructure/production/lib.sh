@@ -30,6 +30,10 @@ check_settings() {
       fail "${file}: the lines above still have to be filled in"
     fi
   done
+  # The web server does not start without them (A-219): say so before anything stops.
+  for name in LEGAL_OPERATOR_NAME LEGAL_OPERATOR_OIB LEGAL_OPERATOR_ADDRESS LEGAL_PRIVACY_EMAIL; do
+    [[ -n "$(setting "${name}" env/web.env)" ]] || fail "env/web.env: ${name} is required"
+  done
   # Read by the containers' unprivileged users. This certificate is public.
   [[ -s certs/supabase-ca.crt ]] \
     || fail 'certs/supabase-ca.crt is missing (Supabase: Database > Settings > SSL Configuration)'

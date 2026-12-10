@@ -1,3 +1,4 @@
+import { isValidOib } from '@tableflow/shared';
 import { z } from 'zod';
 
 /**
@@ -783,6 +784,16 @@ export function loadToolingEnv(
 // Worker
 // ---------------------------------------------------------------------------
 
+/**
+ * What the worker deletes after, and what the privacy page says it does
+ * (A-218, A-219): one definition, so that the page cannot promise another period.
+ */
+const retention = {
+  GUEST_SESSION_RETENTION_DAYS: integer(1, 3650, 30),
+  /** A-201 part 4. EXTERNAL VALIDATION REQUIRED (Q-19). */
+  ORDER_NOTE_RETENTION_DAYS: integer(1, 365, 30),
+};
+
 const workerSchema = z
   .object({
     APP_ENV: oneOf(APP_ENVS, 'development'),
@@ -798,9 +809,7 @@ const workerSchema = z
     WORKER_CLEANUP_INTERVAL_MINUTES: integer(1, 1440, 60),
     WORKER_ANALYTICS_INTERVAL_SECONDS: integer(10, 3600, 60),
     WORKER_OUTBOX_ALERT_SECONDS: integer(5, 3600, 30),
-    GUEST_SESSION_RETENTION_DAYS: integer(1, 3650, 30),
-    /** A-201 part 4. EXTERNAL VALIDATION REQUIRED (Q-19). */
-    ORDER_NOTE_RETENTION_DAYS: integer(1, 365, 30),
+    ...retention,
     OUTBOX_RETENTION_HOURS: integer(1, 8760, 72),
     SENTRY_DSN: sentryDsn,
   })
@@ -889,6 +898,89 @@ export function loadWorkerEnv(
     orderNoteRetentionDays: env.ORDER_NOTE_RETENTION_DAYS,
     outboxRetentionHours: env.OUTBOX_RETENTION_HOURS,
     sentryDsn: env.SENTRY_DSN,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Web server: the legal pages (A-218, A-219)
+// ---------------------------------------------------------------------------
+
+/** Every field the legal pages show about the operator: all of them are required. */
+export const LEGAL_VARIABLES = [
+  'LEGAL_OPERATOR_NAME',
+  'LEGAL_OPERATOR_OIB',
+  'LEGAL_OPERATOR_ADDRESS',
+  'LEGAL_PRIVACY_EMAIL',
+] as const;
+
+const legalSchema = z
+  .object({
+    APP_ENV: oneOf(APP_ENVS, 'development'),
+    LEGAL_OPERATOR_NAME: z.string().optional(),
+    LEGAL_OPERATOR_OIB: z
+      .string()
+      .refine(isValidOib, 'must be an OIB: 11 digits with a valid check digit')
+      .optional(),
+    LEGAL_OPERATOR_ADDRESS: z.string().optional(),
+    LEGAL_PRIVACY_EMAIL: z
+      .string()
+      .refine((value) => z.email().safeParse(value).success, 'must be an e-mail address')
+      .optional(),
+    ...retention,
+  })
+  .superRefine((env, ctx) => {
+    if (!isProductionLike(env.APP_ENV)) return;
+    for (const variable of LEGAL_VARIABLES) {
+      if (env[variable] === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [variable],
+          message: `is required when APP_ENV=${env.APP_ENV}`,
+        });
+      }
+    }
+  });
+
+export interface LegalEnv {
+  readonly appEnv: AppEnv;
+  /** Null: not set (development and test only); the page says so, nothing is made up. */
+  readonly operator: {
+    readonly name: string | null;
+    readonly oib: string | null;
+    readonly address: string | null;
+    readonly email: string | null;
+  };
+  readonly noteRetentionDays: number;
+  readonly sessionRetentionDays: number;
+}
+
+/**
+ * What the legal pages state about this installation. Staging and production
+ * do not start without the operator's data (A-219). Never prints a value.
+ */
+export function loadLegalEnv(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+): LegalEnv {
+  const parsed = legalSchema.safeParse(withoutEmpty(source));
+  if (!parsed.success) {
+    throw new EnvValidationError(
+      parsed.error.issues.map((issue) => ({
+        variable: String(issue.path[0] ?? 'environment'),
+        message: describe(issue),
+      })),
+    );
+  }
+  const env = parsed.data;
+  return Object.freeze({
+    appEnv: env.APP_ENV,
+    operator: Object.freeze({
+      name: env.LEGAL_OPERATOR_NAME ?? null,
+      oib: env.LEGAL_OPERATOR_OIB ?? null,
+      address: env.LEGAL_OPERATOR_ADDRESS ?? null,
+      email: env.LEGAL_PRIVACY_EMAIL ?? null,
+    }),
+    noteRetentionDays: env.ORDER_NOTE_RETENTION_DAYS,
+    sessionRetentionDays: env.GUEST_SESSION_RETENTION_DAYS,
   });
 }
 

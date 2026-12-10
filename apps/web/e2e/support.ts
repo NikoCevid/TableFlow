@@ -16,9 +16,6 @@ import { seedState } from './state.ts';
 
 export const seed = seedState();
 
-/** The tick every picture needs before it is uploaded (A-218). */
-export const RIGHTS = /^Potvrđujem da imam pravo koristiti ovu sliku/;
-
 /**
  * WCAG 2.2 A/AA checks of what is on the page now. Waits first for the page to
  * have its title: right after a client navigation in `next dev` the streamed

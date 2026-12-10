@@ -2,15 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type Page, expect, test } from '@playwright/test';
 import { API, WEB_ORIGIN } from './env.ts';
-import {
-  RIGHTS,
-  Guest,
-  enrolMfa,
-  expectAccessible,
-  extraUser,
-  signIn,
-  tableWithCode,
-} from './support.ts';
+import { Guest, enrolMfa, expectAccessible, extraUser, signIn, tableWithCode } from './support.ts';
 
 /**
  * A-194: the platform's product catalogue. Hidra is entered once (with a
@@ -91,7 +83,6 @@ test('the catalogue: Hidra entered once, added to two venues, priced differently
   await itemDialog.getByLabel('Odaberi sliku').setInputFiles(PICTURE);
   await expect(itemDialog.getByText('Upišite pravo korištenja prije odabira slike.')).toBeVisible();
   await itemDialog.getByLabel('Pravo korištenja slike').fill('Vlastita fotografija');
-  await itemDialog.getByLabel(RIGHTS).check();
   await itemDialog.getByLabel('Odaberi sliku').setInputFiles(PICTURE);
   await expect(itemDialog.locator('img.thumb')).toBeVisible();
   await itemDialog.getByRole('button', { name: 'Spremi' }).click();

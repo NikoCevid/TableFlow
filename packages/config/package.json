@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@tableflow/shared": "workspace:*",
     "zod": "^4.6.7"
   }
 }

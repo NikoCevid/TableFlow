@@ -45,7 +45,6 @@ export async function sendImageBytes(
  * The whole upload: announce, send the bytes, let the server inspect and
  * re-encode them (which strips metadata such as the location). Answers the
  * READY image; a file the server refuses ends in an ApiError.
- * Called only once the right to use the picture is ticked (A-218).
  */
 export async function uploadImage(venueId: string, file: File): Promise<MediaView> {
   const params = { path: { venueId } };
@@ -55,7 +54,6 @@ export async function uploadImage(venueId: string, file: File): Promise<MediaVie
       body: {
         contentType: file.type as (typeof IMAGE_UPLOAD.contentTypes)[number],
         sizeBytes: file.size,
-        rightsConfirmed: true,
       },
     }),
   );

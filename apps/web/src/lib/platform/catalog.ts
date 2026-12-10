@@ -4,7 +4,7 @@ import { sendImageBytes } from '../admin/upload-image.ts';
 import { fold } from '../guest/search.ts';
 
 /**
- * A catalogue picture (A-194): announced with the right to use it (ticked: A-218), sent where
+ * A catalogue picture (A-194): announced with the right to use it, sent where
  * the announcement says, then inspected and re-encoded by the server, as a
  * venue's picture is. Answers the READY picture.
  */
@@ -15,7 +15,6 @@ export async function uploadCatalogImage(file: File, rightsNote: string): Promis
         contentType: file.type as (typeof IMAGE_UPLOAD.contentTypes)[number],
         sizeBytes: file.size,
         rightsNote,
-        rightsConfirmed: true,
       },
     }),
   );

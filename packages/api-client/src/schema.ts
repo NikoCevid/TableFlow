@@ -5307,8 +5307,6 @@ export interface operations {
           contentType: 'image/jpeg' | 'image/png' | 'image/webp';
           sizeBytes: number;
           rightsNote: string;
-          /** @enum {boolean} */
-          rightsConfirmed: true;
         };
       };
     };
@@ -9556,8 +9554,6 @@ export interface operations {
           /** @enum {string} */
           contentType: 'image/jpeg' | 'image/png' | 'image/webp';
           sizeBytes: number;
-          /** @enum {boolean} */
-          rightsConfirmed: true;
         };
       };
     };

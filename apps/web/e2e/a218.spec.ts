@@ -1,9 +1,7 @@
 import { mkdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { type Browser, type Page, devices, expect, test } from '@playwright/test';
 import { API, WEB_ORIGIN } from './env.ts';
 import {
-  RIGHTS,
   enrolMfa,
   expectAccessible,
   extraUser,
@@ -16,7 +14,7 @@ import {
 
 /**
  * A-218, for the first café: the privacy and terms pages open to anyone in
- * both languages; no picture without the confirmed right to use it; an icon
+ * both languages; an icon
  * where there is no picture; English names proposed in the catalogue and saved
  * only when confirmed; table stands and one-page guides to print.
  * Screenshots go to docs/design/screens/a218/ (kept out of commits).
@@ -27,7 +25,6 @@ const FOLDER = new URL('../../../docs/design/screens/a218/', import.meta.url);
 mkdirSync(FOLDER, { recursive: true });
 const shot = (name: string) =>
   new URL(`${name}.png`, FOLDER).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-const PICTURE = fileURLToPath(new URL('./fixtures/wide.png', import.meta.url));
 const stamp = String(Date.now()).slice(-6);
 const VENUE = `Kavana Luka ${stamp}`;
 
@@ -139,7 +136,7 @@ test('1. privacy and terms: open to anyone, in the language of the browser, with
       await expect(page.getByTestId('legal-draft')).toContainText(draft);
       // From the configuration (e2e/env.ts): the address is not set, so the page says so.
       const operator = page.getByTestId('legal-operator');
-      await expect(operator).toContainText('Primjer d.o.o.');
+      await expect(operator).toContainText('TEST Primjer d.o.o.');
       await expect(operator.getByRole('link')).toHaveAttribute(
         'href',
         'mailto:privatnost@primjer.test',
@@ -287,56 +284,7 @@ test('3. no picture: an icon of what it is, on the menu, in the product and in t
   }
 });
 
-test("4. a venue's picture only with the tick; each picture is confirmed on its own", async () => {
-  await admin.goto(`/platform/venues/${venueId}/menu`);
-  await admin
-    .getByTestId('menu-product')
-    .filter({ hasText: 'Limunada' })
-    .getByRole('button', { name: 'Uredi' })
-    .click();
-  const form = admin.getByRole('dialog');
-  let announced = 0;
-  admin.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/media')) announced += 1;
-  });
-  const tick = form.getByLabel(RIGHTS);
-  const file = form.getByLabel('Učitaj sliku');
-  await expect(tick).not.toBeChecked();
-  await file.setInputFiles(PICTURE);
-  await expect(form.getByRole('alert')).toHaveText(
-    'Prvo označite da imate pravo koristiti sliku, pa je ponovno odaberite.',
-  );
-  await expect(tick).toBeFocused();
-  expect(announced).toBe(0);
-  await settle(admin);
-  await form.getByTestId('rights-check').scrollIntoViewIfNeeded();
-  await admin.screenshot({ path: shot('6-rights-tick-missing') });
-
-  await tick.check();
-  await expect(form.getByRole('alert')).toHaveCount(0);
-  await admin.screenshot({ path: shot('7-rights-tick') });
-  await file.setInputFiles(PICTURE);
-  await expect(form.locator('img.thumb')).toBeVisible();
-  expect(announced).toBe(1);
-  await expect(tick).not.toBeChecked();
-  await expectAccessible(admin);
-  await form.getByRole('button', { name: 'Spremi' }).click();
-  await expect(form).toBeHidden();
-
-  // Without the tick the server says no as well, whoever asks.
-  const refused = await admin.request.post(`${API}/venues/${venueId}/media`, {
-    headers: { Origin: WEB_ORIGIN },
-    data: { contentType: 'image/png', sizeBytes: 100 },
-  });
-  expect(refused.status()).toBe(422);
-  const confirmed = await query<{ after: unknown }>(
-    `SELECT after FROM audit_logs WHERE venue_id = $1 AND action = 'media.rights_confirmed'`,
-    [venueId],
-  );
-  expect(confirmed).toEqual([{ after: { rights_confirmed: true } }]);
-});
-
-test('5. the catalogue proposes English names; nothing is saved until it is confirmed or corrected', async () => {
+test('4. the catalogue proposes English names; nothing is saved until it is confirmed or corrected', async () => {
   const ids = { category: crypto.randomUUID(), coffee: crypto.randomUUID() };
   const post = async (path: string, data: object) => {
     const response = await admin.request.post(`${API}/platform/catalog/${path}`, {
@@ -384,7 +332,7 @@ test('5. the catalogue proposes English names; nothing is saved until it is conf
   await admin.getByLabel('Pretraži katalog').fill(stamp);
   await settle(admin);
   await expectAccessible(admin);
-  await admin.screenshot({ path: shot('8-english-suggestions'), fullPage: true });
+  await admin.screenshot({ path: shot('6-english-suggestions'), fullPage: true });
 
   // One click saves it.
   await coffee.getByRole('button', { name: /^Potvrdi prijedlog/ }).click();
@@ -411,7 +359,7 @@ test('5. the catalogue proposes English names; nothing is saved until it is conf
   expect(await englishOf(items[1] ?? '')).toBeNull();
 });
 
-test('6. "Materijali": a stand for every table with a code, four to an A4 page', async () => {
+test('5. "Materijali": a stand for every table with a code, four to an A4 page', async () => {
   // Made the way an administrator makes them, so that each has a picture of its code.
   for (const number of ['1', '2', '3', '4', '5']) {
     const made = await admin.request.post(`${API}/venues/${venueId}/tables`, {
@@ -432,7 +380,7 @@ test('6. "Materijali": a stand for every table with a code, four to an A4 page',
     .click();
   await expect(admin.getByRole('heading', { name: 'Materijali' })).toBeVisible();
   await settle(admin);
-  await admin.screenshot({ path: shot('9-materials') });
+  await admin.screenshot({ path: shot('7-materials') });
   await expectAccessible(admin);
 
   await admin.getByRole('link', { name: 'Otvori i ispiši: Stalak za stol' }).click();
@@ -459,11 +407,11 @@ test('6. "Materijali": a stand for every table with a code, four to an A4 page',
   await admin
     .getByTestId('stand-sheet')
     .first()
-    .screenshot({ path: shot('10-table-stands') });
+    .screenshot({ path: shot('8-table-stands') });
   expect(await printedPages(admin)).toBe(2);
 });
 
-test('7. the guides: one A4 page each, with pictures, steps and the café on it', async () => {
+test('6. the guides: one A4 page each, with pictures, steps and the café on it', async () => {
   for (const [name, title, steps] of [
     ['waiter', 'Upute za konobara', 6],
     ['owner', 'Upute za vlasnika', 5],
@@ -485,7 +433,7 @@ test('7. the guides: one A4 page each, with pictures, steps and the café on it'
     await settle(admin);
     await expectAccessible(admin);
     await guide.screenshot({
-      path: shot(name === 'waiter' ? '11-guide-waiter' : '12-guide-owner'),
+      path: shot(name === 'waiter' ? '9-guide-waiter' : '10-guide-owner'),
     });
     expect(await printedPages(admin)).toBe(1);
   }

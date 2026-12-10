@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { loadLegalEnv } from '@tableflow/config';
 import { describe, expect, it } from 'vitest';
-import { type LegalDocument, type LegalText } from './document.ts';
-import { legalFacts } from './facts.ts';
+import { LOCALE_COOKIE_MAX_AGE } from '../../i18n/choose-locale.ts';
+import { type LegalDocument, type LegalText, UNDETERMINED } from './document.ts';
 import { privacy } from './privacy.ts';
 import { terms } from './terms.ts';
 
@@ -8,7 +10,7 @@ const PAGES: [string, LegalText][] = [
   ['privacy', privacy],
   ['terms', terms],
 ];
-const facts = legalFacts({});
+const facts = loadLegalEnv({});
 /** The shape of a page: its sections and what each holds, without the words. */
 const shape = (document: LegalDocument) =>
   document.sections.map(({ id, blocks }) => ({
@@ -19,46 +21,6 @@ const shape = (document: LegalDocument) =>
       return block.kind;
     }),
   }));
-
-describe('legalFacts (A-218)', () => {
-  it('what is not set is null, never made up; empty counts as not set', () => {
-    expect(facts.operator).toEqual({ name: null, oib: null, address: null, email: null });
-    expect(legalFacts({ LEGAL_OPERATOR_NAME: '  ', LEGAL_PRIVACY_EMAIL: '' })).toEqual(facts);
-  });
-
-  it('reads the operator and the periods of the worker', () => {
-    expect(
-      legalFacts({
-        LEGAL_OPERATOR_NAME: ' Primjer d.o.o. ',
-        LEGAL_OPERATOR_OIB: '00000000001',
-        LEGAL_OPERATOR_ADDRESS: 'Ulica 1, Zagreb',
-        LEGAL_PRIVACY_EMAIL: 'privatnost@primjer.test',
-        ORDER_NOTE_RETENTION_DAYS: '14',
-        GUEST_SESSION_RETENTION_DAYS: '60',
-      }),
-    ).toEqual({
-      operator: {
-        name: 'Primjer d.o.o.',
-        oib: '00000000001',
-        address: 'Ulica 1, Zagreb',
-        email: 'privatnost@primjer.test',
-      },
-      noteRetentionDays: 14,
-      sessionRetentionDays: 60,
-    });
-  });
-
-  it('a period the worker would refuse is refused here too: the page promises nothing false', () => {
-    for (const value of ['0', '366', '1.5', 'trideset']) {
-      expect(() => legalFacts({ ORDER_NOTE_RETENTION_DAYS: value })).toThrow(
-        'ORDER_NOTE_RETENTION_DAYS',
-      );
-    }
-    expect(() => legalFacts({ GUEST_SESSION_RETENTION_DAYS: '3651' })).toThrow(
-      'GUEST_SESSION_RETENTION_DAYS',
-    );
-  });
-});
 
 describe.each(PAGES)('%s (A-218)', (_name, text) => {
   const page = text(facts);
@@ -85,10 +47,68 @@ describe.each(PAGES)('%s (A-218)', (_name, text) => {
   });
 });
 
+/** The words of a page, without the ids of its sections. */
+const wordsOf = (document: LegalDocument): string =>
+  JSON.stringify(document.sections.map(({ title, blocks }) => [title, blocks]));
+
+describe('periods (A-219)', () => {
+  const settings = loadLegalEnv({
+    ORDER_NOTE_RETENTION_DAYS: '14',
+    GUEST_SESSION_RETENTION_DAYS: '61',
+  });
+
+  it.each(PAGES)('%s: the only numbers are those of the settings', (name, text) => {
+    for (const document of Object.values(text(settings))) {
+      const numbers = [...new Set(wordsOf(document).match(/\d+/g) ?? [])].sort();
+      expect(numbers).toEqual(name === 'privacy' ? ['14', '61'] : []);
+    }
+  });
+
+  it('orders, staff records and backups: the period is still being determined', () => {
+    const { hr, en } = privacy(settings);
+    for (const [document, sentence, order] of [
+      [hr, UNDETERMINED.hr, 'Narudžba:'],
+      [en, UNDETERMINED.en, 'The order:'],
+    ] as const) {
+      const rows = document.sections
+        .flatMap(({ blocks }) => blocks)
+        .flatMap((block) => (block.kind === 'table' ? block.rows : []));
+      const orders = rows.find(([what]) => what?.startsWith(order));
+      expect(orders?.[2]).toContain(sentence);
+      expect(orders?.[2]).not.toMatch(/\d/);
+      for (const id of ['osoblje', 'kopije']) {
+        const section = JSON.stringify(document.sections.find((one) => one.id === id)?.blocks);
+        expect(section, id).toContain(sentence);
+        expect(section, id).not.toMatch(/\d/);
+      }
+    }
+  });
+
+  it('the language cookie lasts the year the page says', () => {
+    expect(LOCALE_COOKIE_MAX_AGE).toBe(365 * 24 * 60 * 60);
+  });
+
+  it.each(['ugovor-s-kaficem.md', 'ugovor-o-obradi.md'])(
+    '%s: no period but the default of a named setting',
+    (file) => {
+      const text = readFileSync(
+        new URL(`../../../../../docs/legal/${file}`, import.meta.url),
+        'utf8',
+      );
+      const invented = text
+        .replace(/\(postavka `[A-Z_]+`, zadano \d+ dana\)/g, '')
+        .match(/\d+\s*(dan|sat|mjesec|godin)\S*|jednog sata/g);
+      expect(invented).toBeNull();
+    },
+  );
+});
+
 describe('privacy (A-218)', () => {
   it('names the periods of this installation', () => {
     const text = JSON.stringify(
-      privacy(legalFacts({ ORDER_NOTE_RETENTION_DAYS: '14', GUEST_SESSION_RETENTION_DAYS: '61' })),
+      privacy(
+        loadLegalEnv({ ORDER_NOTE_RETENTION_DAYS: '14', GUEST_SESSION_RETENTION_DAYS: '61' }),
+      ),
     );
     expect(text).toContain('nakon 14 dana');
     expect(text).toContain('after 14 days');

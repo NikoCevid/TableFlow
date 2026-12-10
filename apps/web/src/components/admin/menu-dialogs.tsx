@@ -13,7 +13,7 @@ import {
   updateProductSchema,
 } from '@tableflow/validation';
 import { useLocale, useTranslations } from 'next-intl';
-import { type ChangeEvent, type ReactNode, type SubmitEvent, useRef, useState } from 'react';
+import { type ChangeEvent, type ReactNode, type SubmitEvent, useState } from 'react';
 import {
   type CategoryView,
   type ModifierGroupView,
@@ -33,7 +33,6 @@ import { formText } from '../../lib/form.ts';
 import { toLocale } from '../../i18n/locales.ts';
 import { useErrorText } from '../error-text.tsx';
 import { useAdmin } from './admin-context.tsx';
-import { RightsCheck } from './rights-check.tsx';
 import { useFieldError } from './use-field-error.ts';
 import { useSubmit } from './use-submit.ts';
 
@@ -277,15 +276,10 @@ function ProductForm({
   const [groupIds, setGroupIds] = useState<readonly string[]>(existing?.modifierGroupIds ?? []);
   const [uploading, setUploading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
-  const [rights, setRights] = useState(false);
-  const [rightsMissing, setRightsMissing] = useState(false);
-  const rightsBox = useRef<HTMLInputElement>(null);
 
   const close = () => {
     form.reset();
     setImageError(null);
-    setRights(false);
-    setRightsMissing(false);
     onClose();
   };
 
@@ -294,22 +288,16 @@ function ProductForm({
     const file = input.files?.[0];
     input.value = '';
     if (file === undefined) return;
-    setImageError(null);
-    if (!rights) {
-      setRightsMissing(true);
-      rightsBox.current?.focus();
-      return;
-    }
     const problem = imageProblem(file);
     if (problem !== null) {
       setImageError(problem === 'type' ? t('imageType') : t('imageSize'));
       return;
     }
+    setImageError(null);
     setUploading(true);
     uploadImage(venueId, file).then(
       (media) => {
         setImage({ id: media.id, path: media.contentPath });
-        setRights(false);
         setUploading(false);
       },
       (error: unknown) => {
@@ -456,15 +444,6 @@ function ProductForm({
         ) : image.path === null ? null : (
           <img className="thumb" src={apiUrl(image.path)} alt="" />
         )}
-        <RightsCheck
-          checked={rights}
-          missing={rightsMissing}
-          inputRef={rightsBox}
-          onChange={(value) => {
-            setRights(value);
-            setRightsMissing(false);
-          }}
-        />
         <label className="tf-field">
           <span className="tf-field__label">{t('uploadImage')}</span>
           <span className="tf-field__hint">{t('imageHint')}</span>

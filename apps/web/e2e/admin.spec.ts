@@ -1,7 +1,6 @@
 import { type BrowserContext, type Page, expect, test } from '@playwright/test';
 import { API, WEB_ORIGIN } from './env.ts';
 import {
-  RIGHTS,
   Guest,
   alert,
   demoVenueId,
@@ -336,7 +335,6 @@ test.describe.serial('the platform sets the venue up', () => {
     await dialog(page)
       .getByLabel(/^Cijena/)
       .fill('3,20');
-    await dialog(page).getByLabel(RIGHTS).check();
     await dialog(page).getByLabel('Učitaj sliku').setInputFiles({
       name: 'kremsnita.png',
       mimeType: 'image/png',

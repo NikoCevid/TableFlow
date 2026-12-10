@@ -1,10 +1,10 @@
 'use client';
 
+import type { LegalEnv } from '@tableflow/config';
 import { Alert, Wordmark } from '@tableflow/ui';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { LegalBlock, LegalDocument } from '../../lib/legal/document.ts';
-import type { LegalFacts } from '../../lib/legal/facts.ts';
 import { LEGAL_ROUTES } from '../../lib/navigation.ts';
 import { LanguageMenu } from '../language-menu.tsx';
 import { Party } from './party.tsx';
@@ -18,7 +18,7 @@ export function LegalView({
   current,
 }: {
   readonly content: LegalDocument;
-  readonly operator: LegalFacts['operator'];
+  readonly operator: LegalEnv['operator'];
   /** When the draft was written, in the page's language. */
   readonly date: string;
   readonly current: keyof typeof LEGAL_ROUTES;
@@ -67,7 +67,7 @@ function Block({
   operator,
 }: {
   readonly block: LegalBlock;
-  readonly operator: LegalFacts['operator'];
+  readonly operator: LegalEnv['operator'];
 }) {
   const t = useTranslations('legal');
   switch (block.kind) {

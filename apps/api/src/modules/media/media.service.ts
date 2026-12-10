@@ -381,17 +381,6 @@ export class MediaService {
         select: MEDIA_SELECT,
       });
       if (created === null) throw new Error('The media asset that was just created is not visible');
-      // A-218: who confirmed the right to use the picture, and when.
-      await this.audit.record(tx, {
-        venueId: principal.venueId,
-        actorType: actorTypeOf(principal),
-        actorUserId: principal.userId,
-        action: 'media.rights_confirmed',
-        entityType: 'media_asset',
-        entityId: id,
-        after: { rights_confirmed: input.rightsConfirmed },
-        meta,
-      });
       return { row: created, expired: closed };
     });
     await this.discard(

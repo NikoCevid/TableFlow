@@ -1141,14 +1141,12 @@ TEST_MAILPIT=127.0.0.1 pnpm vitest run apps/api/test/unit/local-services.test.ts
   2. The links under the menu, at the location question and on the sign-in
      pages; no sideways scroll at 320 px; the café's own data after a scan.
   3. No picture: the icon of what it is, on the menu, in the product, in the basket.
-  4. No upload without the tick (no request leaves the browser; the server
-     answers 422 as well); the tick clears after a picture; the audit entry.
-  5. Proposed English names: nothing saved until confirmed; corrected; a
+  4. Proposed English names: nothing saved until confirmed; corrected; a
      category; a name with an unknown word is marked.
-  6. Table stands: in the order of the numbers, four to a sheet, two A4 pages
+  5. Table stands: in the order of the numbers, four to a sheet, two A4 pages
      in the printed PDF; tables without a code or whose code does not load are
      named and get no stand.
-  7. Both guides: one A4 page each, every picture loaded, nothing cut.
+  6. Both guides: one A4 page each, every picture loaded, nothing cut.
 - Unit: web `lib/legal/legal.test.ts`, `lib/product-icon.test.ts`,
   `lib/platform/english-names.test.ts`, `lib/platform/guides.test.ts` (**what a
   guide quotes must be written on the screen exactly so**: a changed button
@@ -1157,3 +1155,20 @@ TEST_MAILPIT=127.0.0.1 pnpm vitest run apps/api/test/unit/local-services.test.ts
   (`apps/web/public/guides/`, committed) from a made-up café. After a change of
   the board, the sign-in page or the owner's administration:
   `GUIDE_SHOTS=1 pnpm exec playwright test --project=shots --no-deps guide-shots`.
+
+## A-219
+
+- `apps/web/e2e/a219.spec.ts` (project `a212`; alone:
+  `--project=a212 --no-deps a219`). Screenshots in `docs/design/screens/a219/`
+  (not committed).
+  1. Both legal pages, Croatian and English, at 320 px and 1280 px: no sideways
+     scroll, axe; orders and staff records without a period, notes with the one
+     of the settings.
+  2. A picture is uploaded to a venue's product and to a catalogue item with
+     nothing to tick; the audit log has no entry about a confirmation.
+- Unit: config `env.test.ts` (`loadLegalEnv`: staging and production without
+  company data name the variables only; a wrong OIB or e-mail; the same periods
+  as the worker), web `lib/legal/legal.test.ts` (**the only numbers on the legal
+  pages are those of the settings**; no invented period in `docs/legal/`).
+- The rehearsal starts the production image without company data and with a
+  wrong OIB: it must stop by itself and print no value.

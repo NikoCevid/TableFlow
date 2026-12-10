@@ -228,7 +228,7 @@ with no venue as `actor_type = PLATFORM` (`catalog.*`).
 | `POST /platform/catalog/items`                       | `{ id, categoryId, name, description?, imageId? }`                          | 201 the item, `ETag`                                            |
 | `PATCH /platform/catalog/items/:itemId`              | `If-Match`; any of those                                                    | 200 the item                                                    |
 | `DELETE /platform/catalog/items/:itemId`             | `If-Match`                                                                  | 204 (soft: no longer offered; venues keep their products)       |
-| `POST /platform/catalog/images`                      | `{ contentType, sizeBytes, rightsNote, rightsConfirmed: true }`             | 201 `{ image, upload }` (as `/media`)                           |
+| `POST /platform/catalog/images`                      | `{ contentType, sizeBytes, rightsNote }`                                    | 201 `{ image, upload }` (as `/media`)                           |
 | `PUT /platform/catalog/images/:imageId/content`      | the bytes (only `via: 'api'`)                                               | 204                                                             |
 | `POST /platform/catalog/images/:imageId/complete`    |                                                                             | 200 the READY picture (WebP); 422 `image_rejected`              |
 | `GET /platform/catalog/images/:imageId/content`      |                                                                             | the picture, `image/webp`                                       |
@@ -554,15 +554,15 @@ item carries its `ETag` and a `version`.
 Uploading one image takes three calls. Only then can it be attached to a
 product (`imageId`).
 
-| Method and path             | Access       | Body                                                                                                                                                                                              | Success                                                 |
-| --------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `POST /media`               | `menu.write` | `{ contentType, sizeBytes, rightsConfirmed: true }` (JPEG, PNG or WebP, max 10 MiB). Without the confirmation 422 `rights_not_confirmed`; with it an audit entry `media.rights_confirmed` (A-218) | 201 `{ media, upload }`                                 |
-| `PUT /media/:id/content`    | `menu.write` | the file itself (raw body)                                                                                                                                                                        | 204; only when `upload.via` is `"api"`                  |
-| `POST /media/:id/complete`  | `menu.write` |                                                                                                                                                                                                   | 200 the READY image                                     |
-| `GET /media?limit=&cursor=` | `menu.read`  |                                                                                                                                                                                                   | 200 `{ items, nextCursor }`: READY images, newest first |
-| `GET /media/:id`            | `menu.read`  |                                                                                                                                                                                                   | 200 the image's record                                  |
-| `GET /media/:id/content`    | `menu.read`  |                                                                                                                                                                                                   | 200 the image (`image/webp`)                            |
-| `DELETE /media/:id`         | `menu.write` |                                                                                                                                                                                                   | 204; 409 `image_in_use` while a product shows it        |
+| Method and path             | Access       | Body                                                         | Success                                                 |
+| --------------------------- | ------------ | ------------------------------------------------------------ | ------------------------------------------------------- |
+| `POST /media`               | `menu.write` | `{ contentType, sizeBytes }` (JPEG, PNG or WebP, max 10 MiB) | 201 `{ media, upload }`                                 |
+| `PUT /media/:id/content`    | `menu.write` | the file itself (raw body)                                   | 204; only when `upload.via` is `"api"`                  |
+| `POST /media/:id/complete`  | `menu.write` |                                                              | 200 the READY image                                     |
+| `GET /media?limit=&cursor=` | `menu.read`  |                                                              | 200 `{ items, nextCursor }`: READY images, newest first |
+| `GET /media/:id`            | `menu.read`  |                                                              | 200 the image's record                                  |
+| `GET /media/:id/content`    | `menu.read`  |                                                              | 200 the image (`image/webp`)                            |
+| `DELETE /media/:id`         | `menu.write` |                                                              | 204; 409 `image_in_use` while a product shows it        |
 
 ```json
 {

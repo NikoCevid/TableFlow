@@ -137,6 +137,9 @@ fill env/api.env "${s3[@]}" "SENTRY_DSN=${dsn}" SMTP_HOST=smtp.tableflow.test SM
   "SMTP_PASSWORD=${REHEARSAL_SMTP_PASSWORD}" 'EMAIL_FROM=TableFlow <no-reply@tableflow.test>'
 fill env/worker.env "SENTRY_DSN=${dsn}"
 fill env/web.env "SENTRY_DSN=${dsn}"
+# TEST DATA, nobody's: the rehearsal only (A-219).
+fill env/web.env 'LEGAL_OPERATOR_NAME=TEST proba d.o.o.' LEGAL_OPERATOR_OIB=00000000001 \
+  'LEGAL_OPERATOR_ADDRESS=Testna ulica 1, Zagreb' LEGAL_PRIVACY_EMAIL=privatnost@tableflow.test
 fill env/ops.env "${s3[@]}" BACKUP_S3_ENDPOINT=https://storage.tableflow.test BACKUP_S3_REGION=eu-central-1 \
   BACKUP_S3_BUCKET=tableflow-backup BACKUP_S3_ACCESS_KEY_ID=rehearsal \
   "BACKUP_S3_SECRET_ACCESS_KEY=${REHEARSAL_STORAGE_SECRET}" \
@@ -188,6 +191,26 @@ if dc logs db 2>&1 | has -qF -e "$(password_in DATABASE_URL env/api.env)" -e "$(
 fi
 ok "no role password in Supabase's statement log"
 rm -f images.env
+
+say 'The web server refuses to start without the company data'
+web_refuses() { # expected variable, docker options ...
+  local expected="$1" status=0
+  shift
+  timeout 60 docker run --rm --env APP_ENV=production "$@" "tableflow-web:${tag}" > web-refused.log 2>&1 || status=$?
+  [[ "${status}" == 1 ]] || die "the web server did not stop by itself (${status}): $(cat web-refused.log)"
+  grep -q "${expected}" web-refused.log || die "it does not name ${expected}: $(cat web-refused.log)"
+}
+web_refuses LEGAL_OPERATOR_OIB
+web_refuses LEGAL_OPERATOR_OIB --env 'LEGAL_OPERATOR_NAME=TEST proba d.o.o.' --env LEGAL_OPERATOR_OIB=00000000002 \
+  --env 'LEGAL_OPERATOR_ADDRESS=Testna ulica 1, Zagreb' --env LEGAL_PRIVACY_EMAIL=privatnost@tableflow.test
+if grep -qE '00000000002|TEST proba|Testna|privatnost@' web-refused.log; then die 'it prints a value'; fi
+ok 'missing data and a wrong OIB: named, not printed, not started'
+fill env/web.env LEGAL_OPERATOR_NAME=
+if (bash deploy.sh images.env.new) > refused.log 2>&1; then die 'deployed without the company name'; fi
+grep -q 'LEGAL_OPERATOR_NAME is required' refused.log || die "unexpected: $(cat refused.log)"
+rm -f images.env
+fill env/web.env 'LEGAL_OPERATOR_NAME=TEST proba d.o.o.'
+ok 'deploy.sh refuses before it touches anything'
 
 say 'First deployment'
 bash deploy.sh images.env.new

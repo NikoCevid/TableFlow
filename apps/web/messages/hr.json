@@ -657,9 +657,7 @@
       "filterUntranslated": "Prikazani su samo proizvodi bez engleskog naziva.",
       "filterAll": "Prikaži sve",
       "englishLabel": "Engleski:",
-      "noEnglish": "Nema engleskog naziva",
-      "rightsConfirm": "Potvrđujem da imam pravo koristiti ovu sliku (vlastita fotografija ili dopuštenje autora).",
-      "rightsMissing": "Prvo označite da imate pravo koristiti sliku, pa je ponovno odaberite."
+      "noEnglish": "Nema engleskog naziva"
     },
     "tables": {
       "title": "Stolovi i QR kodovi",
@@ -972,8 +970,7 @@
         "finished": "dovršeno („Dovršeno”)",
         "table_placed": "stol postavljen na tlocrt",
         "table_removed": "stol uklonjen s tlocrta",
-        "location_pass": "dopušteno naručivanje bez provjere lokacije",
-        "rights_confirmed": "potvrđeno pravo na sliku"
+        "location_pass": "dopušteno naručivanje bez provjere lokacije"
       },
       "platformActor": "Platforma ({name})"
     },

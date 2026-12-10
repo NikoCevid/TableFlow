@@ -389,7 +389,7 @@ export async function uploadImage(
   const announced = await agent
     .post(`${API}/venues/${venueId}/media`)
     .set(browser)
-    .send({ contentType, sizeBytes: body.length, rightsConfirmed: true });
+    .send({ contentType, sizeBytes: body.length });
   if (announced.status !== 201) {
     throw new Error(`announce failed: ${announced.status} ${JSON.stringify(announced.body)}`);
   }

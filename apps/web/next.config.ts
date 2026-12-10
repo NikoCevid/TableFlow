@@ -48,6 +48,7 @@ const config: NextConfig = {
   // Workspace packages are TypeScript sources.
   transpilePackages: [
     '@tableflow/api-client',
+    '@tableflow/config',
     '@tableflow/shared',
     '@tableflow/types',
     '@tableflow/ui',

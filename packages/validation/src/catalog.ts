@@ -1,7 +1,6 @@
 import { IMAGE_UPLOAD, MENU_TEXT_LIMITS, SORT_ORDER_LIMITS } from '@tableflow/shared';
 import { MEDIA_STATUSES, SUPPORTED_LOCALES } from '@tableflow/types';
 import { z } from 'zod';
-import { imageRightsConfirmedSchema } from './menu.ts';
 import { i18nTextSchema, singleLineText, typeError, uuidSchema } from './primitives.ts';
 
 /**
@@ -68,7 +67,6 @@ export const createCatalogImageSchema = z
       .min(1, 'too_small')
       .max(IMAGE_UPLOAD.maxBytes, 'too_large'),
     rightsNote: rightsNoteSchema,
-    rightsConfirmed: imageRightsConfirmedSchema,
   })
   .strict();
 

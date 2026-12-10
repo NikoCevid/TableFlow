@@ -18,6 +18,11 @@ before a lawyer has finished it.
   has made. Nothing was filled in by guessing.
 - **Za pravnika** marks a question for the lawyer. Remove these notes from the
   final text.
+- A retention period is named only where a setting decides it and the software
+  deletes by it (notes, guest sessions). Everywhere else the drafts say "Za
+  pravnika" and the pages "Rok čuvanja još se utvrđuje." (A-219). What the
+  software does today without a setting (sign-ins, backups) is in
+  [PRIVACY.md](../PRIVACY.md), for the lawyer to decide on.
 - What the documents say about the software (what is stored, for how long, how
   it is protected) is taken from [PRIVACY.md](../PRIVACY.md) and
   [SECURITY.md](../SECURITY.md). When the software changes, the two pages, the
@@ -27,7 +32,8 @@ before a lawyer has finished it.
 
 1. The operator's company name, OIB, address and the e-mail for privacy requests:
    for the pages in `env/web.env` (`LEGAL_*`, [ENVIRONMENT.md](../ENVIRONMENT.md)),
-   and for both documents. Until then the pages show "nije upisano".
+   and for both documents. Staging and production do not start without them
+   (A-219); in development the pages show "nije upisano".
 2. For each café: legal name, OIB, address and contact, entered in its settings
    on the platform. The guest reads them on both pages after scanning a code.
 3. The price, the term and the notice period.

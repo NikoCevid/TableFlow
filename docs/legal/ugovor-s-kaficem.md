@@ -36,7 +36,7 @@ Kafić:
 
 1. daje točne podatke o sebi (naziv, OIB, adresa, kontakt), koje gosti vide u politici privatnosti i uvjetima;
 2. odgovara za nazive, opise, cijene, dostupnost i podatke o alergenima u ponudi, i kada ih po njegovoj uputi unosi pružatelj;
-3. daje samo slike koje ima pravo koristiti. Aplikacija pri svakom učitavanju traži potvrdu tog prava i bilježi tko ju je dao i kada;
+3. daje samo slike koje ima pravo koristiti;
 4. odgovara za posluživanje alkohola i provjeru dobi gostiju;
 5. čuva pristupne podatke, svakom zaposleniku traži vlastiti račun i odmah javlja kada netko prestane raditi;
 6. upoznaje osoblje s obradom njihovih podataka u aplikaciji;
@@ -54,10 +54,10 @@ Pružatelj:
 ## 5. Dostupnost
 
 1. Usluga radi na jednom poslužitelju i ovisi o vanjskim pružateljima. Neprekidan rad ne jamči se.
-2. Cilj je, bez jamstva, da se usluga nakon kvara vrati u roku od jednog sata. Pri gubitku baze mogu nedostajati podaci od zadnje dnevne kopije.
+2. Cilj je, bez jamstva, da se usluga nakon kvara vrati u roku od [ROK]. Pri gubitku baze mogu nedostajati podaci od zadnje dnevne kopije.
 3. Kada usluga ne radi, kafić prima narudžbe usmeno.
 
-> Za pravnika: treba li ugovoriti obvezujuću razinu dostupnosti i umanjenje naknade kada nije ispunjena?
+> Za pravnika: upisati rok povratka usluge i odlučiti treba li ugovoriti obvezujuću razinu dostupnosti i umanjenje naknade kada nije ispunjena?
 
 ## 6. Podrška
 

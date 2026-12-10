@@ -68,7 +68,7 @@ Podaci se čuvaju u EU-u, u regijama iz Dodatka C. Neki su podizvršitelji druš
 ## 10. Brisanje i povrat po prestanku
 
 1. Po prestanku ugovora izvršitelj, prema izboru voditelja, vraća ili briše osobne podatke u roku od [BROJ] dana, osim onih koje mora čuvati prema propisima.
-2. Podaci u sigurnosnim kopijama baze ostaju šifrirani dok kopije ne isteknu, najviše 60 dana.
+2. Podaci u sigurnosnim kopijama baze ostaju šifrirani dok kopije ne isteknu. Rok: **Za pravnika**.
 
 > Za pravnika i izvršitelja: aplikacija danas nema automatsko brisanje cijelog kafića, a zapisi o radnjama i povijest narudžbi u bazi se ne mogu mijenjati redovnim putem. Rok i postupak treba dogovoriti prije potpisa. Kopije slika menija čuvaju se bez roka i za njih treba pravilo.
 
@@ -86,21 +86,21 @@ Podaci se čuvaju u EU-u, u regijama iz Dodatka C. Neki su podizvršitelji druš
 
 **Ispitanici:** gosti kafića, osoblje i vlasnik kafića.
 
-| Podaci                                                                             | Ispitanici | Rok čuvanja                                                            |
-| ---------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------- |
-| Sesija za stolom: otisak slučajne oznake, stol, vremena                            | gosti      | briše se u roku od [30] dana nakon isteka, osim ako je uz nju narudžba |
-| IP adresa, samo kao otisak s tajnim ključem (HMAC)                                 | gosti      | briše se u roku od [30] dana nakon isteka sesije                       |
-| Narudžba: stol, proizvodi, količine, cijene, vremena, stanje                       | gosti      | **nije određen**                                                       |
-| Napomena uz narudžbu ili stavku (slobodan tekst)                                   | gosti      | [30] dana od narudžbe, ili prije na zahtjev                            |
-| Ishod provjere lokacije i vrijeme, samo ako je kafić uključi. Položaj se ne sprema | gosti      | kao sesija                                                             |
-| Ime, e-mail, jezik, uloga, otisak lozinke, drugi faktor prijave                    | osoblje    | dok račun postoji, zatim pseudonimizacija                              |
-| Prijave: vremena, otisak IP adrese, vrsta preglednika                              | osoblje    | 30 dana nakon završetka                                                |
-| Zapisi o radnjama: tko, što i kada, otisak IP adrese, vrsta preglednika            | osoblje    | **nije određen**                                                       |
-| Pozivnice: e-mail i uloga                                                          | osoblje    | ostaju u povijesti; e-mail se zamjenjuje pri pseudonimizaciji          |
+| Podaci                                                                             | Ispitanici | Rok čuvanja                                                                                                                                            |
+| ---------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sesija za stolom: otisak slučajne oznake, stol, vremena                            | gosti      | briše se nakon isteka, u roku iz postavke (postavka `GUEST_SESSION_RETENTION_DAYS`, zadano 30 dana), osim ako je uz nju narudžba; tada **Za pravnika** |
+| IP adresa, samo kao otisak s tajnim ključem (HMAC)                                 | gosti      | kao sesija (postavka `GUEST_SESSION_RETENTION_DAYS`, zadano 30 dana)                                                                                   |
+| Narudžba: stol, proizvodi, količine, cijene, vremena, stanje                       | gosti      | **Za pravnika:** rok nije određen                                                                                                                      |
+| Napomena uz narudžbu ili stavku (slobodan tekst)                                   | gosti      | od narudžbe (postavka `ORDER_NOTE_RETENTION_DAYS`, zadano 30 dana), ili prije na zahtjev                                                               |
+| Ishod provjere lokacije i vrijeme, samo ako je kafić uključi. Položaj se ne sprema | gosti      | kao sesija                                                                                                                                             |
+| Ime, e-mail, jezik, uloga, otisak lozinke, drugi faktor prijave                    | osoblje    | dok račun postoji, zatim pseudonimizacija; **Za pravnika:** rok nije određen                                                                           |
+| Prijave: vremena, otisak IP adrese, vrsta preglednika                              | osoblje    | **Za pravnika:** rok nije određen u postavkama                                                                                                         |
+| Zapisi o radnjama: tko, što i kada, otisak IP adrese, vrsta preglednika            | osoblje    | **Za pravnika:** rok nije određen                                                                                                                      |
+| Pozivnice: e-mail i uloga                                                          | osoblje    | **Za pravnika:** rok nije određen; e-mail se zamjenjuje pri pseudonimizaciji                                                                           |
 
 **Posebne kategorije:** ne traže se. Gost ih ipak može upisati u napomenu, na primjer alergiju. Uz polje piše da se za alergije može obratiti konobaru.
 
-> Za pravnika: odrediti rokove za narudžbe i zapise o radnjama, potvrditi rok za napomene i pravnu osnovu za podatak o zdravlju u napomeni. Brojevi u zagradama su zadane postavke i mogu se promijeniti. Provjera lokacije zadano je isključena i ne uključuje se prije pravnog mišljenja.
+> Za pravnika: odrediti rokove za narudžbe, prijave, zapise o radnjama, pozivnice i sigurnosne kopije, potvrditi rok za napomene i pravnu osnovu za podatak o zdravlju u napomeni. Navedeni su samo rokovi koji postoje kao postavka; oni se mogu promijeniti. Provjera lokacije zadano je isključena i ne uključuje se prije pravnog mišljenja.
 
 ## Dodatak B: tehničke i organizacijske mjere
 

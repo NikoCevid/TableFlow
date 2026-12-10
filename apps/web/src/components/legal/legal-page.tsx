@@ -1,7 +1,7 @@
+import { loadLegalEnv } from '@tableflow/config';
 import { getLocale } from 'next-intl/server';
 import { toLocale } from '../../i18n/locales.ts';
 import { LEGAL_DRAFT_DATE, type LegalText } from '../../lib/legal/document.ts';
-import { legalFacts } from '../../lib/legal/facts.ts';
 import type { LEGAL_ROUTES } from '../../lib/navigation.ts';
 import { LegalView } from './legal-view.tsx';
 
@@ -19,7 +19,7 @@ export async function LegalPage({
   readonly current: keyof typeof LEGAL_ROUTES;
 }) {
   const locale = toLocale(await getLocale());
-  const facts = legalFacts(process.env);
+  const facts = loadLegalEnv(process.env);
   const date = new Intl.DateTimeFormat(locale === 'hr' ? 'hr-HR' : 'en-GB', {
     dateStyle: 'long',
     timeZone: 'UTC',

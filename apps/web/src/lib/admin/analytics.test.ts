@@ -119,7 +119,6 @@ describe('audit labels', () => {
       'product.deleted',
       'modifier_group.created',
       'modifier.price_changed',
-      'media.rights_confirmed',
       'media.uploaded',
       'media.rejected',
       'media.upload_expired',

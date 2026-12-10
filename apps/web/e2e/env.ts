@@ -65,8 +65,9 @@ export function e2eEnv() {
       loginPerEmail: { limit: 1000, windowSeconds: 60 },
       guestSessionCreatePerIp: { limit: 1000, windowSeconds: 60 },
     }),
-    // The privacy page (A-218): one field left empty on purpose (the address).
-    LEGAL_OPERATOR_NAME: 'Primjer d.o.o.',
+    // TEST DATA of the legal pages (A-218), nobody's. One field is left empty on
+    // purpose (the address): development starts without it and the page says so.
+    LEGAL_OPERATOR_NAME: 'TEST Primjer d.o.o.',
     LEGAL_OPERATOR_OIB: '00000000001',
     LEGAL_PRIVACY_EMAIL: 'privatnost@primjer.test',
     ORDER_NOTE_RETENTION_DAYS: '21',

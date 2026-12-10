@@ -1,5 +1,5 @@
+import type { LegalEnv } from '@tableflow/config';
 import type { Locale } from '../../i18n/locales.ts';
-import type { LegalFacts } from './facts.ts';
 
 /**
  * A legal page as data (A-218). The texts live outside messages/*.json on
@@ -32,12 +32,18 @@ export interface LegalDocument {
 }
 
 /** The day these drafts were written (ISO); change it with the text. */
-export const LEGAL_DRAFT_DATE = '2026-12-10';
+export const LEGAL_DRAFT_DATE = '2026-12-11';
 
-/** Backups older than this are gone (A-217: the rule of the backup bucket). */
-export const BACKUP_DAYS = 60;
+/**
+ * A-219: what the pages say wherever no setting decides how long something is
+ * kept. No number then, not even one the software happens to use today.
+ */
+export const UNDETERMINED = {
+  hr: 'Rok čuvanja još se utvrđuje.',
+  en: 'Retention period is still being determined.',
+} as const;
 
-export type LegalText = (facts: LegalFacts) => Readonly<Record<Locale, LegalDocument>>;
+export type LegalText = (facts: LegalEnv) => Readonly<Record<Locale, LegalDocument>>;
 
 export const p = (text: string): LegalBlock => ({ kind: 'p', text });
 export const list = (...items: readonly string[]): LegalBlock => ({ kind: 'list', items });
