@@ -23,6 +23,7 @@ body {
 .auth-page {
   min-height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: var(--tf-space-4);
 }
@@ -2811,4 +2812,367 @@ fieldset.row-actions {
   display: block;
   font-size: var(--tf-text-sm);
   font-weight: 400;
+}
+
+/* ---- A-218 ------------------------------------------------------------------ */
+
+/* "Privatnost · Uvjeti". */
+.legal-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tf-space-1);
+  color: var(--tf-text-muted);
+  font-size: var(--tf-text-sm);
+}
+.legal-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tf-touch);
+  min-height: var(--tf-touch);
+  padding: 0 var(--tf-space-2);
+  color: inherit;
+}
+/* On a 320 px phone the fields need the room the card's padding takes. */
+@media (max-width: 22.5rem) {
+  .auth-card {
+    padding: var(--tf-space-4);
+  }
+}
+/* On the sign-in pages at the bottom of the screen, below the card. */
+.auth-page:has(> .legal-links) {
+  padding-bottom: calc(var(--tf-touch) + var(--tf-space-5));
+}
+.auth-page > .legal-links {
+  position: absolute;
+  right: 0;
+  bottom: var(--tf-space-2);
+  left: 0;
+}
+
+.legal-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--tf-space-3);
+  padding: var(--tf-space-2) var(--tf-space-4);
+  border-bottom: 1px solid var(--tf-border);
+  background: var(--tf-surface-2);
+}
+.legal-top nav {
+  display: flex;
+  gap: var(--tf-space-2);
+}
+.legal-top nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tf-touch);
+  padding: 0 var(--tf-space-2);
+  color: var(--tf-text);
+}
+.legal-top nav a[aria-current='page'] {
+  font-weight: 650;
+  text-decoration: none;
+}
+.legal {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: var(--tf-space-5) var(--tf-space-4) var(--tf-space-7);
+  line-height: 1.6;
+}
+.legal h1 {
+  margin: 0 0 var(--tf-space-4);
+  font-size: var(--tf-text-2xl);
+}
+.legal h2 {
+  margin: var(--tf-space-6) 0 var(--tf-space-2);
+  font-size: 1.25rem;
+}
+.legal ul {
+  padding-left: 1.25rem;
+}
+.legal li + li {
+  margin-top: var(--tf-space-1);
+}
+.legal-party {
+  margin: var(--tf-space-3) 0;
+  padding: var(--tf-space-3) var(--tf-space-4);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+  background: var(--tf-surface);
+}
+.legal-party > div {
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+  gap: var(--tf-space-1) var(--tf-space-3);
+  padding: var(--tf-space-1) 0;
+}
+.legal-party dt {
+  color: var(--tf-text-muted);
+}
+.legal-party dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.legal-missing {
+  padding: 0 var(--tf-space-2);
+  border-radius: var(--tf-radius);
+  background: var(--tf-warning-soft);
+  color: var(--tf-text);
+}
+.legal-note {
+  color: var(--tf-text-muted);
+}
+.legal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--tf-text-sm);
+}
+.legal-table th,
+.legal-table td {
+  padding: var(--tf-space-2) var(--tf-space-3);
+  border: 1px solid var(--tf-border);
+  text-align: left;
+  vertical-align: top;
+}
+.legal-table th {
+  background: var(--tf-surface-muted);
+}
+@media (max-width: 40rem) {
+  .legal-party > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .legal-table,
+  .legal-table tbody,
+  .legal-table tr,
+  .legal-table td {
+    display: block;
+  }
+  .legal-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .legal-table tr {
+    margin-bottom: var(--tf-space-3);
+    border: 1px solid var(--tf-border);
+    border-radius: var(--tf-radius);
+    background: var(--tf-surface);
+  }
+  .legal-table td {
+    border: 0;
+  }
+  .legal-table td::before {
+    content: attr(data-head);
+    display: block;
+    color: var(--tf-text-muted);
+    font-weight: 600;
+  }
+}
+
+/* The tick before a picture is uploaded; the English name proposed in the catalogue. */
+.rights-check .checkbox {
+  align-items: flex-start;
+}
+.rights-check .tf-field__error {
+  margin: var(--tf-space-1) 0 0;
+}
+.name-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-1) var(--tf-space-2);
+  margin-top: var(--tf-space-1);
+  font-size: var(--tf-text-sm);
+  font-weight: 400;
+}
+.name-suggestion__check {
+  display: block;
+  color: var(--tf-text-muted);
+}
+
+/* "Materijali": what is printed for a café, in millimetres, on the screen as on paper. */
+.materials {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: var(--tf-space-4);
+  margin: var(--tf-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.materials > li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-5);
+}
+.materials h3,
+.materials p {
+  margin: 0;
+}
+.materials .tf-button {
+  margin-top: auto;
+}
+.sheet-scroll {
+  max-width: 100%;
+  margin-top: var(--tf-space-4);
+  overflow-x: auto;
+}
+.sheet-a4 {
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  margin: 0 0 var(--tf-space-5);
+  background: var(--tf-print-bg);
+  color: var(--tf-print-text);
+  box-shadow: 0 0 0 1px var(--tf-border);
+}
+.stand-notices {
+  display: grid;
+  gap: var(--tf-space-2);
+}
+.stand-sheet {
+  display: grid;
+  grid-template-columns: repeat(2, 105mm);
+  grid-template-rows: repeat(2, 148.5mm);
+}
+/* A6, with a dashed line to cut along. */
+.stand {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: 9mm 8mm;
+  border: 0 dashed var(--tf-border-strong);
+  text-align: center;
+}
+.stand:nth-child(odd) {
+  border-right-width: 0.25mm;
+}
+.stand:nth-child(-n + 2) {
+  border-bottom-width: 0.25mm;
+}
+.stand p {
+  margin: 0;
+}
+.stand p > strong,
+.stand p > strong + span {
+  display: block;
+}
+.stand__venue {
+  max-width: 100%;
+  font-family: var(--tf-font-display);
+  font-size: 6.5mm;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.stand__table strong {
+  font-size: 9mm;
+  line-height: 1.1;
+}
+.stand__table span,
+.stand__scan span {
+  font-size: 4.5mm;
+}
+.stand__qr {
+  width: 62mm;
+  height: 62mm;
+}
+.stand__scan strong {
+  font-size: 6mm;
+  line-height: 1.2;
+}
+.stand__pay {
+  font-size: 4mm;
+}
+
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: 5mm;
+  padding: 12mm;
+  font-size: 3.5mm;
+  line-height: 1.4;
+}
+.guide h3,
+.guide h4,
+.guide p {
+  margin: 0;
+}
+.guide__head h3 {
+  font-family: var(--tf-font-display);
+  font-size: 8mm;
+  font-weight: 500;
+  line-height: 1.15;
+}
+.guide__venue {
+  margin-bottom: 2mm !important;
+  font-size: 4.5mm;
+  font-weight: 650;
+}
+.guide__steps {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: space-between;
+  gap: 5mm 7mm;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guide__steps img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 0.25mm solid var(--tf-border-strong);
+  border-radius: 1.5mm;
+}
+.guide__steps h4 {
+  display: flex;
+  align-items: center;
+  gap: 2mm;
+  margin: 2mm 0 1mm;
+  font-size: 4.2mm;
+}
+.guide__number {
+  display: inline-grid;
+  place-items: center;
+  width: 6mm;
+  height: 6mm;
+  border-radius: 50%;
+  background: var(--tf-accent);
+  color: var(--tf-accent-text);
+  font-size: 3.6mm;
+}
+.guide__foot {
+  padding-top: 3mm;
+  border-top: 0.25mm solid var(--tf-border-strong);
+}
+@page sheet {
+  size: A4 portrait;
+  margin: 0;
+}
+@media print {
+  .sheet-scroll {
+    margin: 0;
+    overflow: visible;
+  }
+  .sheet-a4 {
+    page: sheet;
+    margin: 0;
+    box-shadow: none;
+    break-after: page;
+    print-color-adjust: exact;
+  }
+  .sheet-a4:last-child {
+    break-after: auto;
+  }
 }

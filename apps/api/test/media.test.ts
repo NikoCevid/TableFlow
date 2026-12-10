@@ -83,7 +83,11 @@ async function announced(
   contentType: string = IMAGE_TYPE.jpeg,
   venueId = a.venueId,
 ): Promise<Announced> {
-  const response = await announce(agent, { contentType, sizeBytes: bytes.length }, venueId);
+  const response = await announce(
+    agent,
+    { contentType, sizeBytes: bytes.length, rightsConfirmed: true },
+    venueId,
+  );
   expect(response.status).toBe(201);
   return response.body as Announced;
 }
@@ -134,7 +138,9 @@ async function rowOf(mediaId: string) {
   return row;
 }
 
-const auditOf = (mediaId: string) => auditActions(t, 'entity_id = $1', [mediaId]);
+/** What happened to an image after its upload was announced (the announcement's own entry: A-218 below). */
+const auditOf = (mediaId: string) =>
+  auditActions(t, `entity_id = $1 AND action <> 'media.rights_confirmed'`, [mediaId]);
 
 /** A structurally valid PNG that claims an enormous size. */
 function pngBomb(): Buffer {
@@ -351,15 +357,23 @@ describe('uploading an image', () => {
 
 describe('announcing: validation', () => {
   it.each([
-    ['SVG', { contentType: 'image/svg+xml', sizeBytes: 100 }, 'contentType'],
-    ['GIF', { contentType: 'image/gif', sizeBytes: 100 }, 'contentType'],
-    ['no type', { sizeBytes: 100 }, 'contentType'],
-    ['zero bytes', { contentType: 'image/png', sizeBytes: 0 }, 'sizeBytes'],
-    ['a fractional size', { contentType: 'image/png', sizeBytes: 10.5 }, 'sizeBytes'],
-    ['a size as text', { contentType: 'image/png', sizeBytes: '100' }, 'sizeBytes'],
+    ['SVG', { contentType: 'image/svg+xml', sizeBytes: 100, rightsConfirmed: true }, 'contentType'],
+    ['GIF', { contentType: 'image/gif', sizeBytes: 100, rightsConfirmed: true }, 'contentType'],
+    ['no type', { sizeBytes: 100, rightsConfirmed: true }, 'contentType'],
+    ['zero bytes', { contentType: 'image/png', sizeBytes: 0, rightsConfirmed: true }, 'sizeBytes'],
+    [
+      'a fractional size',
+      { contentType: 'image/png', sizeBytes: 10.5, rightsConfirmed: true },
+      'sizeBytes',
+    ],
+    [
+      'a size as text',
+      { contentType: 'image/png', sizeBytes: '100', rightsConfirmed: true },
+      'sizeBytes',
+    ],
     [
       'over the limit',
-      { contentType: 'image/png', sizeBytes: IMAGE_UPLOAD.maxBytes + 1 },
+      { contentType: 'image/png', sizeBytes: IMAGE_UPLOAD.maxBytes + 1, rightsConfirmed: true },
       'sizeBytes',
     ],
   ])('refuses %s', async (_name, body, path) => {
@@ -378,16 +392,50 @@ describe('announcing: validation', () => {
       const response = await announce(editor, {
         contentType: 'image/png',
         sizeBytes: 10,
+        rightsConfirmed: true,
         ...extra,
       });
       expect(response.status).toBe(422);
     }
   });
 
+  it('A-218: refuses an upload without the confirmed right to use the picture', async () => {
+    const upload = { contentType: 'image/png', sizeBytes: 10 };
+    for (const body of [
+      upload,
+      { ...upload, rightsConfirmed: false },
+      { ...upload, rightsConfirmed: 'true' },
+      { ...upload, rightsConfirmed: null },
+    ]) {
+      const response = await announce(editor, body);
+      expect(response.status).toBe(422);
+      expect(response.body.error.details.issues[0]).toMatchObject({
+        path: 'rightsConfirmed',
+        message: 'rights_not_confirmed',
+      });
+    }
+  });
+
+  it('A-218: the audit log says who confirmed the right, for which picture', async () => {
+    const { media } = await announced(editor, await sampleImage());
+    const audit = await t.db.owner.query<{ action: string; after: unknown; actor_user_id: string }>(
+      `SELECT action, after, actor_user_id FROM audit_logs WHERE entity_id = $1`,
+      [media.id],
+    );
+    expect(audit.rows).toEqual([
+      {
+        action: 'media.rights_confirmed',
+        after: { rights_confirmed: true },
+        actor_user_id: expect.any(String) as string,
+      },
+    ]);
+  });
+
   it('accepts exactly the size limit', async () => {
     const response = await announce(editor, {
       contentType: 'image/png',
       sizeBytes: IMAGE_UPLOAD.maxBytes,
+      rightsConfirmed: true,
     });
     expect(response.status).toBe(201);
   });
@@ -670,7 +718,7 @@ describe('completing: what is refused', () => {
     expect((await put(editor, mediaId, bytes, IMAGE_TYPE.png)).status).toBe(404);
     expect(await auditOf(mediaId)).toEqual(['media.rejected']);
     const audit = await t.db.owner.query<{ after: unknown }>(
-      `SELECT after FROM audit_logs WHERE entity_id = $1`,
+      `SELECT after FROM audit_logs WHERE entity_id = $1 AND action = 'media.rejected'`,
       [mediaId],
     );
     expect(audit.rows[0]?.after).toEqual({ reason: why });
@@ -859,7 +907,7 @@ describe('bounded work', () => {
       const response = await agent
         .post(mediaUrl(venue.venueId))
         .set(browser)
-        .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: image.length });
+        .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: image.length, rightsConfirmed: true });
       const id = (response.body as Announced).media.id;
       await t.storage.put(pendingUploadKey(venue.venueId, id), image, {
         contentType: IMAGE_TYPE.jpeg,
@@ -1000,7 +1048,10 @@ describe('who may write', () => {
   it("the owner and waiters cannot announce, complete or delete (A-213: images are the platform's)", async () => {
     const mediaId = await sent(editor, await sampleImage());
     for (const agent of [waiter, secondWaiter, await signIn(t, a.owner.email)]) {
-      expect((await announce(agent, { contentType: 'image/png', sizeBytes: 10 })).status).toBe(403);
+      expect(
+        (await announce(agent, { contentType: 'image/png', sizeBytes: 10, rightsConfirmed: true }))
+          .status,
+      ).toBe(403);
       expect((await complete(agent, mediaId)).status).toBe(403);
       expect((await remove(agent, mediaId)).status).toBe(403);
     }
@@ -1014,7 +1065,7 @@ describe('who may write', () => {
     const response = await agent
       .post(mediaUrl(venue.venueId))
       .set(browser)
-      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: image.length });
+      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: image.length, rightsConfirmed: true });
     const mediaId = (response.body as Announced).media.id;
     await agent
       .put(`${mediaUrl(venue.venueId)}/${mediaId}/content`)
@@ -1166,7 +1217,7 @@ describe('limits', () => {
       agent
         .post(mediaUrl(venue.venueId))
         .set(browser)
-        .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: image.length });
+        .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: image.length, rightsConfirmed: true });
 
     const stale = (await post()).body as Announced;
     await agent
@@ -1194,9 +1245,10 @@ describe('limits', () => {
       action: string;
       actor_type: string;
       actor_user_id: unknown;
-    }>(`SELECT action, actor_type, actor_user_id FROM audit_logs WHERE entity_id = $1`, [
-      stale.media.id,
-    ]);
+    }>(
+      `SELECT action, actor_type, actor_user_id FROM audit_logs WHERE entity_id = $1 AND action <> 'media.rights_confirmed'`,
+      [stale.media.id],
+    );
     expect(audit.rows).toEqual([
       { action: 'media.upload_expired', actor_type: 'SYSTEM', actor_user_id: null },
     ]);
@@ -1224,7 +1276,7 @@ describe('limits', () => {
     const response = await agent
       .post(mediaUrl(venue.venueId))
       .set(browser)
-      .send({ contentType: IMAGE_TYPE.png, sizeBytes: 10 });
+      .send({ contentType: IMAGE_TYPE.png, sizeBytes: 10, rightsConfirmed: true });
     expect(response.status).toBe(201);
     expect((await rowOf(image.id)).status).toBe('READY');
     expect((await agent.get(`${mediaUrl(venue.venueId)}/${image.id}/content`)).status).toBe(200);
@@ -1240,7 +1292,7 @@ describe('limits', () => {
       agent
         .post(mediaUrl(venue.venueId))
         .set(browser)
-        .send({ contentType: 'image/png', sizeBytes: 10 });
+        .send({ contentType: 'image/png', sizeBytes: 10, rightsConfirmed: true });
 
     const last = await post();
     expect(last.status).toBe(201);
@@ -1257,7 +1309,10 @@ describe('limits', () => {
     );
     expect((await post()).status).toBe(201);
     // Another venue is not affected.
-    expect((await announce(editor, { contentType: 'image/png', sizeBytes: 10 })).status).toBe(201);
+    expect(
+      (await announce(editor, { contentType: 'image/png', sizeBytes: 10, rightsConfirmed: true }))
+        .status,
+    ).toBe(201);
   });
 
   it('simultaneous announcements cannot exceed the limit', async () => {
@@ -1270,7 +1325,7 @@ describe('limits', () => {
         agent
           .post(mediaUrl(venue.venueId))
           .set(browser)
-          .send({ contentType: 'image/png', sizeBytes: 10 }),
+          .send({ contentType: 'image/png', sizeBytes: 10, rightsConfirmed: true }),
       ),
     );
     const statuses = responses.map((response) => response.status).sort();
@@ -1302,7 +1357,7 @@ describe('rate limit', () => {
     const first = await agent
       .post(base)
       .set(browser)
-      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: image.length });
+      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: image.length, rightsConfirmed: true });
     const mediaId = (first.body as Announced).media.id;
     const second = await agent
       .put(`${base}/${mediaId}/content`)
@@ -1315,7 +1370,7 @@ describe('rate limit', () => {
     const fourth = await agent
       .post(base)
       .set(browser)
-      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: image.length });
+      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: image.length, rightsConfirmed: true });
     expect(fourth.status).toBe(429);
     expect(fourth.body.error.code).toBe('RATE_LIMITED');
     expect(fourth.headers['retry-after']).toBeDefined();
@@ -1326,8 +1381,12 @@ describe('rate limit', () => {
     });
     const other = await signIn(limited, colleague.email);
     expect(
-      (await other.post(base).set(browser).send({ contentType: 'image/png', sizeBytes: 10 }))
-        .status,
+      (
+        await other
+          .post(base)
+          .set(browser)
+          .send({ contentType: 'image/png', sizeBytes: 10, rightsConfirmed: true })
+      ).status,
     ).toBe(201);
   });
 });

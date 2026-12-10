@@ -12,6 +12,7 @@ import {
   CatalogCategoryDialog,
   CatalogItemDialog,
 } from '../../../../components/platform/catalog-dialogs.tsx';
+import { EnglishName } from '../../../../components/platform/name-suggestion.tsx';
 import { PlatformFrame } from '../../../../components/platform/platform-frame.tsx';
 import { type CatalogCategory, type CatalogItem, api, call, ifMatch } from '../../../../lib/api.ts';
 import { useResource } from '../../../../lib/admin/use-resource.ts';
@@ -20,6 +21,7 @@ import { DEFAULT_TIME_ZONE } from '../../../../i18n/locales.ts';
 import { useFormat } from '../../../../lib/use-format.ts';
 import { ROUTES } from '../../../../lib/navigation.ts';
 import { matchesCatalogSearch } from '../../../../lib/platform/catalog.ts';
+import { productIcon } from '../../../../lib/product-icon.ts';
 import { useStaffSession } from '../../../../lib/use-staff-session.ts';
 
 type Removal =
@@ -71,6 +73,9 @@ function Catalog() {
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [item, setItem] = useState<CatalogItem | 'new' | null>(null);
   const [category, setCategory] = useState<CatalogCategory | 'new' | null>(null);
+  // A-218: the proposed English name "Ispravi" opens the form with; which one is being saved.
+  const [proposedEn, setProposedEn] = useState<string | undefined>(undefined);
+  const [naming, setNaming] = useState<string | null>(null);
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<unknown>(null);
@@ -87,17 +92,52 @@ function Catalog() {
       matchesCatalogSearch(entry, query),
   );
 
-  const done = (text: string) => {
+  const closeForms = () => {
     setItem(null);
     setCategory(null);
+    setProposedEn(undefined);
+  };
+  const done = (text: string) => {
+    closeForms();
     setNotice({ ok: true, text });
     reload();
   };
   const conflict = () => {
-    setItem(null);
-    setCategory(null);
+    closeForms();
     setNotice({ ok: false, text: t('common.conflict') });
     reload();
+  };
+
+  /** "Potvrdi" beside a proposal (A-218): the one thing that saves it. */
+  const confirmEnglish = async (
+    kind: Removal['kind'],
+    entry: CatalogItem | CatalogCategory,
+    en: string,
+  ) => {
+    setNaming(entry.id);
+    const header = { 'If-Match': ifMatch(entry.version) };
+    const body = { name: { ...entry.name, en } };
+    try {
+      await (kind === 'item'
+        ? call(
+            api().PATCH('/api/v1/platform/catalog/items/{itemId}', {
+              params: { path: { itemId: entry.id }, header },
+              body,
+            }),
+          )
+        : call(
+            api().PATCH('/api/v1/platform/catalog/categories/{categoryId}', {
+              params: { path: { categoryId: entry.id }, header },
+              body,
+            }),
+          ));
+      done(tc('suggestionSaved', { name: entry.name.hr, english: en }));
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') conflict();
+      else setNotice({ ok: false, text: errorText(error) });
+    } finally {
+      setNaming(null);
+    }
   };
 
   const remove = async () => {
@@ -242,12 +282,27 @@ function Catalog() {
                       <tr key={entry.id} data-testid="catalog-item" data-name={entry.name.hr}>
                         <td>
                           {entry.imagePath === null ? (
-                            <ProductImage src={null} name={entry.name.hr} size="sm" />
+                            <ProductImage
+                              src={null}
+                              icon={productIcon(entry.name.hr, categoryName(entry.categoryId))}
+                              size="sm"
+                            />
                           ) : (
                             <img className="thumb" src={apiUrl(entry.imagePath)} alt="" />
                           )}
                         </td>
-                        <th scope="row">{entry.name.hr}</th>
+                        <th scope="row">
+                          {entry.name.hr}
+                          <EnglishName
+                            name={entry.name}
+                            busy={naming === entry.id}
+                            onConfirm={(en) => void confirmEnglish('item', entry, en)}
+                            onCorrect={(en) => {
+                              setProposedEn(en);
+                              setItem(entry);
+                            }}
+                          />
+                        </th>
                         <td>
                           {SUPPORTED_LOCALES.filter((locale) => entry.name[locale] !== undefined)
                             .map((locale) => locale.toUpperCase())
@@ -294,7 +349,18 @@ function Catalog() {
           <ul className="catalog-categories">
             {categories.map((entry) => (
               <li key={entry.id} data-testid="catalog-category">
-                <span className="catalog-categories__name">{entry.name.hr}</span>
+                <span className="catalog-categories__name">
+                  {entry.name.hr}
+                  <EnglishName
+                    name={entry.name}
+                    busy={naming === entry.id}
+                    onConfirm={(en) => void confirmEnglish('category', entry, en)}
+                    onCorrect={(en) => {
+                      setProposedEn(en);
+                      setCategory(entry);
+                    }}
+                  />
+                </span>
                 <Button
                   variant="secondary"
                   onClick={() => {
@@ -320,9 +386,8 @@ function Catalog() {
       <CatalogItemDialog
         item={item}
         categories={categories}
-        onClose={() => {
-          setItem(null);
-        }}
+        proposedEn={proposedEn}
+        onClose={closeForms}
         onSaved={() => {
           done(tc('saved'));
         }}
@@ -330,9 +395,8 @@ function Catalog() {
       />
       <CatalogCategoryDialog
         category={category}
-        onClose={() => {
-          setCategory(null);
-        }}
+        proposedEn={proposedEn}
+        onClose={closeForms}
         onSaved={() => {
           done(tc('saved'));
         }}

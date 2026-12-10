@@ -55,6 +55,9 @@ services:
     env_file: [env/web.env]
     environment:
       NODE_OPTIONS: --max-old-space-size=320
+      # The privacy page (A-218) says the same periods as the worker keeps.
+      ORDER_NOTE_RETENTION_DAYS: ${ORDER_NOTE_RETENTION_DAYS:-30}
+      GUEST_SESSION_RETENTION_DAYS: ${GUEST_SESSION_RETENTION_DAYS:-30}
     networks: [edge]
     mem_limit: 512m
     pids_limit: 200
@@ -88,6 +91,8 @@ services:
     environment:
       NODE_OPTIONS: --max-old-space-size=256
       WORKER_HEALTH_PORT: '3002'
+      ORDER_NOTE_RETENTION_DAYS: ${ORDER_NOTE_RETENTION_DAYS:-30}
+      GUEST_SESSION_RETENTION_DAYS: ${GUEST_SESSION_RETENTION_DAYS:-30}
     volumes:
       - ./certs:/etc/tableflow/certs:ro
     # `edge` too: PostgreSQL is outside, and Caddy asks for its /ready.

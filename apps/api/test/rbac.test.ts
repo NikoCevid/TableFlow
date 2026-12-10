@@ -136,6 +136,7 @@ describe('policy coverage (deny by default)', () => {
           "GET /guest/orders": "guest limits[guestReadPerSession/guest!,guestReadPerIp/ip!]",
           "GET /guest/orders/:orderId": "guest limits[guestReadPerSession/guest!,guestReadPerIp/ip!]",
           "GET /guest/session": "guest limits[guestReadPerSession/guest!,guestReadPerIp/ip!]",
+          "GET /guest/venue": "guest limits[guestReadPerSession/guest!,guestReadPerIp/ip!]",
           "GET /health": "public",
           "GET /platform/catalog": "platform_admin",
           "GET /platform/catalog/images/:imageId/content": "platform_admin",

@@ -251,14 +251,15 @@ describe('modifiers', () => {
 describe('media upload', () => {
   it('accepts the three raster types up to 10 MiB', () => {
     for (const contentType of ['image/jpeg', 'image/png', 'image/webp']) {
-      expect(createMediaUploadSchema.parse({ contentType, sizeBytes: 1 })).toEqual({
-        contentType,
-        sizeBytes: 1,
-      });
+      const upload = { contentType, sizeBytes: 1, rightsConfirmed: true };
+      expect(createMediaUploadSchema.parse(upload)).toEqual(upload);
     }
     expect(
-      createMediaUploadSchema.parse({ contentType: 'image/png', sizeBytes: 10 * 1024 * 1024 })
-        .sizeBytes,
+      createMediaUploadSchema.parse({
+        contentType: 'image/png',
+        sizeBytes: 10 * 1024 * 1024,
+        rightsConfirmed: true,
+      }).sizeBytes,
     ).toBe(10_485_760);
   });
 
@@ -273,22 +274,36 @@ describe('media upload', () => {
     'image/png; charset=utf-8',
     '',
   ])('refuses the content type %j', (contentType) => {
-    expect(messages(createMediaUploadSchema.safeParse({ contentType, sizeBytes: 100 }))).toEqual([
-      'unsupported_image_type',
-    ]);
+    expect(
+      messages(
+        createMediaUploadSchema.safeParse({ contentType, sizeBytes: 100, rightsConfirmed: true }),
+      ),
+    ).toEqual(['unsupported_image_type']);
   });
 
   it.each([0, -5, 10 * 1024 * 1024 + 1, 1.5, '100'])('refuses the size %j', (sizeBytes) => {
-    expect(createMediaUploadSchema.safeParse({ contentType: 'image/png', sizeBytes }).success).toBe(
-      false,
-    );
+    const upload = { contentType: 'image/png', sizeBytes, rightsConfirmed: true };
+    expect(createMediaUploadSchema.safeParse(upload).success).toBe(false);
+  });
+
+  it('refuses a picture whose right of use is not confirmed (A-218)', () => {
+    const upload = { contentType: 'image/png', sizeBytes: 1 };
+    for (const rights of [{}, { rightsConfirmed: false }, { rightsConfirmed: 'true' }]) {
+      expect(messages(createMediaUploadSchema.safeParse({ ...upload, ...rights }))).toEqual([
+        'rights_not_confirmed',
+      ]);
+    }
   });
 
   it('refuses a file name, a key or anything else chosen by the client', () => {
     for (const extra of [{ filename: 'a.png' }, { storageKey: 'x' }, { venueId: ID }]) {
       expect(
-        createMediaUploadSchema.safeParse({ contentType: 'image/png', sizeBytes: 1, ...extra })
-          .success,
+        createMediaUploadSchema.safeParse({
+          contentType: 'image/png',
+          sizeBytes: 1,
+          rightsConfirmed: true,
+          ...extra,
+        }).success,
       ).toBe(false);
     }
   });

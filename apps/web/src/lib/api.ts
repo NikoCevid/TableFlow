@@ -30,6 +30,8 @@ export type TableFinish = Json<
 >;
 
 export type GuestSession = Json<paths['/api/v1/guest/session']['get']['responses']['200']>;
+/** Who runs the venue the guest is at (A-218: the privacy page). */
+export type GuestVenue = Json<paths['/api/v1/guest/venue']['get']['responses']['200']>;
 export type GuestMenu = Json<paths['/api/v1/guest/menu']['get']['responses']['200']>;
 export type GuestCategory = GuestMenu['categories'][number];
 export type GuestProduct = GuestCategory['products'][number];

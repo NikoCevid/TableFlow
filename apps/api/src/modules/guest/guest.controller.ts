@@ -3,11 +3,13 @@ import type { Env } from '@tableflow/config';
 import {
   type CreateGuestSessionInput,
   type GuestLocationInput,
+  type GuestVenueDto,
   createGuestSessionSchema,
   guestLocationResultSchema,
   guestLocationSchema,
   guestMenuSchema,
   guestSessionViewSchema,
+  guestVenueSchema,
 } from '@tableflow/validation';
 import type { Response } from 'express';
 import { ifNoneMatchSatisfied } from '../../common/http/etag.ts';
@@ -100,6 +102,23 @@ export class GuestController {
   })
   current(@CurrentGuest() guest: GuestPrincipal): Promise<GuestSessionView> {
     return this.sessions.view(guest);
+  }
+
+  @Get('venue')
+  @GuestOnly()
+  @RateLimit(
+    { rule: 'guestReadPerSession', by: 'guest', onLimiterFailure: 'closed' },
+    { rule: 'guestReadPerIp', by: 'ip', onLimiterFailure: 'closed' },
+  )
+  @ApiDoc({
+    tag: 'guest',
+    summary:
+      "Who runs the venue the guest is at, for the privacy page (A-218): the venue's own name, address and contact",
+    response: guestVenueSchema,
+    errors: ['UNAUTHENTICATED', 'SESSION_EXPIRED', 'RATE_LIMITED'],
+  })
+  venue(@CurrentGuest() guest: GuestPrincipal): Promise<GuestVenueDto> {
+    return this.sessions.venue(guest);
   }
 
   @Post('session/location')

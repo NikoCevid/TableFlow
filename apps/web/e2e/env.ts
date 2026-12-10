@@ -65,6 +65,11 @@ export function e2eEnv() {
       loginPerEmail: { limit: 1000, windowSeconds: 60 },
       guestSessionCreatePerIp: { limit: 1000, windowSeconds: 60 },
     }),
+    // The privacy page (A-218): one field left empty on purpose (the address).
+    LEGAL_OPERATOR_NAME: 'Primjer d.o.o.',
+    LEGAL_OPERATOR_OIB: '00000000001',
+    LEGAL_PRIVACY_EMAIL: 'privatnost@primjer.test',
+    ORDER_NOTE_RETENTION_DAYS: '21',
     WORKER_RELAY_INTERVAL_MS: '100',
     WORKER_ANALYTICS_INTERVAL_SECONDS: '10',
     NEXT_TELEMETRY_DISABLED: '1',

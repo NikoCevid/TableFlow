@@ -7,6 +7,10 @@ is GDPR-compliant because it is built this way.
 
 ## Roles (to be confirmed in the contracts)
 
+Drafts for a lawyer: the two contracts in [legal/](legal/README.md), the pages
+`/privatnost` and `/uvjeti` (A-218). **When this document changes, they change in
+the same commit.**
+
 - Each **venue** is the controller for the data of its guests and staff.
 - **TableFlow** (the operator) is a processor and needs a data processing
   agreement (DPA, GDPR Art. 28) with every venue.
@@ -85,7 +89,9 @@ log records that it happened (code and count only).
 
 Name, legal name, **OIB**, address, contact e-mail and phone. For a sole
 trader (obrt) the OIB and contact data are personal data of a natural
-person.
+person. A guest who scanned a code of the venue reads these details on
+`/privatnost` and `/uvjeti` (`GET /guest/venue`, A-218); without a guest session
+nobody does.
 
 ### Outside the database
 
@@ -148,8 +154,9 @@ Find the user id: platform administrator view, or as owner
 
 ## Open (EXTERNAL VALIDATION REQUIRED)
 
-1. DPA template between TableFlow and venues; list of sub-processors; DPAs
-   with each (hosting, storage, e-mail, optional Sentry/tracing).
+1. The DPA between TableFlow and venues: a draft with the list of sub-processors
+   exists ([legal/ugovor-o-obradi.md](legal/ugovor-o-obradi.md), A-218), not
+   validated. DPAs with each sub-processor are still to be concluded.
 2. Records of processing (Art. 30) for TableFlow as processor.
 3. Retention periods: orders (Q-19), notes (`ORDER_NOTE_RETENTION_DAYS`,
    proposal 30 days, and the lawful basis for keeping a health note that
@@ -158,8 +165,10 @@ Find the user id: platform administrator view, or as owner
    expire; the copies of images are kept without an end and need a rule).
 4. Whether pseudonymisation is enough for erasure of staff (above).
 5. Breach notification: who tells whom, how fast (runbooks/incident.md).
-6. Privacy notice for guests (shown where? the guest UI has no page for it
-   yet) and for staff.
+6. Privacy notice for guests and staff: a draft is at `/privatnost` (A-218),
+   linked under the menu, at the location question and on the sign-in pages.
+   Its text, the legal basis and whether staff need a notice of their own are
+   to be validated.
 7. Cookies: strictly necessary ones (guest and staff session) and the two
    functional language cookies (A-216), set by the person's own choice;
    confirm that no consent banner is needed.

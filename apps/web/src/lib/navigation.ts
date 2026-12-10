@@ -40,6 +40,9 @@ export const ROUTES = {
     `/platform/venues/${encodeURIComponent(venueId)}/floor-plans`,
 } as const;
 
+/** The legal pages (A-218): open to anyone, the same address in both languages. */
+export const LEGAL_ROUTES = { privacy: '/privatnost', terms: '/uvjeti' } as const;
+
 /** What deciding a user's home reads of a membership. */
 export type HomeMembership = Pick<
   Me['memberships'][number],

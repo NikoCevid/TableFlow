@@ -801,30 +801,7 @@ img.tf-product-image--wide {
   display: grid;
   place-items: center;
   background: linear-gradient(140deg, var(--tf-surface-muted), var(--tf-sand-2));
-  color: var(--tf-text-muted);
-}
-.tf-product-image__initial {
-  font-family: var(--tf-font-display);
-  font-size: 1.75rem;
-  line-height: 1;
   color: var(--tf-accent-ink);
-}
-.tf-product-image--sm .tf-product-image__initial {
-  font-size: 1.25rem;
-}
-.tf-product-image--wide .tf-product-image__initial {
-  font-size: 3.5rem;
-}
-.tf-product-image__icon {
-  position: absolute;
-  right: 0.375rem;
-  bottom: 0.375rem;
-  display: inline-flex;
-  opacity: 0.8;
-}
-.tf-product-image--wide .tf-product-image__icon {
-  right: var(--tf-space-4);
-  bottom: var(--tf-space-4);
 }
 
 /* A round 44 px button with an icon only (a product's "+"). */

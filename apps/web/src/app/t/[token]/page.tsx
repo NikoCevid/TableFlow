@@ -7,7 +7,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
-import { GUEST_ROUTES } from '../../../components/guest/guest-shell.tsx';
+import { GUEST_ROUTES } from '../../../components/guest/routes.ts';
 import { Opening } from '../../../components/guest/opening.tsx';
 import { api, call } from '../../../lib/api.ts';
 import { retryWhileBusy } from '../../../lib/guest/busy-retry.ts';

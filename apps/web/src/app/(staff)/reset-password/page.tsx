@@ -13,6 +13,7 @@ import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
 import { ROUTES } from '../../../lib/navigation.ts';
 import { LanguageMenu } from '../../../components/language-menu.tsx';
+import { LegalLinks } from '../../../components/legal/legal-links.tsx';
 
 export default function ResetPasswordPage() {
   const t = useTranslations('account');
@@ -102,6 +103,7 @@ export default function ResetPasswordPage() {
           <Link href={ROUTES.login}>{t('toLogin')}</Link>
         </p>
       </form>
+      <LegalLinks />
     </main>
   );
 }

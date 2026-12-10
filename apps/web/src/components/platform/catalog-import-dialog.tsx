@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Chip, Dialog, ProductImage, TextField } from '@ta
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { type CatalogImported, type VenueCatalogItem, api, call } from '../../lib/api.ts';
+import { productIcon } from '../../lib/product-icon.ts';
 import { apiUrl } from '../../lib/admin/urls.ts';
 import { useResource } from '../../lib/admin/use-resource.ts';
 import { matchesCatalogSearch } from '../../lib/platform/catalog.ts';
@@ -191,7 +192,11 @@ function ImportForm({
                       }}
                     />
                     {item.imagePath === null ? (
-                      <ProductImage src={null} name={item.name.hr} size="sm" />
+                      <ProductImage
+                        src={null}
+                        icon={productIcon(item.name.hr, undefined)}
+                        size="sm"
+                      />
                     ) : (
                       <img className="thumb" src={apiUrl(item.imagePath)} alt="" />
                     )}

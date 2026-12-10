@@ -262,6 +262,26 @@ export const guestSessionViewSchema = z
   })
   .strict();
 
+/**
+ * GET /guest/venue (A-218): whose café it is, for the privacy page: the
+ * controller of the guest's data, as the venue's settings name it. What is not
+ * filled in is null, never guessed.
+ */
+export const guestVenueSchema = z
+  .object({
+    name: z.string(),
+    legalName: z.string().nullable(),
+    oib: z.string().nullable(),
+    address: z.string().nullable(),
+    postalCode: z.string().nullable(),
+    city: z.string().nullable(),
+    contactEmail: z.string().nullable(),
+    contactPhone: z.string().nullable(),
+    /** How long a guest's session lasts at most in this venue. */
+    guestSessionTtlMinutes: z.number().int(),
+  })
+  .strict();
+
 /** POST /guest/session/location: the outcome only, never the position. */
 export const guestLocationResultSchema = z.object({ outcome: z.enum(LOCATION_OUTCOMES) }).strict();
 
@@ -693,6 +713,7 @@ export type OrderChangeDto = z.infer<typeof orderChangeSchema>;
 export type OrderNotesRedactionDto = z.infer<typeof orderNotesRedactionSchema>;
 export type EventPageDto = z.infer<typeof eventPageSchema>;
 export type GuestSessionViewDto = z.infer<typeof guestSessionViewSchema>;
+export type GuestVenueDto = z.infer<typeof guestVenueSchema>;
 export type GuestLocationResultDto = z.infer<typeof guestLocationResultSchema>;
 export type GuestMenuDto = z.infer<typeof guestMenuSchema>;
 export type GuestOrderViewDto = z.infer<typeof guestOrderViewSchema>;

@@ -87,4 +87,6 @@ export const WORKSPACE_ROUTES = {
   floorPlans: (venueId: string) => workspace(venueId, '/floor-plans'),
   staff: (venueId: string) => workspace(venueId, '/staff'),
   settings: (venueId: string) => workspace(venueId, '/settings'),
+  /** A-218: table stands and the printed guides. */
+  materials: (venueId: string) => workspace(venueId, '/materials'),
 } as const;

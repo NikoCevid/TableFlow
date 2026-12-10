@@ -9,7 +9,8 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
-import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.tsx';
+import { GuestShell } from '../../../components/guest/guest-shell.tsx';
+import { GUEST_ROUTES } from '../../../components/guest/routes.ts';
 import { LocationCheck } from '../../../components/guest/location-check.tsx';
 import { Opening } from '../../../components/guest/opening.tsx';
 import { QuantityStepper } from '../../../components/guest/quantity-stepper.tsx';
@@ -17,7 +18,7 @@ import { API_ORIGIN, type GuestMenu, type GuestSession, api } from '../../../lib
 import { useFormat } from '../../../lib/use-format.ts';
 import { retryWhileBusy } from '../../../lib/guest/busy-retry.ts';
 import { NOTE_MAX, itemCount } from '../../../lib/guest/cart.ts';
-import { findProduct } from '../../../lib/guest/catalog.ts';
+import { findProduct, iconOf } from '../../../lib/guest/catalog.ts';
 import { type PendingCheckout, newPending, samePurchase } from '../../../lib/guest/checkout.ts';
 import { loadPending, savePending } from '../../../lib/guest/checkout-store.ts';
 import { isSessionGone, sameSession, useGuest } from '../../../lib/guest/guest-context.tsx';
@@ -282,7 +283,7 @@ function Checkout({
                     ? null
                     : `${API_ORIGIN}${product.imagePath}`
                 }
-                name={name}
+                {...(product === undefined ? {} : { icon: iconOf(menu, product) })}
                 size="lg"
               />
               <div className="cart-line__body">

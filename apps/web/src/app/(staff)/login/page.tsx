@@ -10,6 +10,7 @@ import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
 import { ROUTES, homeFor, routeForStep, stepFor } from '../../../lib/navigation.ts';
 import { LanguageMenu } from '../../../components/language-menu.tsx';
+import { LegalLinks } from '../../../components/legal/legal-links.tsx';
 
 export default function LoginPage() {
   return (
@@ -116,6 +117,7 @@ function LoginForm() {
           <Link href={ROUTES.forgotPassword}>{t('account.forgotLink')}</Link>
         </p>
       </form>
+      <LegalLinks />
     </main>
   );
 }

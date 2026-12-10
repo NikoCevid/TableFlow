@@ -1,5 +1,7 @@
 import type { CatalogProduct } from '@tableflow/shared';
+import type { IconName } from '@tableflow/ui';
 import type { GuestMenu, GuestProduct } from '../api.ts';
+import { productIcon } from '../product-icon.ts';
 
 /**
  * The guest menu as the shared pricing rules read a catalogue. The guest
@@ -48,4 +50,12 @@ export function findProduct(menu: GuestMenu, productId: string): GuestProduct | 
     if (found !== undefined) return found;
   }
   return undefined;
+}
+
+/** What stands in for a picture the product does not have (A-218). */
+export function iconOf(menu: GuestMenu, product: Pick<GuestProduct, 'id' | 'name'>): IconName {
+  const category = menu.categories.find(({ products }) =>
+    products.some(({ id }) => id === product.id),
+  );
+  return productIcon(product.name.hr, category?.name.hr);
 }

@@ -657,7 +657,9 @@
       "filterUntranslated": "Prikazani su samo proizvodi bez engleskog naziva.",
       "filterAll": "Prikaži sve",
       "englishLabel": "Engleski:",
-      "noEnglish": "Nema engleskog naziva"
+      "noEnglish": "Nema engleskog naziva",
+      "rightsConfirm": "Potvrđujem da imam pravo koristiti ovu sliku (vlastita fotografija ili dopuštenje autora).",
+      "rightsMissing": "Prvo označite da imate pravo koristiti sliku, pa je ponovno odaberite."
     },
     "tables": {
       "title": "Stolovi i QR kodovi",
@@ -970,7 +972,8 @@
         "finished": "dovršeno („Dovršeno”)",
         "table_placed": "stol postavljen na tlocrt",
         "table_removed": "stol uklonjen s tlocrta",
-        "location_pass": "dopušteno naručivanje bez provjere lokacije"
+        "location_pass": "dopušteno naručivanje bez provjere lokacije",
+        "rights_confirmed": "potvrđeno pravo na sliku"
       },
       "platformActor": "Platforma ({name})"
     },
@@ -1065,7 +1068,8 @@
         "tables": "Stolovi i QR",
         "floorPlans": "Tlocrt",
         "staff": "Osoblje i prijave",
-        "settings": "Postavke"
+        "settings": "Postavke",
+        "materials": "Materijali"
       },
       "overview": {
         "title": "Pregled",
@@ -1184,10 +1188,40 @@
       "saved": "Spremljeno.",
       "itemsTitle": "Proizvodi",
       "noCategoryHint": "Proizvod uvijek pripada kategoriji: najprije dodajte kategoriju („Nova kategorija”), zatim proizvode.",
-      "noCategories": "Još nema kategorija."
+      "noCategories": "Još nema kategorija.",
+      "suggestion": "Prijedlog: <strong>{name}</strong>",
+      "suggestionCheck": "Neka riječ nije u rječniku: provjerite.",
+      "suggestionConfirm": "Potvrdi",
+      "suggestionConfirmNamed": "Potvrdi prijedlog {name}",
+      "suggestionCorrect": "Ispravi",
+      "suggestionCorrectNamed": "Ispravi prijedlog {name}",
+      "suggestionSaved": "Engleski naziv za „{name}“: {english}."
     },
     "catalogNav": "Katalog",
-    "topNav": "Platforma"
+    "topNav": "Platforma",
+    "materials": {
+      "title": "Materijali",
+      "intro": "Što kafić dobiva na papiru prije prve večeri. Naziv kafića i stolovi uvijek su današnji.",
+      "open": "Otvori i ispiši",
+      "openNamed": "Otvori i ispiši: {name}",
+      "print": "Ispiši",
+      "printHint": "Ispis je na A4, uspravno, u stvarnoj veličini (100 %) i bez margina. Za PDF u prozoru za ispis odaberite spremanje u PDF.",
+      "stands": {
+        "title": "Stalak za stol",
+        "body": "Kartica A6 s QR kodom za svaki stol, na hrvatskom i engleskom. Četiri na listu A4.",
+        "without": "Bez QR koda, pa nemaju stalak: {tables}. Izdajte kod na stranici „Stolovi i QR”.",
+        "unloaded": "QR kod se nije učitao, pa nema stalka: {tables}. Osvježite stranicu; ako se ponovi, izdajte novi kod na stranici „Stolovi i QR”.",
+        "empty": "Nema stolova s QR kodom. Dodajte ih na stranici „Stolovi i QR”."
+      },
+      "waiter": {
+        "title": "Upute za konobara",
+        "body": "Jedna stranica sa slikama: prijava, zvuk, prihvaćanje, dovršeno, pauza i rasprodano."
+      },
+      "owner": {
+        "title": "Upute za vlasnika",
+        "body": "Jedna stranica sa slikama: prijava, pregled, cijene, osoblje i analitika."
+      }
+    }
   },
   "floorPlan": {
     "title": "Tlocrt",
@@ -1345,5 +1379,21 @@
     "title": "Jezik",
     "button": "Jezik: hrvatski",
     "notChanged": "Jezik nije promijenjen. Pokušajte ponovno."
+  },
+  "legal": {
+    "navLabel": "Pravne informacije",
+    "privacy": "Privatnost",
+    "terms": "Uvjeti",
+    "draftTitle": "Nacrt.",
+    "draft": "Tekst od {date} još nije pregledao pravnik i može se promijeniti.",
+    "missing": "nije upisano",
+    "venue": "Kafić",
+    "company": "Naziv tvrtke ili obrta",
+    "oib": "OIB",
+    "address": "Adresa",
+    "email": "E-mail",
+    "privacyEmail": "E-mail za privatnost",
+    "venueUnknown": "Podatke kafića vidite kada ovu stranicu otvorite iz njegova menija, a možete ih zatražiti i od osoblja.",
+    "backToMenu": "Natrag na meni"
   }
 }

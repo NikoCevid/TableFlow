@@ -40,7 +40,7 @@ export default defineConfig({
       // Staff: tablet first.
       name: 'tablet',
       testIgnore:
-        /(a21[23456](-db|-c|-b)?|guest|admin|floor-plan|board-plan|plan-journey|onboarding-journey|redesign-shots|platform-(console|staff|wizard|catalog))\.spec\.ts/,
+        /(a21[234568](-db|-c|-b)?|guest|admin|floor-plan|board-plan|plan-journey|onboarding-journey|redesign-shots|guide-shots|platform-(console|staff|wizard|catalog))\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1180, height: 820 },
@@ -108,7 +108,7 @@ export default defineConfig({
       // chime of a new order; last, on what the other specs left. With
       // --no-deps it runs alone on a fresh seed (its before/after screenshots).
       name: 'a212',
-      testMatch: /a21[23456](-db|-c|-b)?\.spec\.ts/,
+      testMatch: /a21[234568](-db|-c|-b)?\.spec\.ts/,
       dependencies: ['console'],
       use: {
         ...devices['Desktop Chrome'],
@@ -118,9 +118,10 @@ export default defineConfig({
     },
     {
       // Before/after screenshots of the redesign (A-191): skipped unless
-      // REDESIGN_SHOTS is set; last, on the data the other specs left.
+      // REDESIGN_SHOTS is set; last, on the data the other specs left. The
+      // pictures of the printed guides (A-218) likewise: GUIDE_SHOTS.
       name: 'shots',
-      testMatch: /redesign-shots\.spec\.ts/,
+      testMatch: /(redesign|guide)-shots\.spec\.ts/,
       dependencies: ['console'],
       use: {
         ...devices['Desktop Chrome'],

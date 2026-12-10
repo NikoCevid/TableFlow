@@ -22,6 +22,7 @@ import {
   guestOrderListSchema,
   guestOrderViewSchema,
   guestSessionViewSchema,
+  guestVenueSchema,
   meViewSchema,
   membershipViewSchema,
   mfaEnrollmentSchema,
@@ -157,6 +158,19 @@ describe('responses match their documented schemas', () => {
     expect(again.status).toBe(200);
     conforms(guestSessionViewSchema, again.body);
     conforms(guestSessionViewSchema, (await guest.get(`${API}/guest/session`)).body);
+    // A-218: who runs the venue, for the privacy page; what is not filled in is null.
+    const whose = await guest.get(`${API}/guest/venue`);
+    conforms(guestVenueSchema, whose.body);
+    expect(whose.body).toMatchObject({ legalName: null, oib: null, contactEmail: null });
+    await t.db.owner.query(
+      `UPDATE venues SET legal_name = 'Obrt Test', city = 'Zagreb' WHERE id = $1`,
+      [venue.venueId],
+    );
+    expect((await guest.get(`${API}/guest/venue`)).body).toMatchObject({
+      legalName: 'Obrt Test',
+      city: 'Zagreb',
+    });
+    expect((await t.request().get(`${API}/guest/venue`)).status).toBe(401);
     const menu = await guest.get(`${API}/guest/menu`);
     conforms(guestMenuSchema, menu.body);
 
@@ -210,7 +224,7 @@ describe('responses match their documented schemas', () => {
     const announced = await setup
       .post(`${base}/media`)
       .set(browser)
-      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length });
+      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length, rightsConfirmed: true });
     expect(announced.status).toBe(201);
     conforms(announcedUploadSchema, announced.body);
     const mediaId = announced.body.media.id as string;

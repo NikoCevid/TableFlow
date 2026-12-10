@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { API_ORIGIN, type GuestMenu, type GuestProduct } from '../../lib/api.ts';
 import { useFormat } from '../../lib/use-format.ts';
 import { NOTE_MAX } from '../../lib/guest/cart.ts';
+import { iconOf } from '../../lib/guest/catalog.ts';
 import { type Choices, choiceTotal, chosenIds, currentChoices } from '../../lib/guest/choices.ts';
 import { localized } from '../../lib/guest/text.ts';
 import { useMenuLocale } from '../../lib/guest/use-locale.ts';
@@ -73,7 +74,7 @@ export function ProductDialog({
         product === null ? undefined : (
           <ProductImage
             src={product.imagePath === null ? null : `${API_ORIGIN}${product.imagePath}`}
-            name={name}
+            icon={iconOf(menu, product)}
             size="wide"
           />
         )

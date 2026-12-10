@@ -66,7 +66,7 @@ async function uploadPicture(
   const announced = await admin
     .post(`${BASE}/images`)
     .set(browser)
-    .send({ contentType, sizeBytes: bytes.length, rightsNote });
+    .send({ contentType, sizeBytes: bytes.length, rightsNote, rightsConfirmed: true });
   expect(announced.status, JSON.stringify(announced.body)).toBe(201);
   const { image, upload } = announced.body as {
     image: { id: string };
@@ -159,9 +159,16 @@ describe('pictures', () => {
     const noRights = await admin
       .post(`${BASE}/images`)
       .set(browser)
-      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length });
+      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length, rightsConfirmed: true });
     expect(noRights.status).toBe(422);
     expect(noRights.body.error.details.issues[0].path).toBe('rightsNote');
+    // A-218: the note alone is not enough, the right must be confirmed too.
+    const unconfirmed = await admin
+      .post(`${BASE}/images`)
+      .set(browser)
+      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length, rightsNote: 'Vlastita' });
+    expect(unconfirmed.status).toBe(422);
+    expect(unconfirmed.body.error.details.issues[0].path).toBe('rightsConfirmed');
 
     const done = await uploadPicture(bytes);
     expect(done.status, JSON.stringify(done.body)).toBe(200);
@@ -227,10 +234,12 @@ describe('the answers match their schemas (contract)', () => {
     const category = await createCategory('Ugovor');
     catalogCategoryViewSchema.parse(category.body);
     const bytes = await sampleImage('jpeg', 100, 100);
-    const announced = await admin
-      .post(`${BASE}/images`)
-      .set(browser)
-      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length, rightsNote: 'Vlastita' });
+    const announced = await admin.post(`${BASE}/images`).set(browser).send({
+      contentType: IMAGE_TYPE.jpeg,
+      sizeBytes: bytes.length,
+      rightsNote: 'Vlastita',
+      rightsConfirmed: true,
+    });
     announcedCatalogImageSchema.parse(announced.body);
     const done = await uploadPicture(bytes);
     catalogImageViewSchema.parse(done.body);

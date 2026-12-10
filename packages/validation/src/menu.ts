@@ -181,6 +181,13 @@ export const updateModifierSchema = z
 // ---- media --------------------------------------------------------------------
 
 /**
+ * A-218: whoever uploads a picture confirms the right to use it (the tick in
+ * the form). Nothing but `true` will do, and there is no default: an upload
+ * without it is refused, whatever the client looks like.
+ */
+export const imageRightsConfirmedSchema = z.literal(true, { error: 'rights_not_confirmed' });
+
+/**
  * POST /venues/:venueId/media: announces an upload. The declared type and size
  * are only what the upload URL is signed for; what the file really is gets
  * decided by its content when the upload is completed.
@@ -193,6 +200,7 @@ export const createMediaUploadSchema = z
       .int('must_be_integer')
       .min(1, 'too_small')
       .max(IMAGE_UPLOAD.maxBytes, 'too_large'),
+    rightsConfirmed: imageRightsConfirmedSchema,
   })
   .strict();
 

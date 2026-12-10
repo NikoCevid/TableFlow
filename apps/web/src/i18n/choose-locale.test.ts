@@ -63,7 +63,10 @@ describe('surfaceOf', () => {
     for (const group of ['(staff)', '(waiter)', '(admin)']) {
       for (const path of folders(group)) expect(surfaceOf(path), path).toBe('staff');
     }
-    for (const path of folders('(guest)')) expect(surfaceOf(path), path).toBe('guest');
+    // The legal pages (A-218) are a guest's: the browser's language before anyone chooses.
+    for (const group of ['(guest)', '(legal)']) {
+      for (const path of folders(group)) expect(surfaceOf(path), path).toBe('guest');
+    }
     expect(surfaceOf('/')).toBe('staff');
     expect(surfaceOf('/t/abc')).toBe('guest');
     expect(surfaceOf('/loginx')).toBe('guest');

@@ -6,6 +6,7 @@ import { Alert, Button, Icon } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { api } from '../../lib/api.ts';
+import { LegalLinks } from '../legal/legal-links.tsx';
 import { readPosition } from '../../lib/guest/location.ts';
 
 /**
@@ -97,6 +98,7 @@ export function LocationCheck({
       ) : null}
       {outcome === null ? null : <p className="muted location-check__intro">{t('intro')}</p>}
       {action}
+      <LegalLinks />
     </section>
   );
 }

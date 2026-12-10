@@ -29,6 +29,7 @@ import {
 import { toLocale } from '../../../../../../i18n/locales.ts';
 import { can } from '../../../../../../lib/admin/permissions.ts';
 import { apiUrl } from '../../../../../../lib/admin/urls.ts';
+import { productIcon } from '../../../../../../lib/product-icon.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
 import { parsePrice, priceInput } from '../../../../../../lib/admin/money-input.ts';
 import { useFormat } from '../../../../../../lib/use-format.ts';
@@ -262,7 +263,11 @@ export default function MenuPage() {
                             <td>
                               {item.imagePath === null ? (
                                 <>
-                                  <ProductImage src={null} name={item.name.hr} size="sm" />
+                                  <ProductImage
+                                    src={null}
+                                    icon={productIcon(item.name.hr, cat.name.hr)}
+                                    size="sm"
+                                  />
                                   <span className="tf-visually-hidden">{tm('noImage')}</span>
                                 </>
                               ) : (

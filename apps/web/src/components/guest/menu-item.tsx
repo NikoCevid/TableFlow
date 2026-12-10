@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { type ReactNode, type Ref, useId, useState } from 'react';
 import { API_ORIGIN, type GuestMenu, type GuestProduct } from '../../lib/api.ts';
 import { useFormat } from '../../lib/use-format.ts';
+import { iconOf } from '../../lib/guest/catalog.ts';
 import {
   type Choices,
   addsDirectly,
@@ -184,7 +185,7 @@ export function MenuItem({
       >
         <ProductImage
           src={product.imagePath === null ? null : `${API_ORIGIN}${product.imagePath}`}
-          name={name}
+          icon={iconOf(menu, product)}
         />
       </button>
       <div className="product-card__text">

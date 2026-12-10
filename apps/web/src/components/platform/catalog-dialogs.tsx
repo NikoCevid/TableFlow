@@ -10,7 +10,7 @@ import {
   updateCatalogItemSchema,
 } from '@tableflow/validation';
 import { useTranslations } from 'next-intl';
-import { type ChangeEvent, type ReactNode, type SubmitEvent, useState } from 'react';
+import { type ChangeEvent, type ReactNode, type SubmitEvent, useRef, useState } from 'react';
 import { type CatalogCategory, type CatalogItem, api, call, ifMatch } from '../../lib/api.ts';
 import {
   type FieldErrors,
@@ -23,6 +23,7 @@ import { imageProblem } from '../../lib/admin/upload-image.ts';
 import { apiUrl } from '../../lib/admin/urls.ts';
 import { formText } from '../../lib/form.ts';
 import { newId, uploadCatalogImage } from '../../lib/platform/catalog.ts';
+import { RightsCheck } from '../admin/rights-check.tsx';
 import { useFieldError } from '../admin/use-field-error.ts';
 import { useErrorText } from '../error-text.tsx';
 
@@ -141,6 +142,8 @@ function CatalogFormDialog({
 }
 
 interface Callbacks {
+  /** "Ispravi" (A-218): the proposed English name, filled in and still to be saved. */
+  readonly proposedEn?: string | undefined;
   readonly onClose: () => void;
   readonly onSaved: () => void;
   readonly onConflict: () => void;
@@ -165,6 +168,7 @@ export function CatalogCategoryDialog({
 function CategoryForm({
   open,
   existing,
+  proposedEn,
   onClose,
   onSaved,
   onConflict,
@@ -213,16 +217,22 @@ function CategoryForm({
       onClose={close}
       onSubmit={submit}
     >
-      <NameFields existing={existing?.name ?? null} fieldError={fieldError} />
+      <NameFields
+        existing={existing?.name ?? null}
+        proposedEn={proposedEn}
+        fieldError={fieldError}
+      />
     </CatalogFormDialog>
   );
 }
 
 function NameFields({
   existing,
+  proposedEn,
   fieldError,
 }: {
   readonly existing: I18n | null;
+  readonly proposedEn: string | undefined;
   readonly fieldError: (field: string) => string | undefined;
 }) {
   const t = useTranslations('platform.catalog');
@@ -239,7 +249,11 @@ function NameFields({
         required
         error={nameError('name.hr') ?? nameError('name')}
       />
-      <TextField label={t('nameEn')} name="name-en" defaultValue={existing?.en ?? ''} />
+      <TextField
+        label={t('nameEn')}
+        name="name-en"
+        defaultValue={existing?.en ?? proposedEn ?? ''}
+      />
       <TextField label={t('nameDe')} name="name-de" defaultValue={existing?.de ?? ''} />
       <TextField label={t('nameIt')} name="name-it" defaultValue={existing?.it ?? ''} />
     </>
@@ -271,6 +285,7 @@ function ItemForm({
   open,
   existing,
   categories,
+  proposedEn,
   onClose,
   onSaved,
   onConflict,
@@ -290,12 +305,17 @@ function ItemForm({
     initialImage === null ? null : { id: initialImage, path: existing?.imagePath ?? null },
   );
   const [rights, setRights] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [confirmMissing, setConfirmMissing] = useState(false);
+  const confirmBox = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
 
   const close = () => {
     form.reset();
     setImageError(null);
+    setConfirmed(false);
+    setConfirmMissing(false);
     onClose();
   };
 
@@ -304,8 +324,14 @@ function ItemForm({
     const file = input.files?.[0];
     input.value = '';
     if (file === undefined) return;
+    setImageError(null);
     if (rights.trim().length < 3) {
       setImageError(t('rightsRequired'));
+      return;
+    }
+    if (!confirmed) {
+      setConfirmMissing(true);
+      confirmBox.current?.focus();
       return;
     }
     const problem = imageProblem(file);
@@ -313,11 +339,11 @@ function ItemForm({
       setImageError(problem === 'type' ? tm('imageType') : tm('imageSize'));
       return;
     }
-    setImageError(null);
     setUploading(true);
     uploadCatalogImage(file, rights.trim()).then(
       (done) => {
         setImage({ id: done.id, path: done.contentPath });
+        setConfirmed(false);
         setUploading(false);
       },
       (error: unknown) => {
@@ -381,7 +407,11 @@ function ItemForm({
           ))}
         </select>
       </label>
-      <NameFields existing={existing?.name ?? null} fieldError={fieldError} />
+      <NameFields
+        existing={existing?.name ?? null}
+        proposedEn={proposedEn}
+        fieldError={fieldError}
+      />
       <TextAreaField
         label={t('description')}
         name="description-hr"
@@ -407,6 +437,15 @@ function ItemForm({
           value={rights}
           onChange={(event) => {
             setRights(event.currentTarget.value);
+          }}
+        />
+        <RightsCheck
+          checked={confirmed}
+          missing={confirmMissing}
+          inputRef={confirmBox}
+          onChange={(value) => {
+            setConfirmed(value);
+            setConfirmMissing(false);
           }}
         />
         <label className="tf-field">

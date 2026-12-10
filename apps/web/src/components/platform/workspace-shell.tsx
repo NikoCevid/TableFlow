@@ -108,6 +108,7 @@ function Workspace({
     { href: WORKSPACE_ROUTES.tables(venueId), label: tw('tabs.tables'), icon: 'qr' },
     { href: WORKSPACE_ROUTES.floorPlans(venueId), label: tw('tabs.floorPlans'), icon: 'plan' },
     { href: WORKSPACE_ROUTES.staff(venueId), label: tw('tabs.staff'), icon: 'users' },
+    { href: WORKSPACE_ROUTES.materials(venueId), label: tw('tabs.materials'), icon: 'print' },
     { href: WORKSPACE_ROUTES.settings(venueId), label: tw('tabs.settings'), icon: 'settings' },
   ];
 

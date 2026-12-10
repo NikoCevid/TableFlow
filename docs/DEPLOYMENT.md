@@ -214,6 +214,7 @@ Every variable. "Generated" and "fixed" need nothing from you.
 | `env/worker.env` | `WORKER_DATABASE_URL`, `REDIS_URL`                                                 | generated                                                                                                        |
 |                  | `SENTRY_DSN`                                                                       | **you**: the same one                                                                                            |
 | `env/web.env`    | `SENTRY_DSN`                                                                       | **you**: the same one. The web server has no other secret                                                        |
+|                  | `LEGAL_OPERATOR_NAME`, `_OIB`, `_ADDRESS`, `LEGAL_PRIVACY_EMAIL`                   | **you**: who runs the platform, for `/privatnost` and `/uvjeti`. Empty = the page says it is not entered         |
 | `env/redis.env`  | `REDIS_PASSWORD`                                                                   | generated                                                                                                        |
 | `env/ops.env`    | `DATABASE_MIGRATION_URL`                                                           | generated: the owner role, direct connection. In this file only; no running service has it                       |
 |                  | `BACKUP_S3_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | **you**: Backblaze                                                                                               |
@@ -223,7 +224,9 @@ Every variable. "Generated" and "fixed" need nothing from you.
 
 `WEB_ORIGIN` and `TRUST_PROXY_HOPS=1` are set by `compose.yml`.
 `MFA_ENFORCEMENT` is on in production by itself. Everything else has a good
-default: [ENVIRONMENT.md](ENVIRONMENT.md).
+default: [ENVIRONMENT.md](ENVIRONMENT.md). To change `ORDER_NOTE_RETENTION_DAYS` or
+`GUEST_SESSION_RETENTION_DAYS`, write them in `.env`: the worker that deletes and the
+page that tells guests about it then have the same number.
 
 ## 6. First deployment
 
@@ -395,6 +398,8 @@ about two minutes, with the images at hand.
 - [ ] `save-settings.sh` after the last change; the file is on your computer.
 - [ ] Billing alerts at Supabase and Hetzner; a card that does not expire soon.
 - [ ] Data processing agreements accepted; the list in [PRIVACY.md](PRIVACY.md) is right.
+- [ ] A lawyer finished the texts of `/privatnost` and `/uvjeti` and both contracts ([legal/](legal/README.md)); no field on the pages says "nije upisano", also for the café after scanning its code.
+- [ ] The café has its stands and both guides (its workspace, _Materijali_), **printed at 100 %**, and one stand was scanned from paper.
 - [ ] The café knows what to do without us ([venue-fallback](runbooks/venue-fallback.md)), and whom to call.
 - [ ] [PILOT.md](PILOT.md) and [SECURITY-CHECKLIST.md](SECURITY-CHECKLIST.md).
 

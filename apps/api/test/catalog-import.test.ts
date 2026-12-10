@@ -67,10 +67,12 @@ beforeAll(async () => {
   catalogue.sokovi = await category('Sokovi');
   catalogue.pivo = await category('Pivo');
   const bytes = await sampleImage('jpeg', 300, 300);
-  const announced = await admin
-    .post(`${CATALOG}/images`)
-    .set(browser)
-    .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length, rightsNote: 'Vlastita' });
+  const announced = await admin.post(`${CATALOG}/images`).set(browser).send({
+    contentType: IMAGE_TYPE.jpeg,
+    sizeBytes: bytes.length,
+    rightsNote: 'Vlastita',
+    rightsConfirmed: true,
+  });
   const { image, upload } = announced.body as {
     image: { id: string };
     upload: { url: string; headers: Record<string, string> };

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { type Browser, type Page, devices, expect, test } from '@playwright/test';
 import { WEB_ORIGIN } from './env.ts';
 import {
+  RIGHTS,
   Guest,
   card,
   demoVenueId,
@@ -205,6 +206,7 @@ test('7. product pictures: upright, wide and none, in the admin, the guest menu,
       .getByLabel(/^Cijena/)
       .fill(product.price);
     if (product.file !== null) {
+      await dialog(page).getByLabel(RIGHTS).check();
       await dialog(page).getByLabel('Učitaj sliku').setInputFiles(fixture(product.file));
       await expect(dialog(page).locator('img.thumb')).toBeVisible();
     }
@@ -257,6 +259,7 @@ test('7. product pictures: upright, wide and none, in the admin, the guest menu,
     await itemDialog.getByLabel('Naziv (hrvatski)').fill(product.name);
     if (product.file !== null) {
       await itemDialog.getByLabel('Pravo korištenja slike').fill('Vlastita fotografija');
+      await itemDialog.getByLabel(RIGHTS).check();
       await itemDialog.getByLabel('Odaberi sliku').setInputFiles(fixture(product.file));
       await expect(itemDialog.locator('img.thumb')).toBeVisible();
     }

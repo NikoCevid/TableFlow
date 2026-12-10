@@ -10,14 +10,9 @@ import type { GuestSession } from '../../lib/api.ts';
 import { useGuest } from '../../lib/guest/guest-context.tsx';
 import { useErrorText } from '../error-text.tsx';
 import { LanguageMenu } from '../language-menu.tsx';
+import { LegalLinks } from '../legal/legal-links.tsx';
 import { Opening } from './opening.tsx';
-
-export const GUEST_ROUTES = {
-  menu: '/menu',
-  cart: '/cart',
-  orders: '/orders',
-  order: (orderId: string) => `/orders/${encodeURIComponent(orderId)}`,
-} as const;
+import { GUEST_ROUTES } from './routes.ts';
 
 /**
  * The frame of every guest page (A-191, Figma 06-11). The menu (`home`): the
@@ -114,6 +109,7 @@ export function GuestShell({
         )}
         {children(session)}
         {payNote ? <p className="guest-footer">{t('payNote')}</p> : null}
+        <LegalLinks />
       </main>
     </div>
   );
@@ -145,6 +141,7 @@ export function NoSession({
       <p className="muted" data-reason={reason}>
         {reason !== undefined ? t(reason) : expired ? t('expired') : t('body')}
       </p>
+      <LegalLinks />
     </main>
   );
 }

@@ -115,6 +115,7 @@ test('the workspace: setup tabs only, prices edited in the list, the overview na
     'Stolovi i QR',
     'Tlocrt',
     'Osoblje i prijave',
+    'Materijali',
     'Postavke',
   ]);
   await expect(page.getByRole('link', { name: /Narudžbe|Analitika|Zapisnik/ })).toHaveCount(0);

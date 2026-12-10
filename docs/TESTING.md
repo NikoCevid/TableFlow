@@ -1128,3 +1128,32 @@ TEST_MAILPIT=127.0.0.1 pnpm vitest run apps/api/test/unit/local-services.test.ts
   privileged container): sign-in with a key works, root and passwords are
   refused, and fail2ban bans another address after five attempts. Not
   testable there: the swap file and a restart after a kernel update.
+
+## A-218
+
+- `apps/web/e2e/a218.spec.ts` (project `a212`; alone:
+  `--project=a212 --no-deps a218`), on a venue of its own. Screenshots in
+  `docs/design/screens/a218/` (not committed).
+  1. `/privatnost` and `/uvjeti` without signing in, Croatian and English: the
+     draft notice, the company data from the settings, "nije upisano" for the
+     address the test leaves unset, the retention period of the settings (21 days
+     in the tests, so that a written "30" would fail). axe.
+  2. The links under the menu, at the location question and on the sign-in
+     pages; no sideways scroll at 320 px; the café's own data after a scan.
+  3. No picture: the icon of what it is, on the menu, in the product, in the basket.
+  4. No upload without the tick (no request leaves the browser; the server
+     answers 422 as well); the tick clears after a picture; the audit entry.
+  5. Proposed English names: nothing saved until confirmed; corrected; a
+     category; a name with an unknown word is marked.
+  6. Table stands: in the order of the numbers, four to a sheet, two A4 pages
+     in the printed PDF; tables without a code or whose code does not load are
+     named and get no stand.
+  7. Both guides: one A4 page each, every picture loaded, nothing cut.
+- Unit: web `lib/legal/legal.test.ts`, `lib/product-icon.test.ts`,
+  `lib/platform/english-names.test.ts`, `lib/platform/guides.test.ts` (**what a
+  guide quotes must be written on the screen exactly so**: a changed button
+  text fails it).
+- `apps/web/e2e/guide-shots.spec.ts` is not a test: it makes the guides' pictures
+  (`apps/web/public/guides/`, committed) from a made-up café. After a change of
+  the board, the sign-in page or the owner's administration:
+  `GUIDE_SHOTS=1 pnpm exec playwright test --project=shots --no-deps guide-shots`.

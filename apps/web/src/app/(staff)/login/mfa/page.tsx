@@ -17,6 +17,7 @@ import {
   withNext,
 } from '../../../../lib/navigation.ts';
 import { LanguageMenu } from '../../../../components/language-menu.tsx';
+import { LegalLinks } from '../../../../components/legal/legal-links.tsx';
 
 export default function MfaVerifyPage() {
   return (
@@ -131,6 +132,7 @@ function MfaVerifyForm() {
           {recovery ? t('mfa.useTotp') : t('mfa.useRecovery')}
         </Button>
       </form>
+      <LegalLinks />
     </main>
   );
 }

@@ -19,6 +19,7 @@ import { DEFAULT_TIME_ZONE } from '../../../i18n/locales.ts';
 import { ROUTES, routeForStep, stepFor } from '../../../lib/navigation.ts';
 import { signOut } from '../../../lib/use-staff-session.ts';
 import { LanguageMenu } from '../../../components/language-menu.tsx';
+import { LegalLinks } from '../../../components/legal/legal-links.tsx';
 
 /** Who is signed in on this browser (null: nobody). */
 async function currentUser(): Promise<Me | null> {
@@ -69,6 +70,7 @@ export default function InvitationPage() {
           )
         ) : null}
       </div>
+      <LegalLinks />
     </main>
   );
 }

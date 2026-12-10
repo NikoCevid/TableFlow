@@ -1,17 +1,20 @@
-import { Icon } from './icon.tsx';
+import { Icon, type IconName } from './icon.tsx';
+
+const ICON_SIZE = { sm: 24, md: 36, lg: 30, wide: 72 } as const;
 
 /**
- * A product's picture, or, without one, a quiet placeholder: sand, a line icon
- * and the name's initial in the display serif, never an empty box. Decorative
- * either way (the name is always written next to it).
+ * A product's picture, or, without one, a quiet placeholder: sand and a line
+ * icon of what it is (A-218), never an empty box. Decorative either way (the
+ * name is always written next to it).
  */
 export function ProductImage({
   src,
-  name,
+  icon = 'offer',
   size = 'md',
 }: {
   readonly src: string | null;
-  readonly name: string;
+  /** What is drawn without a picture: a cup, a glass, a plate. */
+  readonly icon?: IconName;
   /** sm 56 px, md 88 px (a list), lg 72 px rounded (a basket line), wide (a sheet's header). */
   readonly size?: 'sm' | 'md' | 'lg' | 'wide';
 }) {
@@ -19,13 +22,9 @@ export function ProductImage({
   if (src !== null) {
     return <img className={className} src={src} alt="" loading="lazy" decoding="async" />;
   }
-  const initial = /\p{L}/u.exec(name)?.[0]?.toLocaleUpperCase('hr') ?? '';
   return (
     <span className={`${className} tf-product-image--placeholder`} aria-hidden="true">
-      <span className="tf-product-image__initial">{initial}</span>
-      <span className="tf-product-image__icon">
-        <Icon name="coffee" size={size === 'wide' ? 22 : 16} />
-      </span>
+      <Icon name={icon} size={ICON_SIZE[size]} />
     </span>
   );
 }

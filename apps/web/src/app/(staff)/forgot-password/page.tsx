@@ -12,6 +12,7 @@ import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
 import { ROUTES } from '../../../lib/navigation.ts';
 import { LanguageMenu } from '../../../components/language-menu.tsx';
+import { LegalLinks } from '../../../components/legal/legal-links.tsx';
 
 /** Always the same answer, whether or not the account exists (no enumeration). */
 export default function ForgotPasswordPage() {
@@ -81,6 +82,7 @@ export default function ForgotPasswordPage() {
           <Link href={ROUTES.login}>{t('toLogin')}</Link>
         </p>
       </form>
+      <LegalLinks />
     </main>
   );
 }

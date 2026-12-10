@@ -10,7 +10,7 @@ import {
   uuidv7,
 } from '@tableflow/shared';
 import type { LocationOutcome } from '@tableflow/types';
-import type { GuestLocationInput } from '@tableflow/validation';
+import type { GuestLocationInput, GuestVenueDto } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
 import { AppError } from '../../common/errors/app-error.ts';
 import type {
@@ -395,6 +395,28 @@ export class GuestSessionService {
       orderingEnabled: table.orderingEnabled && table.venue.orderingEnabled,
       location: { required: table.venue.locationCheck, outcome: session.locationOutcome },
     };
+  }
+
+  /** The venue as its settings name it (A-218): the controller on the privacy page. */
+  async venue(guest: GuestPrincipal): Promise<GuestVenueDto> {
+    const venue = await this.db.run({ venueId: guest.venueId }, (tx) =>
+      tx.venue.findFirst({
+        where: { id: guest.venueId },
+        select: {
+          name: true,
+          legalName: true,
+          oib: true,
+          address: true,
+          postalCode: true,
+          city: true,
+          contactEmail: true,
+          contactPhone: true,
+          guestSessionTtlMinutes: true,
+        },
+      }),
+    );
+    if (venue === null) throw new AppError('SESSION_EXPIRED');
+    return venue;
   }
 
   /**

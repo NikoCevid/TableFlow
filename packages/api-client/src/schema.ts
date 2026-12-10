@@ -1445,6 +1445,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/guest/venue': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Who runs the venue the guest is at, for the privacy page (A-218): the venue's own name, address and contact */
+    get: operations['GuestController_venue'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/guest/session/location': {
     parameters: {
       query?: never;
@@ -5290,6 +5307,8 @@ export interface operations {
           contentType: 'image/jpeg' | 'image/png' | 'image/webp';
           sizeBytes: number;
           rightsNote: string;
+          /** @enum {boolean} */
+          rightsConfirmed: true;
         };
       };
     };
@@ -9537,6 +9556,8 @@ export interface operations {
           /** @enum {string} */
           contentType: 'image/jpeg' | 'image/png' | 'image/webp';
           sizeBytes: number;
+          /** @enum {boolean} */
+          rightsConfirmed: true;
         };
       };
     };
@@ -14910,6 +14931,76 @@ export interface operations {
               /** @enum {string|null} */
               outcome: 'INSIDE' | 'OUTSIDE' | 'REFUSED' | 'UNAVAILABLE' | 'STAFF_ALLOWED' | null;
             };
+          };
+        };
+      };
+      /** @description UNAUTHENTICATED | SESSION_EXPIRED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  GuestController_venue: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            name: string;
+            legalName: string | null;
+            oib: string | null;
+            address: string | null;
+            postalCode: string | null;
+            city: string | null;
+            contactEmail: string | null;
+            contactPhone: string | null;
+            guestSessionTtlMinutes: number;
           };
         };
       };

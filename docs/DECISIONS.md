@@ -4383,6 +4383,39 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
     minutes); a deployment interrupts requests for the seconds the API needs
     to start (Caddy holds them); Supabase's S3 keys open the whole project.
 
+- **A-218 Preparation for the first café** (2026-12-10, asked for by the product
+  owner). Nothing registered, nothing deployed.
+  - **Point 2 was missing from the request** (it went from 1 to 3). Its tests and
+    screenshots were listed, so it was read as: a picture is uploaded only with a
+    tick confirming the right to use it, and a product without a picture shows
+    an icon of what it is. To be confirmed by the product owner.
+  - **The legal pages are drafts and say so on the page.** `/privatnost` and
+    `/uvjeti`, hr and en, open to anyone. They describe what the code does; the
+    retention periods come from the settings the worker deletes by, so the page
+    cannot promise another number. Company data comes from `LEGAL_*`; what is not
+    set is shown as "nije upisano", never made up. Liability, governing law and
+    the legal basis are left to a lawyer.
+  - **The café's own data on those pages** comes from `GET /guest/venue`, with a
+    guest session only: it is not published for everyone to collect.
+  - **The contract and the DPA** are Croatian templates for a lawyer
+    ([legal/](legal/README.md)). **EXTERNAL VALIDATION REQUIRED.**
+  - **The right to a picture is enforced by the server** (`rightsConfirmed: true`,
+    otherwise 422) and audited with who and when. The tick clears after every
+    picture: it is given for one picture, not for the session.
+  - **English names come from our own dictionary**, in the browser of the
+    platform's administrator. No translation service: no cost, no new
+    sub-processor, the same answer every time. A name with a word it does not
+    know is marked "provjerite". Nothing is saved without a click, which
+    uses the ordinary change of a catalogue item (ETag, audit).
+  - **Printed material is a page for printing, not a PDF made on the server:**
+    the browser prints or saves it as PDF, and there is no PDF library to keep
+    up to date. Four A6 stands on an A4 sheet, sorted by table number.
+    A table whose code does not load is left out and named: a stand without a
+    code must not be printed.
+  - **The pictures in the guides** are made by a script from a made-up café
+    (`guide-shots.spec.ts`) and committed. After a change of those screens
+    they are made again.
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP

@@ -657,7 +657,9 @@
       "filterUntranslated": "Showing only products without an English name.",
       "filterAll": "Show all",
       "englishLabel": "English:",
-      "noEnglish": "No English name"
+      "noEnglish": "No English name",
+      "rightsConfirm": "I confirm that I have the right to use this picture (my own photograph or permission from its author).",
+      "rightsMissing": "First tick that you have the right to use the picture, then choose it again."
     },
     "tables": {
       "title": "Tables and QR codes",
@@ -970,7 +972,8 @@
         "finished": "finished (“Done”)",
         "table_placed": "table placed on the floor plan",
         "table_removed": "table removed from the floor plan",
-        "location_pass": "ordering allowed without the location check"
+        "location_pass": "ordering allowed without the location check",
+        "rights_confirmed": "right to use the picture confirmed"
       },
       "platformActor": "Platform ({name})"
     },
@@ -1065,7 +1068,8 @@
         "tables": "Tables and QR",
         "floorPlans": "Floor plan",
         "staff": "Staff and sign-ins",
-        "settings": "Settings"
+        "settings": "Settings",
+        "materials": "Materials"
       },
       "overview": {
         "title": "Overview",
@@ -1184,10 +1188,40 @@
       "saved": "Saved.",
       "itemsTitle": "Products",
       "noCategoryHint": "A product always belongs to a category: add a category first (“New category”), then the products.",
-      "noCategories": "No categories yet."
+      "noCategories": "No categories yet.",
+      "suggestion": "Suggestion: <strong>{name}</strong>",
+      "suggestionCheck": "A word is not in the dictionary: please check.",
+      "suggestionConfirm": "Confirm",
+      "suggestionConfirmNamed": "Confirm the suggestion {name}",
+      "suggestionCorrect": "Correct",
+      "suggestionCorrectNamed": "Correct the suggestion {name}",
+      "suggestionSaved": "English name of “{name}”: {english}."
     },
     "catalogNav": "Catalogue",
-    "topNav": "Platform"
+    "topNav": "Platform",
+    "materials": {
+      "title": "Materials",
+      "intro": "What a café gets on paper before its first evening. The café's name and tables are always today's.",
+      "open": "Open and print",
+      "openNamed": "Open and print: {name}",
+      "print": "Print",
+      "printHint": "It prints on A4, upright, at its real size (100%) and without margins. For a PDF, choose to save as PDF in the print window.",
+      "stands": {
+        "title": "Table stand",
+        "body": "An A6 card with the QR code for every table, in Croatian and English. Four to an A4 sheet.",
+        "without": "Without a QR code, so without a stand: {tables}. Issue a code on the page “Tables and QR”.",
+        "unloaded": "The QR code did not load, so there is no stand: {tables}. Reload the page; if it happens again, issue a new code on the page “Tables and QR”.",
+        "empty": "No tables with a QR code. Add them on the page “Tables and QR”."
+      },
+      "waiter": {
+        "title": "Guide for waiters",
+        "body": "One page with pictures, in Croatian: signing in, sound, accepting, finishing, pausing and sold out."
+      },
+      "owner": {
+        "title": "Guide for the owner",
+        "body": "One page with pictures, in Croatian: signing in, overview, prices, staff and analytics."
+      }
+    }
   },
   "floorPlan": {
     "title": "Floor plan",
@@ -1345,5 +1379,21 @@
     "title": "Language",
     "button": "Language: English",
     "notChanged": "The language was not changed. Please try again."
+  },
+  "legal": {
+    "navLabel": "Legal information",
+    "privacy": "Privacy",
+    "terms": "Terms",
+    "draftTitle": "Draft.",
+    "draft": "A lawyer has not reviewed this text of {date} yet, and it may change.",
+    "missing": "not entered",
+    "venue": "Café",
+    "company": "Name of the company or trade",
+    "oib": "OIB (tax number)",
+    "address": "Address",
+    "email": "E-mail",
+    "privacyEmail": "E-mail for privacy",
+    "venueUnknown": "You see the café's details when you open this page from its menu; you can also ask its staff.",
+    "backToMenu": "Back to the menu"
   }
 }
