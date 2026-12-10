@@ -15,6 +15,7 @@ import {
   type AppEnv,
   EnvValidationError,
   isProductionLike,
+  loadBackupEnv,
   loadToolingEnv,
   transportProblem,
 } from '@tableflow/config';
@@ -25,9 +26,12 @@ import {
   inspectDatabase,
 } from '../src/ops/inspect.ts';
 import { type MfaKeyring, mfaKeyring } from '../src/crypto/mfa-envelope.ts';
+import { restoreBackup, restoreImages, runBackup } from '../src/ops/backup.ts';
 import { bootstrapPlatformAdmin } from '../src/ops/bootstrap.ts';
 import { reencryptMfaSecrets } from '../src/ops/mfa-reencrypt.ts';
+import { s3ObjectStore } from '../src/ops/object-store.ts';
 import { prismaEngineUrl } from '../src/ops/prisma-url.ts';
+import { credentialsOf, provisionRoles } from '../src/ops/provision.ts';
 import { UserPrivacyError, exportUser, pseudonymiseUser } from '../src/ops/user-privacy.ts';
 import { restoreDrill } from '../src/ops/restore-drill.ts';
 import { convertRetiredRoles, describeRetiredRoles } from '../src/ops/retired-roles.ts';
@@ -36,6 +40,10 @@ import { convertRetiredRoles, describeRetiredRoles } from '../src/ops/retired-ro
  * Operations tool of a deployment (the `ops` image; phase 12). Always runs as
  * the OWNER role (DATABASE_MIGRATION_URL), never as a runtime role.
  *
+ *   ops provision-roles               creates the three roles in a provider's
+ *                                     database (Supabase), or sets their
+ *                                     passwords again. Needs DATABASE_ADMIN_URL,
+ *                                     DATABASE_URL and WORKER_DATABASE_URL
  *   ops migrate                       prisma migrate deploy, then verify
  *   ops verify [--snapshot FILE] [--compare FILE]
  *                                     checks migrations, roles, RLS, integrity;
@@ -43,6 +51,13 @@ import { convertRetiredRoles, describeRetiredRoles } from '../src/ops/retired-ro
  *   ops restore-drill --copy NAME [--keep]
  *                                     dump + restore into NAME on the server of
  *                                     RESTORE_TARGET_URL, verify, drop
+ *   ops backup                        encrypted dump and images to the backup
+ *                                     bucket (BACKUP_*), then the heartbeat
+ *   ops restore --from latest|KEY --identity-file FILE
+ *                                     a backup into the EMPTY database of
+ *                                     DATABASE_MIGRATION_URL, then verify
+ *   ops restore-images --identity-file FILE
+ *                                     images the live bucket (S3_*) lacks
  *   ops reencrypt-mfa                 rewrites stored second factors with
  *                                     MFA_ENCRYPTION_KEY (key rotation; the old
  *                                     keys in MFA_PREVIOUS_ENCRYPTION_KEYS)
@@ -66,8 +81,12 @@ const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 const rootEnv = fileURLToPath(new URL('../../../.env', import.meta.url));
 
 const COMMANDS = [
+  'provision-roles',
   'migrate',
   'verify',
+  'backup',
+  'restore',
+  'restore-images',
   'restore-drill',
   'bootstrap-platform-admin',
   'reencrypt-mfa',
@@ -124,6 +143,91 @@ async function migrate(url: string, appEnv: AppEnv): Promise<number> {
   const report = await withOwner(url, (client) => inspectDatabase(client));
   print({ ...report, snapshot: undefined });
   return blocking(report) ? 1 : 0;
+}
+
+function required(name: string): string {
+  const value = process.env[name]?.trim();
+  if (value === undefined || value === '') throw new Error(`${name} is required`);
+  return value;
+}
+
+async function provision(ownerUrl: string, appEnv: AppEnv): Promise<number> {
+  const adminUrl = required('DATABASE_ADMIN_URL');
+  const problem = isProductionLike(appEnv) ? transportProblem('postgres', adminUrl) : undefined;
+  if (problem !== undefined) throw new Error(`DATABASE_ADMIN_URL ${problem}`);
+  // The passwords are read from the URLs the services use: one place for each.
+  const credentials = [
+    credentialsOf(ownerUrl, 'tableflow'),
+    credentialsOf(required('DATABASE_URL'), 'tableflow_app'),
+    credentialsOf(required('WORKER_DATABASE_URL'), 'tableflow_worker'),
+  ];
+  print(await withOwner(adminUrl, (client) => provisionRoles(client, credentials)));
+  return 0;
+}
+
+async function backup(url: string): Promise<number> {
+  const env = loadBackupEnv();
+  if (env.ageRecipient === undefined) throw new Error('BACKUP_AGE_RECIPIENT is required');
+  const report = await runBackup({
+    sourceUrl: url,
+    recipient: env.ageRecipient,
+    backups: s3ObjectStore(env.backups),
+    images: env.images === undefined ? undefined : s3ObjectStore(env.images),
+  });
+  print(report);
+  if (!report.ok) return 1;
+  if (env.heartbeatUrl !== undefined) {
+    // The address is a credential of the monitor: never in an error message.
+    const told = await fetch(env.heartbeatUrl, { signal: AbortSignal.timeout(10_000) }).then(
+      (response) => response.ok,
+      () => false,
+    );
+    if (!told) {
+      process.stderr.write('warning: the backup is good, but the monitor could not be told\n');
+    }
+  }
+  return 0;
+}
+
+function identityFileOf(value: string | undefined): string {
+  if (value === undefined) throw new Error('--identity-file <age private key> is required');
+  if (!existsSync(value)) throw new Error('the --identity-file does not exist');
+  return value;
+}
+
+async function restore(url: string, args: readonly string[]): Promise<number> {
+  const { values } = parseArgs({
+    args: [...args],
+    options: { from: { type: 'string' }, 'identity-file': { type: 'string' } },
+  });
+  if (values.from === undefined)
+    throw new Error('--from latest, or the key of a dump, is required');
+  const report = await restoreBackup({
+    backups: s3ObjectStore(loadBackupEnv().backups),
+    from: values.from,
+    identityFile: identityFileOf(values['identity-file']),
+    targetUrl: url,
+  });
+  print({ ...report, inspection: { ...report.inspection, snapshot: undefined } });
+  return report.ok ? 0 : 1;
+}
+
+async function restoreImageFiles(args: readonly string[]): Promise<number> {
+  const { values } = parseArgs({
+    args: [...args],
+    options: { 'identity-file': { type: 'string' } },
+  });
+  const identityFile = identityFileOf(values['identity-file']);
+  const env = loadBackupEnv();
+  if (env.images === undefined) throw new Error('S3_BUCKET and its keys are required');
+  print(
+    await restoreImages({
+      backups: s3ObjectStore(env.backups),
+      images: s3ObjectStore(env.images),
+      identityFile,
+    }),
+  );
+  return 0;
 }
 
 async function verify(url: string, args: readonly string[]): Promise<number> {
@@ -325,6 +429,14 @@ async function main(): Promise<number> {
     print('note: APP_ENV is not staging/production');
   }
   switch (command as Command) {
+    case 'provision-roles':
+      return provision(env.databaseMigrationUrl, env.appEnv);
+    case 'backup':
+      return backup(env.databaseMigrationUrl);
+    case 'restore':
+      return restore(env.databaseMigrationUrl, args);
+    case 'restore-images':
+      return restoreImageFiles(args);
     case 'migrate':
       return migrate(env.databaseMigrationUrl, env.appEnv);
     case 'verify':

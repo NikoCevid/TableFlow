@@ -316,6 +316,7 @@ somebody else's e-mail address.
 | analytics, audit log                                                      | 120 / 10 min per user                                                                      |
 | open a venue (platform)                                                   | 30 / h per user                                                                            |
 | realtime connection                                                       | 600 / min per address                                                                      |
+| an error report of a browser (`POST /client-errors`)                      | 30 / 5 min per address; refused when Redis is down                                         |
 
 Every route that changes something has a limit; a test fails when a new one
 does not (the only reviewed exceptions: logout, and starting an MFA
@@ -327,7 +328,7 @@ Rule names (for `RATE_LIMIT_OVERRIDES`, see [ENVIRONMENT.md](./ENVIRONMENT.md)):
 `acceptInvitationPerIp`, `changePasswordPerUser`, `invitePerUser`,
 `qrGeneratePerUser`, `menuWritePerUser`, `mediaWritePerUser`,
 `guestSessionCreatePerCodeAndIp`, `guestSessionCreatePerIp`,
-`guestSessionCreatePerCode`, `guestReadPerSession`, `guestReadPerIp`,
+`guestSessionCreatePerCode`, `clientErrorPerIp`, `guestReadPerSession`, `guestReadPerIp`,
 `guestMediaPerSession`, `guestMediaPerIp`, `guestOrderCreatePerSession`,
 `guestOrderCreatePerIp`, `orderWritePerUser`, `staffWritePerUser`,
 `reportReadPerUser`, `platformWritePerUser`, `floorPlanWritePerUser`,
@@ -778,16 +779,18 @@ not mounted in production.
 
 | Gap                                                                                                                                                                           | Where         |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| The SMTP adapter has run against a local TLS test server only; one real delivery through the chosen provider is needed before staging                                         | A-170, Q-17   |
+| The SMTP adapter has run against local servers only (TLS test server, Mailpit with STARTTLS); one real delivery through Brevo is on the checklist of DEPLOYMENT.md            | A-170, A-217  |
 | No procedure for a lost second factor                                                                                                                                         | Q-07          |
 | Failed logins of unknown e-mails grow the append-only audit table                                                                                                             | Q-08, Q-01    |
 | Mail is sent from an in-process queue until the worker and outbox exist                                                                                                       | A-48          |
 | No break-glass access for platform administrators (by design, later as an audited feature)                                                                                    | spec 8.2      |
 | No account-level notification e-mail on password change, new sign-in or MFA lock                                                                                              | not specified |
 | Container images are built and scanned in CI only (the sandbox cannot pull base images); an external penetration test                                                         | phase 13      |
-| The S3 adapter has only run against an in-process fake; one real upload against the chosen service is needed before staging                                                   | A-92, Q-11    |
+| The S3 adapter has run against MinIO, not yet against Supabase Storage; one real upload is on the checklist of DEPLOYMENT.md                                                  | A-92, A-217   |
+| Supabase's S3 keys open every bucket of the project (they cannot be limited to one), so the project holds nothing else                                                        | A-217         |
+| One server: while it is down, TableFlow is down (back within 30 minutes, DEPLOYMENT.md section 10)                                                                            | A-217         |
 | A file whose deletion from storage failed stays in the bucket (unreachable through the API) until a sweep exists; objects can appear under `uploads/` that no row refers to   | Q-12, A-76    |
-| Images are served from the API origin, not from a separate domain or CDN                                                                                                      | Q-13          |
+| Images are served from the API origin, not from a separate domain or CDN (decided: they are private; sandboxing headers)                                                      | Q-13, A-217   |
 | The guest menu is built from the database on every request (rate-limited, no server cache; ~150 menus/s on the 2-core test machine with everything on it)                     | A-89, A-154   |
 | Someone inside a venue (on its Wi-Fi) can use up that address's scan budget and delay new scans from the same network for a few minutes; guests on mobile data are unaffected | A-57          |
 | A `/t/<token>` link sent to a seated guest moves them to another table when opened; the web app must ask before switching                                                     | phase 7       |

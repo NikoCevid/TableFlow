@@ -10,8 +10,10 @@
  * EXTERNAL VALIDATION REQUIRED: the error-tracking vendor's DPA and EU data
  * residency are the operator's decision (docs/PRIVACY.md).
  *
- * Exported from `@tableflow/shared/error-reporting` only (server side); it is
- * not part of the main entry point the web app imports.
+ * Exported from `@tableflow/shared/error-reporting` only (server side: the
+ * API, the worker and the web app's own server); it is not part of the main
+ * entry point the browser code imports. A browser's errors reach it through
+ * the API (POST /client-errors, A-217).
  */
 
 export interface ErrorContext {
@@ -21,6 +23,8 @@ export interface ErrorContext {
   readonly job?: string;
   /** Short machine-readable reason, e.g. "unhandled_error". */
   readonly kind?: string;
+  /** The part of the product it happened in, when not the reporter's own. */
+  readonly service?: string;
 }
 
 export interface ErrorReporter {
@@ -45,15 +49,23 @@ const SCRUB_PATTERNS: readonly RegExp[] = [
   /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi,
   // Postgres "Key (column)=(value)" details
   /=\([^)]*\)/g,
+  // coordinates (a guest's or a venue's location): three decimals or more
+  /-?\b\d{1,3}[.,]\d{3,}\b/g,
   // IPv4 / IPv6 addresses
   /\b\d{1,3}(?:\.\d{1,3}){3}\b/g,
   /\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b/gi,
+  // phone numbers: eight digits or more, however they are grouped
+  /\+?\b\d(?:[\s/-]?\d){7,}\b/g,
   // long hex strings (hashes, keys) and long base64/base64url runs (tokens)
   /\b[0-9a-f]{32,}\b/gi,
   /[A-Za-z0-9+/_-]{24,}={0,2}/g,
-  // quoted values ("..." and '...') often echo input
-  /"[^"]{1,200}"/g,
-  /'[^']{1,200}'/g,
+  // quoted values ("...", '...', `...`, „...“) often echo input
+  /"[^"]{1,2000}"/g,
+  /'[^']{1,2000}'/g,
+  /`[^`]{1,2000}`/g,
+  /[„“][^“”]{1,2000}[“”]/g,
+  // name: value and name=value of what must never leave, quoted or not
+  /\b(?:password|lozinka|token|secret|cookie|authorization|note|napomena|latitude|longitude|lat|lng)\b\s*[:=]\s*[^,;}\n]+/gi,
 ];
 
 const MAX_MESSAGE = 1000;
@@ -74,17 +86,37 @@ interface StackFrame {
   readonly in_app: boolean;
 }
 
-const FRAME = /^\s*at (?:(.+?) \()?(.+?)(?::(\d+))?(?::(\d+))?\)?$/;
+/** Chrome, Edge, Node.js: `at fn (file:10:5)`. A line without a position is not a frame. */
+const V8_FRAME = /^\s*at (?:(.+?) \()?(\S+?):(\d+)(?::(\d+))?\)?$/;
+/** Safari, Firefox: `fn@file:10:5`. */
+const WEBKIT_FRAME = /^(?:([^@\s]*)@)?(https?:\S+?):(\d+)(?::(\d+))?$/;
+/** Code of ours: modules on the server, hashed script files in the browser. */
+const CODE_FILE = /^(?:node:|file:\/\/\/|[A-Za-z]:[\\/]|\/|webpack)/;
+
+/**
+ * Where a frame's code is. In the browser a page itself can be the "file", and
+ * its address may hold a table's code (/t/<token>): only our script files keep
+ * their path, without host and query.
+ */
+function frameFile(file: string): string {
+  if (!/^https?:/.test(file)) return CODE_FILE.test(file) ? file : REDACTED;
+  const path = file.replace(/^https?:\/\/[^/]*/, '').replace(/[?#].*$/, '');
+  return path.startsWith('/_next/static/') ? path : '[page]';
+}
 
 /** V8 stack lines → Sentry frames (oldest call first). Paths only, no source. */
-export function parseStack(stack: string | undefined): StackFrame[] {
+export function parseStack(stack: string | undefined, message = ''): StackFrame[] {
   if (stack === undefined) return [];
   const frames: StackFrame[] = [];
-  for (const line of stack.split('\n').slice(1)) {
-    const match = FRAME.exec(line);
+  // The stack starts with the message, which may have lines that look like frames.
+  const lines = (message === '' ? stack : stack.replace(message, '')).split('\n');
+  for (const line of lines) {
+    const match = V8_FRAME.exec(line) ?? WEBKIT_FRAME.exec(line);
     if (match === null) continue;
-    const [, fn, file, lineNo, colNo] = match;
-    if (file === undefined) continue;
+    const [, name, location, lineNo, colNo] = match;
+    if (location === undefined) continue;
+    const file = frameFile(location);
+    const fn = name === undefined || name === '' ? undefined : name.slice(0, 200);
     frames.push({
       ...(fn === undefined ? {} : { function: fn }),
       filename: file,
@@ -105,7 +137,7 @@ function exceptionValues(error: unknown) {
       values.push({
         type: current.name,
         value: scrubMessage(current.message),
-        stacktrace: { frames: parseStack(current.stack) },
+        stacktrace: { frames: parseStack(current.stack, current.message) },
       });
       current = current.cause;
     } else {
@@ -152,8 +184,8 @@ export interface SentryReporterOptions {
 export class SentryErrorReporter implements ErrorReporter {
   private readonly target: SentryDsn;
   private readonly inFlight = new Set<Promise<void>>();
-  private windowStart = 0;
-  private windowCount = 0;
+  /** One budget per service: an error storm in browsers must not hide the API's errors. */
+  private readonly windows = new Map<string, { start: number; count: number }>();
 
   constructor(private readonly options: SentryReporterOptions) {
     this.target = parseSentryDsn(options.dsn);
@@ -162,15 +194,17 @@ export class SentryErrorReporter implements ErrorReporter {
   report(error: unknown, context: ErrorContext = {}): void {
     try {
       const now = (this.options.now ?? Date.now)();
-      if (now - this.windowStart >= 60_000) {
-        this.windowStart = now;
-        this.windowCount = 0;
+      const service = context.service ?? this.options.service;
+      let window = this.windows.get(service);
+      if (window === undefined || now - window.start >= 60_000) {
+        window = { start: now, count: 0 };
+        this.windows.set(service, window);
       }
-      if (this.windowCount >= (this.options.maxPerMinute ?? 30)) {
+      if (window.count >= (this.options.maxPerMinute ?? 30)) {
         this.options.onDropped?.('rate_limited');
         return;
       }
-      this.windowCount += 1;
+      window.count += 1;
       const delivery = this.send(this.envelope(error, context, now)).finally(() => {
         this.inFlight.delete(delivery);
       });
@@ -186,7 +220,8 @@ export class SentryErrorReporter implements ErrorReporter {
 
   private envelope(error: unknown, context: ErrorContext, now: number): string {
     const eventId = crypto.randomUUID().replaceAll('-', '');
-    const tags: Record<string, string> = { service: this.options.service };
+    const service = context.service ?? this.options.service;
+    const tags: Record<string, string> = { service };
     if (context.route !== undefined) tags.route = context.route;
     if (context.job !== undefined) tags.job = context.job;
     if (context.kind !== undefined) tags.kind = context.kind;
@@ -196,7 +231,7 @@ export class SentryErrorReporter implements ErrorReporter {
       timestamp: now / 1000,
       platform: 'node',
       level: 'error',
-      logger: this.options.service,
+      logger: service,
       environment: this.options.environment,
       ...(this.options.release === undefined ? {} : { release: this.options.release }),
       tags,

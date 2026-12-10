@@ -34,6 +34,8 @@
     "NETWORK": "No connection to the server. We do not know whether the request went through; please check before you repeat it.",
     "UNKNOWN": "Something went wrong. We do not know whether the request went through.",
     "notFoundTitle": "Page not found",
+    "brokenTitle": "Something went wrong",
+    "brokenText": "We can't show this page right now. Please try again.",
     "home": "Home"
   },
   "login": {

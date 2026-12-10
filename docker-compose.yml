@@ -2,6 +2,13 @@
 #
 #   docker compose up -d
 #
+# On request only (A-217), each on 127.0.0.1:
+#   docker compose up -d mailpit   catches every e-mail: http://localhost:8025
+#                                  (EMAIL_PROVIDER=smtp, SMTP_HOST=localhost,
+#                                  SMTP_PORT=1025, SMTP_TLS=none, EMAIL_FROM=...)
+#   docker compose up -d minio     S3-compatible storage, console on
+#                                  http://localhost:9001 (docs/ENVIRONMENT.md)
+#
 # The credentials here are public development defaults. packages/config refuses
 # them when APP_ENV is staging or production.
 name: tableflow
@@ -49,6 +56,35 @@ services:
       timeout: 3s
       retries: 20
 
+  # A mail server that delivers nothing and shows everything it was given.
+  # Never reachable from outside: it knows no accounts and no encryption.
+  mailpit:
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    profiles: [tools]
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '127.0.0.1:${MAILPIT_WEB_PORT:-8025}:8025'
+
+  # MinIO publishes no images of its own any more (A-217): Chainguard's, which
+  # follow its releases. Only the newest build stays available, so no digest.
+  minio:
+    image: cgr.dev/chainguard/minio:latest-dev
+    profiles: [tools]
+    restart: unless-stopped
+    # Creates the private bucket on the first start (a directory is a bucket).
+    entrypoint:
+      ['sh', '-c', 'mkdir -p /data/tableflow && exec minio server /data --console-address :9001']
+    environment:
+      MINIO_ROOT_USER: tableflow-dev
+      MINIO_ROOT_PASSWORD: tableflow-dev-secret
+    ports:
+      - '127.0.0.1:${MINIO_PORT:-9000}:9000'
+      - '127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001'
+    volumes:
+      - minio-data:/data
+
 volumes:
   postgres-data:
   redis-data:
+  minio-data:

@@ -120,8 +120,10 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 CMD ["node", "apps/web/server.js"]
 
-# ops: PostgreSQL 16 client tools (pg_dump/pg_restore for the restore drill)
-# from the PostgreSQL project's repository (Debian bookworm ships 15).
+# ops: PostgreSQL 17 client tools (pg_dump/pg_restore) from the PostgreSQL
+# project's repository (Debian bookworm ships 15). pg_dump refuses a server
+# newer than itself and Supabase runs 17 (A-217); 17 also reads a server 16.
+# age encrypts the backups.
 FROM node-base AS ops
 USER root
 # Every Debian fix first, as in `runtime` (A-180 addendum).
@@ -129,7 +131,7 @@ RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
  && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
- && apt-get install -y --no-install-recommends postgresql-client-16 \
+ && apt-get install -y --no-install-recommends postgresql-client-17 age \
  && rm -rf /var/lib/apt/lists/* \
  # ssl-cert (a dependency of postgresql-common) generates a snakeoil key pair
  # at install; nothing here serves TLS, so no private key stays in the image.
@@ -138,7 +140,7 @@ RUN apt-get update \
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 ENV NODE_ENV=production \
-    PATH=/usr/lib/postgresql/16/bin:$PATH
+    PATH=/usr/lib/postgresql/17/bin:$PATH
 WORKDIR /app
 COPY --from=package-ops --chown=root:root /out /app
 # /app is read-only for the process; snapshots go to a mounted volume or /tmp.

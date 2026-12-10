@@ -4,6 +4,9 @@ For every alert in `infrastructure/observability/alerts.yml` that does not
 have a more specific runbook. Severity `page` = act now (venues are open and
 guests or staff are affected); `ticket` = look at it within the working day.
 
+On the production server (A-217) the alarms come from the outside monitor:
+start with "When it rings" in [DEPLOYMENT.md, section 9](../DEPLOYMENT.md#9-monitoring-and-alerts).
+
 ## First five minutes
 
 1. **Is a venue affected right now?** Venues are open in the evening and at

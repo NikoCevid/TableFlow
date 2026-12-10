@@ -112,6 +112,10 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=3072
         run: pnpm lint
 
+      # The scripts of the production server (A-217).
+      - name: Shellcheck
+        run: shellcheck -x -P SCRIPTDIR infrastructure/*/*.sh
+
       - name: Check formatting
         run: pnpm format:check
 

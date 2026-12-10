@@ -9,6 +9,14 @@ repository or a ticket.
 Best time: outside opening hours, after the business day ends (05:00) and
 before venues open.
 
+On the production server (A-217) the "secret store" is `env/*.env`, readable
+only by the user `tableflow`. Change the value, `bash deploy.sh` (it restarts what
+changed), then `bash save-settings.sh`. A database role's password: change it in
+the URL of that role, run `bash provision-roles.sh`, then `bash deploy.sh` at once.
+The Redis password stands in three files: `env/redis.env`, `env/api.env`,
+`env/worker.env`. A new **age key** only counts for backups made after it: keep
+the old one for as long as its backups are kept.
+
 | Secret                                       | Effect of rotating                                                                                                                                                                          | How                                             |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `MFA_ENCRYPTION_KEY`                         | none for users if done as below                                                                                                                                                             | [below](#mfa_encryption_key)                    |

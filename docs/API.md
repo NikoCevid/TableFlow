@@ -958,6 +958,17 @@ A-182 is gone; an accepted order stays until "Dovršeno").
 | `GET /health`   | public | 200 `{ "status": "ok" }` while the process runs (liveness)                                        |
 | `GET /ready`    | public | 200 or **503** `{ "status": "ok" \| "unavailable", "checks": { "postgres": ..., "redis": ... } }` |
 
+In production the outside monitor asks `/ready`, and the worker's own `/ready` at
+`https://<domain>/status/worker` (DEPLOYMENT.md, section 9).
+
+## Error reports of the browser
+
+`POST /client-errors` (public, A-217): `{ name, message, stack?, page }`, where
+`page` is a pattern such as `/t/[token]`, never a real address. 204, also when
+error reporting is switched off. Anything else in the body is 422. The report is
+scrubbed and passed on without who sent it. Rate limit `clientErrorPerIp`
+30 / 5 min, fails closed.
+
 ## Reports (`/venues/:venueId`, phase 9)
 
 | Route            | Permission       | Query                                                                                       | Answer                                                                                                                                                                                             |

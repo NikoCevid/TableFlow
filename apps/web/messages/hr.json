@@ -34,6 +34,8 @@
     "NETWORK": "Nema veze s poslužiteljem. Nije poznato je li zahtjev izvršen; provjerite stanje prije ponavljanja.",
     "UNKNOWN": "Nešto nije u redu. Nije poznato je li zahtjev izvršen.",
     "notFoundTitle": "Stranica nije pronađena",
+    "brokenTitle": "Nešto nije uspjelo",
+    "brokenText": "Stranicu trenutno ne možemo prikazati. Pokušajte ponovno.",
     "home": "Na početnu"
   },
   "login": {

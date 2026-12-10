@@ -1101,3 +1101,30 @@ e2e:artifacts` packages api, worker and web exactly like the images
   every language, the count of untranslated products).
 - Specs with a Croatian text run with `locale: 'hr-HR'` (the Playwright
   config); a browser a spec launches itself must be given it.
+
+## A-217
+
+- **The rehearsal of production**, `bash infrastructure/rehearsal/rehearsal.sh`
+  (Docker, ports 80 and 443 free; needs no account): DEPLOYMENT.md, section 13.
+  Run it after a change of `infrastructure/production/`, the Dockerfile, the
+  configuration or the backup. Not in CI: it takes the images, ten containers
+  and several minutes.
+- `shellcheck` on every script of `infrastructure/`, also in CI:
+  `docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:stable -x -P SCRIPTDIR infrastructure/*/*.sh`.
+- Unit: `packages/config` (Redis without TLS only as a container of the same
+  server, `SMTP_TLS=none` refused outside development, port 6543 refused for
+  migrations, the backup settings), `packages/shared/src/error-reporting.test.ts`
+  (**what must never leave**: password, token, guest note, location, e-mail,
+  phone, IP, in the message, the causes, the properties and the stack),
+  `apps/web/src/lib/client-errors.test.ts` (the pattern of a page),
+  `packages/database/src/ops/provision.test.ts` (the SCRAM verifier against RFC 7677) and `backup.test.ts` (a dump that broke off is no backup).
+- API: `error-reporting.test.ts` (`POST /client-errors`), `rbac.test.ts` (the route).
+- Against real servers of our own, on request:
+  `docker compose up -d mailpit minio`, then `TEST_S3_ENDPOINT=http://127.0.0.1:9000
+TEST_MAILPIT=127.0.0.1 pnpm vitest run apps/api/test/unit/local-services.test.ts`.
+- The Images workflow boots and smoke-tests on PostgreSQL 17, the CI workflow
+  tests on 16.
+- `infrastructure/server/setup.sh` was run twice on Ubuntu 24.04 with systemd (a
+  privileged container): sign-in with a key works, root and passwords are
+  refused, and fail2ban bans another address after five attempts. Not
+  testable there: the swap file and a restart after a kernel update.

@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
+import { ErrorReporting } from '../components/error-reporting.tsx';
 import { FocusModality } from '../components/focus-modality.tsx';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -38,6 +39,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang={locale}>
       <body>
         <FocusModality />
+        <ErrorReporting />
         <a className="skip-link" href="#content">
           {t('skipToContent')}
         </a>

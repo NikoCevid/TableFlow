@@ -10,11 +10,20 @@ is GDPR-compliant because it is built this way.
 - Each **venue** is the controller for the data of its guests and staff.
 - **TableFlow** (the operator) is a processor and needs a data processing
   agreement (DPA, GDPR Art. 28) with every venue.
-- Sub-processors of TableFlow, each needing its own DPA and EU hosting:
-  hosting (Q-18: containers, PostgreSQL, Redis), object storage (Q-11),
-  e-mail delivery (SMTP provider, A-170), and optionally error tracking
-  (Sentry, `SENTRY_DSN`) and a tracing backend (`OTEL_EXPORTER_OTLP_ENDPOINT`).
-  Both optional ones are off unless configured.
+- Sub-processors of TableFlow (chosen in A-217), each needing its own DPA
+  (**EXTERNAL VALIDATION REQUIRED**):
+
+  | Company   | For                             | What it holds                                                                 | Where          |
+  | --------- | ------------------------------- | ----------------------------------------------------------------------------- | -------------- |
+  | Supabase  | database, image storage         | everything below                                                              | EU (Frankfurt) |
+  | Hetzner   | the server                      | everything while it is processed; nothing is kept there but settings and logs | EU (Germany)   |
+  | Brevo     | password and invitation e-mails | the address, the link, the venue's name                                       | EU             |
+  | Backblaze | backups                         | everything, **encrypted with a key it does not have**                         | EU (Amsterdam) |
+  | Sentry    | error reports, if switched on   | no personal data by design (below)                                            | EU (Frankfurt) |
+
+  Supabase, Backblaze and Sentry are US companies with EU regions: the transfer
+  question belongs to the same validation. The monitor only asks public
+  addresses. A tracing backend (`OTEL_EXPORTER_OTLP_ENDPOINT`) is not used.
 
 ## What is processed
 
@@ -89,8 +98,12 @@ person.
 - **Traces** (optional, OTLP): method, route pattern, status, SQL with
   placeholders, Redis command names. No URL, query string, header, client
   address or user agent (scrubbed before export; tested).
-- **Error reports** (optional, Sentry): error type, scrubbed message, stack
-  frames, route pattern, request id. No request data, user or IP (tested).
+- **Error reports** (optional, Sentry; API, worker and web, A-217): error type,
+  scrubbed message, stack frames, route pattern, request id. No request data, user
+  or IP. Before sending, the message loses: passwords, tokens, quoted text,
+  notes, coordinates, e-mail and IP addresses, phone numbers, long ids; the
+  address of a page becomes its pattern (`/t/[token]`). A browser never talks to
+  Sentry: it tells our API, which keeps the sender's address to itself (tested).
 - **E-mail** (SMTP provider): recipient address, the reset or invitation
   link (a one-time token), the venue name.
 - **Language cookies** (A-216), in the browser only: `tf_lang` (a guest's
@@ -140,9 +153,9 @@ Find the user id: platform administrator view, or as owner
 2. Records of processing (Art. 30) for TableFlow as processor.
 3. Retention periods: orders (Q-19), notes (`ORDER_NOTE_RETENTION_DAYS`,
    proposal 30 days, and the lawful basis for keeping a health note that
-   long, A-201), audit log (Q-01, Q-08), application logs, backups (PITR
-   retention means deleted and redacted data lives on in backups until they
-   expire).
+   long, A-201), audit log (Q-01, Q-08), application logs, backups (up to
+   60 days, A-217: deleted and redacted data lives on in them until they
+   expire; the copies of images are kept without an end and need a rule).
 4. Whether pseudonymisation is enough for erasure of staff (above).
 5. Breach notification: who tells whom, how fast (runbooks/incident.md).
 6. Privacy notice for guests (shown where? the guest UI has no page for it

@@ -226,3 +226,102 @@ describe('SentryErrorReporter', () => {
     await expect(noopErrorReporter.flush()).resolves.toBeUndefined();
   });
 });
+
+describe('what must never leave (A-217)', () => {
+  const PRIVATE = {
+    password: 'Lozinka-Kafic-2026',
+    token: 'dGFibGUtdG9rZW4tb2YtYS1xci1jb2RlLTEyMzQ1Njc4OTA',
+    note: 'alergija na orahe, bez laktoze',
+    latitude: '45.81501',
+    longitude: '15.98192',
+    email: 'ana.horvat@example.hr',
+    phone: '+385 91 123 4567',
+    ip: '203.0.113.7',
+  };
+
+  async function sentFor(error: unknown, context = {}): Promise<string> {
+    const { captured, fake } = capturingFetch();
+    const sentry = new SentryErrorReporter({
+      dsn: DSN,
+      service: 'tableflow-api',
+      environment: 'production',
+      fetch: fake,
+    });
+    sentry.report(error, context);
+    await sentry.flush();
+    expect(captured).toHaveLength(1);
+    return JSON.stringify(captured[0]);
+  }
+  const expectClean = (sent: string) => {
+    for (const [name, value] of Object.entries(PRIVATE)) expect(sent, name).not.toContain(value);
+  };
+
+  it('in the message, however it is written', async () => {
+    for (const message of [
+      `sign-in failed: password=${PRIVATE.password}, ip ${PRIVATE.ip}`,
+      `{"password":"${PRIVATE.password}","token":"${PRIVATE.token}","guestNote":"${PRIVATE.note}"}`,
+      `Invalid \`prisma.orderItemNote.create()\` invocation: { data: { note: ${PRIVATE.note}, latitude: ${PRIVATE.latitude} } }`,
+      `guest at ${PRIVATE.latitude}, ${PRIVATE.longitude} is too far`,
+      `napomena: ${PRIVATE.note}`,
+      `poruka „${PRIVATE.note}“ za ${PRIVATE.email}, ${PRIVATE.phone}`,
+      `GET https://app.example.hr/t/${PRIVATE.token} from ${PRIVATE.ip}`,
+    ]) {
+      expectClean(await sentFor(new Error(message)));
+    }
+  });
+
+  it('in the properties of an error, its causes, or a thrown object', async () => {
+    const cause = new Error(`note: ${PRIVATE.note}`);
+    const error = Object.assign(new Error('order failed', { cause }), PRIVATE, {
+      request: { headers: { cookie: PRIVATE.token }, body: PRIVATE },
+    });
+    expectClean(await sentFor(error));
+    expectClean(await sentFor({ ...PRIVATE }));
+    expectClean(await sentFor(PRIVATE.note));
+  });
+
+  it('in the stack: lines of the message are no frames, a page is no file', async () => {
+    const error = new Error(`order failed\n    at ${PRIVATE.note}:1:2`);
+    error.stack = [
+      `Error: ${error.message}`,
+      `    at onClick (https://app.example.hr/t/${PRIVATE.token}:10:5)`,
+      '    at send (https://app.example.hr/_next/static/chunks/main-1a2b.js?x=1:3:77)',
+    ].join('\n');
+    const sent = await sentFor(error);
+    expect(sent).not.toContain(PRIVATE.token);
+    expect(/"frames":\[.*?\]/.exec(sent)?.[0]).not.toContain(PRIVATE.note);
+    expect(sent).toContain('[page]');
+    expect(sent).toContain('/_next/static/chunks/main-1a2b.js');
+    expect(sent).not.toContain('app.example.hr');
+  });
+
+  it('reads the stacks of Safari and Firefox too', () => {
+    expect(
+      parseStack('send@https://app.example.hr/_next/static/a.js:3:77\n@https://x/t/abc:1:1'),
+    ).toEqual([
+      { filename: '[page]', lineno: 1, colno: 1, in_app: true },
+      { function: 'send', filename: '/_next/static/a.js', lineno: 3, colno: 77, in_app: true },
+    ]);
+  });
+
+  it('a storm of browser errors leaves the API its own budget', async () => {
+    const { captured, fake } = capturingFetch();
+    const sentry = new SentryErrorReporter({
+      dsn: DSN,
+      service: 'tableflow-api',
+      environment: 'production',
+      fetch: fake,
+      maxPerMinute: 2,
+    });
+    for (let index = 0; index < 5; index += 1) {
+      sentry.report(new Error('storm'), { service: 'tableflow-web' });
+    }
+    sentry.report(new Error('order failed'));
+    await sentry.flush();
+    expect(captured.map((entry) => (entry.lines[2] as { logger: string }).logger)).toEqual([
+      'tableflow-web',
+      'tableflow-web',
+      'tableflow-api',
+    ]);
+  });
+});

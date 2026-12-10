@@ -393,6 +393,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: 3.1146.0
+        version: 3.1146.0
       '@node-rs/argon2':
         specifier: ^2.2.2
         version: 2.2.2

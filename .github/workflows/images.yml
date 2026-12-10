@@ -3,8 +3,9 @@ name: Images
 # Container images (phase 12): build every target of the Dockerfile, scan
 # them, boot them against throwaway PostgreSQL/Redis and run the smoke test.
 # On main, the environment-independent images (api, worker, ops) are pushed to
-# GHCR, tagged with the commit; the web image is built per environment by the
-# deployment (its API origin is compiled in, A-160).
+# GHCR, tagged with the commit, and so is the web image of PRODUCTION, as
+# `web-production`: its API origin is compiled in (A-160), and comes from the
+# repository variable PRODUCTION_ORIGIN (A-217; without it, no web image).
 
 # A-206: a push or pull request that changes only what cannot reach an image
 # builds nothing; the last scanned digest stays the one to deploy. Every path
@@ -52,8 +53,9 @@ jobs:
     timeout-minutes: 40
 
     services:
+      # 17 as in production (Supabase); the tests of ci.yml run on 16 (A-217).
       postgres:
-        image: postgres:16-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -188,7 +190,7 @@ jobs:
   # Only main can publish, and only after the checks above passed: pull
   # requests never get a token that can write packages.
   publish:
-    name: Push api, worker, ops to GHCR
+    name: Push api, worker, ops and web to GHCR
     needs: images
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -216,12 +218,19 @@ jobs:
       # run's summary, and a deployment uses those digests (DEPLOYMENT.md).
       - name: Build (tagged with the commit)
         id: build
+        env:
+          PRODUCTION_ORIGIN: ${{ vars.PRODUCTION_ORIGIN }}
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "repo=$repo" >> "$GITHUB_OUTPUT"
           for target in api worker ops; do
             docker buildx build --load --target "$target" -t "$repo/$target:${GITHUB_SHA}" .
           done
+          if [ -n "$PRODUCTION_ORIGIN" ]; then
+            docker buildx build --load --target web               --build-arg NEXT_PUBLIC_API_ORIGIN="$PRODUCTION_ORIGIN"               -t "$repo/web-production:${GITHUB_SHA}" .
+          else
+            echo "::notice::The repository variable PRODUCTION_ORIGIN is not set: no web image is published."
+          fi
 
       - name: Scan exactly these images (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -247,19 +256,37 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
           skip-setup-trivy: true
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        if: vars.PRODUCTION_ORIGIN != ''
+        with:
+          scan-type: image
+          image-ref: ${{ steps.build.outputs.repo }}/web-production:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
 
       - name: Push, and record the digests to deploy
         env:
           REPO: ${{ steps.build.outputs.repo }}
+          PRODUCTION_ORIGIN: ${{ vars.PRODUCTION_ORIGIN }}
         run: |
+          push() { # image, variable of images.env
+            docker push "$REPO/$1:${GITHUB_SHA}"
+            echo "$2=$(docker image inspect --format '{{index .RepoDigests 0}}' "$REPO/$1:${GITHUB_SHA}")" >> images.env
+          }
+          echo "TABLEFLOW_VERSION=${GITHUB_SHA}" > images.env
+          push api API_IMAGE
+          push worker WORKER_IMAGE
+          push ops OPS_IMAGE
+          if [ -n "$PRODUCTION_ORIGIN" ]; then push web-production WEB_IMAGE; fi
+          grep -E '^(CADDY|REDIS)_IMAGE=' infrastructure/production/images.env.example >> images.env
           {
             echo "### Images to deploy (by digest, never rebuilt)"
             echo
-            echo "| Target | Digest |"
-            echo "| --- | --- |"
+            echo "Copy the block into \`/opt/tableflow/images.env.new\` on the server, then \`bash deploy.sh images.env.new\` (docs/DEPLOYMENT.md)."
+            echo
+            echo '```'
+            cat images.env
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          for target in api worker ops; do
-            docker push "$REPO/$target:${GITHUB_SHA}"
-            digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$REPO/$target:${GITHUB_SHA}")
-            echo "| $target | \`$digest\` |" >> "$GITHUB_STEP_SUMMARY"
-          done

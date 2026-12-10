@@ -19,8 +19,11 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
  */
 export const EMAIL_PROVIDERS = ['console', 'memory', 'smtp'] as const;
 
-/** How the SMTP connection is encrypted. There is no unencrypted option. */
-export const SMTP_TLS_MODES = ['starttls', 'implicit'] as const;
+/**
+ * How the SMTP connection is encrypted. `none` is for a mail catcher on the
+ * developer's own machine (Mailpit, A-217) and refused in staging and production.
+ */
+export const SMTP_TLS_MODES = ['starttls', 'implicit', 'none'] as const;
 export type SmtpTlsMode = (typeof SMTP_TLS_MODES)[number];
 export type EmailProviderName = (typeof EMAIL_PROVIDERS)[number];
 
@@ -176,11 +179,24 @@ export const VERIFIED_SSL_MODE = 'verify-full';
  * over TLS (`rediss://`). A private CA is added with NODE_EXTRA_CA_CERTS or,
  * for PostgreSQL, `sslrootcert=<file>` in the URL. Undefined: acceptable.
  */
-export function transportProblem(kind: 'postgres' | 'redis', value: string): string | undefined {
+export function transportProblem(
+  kind: 'postgres' | 'redis',
+  value: string,
+  options: { readonly privateNetwork?: boolean } = {},
+): string | undefined {
   const url = parseUrl(value);
   if (url === undefined) return undefined; // the format rule reports it
   if (kind === 'redis') {
-    return url.protocol === 'rediss:' ? undefined : 'must use rediss:// (TLS) outside development';
+    if (url.protocol === 'rediss:') return undefined;
+    if (options.privateNetwork !== true) return 'must use rediss:// (TLS) outside development';
+    // REDIS_PRIVATE_NETWORK (A-217): Redis in a container beside this one. A
+    // name with a dot, an address or localhost is not a container's name.
+    if (!/^[a-z][a-z0-9-]*$/.test(url.hostname) || url.hostname === 'localhost') {
+      return 'must name a container of the same server (no dots) with REDIS_PRIVATE_NETWORK=true';
+    }
+    return decodeURIComponent(url.password).length >= 24
+      ? undefined
+      : 'must carry a generated password of at least 24 characters with REDIS_PRIVATE_NETWORK=true';
   }
   if (url.searchParams.has('uselibpqcompat')) {
     return 'must not set uselibpqcompat (it weakens sslmode) outside development';
@@ -263,6 +279,8 @@ const schema = z
     DATABASE_URL: postgresUrl,
     DATABASE_MIGRATION_URL: postgresUrl.optional(),
     REDIS_URL: redisUrl,
+    /** Redis without TLS on this server's own container network (A-217). */
+    REDIS_PRIVATE_NETWORK: boolean(false),
     API_PORT: integer(1, 65_535, 3001),
     WEB_ORIGIN: webOrigin,
     LOG_LEVEL: oneOf(LOG_LEVELS, 'info'),
@@ -360,6 +378,8 @@ const schema = z
     S3_ACCESS_KEY_ID: z.string().optional(),
     S3_SECRET_ACCESS_KEY: z.string().optional(),
     S3_FORCE_PATH_STYLE: boolean(false),
+    /** `false`: uploads go through the API, the browser never talks to the bucket (A-217). */
+    S3_DIRECT_UPLOADS: boolean(true),
     RATE_LIMIT_OVERRIDES: rateLimitOverrides,
     GUEST_SESSIONS_PER_CODE_MAX: integer(1, 1000, 60),
     GUEST_SESSIONS_PER_CODE_AND_IP_MAX: integer(1, 1000, 12),
@@ -402,7 +422,11 @@ const schema = z
     }
     if (env.EMAIL_PROVIDER === 'smtp') {
       for (const variable of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASSWORD', 'EMAIL_FROM'] as const) {
-        if (env[variable] === undefined) issue(variable, 'is required when EMAIL_PROVIDER=smtp');
+        // A local mail catcher (SMTP_TLS=none) knows no accounts.
+        const account = variable === 'SMTP_USER' || variable === 'SMTP_PASSWORD';
+        if (env[variable] === undefined && !(account && env.SMTP_TLS === 'none')) {
+          issue(variable, 'is required when EMAIL_PROVIDER=smtp');
+        }
       }
     }
     if (
@@ -476,11 +500,16 @@ const schema = z
       const problem = value === undefined ? undefined : transportProblem('postgres', value);
       if (problem !== undefined) issue(variable, problem);
     }
-    const redisProblem = transportProblem('redis', env.REDIS_URL);
+    const redisProblem = transportProblem('redis', env.REDIS_URL, {
+      privateNetwork: env.REDIS_PRIVATE_NETWORK,
+    });
     if (redisProblem !== undefined) issue('REDIS_URL', redisProblem);
     if (env.EMAIL_PROVIDER === 'console') {
       // Q-06 decided: it would write live reset and invitation links to the log.
       issue('EMAIL_PROVIDER', `the "console" provider is not allowed when APP_ENV=${env.APP_ENV}`);
+    }
+    if (env.SMTP_TLS === 'none') {
+      issue('SMTP_TLS', `must be starttls or implicit when APP_ENV=${env.APP_ENV}`);
     }
     if (env.APP_ENV === 'production' && env.STORAGE_PROVIDER === 'local') {
       issue('STORAGE_PROVIDER', 'the "local" provider is not allowed when APP_ENV=production');
@@ -502,12 +531,17 @@ export interface S3Settings {
   readonly accessKeyId: string;
   readonly secretAccessKey: string;
   readonly forcePathStyle: boolean;
+  /** Whether browsers may upload straight to the bucket (pre-signed URLs). Default: yes. */
+  readonly directUploads?: boolean;
 }
 
 export interface SmtpSettings {
   readonly host: string;
   readonly port: number;
-  /** `starttls`: STARTTLS is required (usually port 587); `implicit`: TLS from the first byte (465). */
+  /**
+   * `starttls`: STARTTLS is required (usually port 587); `implicit`: TLS from
+   * the first byte (465); `none`: a local mail catcher, never outside development.
+   */
   readonly tls: SmtpTlsMode;
   readonly user: string;
   readonly password: string;
@@ -671,6 +705,7 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>> = p
             accessKeyId: env.S3_ACCESS_KEY_ID ?? '',
             secretAccessKey: env.S3_SECRET_ACCESS_KEY ?? '',
             forcePathStyle: env.S3_FORCE_PATH_STYLE,
+            directUploads: env.S3_DIRECT_UPLOADS,
           })
         : undefined,
     rateLimitOverrides: Object.freeze(env.RATE_LIMIT_OVERRIDES),
@@ -683,6 +718,9 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>> = p
     secureCookies: isProductionLike(env.APP_ENV),
   });
 }
+
+/** The port of Supabase's connection pooler in transaction mode. */
+const TRANSACTION_POOLER_PORT = '6543';
 
 const toolingSchema = z
   .object({
@@ -698,6 +736,15 @@ const toolingSchema = z
         code: 'custom',
         path: ['DATABASE_MIGRATION_URL'],
         message: problem,
+      });
+    }
+    // Supabase's transaction pooler (A-217): Prisma's migration lock and
+    // pg_dump need one connection for the whole run.
+    if (parseUrl(env.DATABASE_MIGRATION_URL)?.port === TRANSACTION_POOLER_PORT) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DATABASE_MIGRATION_URL'],
+        message: `must be the direct connection or the session pooler, not port ${TRANSACTION_POOLER_PORT}`,
       });
     }
   });
@@ -742,6 +789,7 @@ const workerSchema = z
     /** The worker role (tableflow_worker): worker_* functions only. */
     WORKER_DATABASE_URL: postgresUrl,
     REDIS_URL: redisUrl,
+    REDIS_PRIVATE_NETWORK: boolean(false),
     LOG_LEVEL: oneOf(LOG_LEVELS, 'info'),
     WORKER_HEALTH_PORT: integer(0, 65_535, 3002),
     WORKER_RELAY_INTERVAL_MS: integer(50, 10_000, 250),
@@ -760,7 +808,10 @@ const workerSchema = z
     if (!isProductionLike(env.APP_ENV)) return;
     for (const [variable, problem] of [
       ['WORKER_DATABASE_URL', transportProblem('postgres', env.WORKER_DATABASE_URL)],
-      ['REDIS_URL', transportProblem('redis', env.REDIS_URL)],
+      [
+        'REDIS_URL',
+        transportProblem('redis', env.REDIS_URL, { privateNetwork: env.REDIS_PRIVATE_NETWORK }),
+      ],
     ] as const) {
       if (problem !== undefined) {
         ctx.addIssue({ code: 'custom', path: [variable], message: problem });
@@ -838,5 +889,123 @@ export function loadWorkerEnv(
     orderNoteRetentionDays: env.ORDER_NOTE_RETENTION_DAYS,
     outboxRetentionHours: env.OUTBOX_RETENTION_HOURS,
     sentryDsn: env.SENTRY_DSN,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Backups (ops, A-217)
+// ---------------------------------------------------------------------------
+
+const s3Endpoint = z
+  .string(REQUIRED_PARAMS)
+  .refine((value) => parseUrl(value)?.origin !== undefined, 'must be an http(s) URL');
+const requiredText = z.string(REQUIRED_PARAMS);
+
+const backupSchema = z
+  .object({
+    APP_ENV: oneOf(APP_ENVS, 'development'),
+    BACKUP_S3_ENDPOINT: s3Endpoint,
+    BACKUP_S3_REGION: requiredText,
+    BACKUP_S3_BUCKET: requiredText,
+    BACKUP_S3_ACCESS_KEY_ID: requiredText,
+    BACKUP_S3_SECRET_ACCESS_KEY: requiredText,
+    BACKUP_S3_FORCE_PATH_STYLE: boolean(true),
+    BACKUP_AGE_RECIPIENT: z
+      .string()
+      .optional()
+      .refine(
+        // Bech32, no 1/b/i/o after the separator. A private key
+        // (AGE-SECRET-KEY-...) must never be here: the server could then read
+        // its own backups.
+        (value) => value === undefined || /^age1[02-9ac-hj-np-z]{58}$/.test(value),
+        'must be an age PUBLIC key (age1...)',
+      ),
+    BACKUP_HEARTBEAT_URL: z
+      .string()
+      .optional()
+      .refine(
+        (value) => value === undefined || value.startsWith('https://'),
+        'must be an https URL',
+      ),
+    // The live images, to copy them (the API's own variables).
+    S3_ENDPOINT: s3Endpoint.optional(),
+    S3_REGION: z.string().optional(),
+    S3_BUCKET: z.string().optional(),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+    S3_FORCE_PATH_STYLE: boolean(false),
+  })
+  .superRefine((env, ctx) => {
+    const issue = (variable: string, message: string) => {
+      ctx.addIssue({ code: 'custom', path: [variable], message });
+    };
+    const images = ['S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const;
+    if (images.some((variable) => env[variable] !== undefined)) {
+      for (const variable of images) {
+        if (env[variable] === undefined) issue(variable, 'is required to back up the images');
+      }
+    }
+    if (env.BACKUP_S3_ENDPOINT === env.S3_ENDPOINT && env.BACKUP_S3_BUCKET === env.S3_BUCKET) {
+      issue('BACKUP_S3_BUCKET', 'must not be the bucket of the live images');
+    }
+    if (!isProductionLike(env.APP_ENV)) return;
+    for (const variable of ['BACKUP_S3_ENDPOINT', 'S3_ENDPOINT'] as const) {
+      if (env[variable]?.startsWith('https://') === false) {
+        issue(variable, `must use https when APP_ENV=${env.APP_ENV}`);
+      }
+    }
+    if (env.S3_BUCKET === undefined) {
+      issue('S3_BUCKET', 'is required: the images are backed up too');
+    }
+  });
+
+export interface BackupEnv {
+  readonly appEnv: AppEnv;
+  readonly backups: S3Settings;
+  /** The live image bucket; undefined: only the database is backed up (development). */
+  readonly images: S3Settings | undefined;
+  /** age public key; only needed to WRITE a backup. */
+  readonly ageRecipient: string | undefined;
+  /** Called after a successful backup; undefined = nobody is told. */
+  readonly heartbeatUrl: string | undefined;
+}
+
+/** Environment of `ops backup` and `ops restore`. Fails fast, never prints a value. */
+export function loadBackupEnv(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+): BackupEnv {
+  const parsed = backupSchema.safeParse(withoutEmpty(source));
+  if (!parsed.success) {
+    throw new EnvValidationError(
+      parsed.error.issues.map((issue) => ({
+        variable: String(issue.path[0] ?? 'environment'),
+        message: describe(issue),
+      })),
+    );
+  }
+  const env = parsed.data;
+  return Object.freeze({
+    appEnv: env.APP_ENV,
+    backups: Object.freeze({
+      bucket: env.BACKUP_S3_BUCKET,
+      region: env.BACKUP_S3_REGION,
+      endpoint: env.BACKUP_S3_ENDPOINT,
+      accessKeyId: env.BACKUP_S3_ACCESS_KEY_ID,
+      secretAccessKey: env.BACKUP_S3_SECRET_ACCESS_KEY,
+      forcePathStyle: env.BACKUP_S3_FORCE_PATH_STYLE,
+    }),
+    images:
+      env.S3_BUCKET === undefined
+        ? undefined
+        : Object.freeze({
+            bucket: env.S3_BUCKET,
+            region: env.S3_REGION ?? '',
+            endpoint: env.S3_ENDPOINT,
+            accessKeyId: env.S3_ACCESS_KEY_ID ?? '',
+            secretAccessKey: env.S3_SECRET_ACCESS_KEY ?? '',
+            forcePathStyle: env.S3_FORCE_PATH_STYLE,
+          }),
+    ageRecipient: env.BACKUP_AGE_RECIPIENT,
+    heartbeatUrl: env.BACKUP_HEARTBEAT_URL,
   });
 }

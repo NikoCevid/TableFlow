@@ -3,6 +3,7 @@ import { S3StorageProvider } from '../../src/infra/storage/s3-storage-provider.t
 import {
   InvalidStorageKeyError,
   ObjectTooLargeError,
+  type UploadTarget,
   mediaKey,
   pendingUploadKey,
 } from '../../src/infra/storage/storage-provider.ts';
@@ -140,13 +141,22 @@ describe('S3StorageProvider against an S3-compatible endpoint', () => {
   );
 });
 
+/** A URL is always handed out while direct uploads are on (the default). */
+async function uploadUrl(
+  ...args: Parameters<S3StorageProvider['createUploadUrl']>
+): Promise<UploadTarget> {
+  const target = await storage.createUploadUrl(...args);
+  if (target === undefined) throw new Error('no upload URL');
+  return target;
+}
+
 describe('presigned upload URLs', () => {
   const key = pendingUploadKey(VENUE, '0199c2f4-7a10-7c3e-9b1d-2f6a4c8e1b0b');
   const body = Buffer.from('pretend this is a PNG');
 
   it('is a short-lived PUT for exactly one key, with type and length signed', async () => {
     const before = Date.now();
-    const target = await storage.createUploadUrl(key, {
+    const target = await uploadUrl(key, {
       contentType: 'image/png',
       contentLength: body.length,
       expiresInSeconds: 300,
@@ -173,7 +183,7 @@ describe('presigned upload URLs', () => {
   });
 
   it('a browser-style PUT to the URL stores the object; the API never saw the bytes', async () => {
-    const target = await storage.createUploadUrl(key, {
+    const target = await uploadUrl(key, {
       contentType: 'image/png',
       contentLength: body.length,
       expiresInSeconds: 300,
@@ -190,7 +200,7 @@ describe('presigned upload URLs', () => {
   });
 
   it('an upload without the signed Content-Type is refused by the store', async () => {
-    const target = await storage.createUploadUrl(key, {
+    const target = await uploadUrl(key, {
       contentType: 'image/png',
       contentLength: body.length,
       expiresInSeconds: 300,
@@ -202,12 +212,31 @@ describe('presigned upload URLs', () => {
   it('two URLs for two keys are different, and each names only its own key', async () => {
     const other = pendingUploadKey(VENUE, '0199c2f4-7a10-7c3e-9b1d-2f6a4c8e1b0c');
     const options = { contentType: 'image/png', contentLength: 5, expiresInSeconds: 60 };
-    const [first, second] = await Promise.all([
-      storage.createUploadUrl(key, options),
-      storage.createUploadUrl(other, options),
-    ]);
+    const [first, second] = await Promise.all([uploadUrl(key, options), uploadUrl(other, options)]);
     expect(first.url).not.toBe(second.url);
     expect(new URL(first.url).pathname).toContain(key);
     expect(new URL(first.url).pathname).not.toContain(other);
+  });
+});
+
+describe('S3_DIRECT_UPLOADS=false (A-217)', () => {
+  it('hands out no upload URL: uploads come through the API', async () => {
+    const through = new S3StorageProvider({
+      bucket: s3.bucket,
+      region: 'eu-central-1',
+      endpoint: s3.endpoint,
+      forcePathStyle: true,
+      accessKeyId: ACCESS_KEY,
+      secretAccessKey: SECRET_KEY,
+      directUploads: false,
+    });
+    expect(through.directUploads).toBe(false);
+    expect(
+      await through.createUploadUrl(pendingUploadKey(VENUE, ASSET), {
+        contentType: 'image/png',
+        contentLength: 5,
+        expiresInSeconds: 60,
+      }),
+    ).toBeUndefined();
   });
 });

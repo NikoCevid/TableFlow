@@ -20,6 +20,10 @@ rebuilt to deploy (DEPLOYMENT.md, A-180 addendum): the digests are in the
 
 ## Deploy
 
+On the production server (A-217) all of this is one command:
+`bash deploy.sh images.env.new` ([DEPLOYMENT.md, section 7](../DEPLOYMENT.md#7-a-new-version-and-the-way-back)).
+What it does, and what to do by hand elsewhere:
+
 1. **Migrate** (one-off `ops` job, owner URL, the new `ops` image by digest):
    `ops migrate`. It stops the deployment when it exits non-zero: read its
    JSON report (migration, role or RLS finding) and do not continue.
@@ -34,6 +38,7 @@ rebuilt to deploy (DEPLOYMENT.md, A-180 addendum): the digests are in the
 
 ## Roll back
 
+- On the production server: `bash rollback.sh` (the images of `images.env.previous`).
 - Deploy the previous `api`/`worker`/`web` images, by their digests. They run against the new
   schema because migrations are backwards compatible (step 2 above).
 - **Never** migrate down and never edit the production database by hand. A

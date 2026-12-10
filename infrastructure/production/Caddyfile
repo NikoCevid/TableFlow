@@ -1,0 +1,91 @@
+# The only door of the server (A-217). One host name for everything: /api/* is
+# the API, the rest is the web app, so the browser has ONE origin
+# (WEB_ORIGIN = NEXT_PUBLIC_API_ORIGIN = https://{$TABLEFLOW_DOMAIN}).
+# Certificates come from Let's Encrypt by themselves and renew themselves;
+# http:// is redirected to https://.
+{
+	email {$ACME_EMAIL}
+	admin off
+	# No access log: the site below has no `log`. Errors are logged WITHOUT the
+	# request: /t/<token> is the secret of a table's QR code, and a guest's IP
+	# address is personal data.
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request delete
+			}
+		}
+	}
+	servers {
+		# A client that sends its headers or its body drop by drop is cut off.
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 2m
+		}
+	}
+}
+
+{$TABLEFLOW_DOMAIN} {
+	encode zstd gzip
+	header -Server
+
+	# Above any upload the API accepts; the API has its own, lower limits.
+	request_body {
+		max_size 12MB
+	}
+
+	# The worker has no public port. This one answer (it runs, and reaches the
+	# database and Redis) is for the external monitor.
+	handle /status/worker {
+		rewrite * /ready
+		reverse_proxy worker:3002
+	}
+
+	handle /api/* {
+		# While a new version starts, hold the request instead of failing it.
+		# Only CONNECTING is retried, never a request that was already sent.
+		reverse_proxy api:3001 {
+			lb_try_duration 20s
+			lb_try_interval 250ms
+			# Shorter than the API's own 65 s: Caddy closes idle connections first.
+			transport http {
+				keepalive 55s
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000 {
+			lb_try_duration 20s
+			lb_try_interval 250ms
+			# Node.js closes an idle connection after 5 s by default.
+			transport http {
+				keepalive 4s
+			}
+		}
+	}
+
+	# A service does not answer: a page a guest can read, in both languages.
+	handle_errors 502 503 504 {
+		header Retry-After 10
+		header Cache-Control no-store
+		header Content-Type "text/html; charset=utf-8"
+		respond <<HTML
+			<!doctype html><html lang="hr"><meta charset="utf-8">
+			<meta name="viewport" content="width=device-width"><title>TableFlow</title>
+			<body style="font:1.1rem/1.5 system-ui;margin:15vh auto;max-width:30rem;padding:0 1.5rem">
+			<h1 style="font-size:1.5rem">Stranica trenutno nije dostupna</h1>
+			<p>Pokušajte ponovno za minutu ili naručite kod konobara.</p>
+			<p lang="en">This page is not available right now. Please try again in a minute, or order from your waiter.</p>
+			</body></html>
+			HTML {err.status_code}
+	}
+}
+
+# The container's own health check (not published).
+http://127.0.0.1:2080 {
+	respond 200
+}

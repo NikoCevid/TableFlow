@@ -1,4 +1,5 @@
 export * from './auth.ts';
+export * from './client-error.ts';
 export * from './events.ts';
 export * from './floor-plan.ts';
 export * from './menu.ts';

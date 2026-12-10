@@ -9,51 +9,53 @@ Copy `.env.example` to `.env` for local development. `.env` is git-ignored.
 
 ## Variables
 
-| Variable                             |      Required       | Default         | Description                                                                                                                                                                    |
-| ------------------------------------ | :-----------------: | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `APP_ENV`                            |                     | `development`   | `development`, `test`, `staging` or `production`.                                                                                                                              |
-| `DATABASE_URL`                       |         yes         |                 | PostgreSQL URL of the **runtime role** (`tableflow_app`, subject to RLS). Staging/production: `sslmode=verify-full` only (below).                                              |
-| `DATABASE_MIGRATION_URL`             |       tooling       |                 | PostgreSQL URL of the **owner role**. Only migrations, seed and tests use it.                                                                                                  |
-| `SHADOW_DATABASE_URL`                |         CI          |                 | Shadow database for `prisma migrate diff`. Read by `prisma.config.ts` only.                                                                                                    |
-| `REDIS_URL`                          |         yes         |                 | `redis://` or `rediss://` URL. Staging/production: `rediss://` only (TLS).                                                                                                     |
-| `API_PORT`                           |                     | `3001`          | 1-65535.                                                                                                                                                                       |
-| `WEB_ORIGIN`                         |         yes         |                 | Exact origin of the web app (scheme + host, no path). Used for CORS and the CSRF origin check.                                                                                 |
-| `LOG_LEVEL`                          |                     | `info`          | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`.                                                                                                                  |
-| `IP_HASH_SECRET`                     |         yes         |                 | HMAC key for hashing IP addresses. At least 32 characters. Raw IPs are never stored.                                                                                           |
-| `IDEMPOTENCY_HASH_SECRET`            | staging, production | public dev key  | HMAC-SHA256 key of `idempotency_keys.request_hash` (A-203). At least 32 bytes, not the same as `IP_HASH_SECRET`, never logged. Development and test fall back to a public key. |
-| `MFA_ENCRYPTION_KEY`                 |         yes         |                 | AES-256-GCM key for TOTP secrets: base64 of exactly 32 bytes (`openssl rand -base64 32`).                                                                                      |
-| `MFA_ENFORCEMENT`                    |                     | `true`          | `true` or `false`: the second factor of platform administrators (A-192). May be `false` only in development and test.                                                          |
-| `SESSION_IDLE_MINUTES`               |                     | `720`           | Sliding idle timeout (5-1440). Must not exceed the absolute limit.                                                                                                             |
-| `SESSION_ABSOLUTE_HOURS`             |                     | `168`           | Absolute session lifetime (1-720).                                                                                                                                             |
-| `TRUST_PROXY_HOPS`                   |                     | `0`             | Number of trusted reverse proxies (0-10). Must match the real topology (see below).                                                                                            |
-| `EMAIL_PROVIDER`                     |                     | `console`       | `smtp` (staging, production), `console` (development only) or `memory` (tests only).                                                                                           |
-| `SMTP_HOST`                          |      with smtp      |                 | Host name of the provider's submission server.                                                                                                                                 |
-| `SMTP_PORT`                          |                     | `587`           | 1-65535 (465 with `SMTP_TLS=implicit`).                                                                                                                                        |
-| `SMTP_TLS`                           |                     | `starttls`      | `starttls` (STARTTLS required, never falls back to clear text) or `implicit` (TLS from the first byte). TLS 1.2+, verified.                                                    |
-| `SMTP_USER`, `SMTP_PASSWORD`         |      with smtp      |                 | Submission credentials (password never logged).                                                                                                                                |
-| `EMAIL_FROM`                         |      with smtp      |                 | Sender: `no-reply@example.hr` or `TableFlow <no-reply@example.hr>`. The domain needs SPF/DKIM/DMARC at the provider.                                                           |
-| `MFA_PREVIOUS_ENCRYPTION_KEYS`       |                     | unset           | Comma-separated old MFA keys during a key rotation only (runbooks/secrets-rotation.md). Must not contain the current key.                                                      |
-| `METRICS_PORT`                       |                     | `0`             | Port of the Prometheus endpoint `/metrics` (0 = off). Internal network only: never expose it publicly.                                                                         |
-| `SENTRY_DSN`                         |                     | unset           | Error reports to Sentry (an EU region), `https://<key>@<host>/<project>`. Unset = no reports. A-174.                                                                           |
-| `OTEL_EXPORTER_OTLP_ENDPOINT`        |                     | unset           | Tracing (OTLP/HTTP) to any collector; `https://` outside development. Unset = no tracing. Read by the preloaded `telemetry.mjs`.                                               |
-| `OTEL_EXPORTER_OTLP_HEADERS`         |                     | unset           | Standard OpenTelemetry variable, e.g. the backend's API key (`key=value,...`).                                                                                                 |
-| `OTEL_SERVICE_NAME`                  |                     | `tableflow-api` | Service name on the spans. Other standard `OTEL_*` variables (sampler, batch delays) apply as documented by OpenTelemetry.                                                     |
-| `STORAGE_PROVIDER`                   |                     | `local`         | `local` (a directory; not allowed in production), `s3` (an S3-compatible bucket), or `memory` (tests only).                                                                    |
-| `STORAGE_LOCAL_DIR`                  |                     | `.data/storage` | Directory of the `local` provider. Relative paths are resolved against the repository root; must be absolute in staging.                                                       |
-| `S3_BUCKET`                          |      with `s3`      |                 | Bucket name. Private: no public access.                                                                                                                                        |
-| `S3_REGION`                          |      with `s3`      |                 | Region (an EU region; decision D-10).                                                                                                                                          |
-| `S3_ACCESS_KEY_ID`                   |      with `s3`      |                 | Access key of a user that may only get, put and delete objects in this bucket.                                                                                                 |
-| `S3_SECRET_ACCESS_KEY`               |      with `s3`      |                 | Its secret. Never logged.                                                                                                                                                      |
-| `S3_ENDPOINT`                        |                     | unset           | For S3-compatible services; leave unset for AWS. Must be `https://` in staging and production.                                                                                 |
-| `S3_FORCE_PATH_STYLE`                |                     | `false`         | `true` for services that need `host/bucket/key` addressing.                                                                                                                    |
-| `GUEST_SESSIONS_PER_CODE_MAX`        |                     | `60`            | Live guest sessions one QR code may hold (1-1000). Beyond it the stalest idle session makes room.                                                                              |
-| `GUEST_SESSIONS_PER_CODE_AND_IP_MAX` |                     | `12`            | The same for one client address at one code. Must not exceed the per-code value.                                                                                               |
-| `GUEST_OPEN_ORDERS_PER_SESSION_MAX`  |                     | `3`             | Orders one guest session may have not yet accepted / not yet seen (1-50).                                                                                                      |
-| `GUEST_OPEN_ORDERS_PER_TABLE_MAX`    |                     | `10`            | The same for all guests of one table (1-500). Must not be below the per-session value.                                                                                         |
-| `RATE_LIMIT_OVERRIDES`               |                     | unset           | JSON object replacing individual rate limits (see below).                                                                                                                      |
-| `REALTIME_REVALIDATE_SECONDS`        |                     | `30`            | How often every open realtime connection is re-checked (5-300).                                                                                                                |
-| `COOKIE_DOMAIN`                      |                     | unset           | Leave empty for host-only cookies (recommended; lets both cookies use the `__Host-` prefix, A-161).                                                                            |
-| `NODE_EXTRA_CA_CERTS`                |                     | unset           | Node.js: a PEM file of extra CAs, for a provider whose database or Redis certificate is not signed by a public CA.                                                             |
+| Variable                             |      Required       | Default         | Description                                                                                                                                                                                                                                         |
+| ------------------------------------ | :-----------------: | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                            |                     | `development`   | `development`, `test`, `staging` or `production`.                                                                                                                                                                                                   |
+| `DATABASE_URL`                       |         yes         |                 | PostgreSQL URL of the **runtime role** (`tableflow_app`, subject to RLS). Staging/production: `sslmode=verify-full` only (below).                                                                                                                   |
+| `DATABASE_MIGRATION_URL`             |       tooling       |                 | PostgreSQL URL of the **owner role**. Only migrations, seed and tests use it.                                                                                                                                                                       |
+| `SHADOW_DATABASE_URL`                |         CI          |                 | Shadow database for `prisma migrate diff`. Read by `prisma.config.ts` only.                                                                                                                                                                         |
+| `REDIS_URL`                          |         yes         |                 | `redis://` or `rediss://` URL. Staging/production: `rediss://` (TLS), or `redis://` under the rule of `REDIS_PRIVATE_NETWORK`.                                                                                                                      |
+| `REDIS_PRIVATE_NETWORK`              |                     | `false`         | `true`: Redis is a container of the same server, on a network that never leaves it (A-217). Only then may `REDIS_URL` be `redis://` in staging and production, and only with a container name as its host and a password of at least 24 characters. |
+| `API_PORT`                           |                     | `3001`          | 1-65535.                                                                                                                                                                                                                                            |
+| `WEB_ORIGIN`                         |         yes         |                 | Exact origin of the web app (scheme + host, no path). Used for CORS and the CSRF origin check.                                                                                                                                                      |
+| `LOG_LEVEL`                          |                     | `info`          | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`.                                                                                                                                                                                       |
+| `IP_HASH_SECRET`                     |         yes         |                 | HMAC key for hashing IP addresses. At least 32 characters. Raw IPs are never stored.                                                                                                                                                                |
+| `IDEMPOTENCY_HASH_SECRET`            | staging, production | public dev key  | HMAC-SHA256 key of `idempotency_keys.request_hash` (A-203). At least 32 bytes, not the same as `IP_HASH_SECRET`, never logged. Development and test fall back to a public key.                                                                      |
+| `MFA_ENCRYPTION_KEY`                 |         yes         |                 | AES-256-GCM key for TOTP secrets: base64 of exactly 32 bytes (`openssl rand -base64 32`).                                                                                                                                                           |
+| `MFA_ENFORCEMENT`                    |                     | `true`          | `true` or `false`: the second factor of platform administrators (A-192). May be `false` only in development and test.                                                                                                                               |
+| `SESSION_IDLE_MINUTES`               |                     | `720`           | Sliding idle timeout (5-1440). Must not exceed the absolute limit.                                                                                                                                                                                  |
+| `SESSION_ABSOLUTE_HOURS`             |                     | `168`           | Absolute session lifetime (1-720).                                                                                                                                                                                                                  |
+| `TRUST_PROXY_HOPS`                   |                     | `0`             | Number of trusted reverse proxies (0-10). Must match the real topology (see below).                                                                                                                                                                 |
+| `EMAIL_PROVIDER`                     |                     | `console`       | `smtp` (staging, production), `console` (development only) or `memory` (tests only).                                                                                                                                                                |
+| `SMTP_HOST`                          |      with smtp      |                 | Host name of the provider's submission server.                                                                                                                                                                                                      |
+| `SMTP_PORT`                          |                     | `587`           | 1-65535 (465 with `SMTP_TLS=implicit`).                                                                                                                                                                                                             |
+| `SMTP_TLS`                           |                     | `starttls`      | `starttls` (STARTTLS required, never falls back to clear text) or `implicit` (TLS from the first byte). TLS 1.2+, verified. `none`: a local mail catcher, development and test only (A-217).                                                        |
+| `SMTP_USER`, `SMTP_PASSWORD`         |      with smtp      |                 | Submission credentials (password never logged). Not needed with `SMTP_TLS=none`.                                                                                                                                                                    |
+| `EMAIL_FROM`                         |      with smtp      |                 | Sender: `no-reply@example.hr` or `TableFlow <no-reply@example.hr>`. The domain needs SPF/DKIM/DMARC at the provider.                                                                                                                                |
+| `MFA_PREVIOUS_ENCRYPTION_KEYS`       |                     | unset           | Comma-separated old MFA keys during a key rotation only (runbooks/secrets-rotation.md). Must not contain the current key.                                                                                                                           |
+| `METRICS_PORT`                       |                     | `0`             | Port of the Prometheus endpoint `/metrics` (0 = off). Internal network only: never expose it publicly.                                                                                                                                              |
+| `SENTRY_DSN`                         |                     | unset           | Error reports to Sentry (an EU region), `https://<key>@<host>/<project>`. Unset = no reports. One DSN for the API, the worker and the web server. A-174, A-217.                                                                                     |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`        |                     | unset           | Tracing (OTLP/HTTP) to any collector; `https://` outside development. Unset = no tracing. Read by the preloaded `telemetry.mjs`.                                                                                                                    |
+| `OTEL_EXPORTER_OTLP_HEADERS`         |                     | unset           | Standard OpenTelemetry variable, e.g. the backend's API key (`key=value,...`).                                                                                                                                                                      |
+| `OTEL_SERVICE_NAME`                  |                     | `tableflow-api` | Service name on the spans. Other standard `OTEL_*` variables (sampler, batch delays) apply as documented by OpenTelemetry.                                                                                                                          |
+| `STORAGE_PROVIDER`                   |                     | `local`         | `local` (a directory; not allowed in production), `s3` (an S3-compatible bucket), or `memory` (tests only).                                                                                                                                         |
+| `STORAGE_LOCAL_DIR`                  |                     | `.data/storage` | Directory of the `local` provider. Relative paths are resolved against the repository root; must be absolute in staging.                                                                                                                            |
+| `S3_BUCKET`                          |      with `s3`      |                 | Bucket name. Private: no public access.                                                                                                                                                                                                             |
+| `S3_REGION`                          |      with `s3`      |                 | Region (an EU region; decision D-10).                                                                                                                                                                                                               |
+| `S3_ACCESS_KEY_ID`                   |      with `s3`      |                 | Access key of a user that may only get, put and delete objects in this bucket.                                                                                                                                                                      |
+| `S3_SECRET_ACCESS_KEY`               |      with `s3`      |                 | Its secret. Never logged.                                                                                                                                                                                                                           |
+| `S3_ENDPOINT`                        |                     | unset           | For S3-compatible services; leave unset for AWS. Must be `https://` in staging and production.                                                                                                                                                      |
+| `S3_FORCE_PATH_STYLE`                |                     | `false`         | `true` for services that need `host/bucket/key` addressing.                                                                                                                                                                                         |
+| `S3_DIRECT_UPLOADS`                  |                     | `true`          | `false`: browsers upload through the API instead of straight to the bucket, so the bucket needs no CORS and no lifecycle rule (A-217: production).                                                                                                  |
+| `GUEST_SESSIONS_PER_CODE_MAX`        |                     | `60`            | Live guest sessions one QR code may hold (1-1000). Beyond it the stalest idle session makes room.                                                                                                                                                   |
+| `GUEST_SESSIONS_PER_CODE_AND_IP_MAX` |                     | `12`            | The same for one client address at one code. Must not exceed the per-code value.                                                                                                                                                                    |
+| `GUEST_OPEN_ORDERS_PER_SESSION_MAX`  |                     | `3`             | Orders one guest session may have not yet accepted / not yet seen (1-50).                                                                                                                                                                           |
+| `GUEST_OPEN_ORDERS_PER_TABLE_MAX`    |                     | `10`            | The same for all guests of one table (1-500). Must not be below the per-session value.                                                                                                                                                              |
+| `RATE_LIMIT_OVERRIDES`               |                     | unset           | JSON object replacing individual rate limits (see below).                                                                                                                                                                                           |
+| `REALTIME_REVALIDATE_SECONDS`        |                     | `30`            | How often every open realtime connection is re-checked (5-300).                                                                                                                                                                                     |
+| `COOKIE_DOMAIN`                      |                     | unset           | Leave empty for host-only cookies (recommended; lets both cookies use the `__Host-` prefix, A-161).                                                                                                                                                 |
+| `NODE_EXTRA_CA_CERTS`                |                     | unset           | Node.js: a PEM file of extra CAs, for a provider whose database or Redis certificate is not signed by a public CA.                                                                                                                                  |
 
 Empty values (`COOKIE_DOMAIN=`) are treated as unset.
 
@@ -87,18 +89,24 @@ realtime handshake all check it).
 
 Both are compiled into the browser code, so **a web build (image) belongs to
 one environment** (A-160): staging and production each build their own web
-image from the same commit. At run time the standalone server reads only
-`PORT` and `HOSTNAME`; it holds no secret.
+image from the same commit. At run time the standalone server reads
+`PORT` and `HOSTNAME`, and, for its own error reports (A-217), `APP_ENV` and
+`SENTRY_DSN`; it holds no other secret.
 
 ### Operations (`ops` image, `packages/database/scripts/ops.ts`)
 
-| Variable                                             |    Required     | Description                                                                                                                             |
-| ---------------------------------------------------- | :-------------: | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`                                            |                 | As above; staging/production apply the TLS rule to the URL below.                                                                       |
-| `DATABASE_MIGRATION_URL`                             |       yes       | The **owner role**. `ops` never uses a runtime role.                                                                                    |
-| `WEB_ORIGIN`                                         |  for bootstrap  | The set-password link of `bootstrap-platform-admin` points there.                                                                       |
-| `MFA_ENCRYPTION_KEY`, `MFA_PREVIOUS_ENCRYPTION_KEYS` | `reencrypt-mfa` | The new key and the old ones (runbooks/secrets-rotation.md).                                                                            |
-| `RESTORE_TARGET_URL`                                 |                 | `restore-drill`: owner URL on the server that receives the copy (default: the source server). Must allow the role to create a database. |
+| Variable                                                                                                               |          Required          | Description                                                                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------- | :------------------------: | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                                                                                                              |                            | As above; staging/production apply the TLS rule to the URL below.                                                                        |
+| `DATABASE_MIGRATION_URL`                                                                                               |            yes             | The **owner role**. `ops` never uses a runtime role.                                                                                     |
+| `DATABASE_ADMIN_URL`, `DATABASE_URL`, `WORKER_DATABASE_URL`                                                            |     `provision-roles`      | The provider's administrator (for this one run), and the two runtime URLs whose passwords the roles get.                                 |
+| `WEB_ORIGIN`                                                                                                           |       for bootstrap        | The set-password link of `bootstrap-platform-admin` points there.                                                                        |
+| `MFA_ENCRYPTION_KEY`, `MFA_PREVIOUS_ENCRYPTION_KEYS`                                                                   |      `reencrypt-mfa`       | The new key and the old ones (runbooks/secrets-rotation.md).                                                                             |
+| `RESTORE_TARGET_URL`                                                                                                   |                            | `restore-drill`: owner URL on the server that receives the copy (default: the source server). Must allow the role to create a database.  |
+| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` |    `backup`, `restore`     | The backup bucket, at another company than the database. Never the bucket of the live images. `https://` only in staging and production. |
+| `BACKUP_AGE_RECIPIENT`                                                                                                 |          `backup`          | The age PUBLIC key (`age1...`) the backups are encrypted to. A private key is refused.                                                   |
+| `BACKUP_HEARTBEAT_URL`                                                                                                 |                            | Called after a good backup (a monitor's heartbeat address). A credential: never printed.                                                 |
+| `S3_*`                                                                                                                 | `backup`, `restore-images` | The live image bucket, as for the API. Required in staging and production: a backup without the images is not complete.                  |
 
 `ops` never takes a URL or a password as an argument (they would be visible in
 the process list); `pg_dump`/`pg_restore` receive them as libpq variables of
@@ -115,25 +123,27 @@ Playwright at an installed Chromium; `E2E_NEXT_DEV=1` runs against
 
 ## Rules by environment
 
-| Rule                                                                       | development / test |         staging          | production |
-| -------------------------------------------------------------------------- | :----------------: | :----------------------: | :--------: |
-| Secrets (`IP_HASH_SECRET`, `MFA_ENCRYPTION_KEY`) required                  |        yes         |           yes            |    yes     |
-| The documented development secret values are accepted                      |        yes         |          **no**          |   **no**   |
-| Development database credentials (`tableflow:tableflow`, ...) are accepted |        yes         |          **no**          |   **no**   |
-| A database URL without a password is accepted                              |        yes         |          **no**          |   **no**   |
-| `WEB_ORIGIN` may be `http://`                                              |        yes         |          **no**          |   **no**   |
-| `MFA_ENFORCEMENT=false`                                                    |        yes         |          **no**          |   **no**   |
-| `EMAIL_PROVIDER=console`                                                   |        yes         |          **no**          |   **no**   |
-| `EMAIL_PROVIDER=smtp` without `SMTP_HOST`/`USER`/`PASSWORD`/`EMAIL_FROM`   |       **no**       |          **no**          |   **no**   |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` over `http://` (tracing is then off)         |        yes         |          **no**          |   **no**   |
-| `EMAIL_PROVIDER=memory`                                                    |     test only      |          **no**          |   **no**   |
-| `STORAGE_PROVIDER=local`                                                   |        yes         | yes (absolute directory) |   **no**   |
-| `STORAGE_PROVIDER=memory`                                                  |     test only      |          **no**          |   **no**   |
-| `STORAGE_PROVIDER=s3` with an `http://` `S3_ENDPOINT`                      |        yes         |          **no**          |   **no**   |
-| Session cookies carry `Secure`                                             |         no         |           yes            |    yes     |
-| Cookie names `__Host-tf_session` / `__Host-tf_guest` (no `COOKIE_DOMAIN`)  |         no         |           yes            |    yes     |
-| PostgreSQL without `sslmode=verify-full`                                   |        yes         |          **no**          |   **no**   |
-| Redis without TLS (`redis://`)                                             |        yes         |          **no**          |   **no**   |
+| Rule                                                                       | development / test |                staging                 |               production               |
+| -------------------------------------------------------------------------- | :----------------: | :------------------------------------: | :------------------------------------: |
+| Secrets (`IP_HASH_SECRET`, `MFA_ENCRYPTION_KEY`) required                  |        yes         |                  yes                   |                  yes                   |
+| The documented development secret values are accepted                      |        yes         |                 **no**                 |                 **no**                 |
+| Development database credentials (`tableflow:tableflow`, ...) are accepted |        yes         |                 **no**                 |                 **no**                 |
+| A database URL without a password is accepted                              |        yes         |                 **no**                 |                 **no**                 |
+| `WEB_ORIGIN` may be `http://`                                              |        yes         |                 **no**                 |                 **no**                 |
+| `MFA_ENFORCEMENT=false`                                                    |        yes         |                 **no**                 |                 **no**                 |
+| `EMAIL_PROVIDER=console`                                                   |        yes         |                 **no**                 |                 **no**                 |
+| `EMAIL_PROVIDER=smtp` without `SMTP_HOST`/`USER`/`PASSWORD`/`EMAIL_FROM`   |       **no**       |                 **no**                 |                 **no**                 |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` over `http://` (tracing is then off)         |        yes         |                 **no**                 |                 **no**                 |
+| `EMAIL_PROVIDER=memory`                                                    |     test only      |                 **no**                 |                 **no**                 |
+| `STORAGE_PROVIDER=local`                                                   |        yes         |        yes (absolute directory)        |                 **no**                 |
+| `STORAGE_PROVIDER=memory`                                                  |     test only      |                 **no**                 |                 **no**                 |
+| `STORAGE_PROVIDER=s3` with an `http://` `S3_ENDPOINT`                      |        yes         |                 **no**                 |                 **no**                 |
+| Session cookies carry `Secure`                                             |         no         |                  yes                   |                  yes                   |
+| Cookie names `__Host-tf_session` / `__Host-tf_guest` (no `COOKIE_DOMAIN`)  |         no         |                  yes                   |                  yes                   |
+| PostgreSQL without `sslmode=verify-full`                                   |        yes         |                 **no**                 |                 **no**                 |
+| Redis without TLS (`redis://`)                                             |        yes         | only as `REDIS_PRIVATE_NETWORK` allows | only as `REDIS_PRIVATE_NETWORK` allows |
+| `SMTP_TLS=none`                                                            |        yes         |                 **no**                 |                 **no**                 |
+| `DATABASE_MIGRATION_URL` through a transaction pooler (port 6543)          |       **no**       |                 **no**                 |                 **no**                 |
 
 Always enforced:
 
@@ -243,8 +253,43 @@ Keys in the bucket: `uploads/venues/<venue>/<id>` (uninspected uploads, never
 served), `venues/<venue>/media/<id>.webp` (menu images),
 `venues/<venue>/qr/<id>.png` (QR images, which contain the table token).
 
-The S3 adapter has only been run against an in-process fake. **Before staging,
-run one real upload against the chosen service** (DECISIONS.md, section 4).
+With `S3_DIRECT_UPLOADS=false` (production, A-217) the CORS and the lifecycle
+row do not apply: the upload comes through the API, which reads, re-encodes and
+stores it, and nothing is ever written under `uploads/` by a browser.
+
+The adapter has run against a real MinIO (signatures, private bucket,
+pre-signed uploads), not yet against Supabase Storage: the first real upload
+is on the checklist of DEPLOYMENT.md, section 11.
+
+## Mail and storage on your own computer
+
+```bash
+docker compose up -d mailpit minio
+```
+
+Mailpit delivers nothing and shows every mail on <http://localhost:8025>:
+
+```bash
+EMAIL_PROVIDER=smtp
+SMTP_HOST=localhost
+SMTP_PORT=1025
+SMTP_TLS=none
+EMAIL_FROM=TableFlow <no-reply@tableflow.example>
+```
+
+MinIO is an S3 storage with the private bucket `tableflow` (console on
+<http://localhost:9001>, `tableflow-dev` / `tableflow-dev-secret`):
+
+```bash
+STORAGE_PROVIDER=s3
+S3_ENDPOINT=http://localhost:9000
+S3_REGION=eu-central-1
+S3_BUCKET=tableflow
+S3_FORCE_PATH_STYLE=true
+S3_ACCESS_KEY_ID=tableflow-dev
+S3_SECRET_ACCESS_KEY=tableflow-dev-secret
+S3_DIRECT_UPLOADS=false
+```
 
 ## Rotating `MFA_ENCRYPTION_KEY`
 

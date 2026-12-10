@@ -1,0 +1,157 @@
+# TableFlow on ONE server (A-217): Caddy, web, api, worker and Redis.
+# PostgreSQL and object storage are Supabase's, mail is Brevo's. Nothing is
+# built here: every image is pulled by its digest (images.env). Used through
+# deploy.sh; docs/DEPLOYMENT.md has the steps and every variable.
+#
+#   Public:   80 and 443 (Caddy), nothing else.
+#   Files:    .env        domain and contact address
+#             images.env  the digests of this version
+#             env/*.env   secrets, one file per service (mode 600): the
+#                         owner's database URL is in env/ops.env only and no
+#                         running service ever gets it.
+# Not `tableflow`: that is the development project (docker-compose.yml).
+name: tableflow-production
+
+x-service: &service
+  restart: unless-stopped
+  # Docker's own log files, bounded: 5 files of 10 MB per service.
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '5' }
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
+
+services:
+  caddy:
+    <<: *service
+    image: ${CADDY_IMAGE:?set in images.env}
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      TABLEFLOW_DOMAIN: ${TABLEFLOW_DOMAIN:?set in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set in .env}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and the ACME account. Losing it once is harmless (Caddy
+      # asks for new ones); often, and Let's Encrypt's rate limits are met.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+    mem_limit: 192m
+    pids_limit: 200
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:2080/']
+      interval: 15s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+
+  web:
+    <<: *service
+    image: ${WEB_IMAGE:?set in images.env}
+    env_file: [env/web.env]
+    environment:
+      NODE_OPTIONS: --max-old-space-size=320
+    networks: [edge]
+    mem_limit: 512m
+    pids_limit: 200
+
+  api:
+    <<: *service
+    image: ${API_IMAGE:?set in images.env}
+    env_file: [env/api.env]
+    environment:
+      # Follow from this file, the same for every installation.
+      WEB_ORIGIN: https://${TABLEFLOW_DOMAIN:?set in .env}
+      TRUST_PROXY_HOPS: '1'
+      NODE_OPTIONS: --max-old-space-size=512
+    volumes:
+      - ./certs:/etc/tableflow/certs:ro
+    networks: [edge, internal]
+    read_only: true
+    tmpfs: ['/tmp']
+    # Image processing (sharp) works outside the Node.js heap.
+    mem_limit: 1g
+    pids_limit: 200
+    # Open requests and e-mails on their way get time to finish.
+    stop_grace_period: 30s
+    depends_on:
+      redis: { condition: service_healthy }
+
+  worker:
+    <<: *service
+    image: ${WORKER_IMAGE:?set in images.env}
+    env_file: [env/worker.env]
+    environment:
+      NODE_OPTIONS: --max-old-space-size=256
+      WORKER_HEALTH_PORT: '3002'
+    volumes:
+      - ./certs:/etc/tableflow/certs:ro
+    # `edge` too: PostgreSQL is outside, and Caddy asks for its /ready.
+    networks: [edge, internal]
+    read_only: true
+    tmpfs: ['/tmp']
+    mem_limit: 384m
+    pids_limit: 200
+    stop_grace_period: 30s
+    depends_on:
+      redis: { condition: service_healthy }
+
+  redis:
+    <<: *service
+    image: ${REDIS_IMAGE:?set in images.env}
+    # REDIS_PASSWORD. redis-start.sh hands it to the server on stdin, never as an
+    # argument (arguments are visible in the process list).
+    env_file: [env/redis.env]
+    command: ['sh', '/etc/tableflow/redis-start.sh']
+    # The image's `redis` user: no root, so no start-up chown is needed.
+    user: '999:1000'
+    volumes:
+      - ./redis-start.sh:/etc/tableflow/redis-start.sh:ro
+      - redis-data:/data
+    # Internal network only: no port, and no way out either.
+    networks: [internal]
+    read_only: true
+    mem_limit: 320m
+    pids_limit: 100
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 5
+
+  # One-off jobs with the OWNER's database URL: `migrate`, `verify`, `backup`,
+  # `provision-roles`, ... Never started by `up`; deploy.sh and the backup
+  # timer use `docker compose run --rm ops <command>`.
+  ops:
+    <<: *service
+    image: ${OPS_IMAGE:?set in images.env}
+    profiles: [ops]
+    restart: 'no'
+    env_file: [env/ops.env]
+    environment:
+      WEB_ORIGIN: https://${TABLEFLOW_DOMAIN:?set in .env}
+    volumes:
+      - ./certs:/etc/tableflow/certs:ro
+    networks: [egress6]
+    mem_limit: 768m
+    pids_limit: 200
+
+networks:
+  edge:
+  internal:
+    internal: true
+  # Supabase's DIRECT connection (migrations, pg_dump) has an IPv6 address
+  # only, unless its IPv4 add-on is bought. The server has IPv6; Docker gives
+  # it to a network on request.
+  egress6:
+    enable_ipv6: true
+
+volumes:
+  caddy-data:
+  caddy-config:
+  redis-data:

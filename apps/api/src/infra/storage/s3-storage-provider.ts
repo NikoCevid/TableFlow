@@ -25,6 +25,12 @@ export interface S3StorageConfig {
   readonly forcePathStyle: boolean;
   readonly accessKeyId: string;
   readonly secretAccessKey: string;
+  /**
+   * `false`: no upload URLs are handed out and uploads come through the API
+   * (A-217). For a service whose CORS cannot be limited to our origin, or
+   * that has no lifecycle rule for abandoned uploads (Supabase Storage).
+   */
+  readonly directUploads?: boolean | undefined;
 }
 
 /**
@@ -38,13 +44,14 @@ export interface S3StorageConfig {
  * This is the only file that knows the vendor.
  */
 export class S3StorageProvider implements StorageProvider {
-  readonly directUploads = true;
+  readonly directUploads: boolean;
 
   private readonly client: S3Client;
   private readonly bucket: string;
 
   constructor(config: S3StorageConfig, client?: S3Client) {
     this.bucket = config.bucket;
+    this.directUploads = config.directUploads ?? true;
     this.client =
       client ??
       new S3Client({
@@ -130,8 +137,9 @@ export class S3StorageProvider implements StorageProvider {
    * part of the signature: an upload of another type or size is refused by the
    * store itself, before a single byte reaches the API.
    */
-  async createUploadUrl(key: string, options: UploadUrlOptions): Promise<UploadTarget> {
+  async createUploadUrl(key: string, options: UploadUrlOptions): Promise<UploadTarget | undefined> {
     assertValidStorageKey(key);
+    if (!this.directUploads) return undefined;
     const url = await getSignedUrl(
       this.client,
       new PutObjectCommand({

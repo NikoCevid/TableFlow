@@ -87,6 +87,8 @@ export interface RateLimits {
    * a venue's Wi-Fi). Fails OPEN for staff sockets, CLOSED for guest sockets.
    */
   readonly realtimeConnectPerIp: RateLimitRule;
+  /** Errors of a browser, reported without signing in (A-217). Fails CLOSED. */
+  readonly clientErrorPerIp: RateLimitRule;
 }
 
 const MINUTE = 60;
@@ -125,4 +127,5 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   guestLocationPerSession: { limit: 10, windowSeconds: 10 * MINUTE },
   guestLocationPerIp: { limit: 600, windowSeconds: 10 * MINUTE },
   realtimeConnectPerIp: { limit: 600, windowSeconds: MINUTE },
+  clientErrorPerIp: { limit: 30, windowSeconds: 5 * MINUTE },
 };

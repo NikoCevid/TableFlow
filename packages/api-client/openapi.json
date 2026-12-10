@@ -43,6 +43,61 @@
         ]
       }
     },
+    "/api/v1/client-errors": {
+      "post": {
+        "operationId": "ClientErrorsController_report",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z]{1,60}$"
+                  },
+                  "message": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "stack": {
+                    "type": "string",
+                    "maxLength": 8000
+                  },
+                  "page": {
+                    "type": "string",
+                    "pattern": "^(?:\\/(?:\\[(?:id|token)\\]|[a-z][a-z-]{0,30})){0,8}\\/?$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "message",
+                  "page"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "An error of the web app in the browser, for the error tracker (A-217)",
+        "tags": [
+          "ClientErrors",
+          "health"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "AuthController_login",

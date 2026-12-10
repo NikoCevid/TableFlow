@@ -485,6 +485,36 @@ exact matrix is pinned by an inline snapshot in `test/rls.test.ts`.
 - Adding payments, receipts and fiscalisation later is **additive**: new tables
   and new migrations; nothing in this schema is rewritten.
 
+### On Supabase (A-217)
+
+Production runs on Supabase's PostgreSQL 17; development and the tests run on 16.
+Nothing in the schema needed a change. What was checked, and why it holds:
+
+- **No superuser.** No migration creates an extension, a role or an event
+  trigger, uses FORCE ROW LEVEL SECURITY or sets a superuser-only parameter. The
+  `SECURITY DEFINER` functions belong to `tableflow`, and pass row level
+  security as the owner of the tables, not through BYPASSRLS.
+- **Roles.** Supabase's `postgres` has CREATEROLE. `ops provision-roles` creates
+  the three roles with it. The schema `public` belongs to `pg_database_owner`
+  there, so the script grants `tableflow` USAGE and CREATE **with grant
+  option**: without it the migrations' `GRANT USAGE ON SCHEMA public` would
+  only warn, and the API would see nothing. Passwords travel as SCRAM
+  verifiers, because Supabase logs every DDL statement.
+- **The Data API's roles** (`anon`, `authenticated`, `service_role`) get no rights
+  on our tables: Supabase's default privileges concern tables created by
+  `postgres`, ours are created by `tableflow`. The script also takes the schema
+  away from them.
+- **The transaction pooler.** A connection belongs to us for one transaction
+  only. The tenant context is `set_config(..., true)` inside each transaction;
+  nothing is set for a session, no advisory lock outlives a transaction, there
+  is no LISTEN, and the Prisma adapter sends unnamed prepared statements. All
+  tests of the API and the worker pass through PgBouncer in transaction mode
+  with prepared statements switched off.
+- **Migrations and `pg_dump`** need a session (locks, `SET`): the direct
+  connection, or the session pooler. The configuration refuses port 6543.
+
+To repeat it: `supabase/postgres:17...` as in `infrastructure/rehearsal/compose.yml`.
+
 ### Writing a migration
 
 Normal path (Prisma schema engine available):

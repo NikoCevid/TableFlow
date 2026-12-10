@@ -65,6 +65,7 @@ import { CatalogImagesService } from './modules/catalog/catalog-images.service.t
 import { CatalogImportService } from './modules/catalog/catalog-import.service.ts';
 import { PlatformCatalogController } from './modules/catalog/catalog.controller.ts';
 import { CatalogService } from './modules/catalog/catalog.service.ts';
+import { ClientErrorsController } from './modules/client-errors/client-errors.controller.ts';
 import { GuestSessionService } from './modules/guest/guest-session.service.ts';
 import { GuestController } from './modules/guest/guest.controller.ts';
 import {
@@ -311,6 +312,7 @@ export class AppModule {
       imports: [InfraModule.register(deps), DiscoveryModule],
       controllers: [
         HealthController,
+        ClientErrorsController,
         AuthController,
         VenuesController,
         PlatformVenuesController,

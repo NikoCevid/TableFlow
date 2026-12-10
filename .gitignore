@@ -15,6 +15,15 @@ packages/database/src/generated/
 .env.*
 !.env.example
 
+# Settings of a server (A-217): written on the server, never here
+infrastructure/production/env/*.env
+infrastructure/production/images.env*
+!infrastructure/production/images.env.example
+infrastructure/production/deployments.log
+infrastructure/production/certs/
+infrastructure/production/.drill.*
+infrastructure/production/*.tar.age
+
 # Logs / OS / editors
 *.log
 .DS_Store

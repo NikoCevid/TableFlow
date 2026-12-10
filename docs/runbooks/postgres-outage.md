@@ -10,6 +10,17 @@ stays up so they are not restarted in a loop. Nothing is lost that was
 committed: an order is either fully written (items, history, outbox event,
 audit) or not at all.
 
+## On Supabase (A-217)
+
+- <https://status.supabase.com>, then the project's dashboard: paused, restarting, disk full?
+- `connection refused` or a timeout from the server only: the network
+  restrictions (has the server's address changed?).
+- `password authentication failed` after a restore in Supabase's dashboard: its
+  backups do not carry our roles' passwords. `bash provision-roles.sh`.
+- `MaxClientsInSessionMode` or `too many connections`: somebody uses port 5432 of the pooler
+  for the application; api and worker belong on 6543.
+- The project is lost: [restore.md](restore.md), B.
+
 ## Now
 
 1. Tell the venues to use the fallback (runbooks/venue-fallback.md).

@@ -9,7 +9,9 @@ import type { EmailMessage, EmailProvider } from './email-provider.ts';
  * - Always encrypted and verified: STARTTLS is REQUIRED on a plain port
  *   (a server that does not offer it is refused, no fallback to clear text),
  *   or TLS from the first byte (`implicit`, usually port 465). TLS 1.2 or
- *   newer, certificate and host name checked.
+ *   newer, certificate and host name checked. Only `SMTP_TLS=none` (a mail
+ *   catcher on the developer's machine, refused in staging and production by
+ *   packages/config) sends in clear text and without an account.
  * - Authenticated (the relay's user and password; never logged).
  * - A message is plain text. The token links in it are never logged: the
  *   logger records the kind of mail and the outcome only.
@@ -59,7 +61,8 @@ export class SmtpEmailProvider implements EmailProvider {
       port: settings.port,
       secure: settings.tls === 'implicit',
       requireTLS: settings.tls === 'starttls',
-      auth: { user: settings.user, pass: settings.password },
+      ignoreTLS: settings.tls === 'none',
+      ...(settings.user === '' ? {} : { auth: { user: settings.user, pass: settings.password } }),
       tls: {
         minVersion: 'TLSv1.2',
         rejectUnauthorized: true,

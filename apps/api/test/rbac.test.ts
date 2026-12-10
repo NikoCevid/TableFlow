@@ -196,6 +196,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /auth/password/change": "authenticated limits[changePasswordPerUser/user]",
           "POST /auth/password/forgot": "public limits[forgotPasswordPerIp/ip,forgotPasswordPerEmail/email]",
           "POST /auth/password/reset": "public limits[resetPasswordPerIp/ip]",
+          "POST /client-errors": "public limits[clientErrorPerIp/ip!]",
           "POST /guest/orders": "guest limits[guestOrderCreatePerSession/guest!,guestOrderCreatePerIp/ip!]",
           "POST /guest/session/location": "guest limits[guestLocationPerSession/guest!,guestLocationPerIp/ip!]",
           "POST /guest/sessions": "public limits[guestSessionCreatePerCodeAndIp/qrTokenAndIp!,guestSessionCreatePerIp/ip!,guestSessionCreatePerCode/qrToken!]",

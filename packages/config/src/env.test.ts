@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { DEV_ONLY, EnvValidationError, loadEnv, loadToolingEnv, loadWorkerEnv } from './env.ts';
+import {
+  DEV_ONLY,
+  EnvValidationError,
+  loadBackupEnv,
+  loadEnv,
+  loadToolingEnv,
+  loadWorkerEnv,
+} from './env.ts';
 
 type Source = Record<string, string | undefined>;
 
@@ -268,7 +275,7 @@ describe('loadEnv() validation', () => {
     ['TRUST_PROXY_HOPS', '-1'],
     ['TRUST_PROXY_HOPS', '11'],
     ['EMAIL_PROVIDER', 'sendmail'],
-    ['SMTP_TLS', 'none'],
+    ['SMTP_TLS', 'off'],
     ['SMTP_PORT', '0'],
     ['EMAIL_FROM', 'not an address'],
     ['EMAIL_FROM', 'Evil\r\nBcc: x@y.z <a@b.c>'],
@@ -570,6 +577,7 @@ describe('loadEnv() in staging and production', () => {
       accessKeyId: 'AKIAEXAMPLEEXAMPLE00',
       secretAccessKey: SENSITIVE_MARKER,
       forcePathStyle: false,
+      directUploads: true,
     });
     expect(Object.isFrozen(env.s3)).toBe(true);
 
@@ -780,5 +788,130 @@ describe('loadWorkerEnv()', () => {
     ['OUTBOX_RETENTION_HOURS', 'abc'],
   ])('%s=%s is out of range', (variable, value) => {
     expect(() => loadWorkerEnv({ ...WORKER, [variable]: value })).toThrow(EnvValidationError);
+  });
+});
+
+describe('one server (A-217)', () => {
+  const PRIVATE: Source = {
+    ...PROD,
+    ...S3,
+    REDIS_URL: `redis://:${SENSITIVE_MARKER}@redis:6379`,
+    REDIS_PRIVATE_NETWORK: 'true',
+  };
+
+  it('accepts Redis without TLS only as a container of the same server, with a password', () => {
+    expect(loadEnv(PRIVATE).redisUrl).toBe(PRIVATE.REDIS_URL);
+    expect(issuesOf({ ...PRIVATE, REDIS_PRIVATE_NETWORK: undefined })).toEqual({
+      REDIS_URL: 'must use rediss:// (TLS) outside development',
+    });
+    for (const host of ['cache.internal', '10.0.0.5', 'localhost', 'redis.example.com']) {
+      expect(
+        issuesOf({ ...PRIVATE, REDIS_URL: `redis://:${SENSITIVE_MARKER}@${host}:6379` }).REDIS_URL,
+        host,
+      ).toContain('must name a container of the same server');
+    }
+    for (const url of ['redis://redis:6379', 'redis://:short@redis:6379']) {
+      expect(issuesOf({ ...PRIVATE, REDIS_URL: url }).REDIS_URL).toContain('password');
+    }
+  });
+
+  it('holds the worker to the same rule', () => {
+    const worker: Source = {
+      APP_ENV: 'production',
+      WORKER_DATABASE_URL: `postgresql://tableflow_worker.ref:${SENSITIVE_MARKER}@db.example:6543/postgres?sslmode=verify-full`,
+      REDIS_URL: PRIVATE.REDIS_URL,
+    };
+    expect(() => loadWorkerEnv(worker)).toThrow('REDIS_URL must use rediss://');
+    expect(loadWorkerEnv({ ...worker, REDIS_PRIVATE_NETWORK: 'true' }).redisUrl).toBe(
+      PRIVATE.REDIS_URL,
+    );
+  });
+
+  it('S3_DIRECT_UPLOADS=false sends uploads through the API', () => {
+    expect(loadEnv(PRIVATE).s3?.directUploads).toBe(true);
+    expect(loadEnv({ ...PRIVATE, S3_DIRECT_UPLOADS: 'false' }).s3?.directUploads).toBe(false);
+  });
+
+  it('SMTP_TLS=none is for a local mail catcher, without an account, and nowhere else', () => {
+    const mailpit: Source = {
+      EMAIL_PROVIDER: 'smtp',
+      SMTP_HOST: 'localhost',
+      SMTP_PORT: '1025',
+      SMTP_TLS: 'none',
+      EMAIL_FROM: 'TableFlow <no-reply@tableflow.example>',
+    };
+    expect(loadEnv({ ...DEV, ...mailpit }).smtp).toMatchObject({ tls: 'none', user: '' });
+    for (const appEnv of ['staging', 'production']) {
+      expect(issuesOf({ ...PRIVATE, ...mailpit, APP_ENV: appEnv }).SMTP_TLS).toContain(
+        'must be starttls or implicit',
+      );
+    }
+  });
+
+  it('migrations refuse the transaction pooler', () => {
+    const url = (port: number) =>
+      `postgresql://tableflow:${SENSITIVE_MARKER}@db.example:${String(port)}/postgres?sslmode=verify-full`;
+    expect(() =>
+      loadToolingEnv({ APP_ENV: 'production', DATABASE_MIGRATION_URL: url(6543) }),
+    ).toThrow('not port 6543');
+    expect(() =>
+      loadToolingEnv({ APP_ENV: 'production', DATABASE_MIGRATION_URL: url(5432) }),
+    ).not.toThrow();
+  });
+});
+
+describe('loadBackupEnv() (A-217)', () => {
+  const RECIPIENT = `age1${'q'.repeat(58)}`;
+  const BACKUP: Source = {
+    ...S3,
+    APP_ENV: 'production',
+    S3_ENDPOINT: 'https://ref.storage.supabase.co/storage/v1/s3',
+    BACKUP_S3_ENDPOINT: 'https://s3.eu-central-003.backblazeb2.com',
+    BACKUP_S3_REGION: 'eu-central-003',
+    BACKUP_S3_BUCKET: 'tableflow-backup',
+    BACKUP_S3_ACCESS_KEY_ID: 'key',
+    BACKUP_S3_SECRET_ACCESS_KEY: SENSITIVE_MARKER,
+    BACKUP_AGE_RECIPIENT: RECIPIENT,
+  };
+  const problem = (source: Source): string => {
+    try {
+      loadBackupEnv(source);
+    } catch (error) {
+      expect((error as Error).message).not.toContain(SENSITIVE_MARKER);
+      return (error as Error).message;
+    }
+    throw new Error('Expected loadBackupEnv to throw');
+  };
+
+  it('reads both buckets and the public key', () => {
+    const env = loadBackupEnv(BACKUP);
+    expect(env.backups.bucket).toBe('tableflow-backup');
+    expect(env.images?.bucket).toBe('tableflow-media-eu');
+    expect(env.ageRecipient).toBe(RECIPIENT);
+  });
+
+  it('never takes a private key, the live bucket, plain http or a backup without images', () => {
+    expect(
+      problem({ ...BACKUP, BACKUP_AGE_RECIPIENT: `AGE-SECRET-KEY-1${'Q'.repeat(58)}` }),
+    ).toContain('BACKUP_AGE_RECIPIENT must be an age PUBLIC key');
+    expect(
+      problem({
+        ...BACKUP,
+        BACKUP_S3_ENDPOINT: BACKUP.S3_ENDPOINT,
+        BACKUP_S3_BUCKET: BACKUP.S3_BUCKET,
+      }),
+    ).toContain('must not be the bucket of the live images');
+    expect(problem({ ...BACKUP, BACKUP_S3_ENDPOINT: 'http://minio:9000' })).toContain(
+      'BACKUP_S3_ENDPOINT must use https',
+    );
+    expect(
+      problem({
+        ...BACKUP,
+        S3_BUCKET: undefined,
+        S3_REGION: undefined,
+        S3_ACCESS_KEY_ID: undefined,
+        S3_SECRET_ACCESS_KEY: undefined,
+      }),
+    ).toContain('the images are backed up too');
   });
 });

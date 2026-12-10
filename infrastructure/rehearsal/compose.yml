@@ -1,0 +1,111 @@
+# Stand-ins for everything the production server gets from outside (A-217),
+# added to infrastructure/production/compose.yml by rehearsal.sh. Every one of
+# them speaks TLS with a certificate of the rehearsal's own CA, so the settings
+# are the production ones, down to `sslmode=verify-full` and STARTTLS.
+#
+#   db.tableflow.test       Supabase's PostgreSQL 17, its own image and roles
+#   pooler.tableflow.test   PgBouncer, transaction mode, no prepared statements
+#   storage.tableflow.test  MinIO: the live bucket and the backup bucket
+#   smtp.tableflow.test     Mailpit: STARTTLS and a password are required
+#   catcher.tableflow.test  Sentry and the backup heartbeat: prints what it gets
+x-extra-ca: &extra-ca
+  NODE_EXTRA_CA_CERTS: /etc/tableflow/certs/supabase-ca.crt
+
+services:
+  caddy:
+    ports: !override
+      - '127.0.0.1:${REHEARSAL_HTTP_PORT:-80}:80'
+      - '127.0.0.1:${REHEARSAL_HTTPS_PORT:-443}:443'
+    networks:
+      edge:
+        aliases: [app.tableflow.test]
+  web:
+    environment: *extra-ca
+    volumes: ['./certs:/etc/tableflow/certs:ro']
+  api:
+    environment: *extra-ca
+  worker:
+    environment: *extra-ca
+  ops:
+    environment: *extra-ca
+
+  db:
+    image: supabase/postgres:17.12.0.006
+    environment:
+      POSTGRES_PASSWORD: ${REHEARSAL_ADMIN_PASSWORD:?}
+    # PostgreSQL wants a key only its own user can read.
+    entrypoint:
+      - bash
+      - -c
+      - |
+        install -o postgres -g postgres -m 600 /certs/server.key /tmp/server.key
+        install -o postgres -g postgres -m 644 /certs/server.crt /tmp/server.crt
+        exec docker-entrypoint.sh postgres -D /etc/postgresql -c ssl=on \
+          -c ssl_cert_file=/tmp/server.crt -c ssl_key_file=/tmp/server.key
+    volumes: ['./standins:/certs:ro', 'db-data:/var/lib/postgresql/data']
+    networks:
+      edge: { aliases: [db.tableflow.test] }
+      egress6: { aliases: [db.tableflow.test] }
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']
+      interval: 3s
+      retries: 60
+
+  pooler:
+    image: edoburu/pgbouncer@sha256:8638aa563607256d3c7440437534195f1066a92b68015d89ae9d6b935b444a6d
+    user: root
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mkdir -p /tmp/pgb && cp /standins/pgbouncer.ini /standins/userlist.txt /standins/server.* /tmp/pgb/
+        chown -R postgres /tmp/pgb && chmod 600 /tmp/pgb/*
+        exec su -s /bin/sh postgres -c 'exec pgbouncer /tmp/pgb/pgbouncer.ini'
+    volumes: ['./standins:/standins:ro']
+    networks:
+      edge: { aliases: [pooler.tableflow.test] }
+
+  storage:
+    image: cgr.dev/chainguard/minio:latest-dev
+    user: root
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mkdir -p /tmp/certs /data/tableflow /data/tableflow-backup
+        cp /standins/server.crt /tmp/certs/public.crt
+        cp /standins/server.key /tmp/certs/private.key
+        exec minio server /data --address :443 --certs-dir /tmp/certs
+    environment:
+      MINIO_ROOT_USER: rehearsal
+      MINIO_ROOT_PASSWORD: ${REHEARSAL_STORAGE_SECRET:?}
+    volumes: ['./standins:/standins:ro', 'storage-data:/data']
+    networks:
+      edge: { aliases: [storage.tableflow.test] }
+      egress6: { aliases: [storage.tableflow.test] }
+
+  smtp:
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:587
+      MP_SMTP_TLS_CERT: /standins/server.crt
+      MP_SMTP_TLS_KEY: /standins/server.key
+      MP_SMTP_REQUIRE_STARTTLS: 'true'
+      MP_SMTP_AUTH: rehearsal:${REHEARSAL_SMTP_PASSWORD:?}
+    volumes: ['./standins:/standins:ro']
+    networks:
+      edge: { aliases: [smtp.tableflow.test] }
+
+  catcher:
+    image: ${OPS_IMAGE:?}
+    user: root
+    entrypoint: ['node', '/standins/catcher.mjs']
+    command: []
+    volumes: ['./standins:/standins:ro']
+    networks:
+      edge: { aliases: [catcher.tableflow.test] }
+      egress6: { aliases: [catcher.tableflow.test] }
+
+volumes:
+  db-data:
+  storage-data:
