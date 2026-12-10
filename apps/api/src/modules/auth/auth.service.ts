@@ -8,7 +8,7 @@ import {
   permissionsForRoles,
   uuidv7,
 } from '@tableflow/shared';
-import type { MfaState, Role, VenueStatus } from '@tableflow/types';
+import type { MfaState, Role, UiLocale, VenueStatus } from '@tableflow/types';
 import type {
   AcceptInvitationInput,
   ChangePasswordInput,
@@ -48,6 +48,8 @@ export interface MeView {
     readonly email: string;
     readonly name: string;
     readonly isPlatformAdmin: boolean;
+    /** The language they chose for the interface and their e-mails (A-216). */
+    readonly locale: UiLocale;
   };
   readonly mfa: {
     readonly state: MfaState;
@@ -247,13 +249,17 @@ export class AuthService {
 
   async me(session: SessionContext): Promise<MeView> {
     const mfaSatisfied = session.mfaState === 'NOT_REQUIRED' || session.mfaState === 'VERIFIED';
-    const memberships = mfaSatisfied ? await this.memberships(session.userId) : [];
+    const [memberships, locale] = await Promise.all([
+      mfaSatisfied ? this.memberships(session.userId) : [],
+      this.db.localeOfUser(session.userId),
+    ]);
     return {
       user: {
         id: session.userId,
         email: session.email,
         name: session.name,
         isPlatformAdmin: session.isPlatformAdmin,
+        locale,
       },
       mfa: {
         state: session.mfaState,
@@ -262,6 +268,13 @@ export class AuthService {
       },
       memberships,
     };
+  }
+
+  /** Row Level Security lets a person change only their own row. */
+  async setLocale(session: SessionContext, locale: UiLocale): Promise<void> {
+    await this.db.run({ userId: session.userId }, (tx) =>
+      tx.user.updateMany({ where: { id: session.userId }, data: { locale } }),
+    );
   }
 
   /** Active memberships of the user, with their roles and the union of their permissions. */

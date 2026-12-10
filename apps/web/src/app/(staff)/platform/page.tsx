@@ -8,7 +8,7 @@ import { useErrorText } from '../../../components/error-text.tsx';
 import { PlatformFrame } from '../../../components/platform/platform-frame.tsx';
 import { useResource } from '../../../lib/admin/use-resource.ts';
 import { api, call } from '../../../lib/api.ts';
-import { displayDateTime } from '../../../lib/format.ts';
+import { useFormat } from '../../../lib/use-format.ts';
 import { formText } from '../../../lib/form.ts';
 import { ROUTES } from '../../../lib/navigation.ts';
 import { useStaffSession } from '../../../lib/use-staff-session.ts';
@@ -66,6 +66,7 @@ export default function PlatformPage() {
 }
 
 function PlatformAdmin() {
+  const { displayDateTime } = useFormat();
   const t = useTranslations();
   const tp = useTranslations('platform');
   const errorText = useErrorText();

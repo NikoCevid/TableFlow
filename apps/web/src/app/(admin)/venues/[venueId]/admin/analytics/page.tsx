@@ -16,7 +16,7 @@ import {
 } from '../../../../../../lib/admin/analytics.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
 import { type AnalyticsView, type Venue, api, call } from '../../../../../../lib/api.ts';
-import { displayDateTime, displayMoney } from '../../../../../../lib/format.ts';
+import { useFormat } from '../../../../../../lib/use-format.ts';
 import { formText } from '../../../../../../lib/form.ts';
 
 /** Minutes after midnight as "05:00". */
@@ -160,6 +160,7 @@ function Figures({
   readonly timeZone: string;
   readonly onRefresh: () => void;
 }) {
+  const { displayMoney, displayDateTime, displayDay } = useFormat();
   const ta = useTranslations('admin.analytics');
   const money = (amount: number) => displayMoney(amount, data.currency);
   const busiest = busiestHours(data.hours);
@@ -295,7 +296,7 @@ function Figures({
             <tbody>
               {data.days.map((day) => (
                 <tr key={day.businessDate}>
-                  <th scope="row">{day.businessDate}</th>
+                  <th scope="row">{displayDay(day.businessDate)}</th>
                   <td>{day.ordersPlaced}</td>
                   <td>{day.ordersCancelled}</td>
                   <td>{money(day.totalGross)}</td>

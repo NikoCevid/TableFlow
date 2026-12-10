@@ -232,7 +232,7 @@ async function onPhones(
 ): Promise<void> {
   const iphone = await webkit.launch();
   try {
-    const context = await iphone.newContext({ ...devices['iPhone 15'] });
+    const context = await iphone.newContext({ ...devices['iPhone 15'], locale: 'hr-HR' });
     await run(await openMenu(context, 'I'), 'iphone');
     await context.close();
   } finally {

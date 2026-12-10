@@ -113,6 +113,12 @@ export const SUPPORTED_LOCALES = ['hr', 'en', 'de', 'it'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = 'hr';
 
+/** Languages the interface and the e-mails exist in (A-216); the menu's texts may carry more. */
+export const UI_LOCALES = ['hr', 'en'] as const satisfies readonly Locale[];
+export type UiLocale = (typeof UI_LOCALES)[number];
+export const isUiLocale = (value: unknown): value is UiLocale =>
+  (UI_LOCALES as readonly unknown[]).includes(value);
+
 /** Translated text as stored in `*_i18n` JSONB columns. */
 export type I18nText = { readonly hr: string } & Readonly<
   Partial<Record<Exclude<Locale, 'hr'>, string>>

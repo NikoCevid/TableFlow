@@ -160,7 +160,7 @@ async function phoneSheet(context: BrowserContext, label: string): Promise<void>
 test('1a. iPhone (WebKit): the sheet holds still, one tap on "Dodaj" adds', async () => {
   const browser = await webkit.launch();
   try {
-    const context = await browser.newContext({ ...devices['iPhone 15'] });
+    const context = await browser.newContext({ ...devices['iPhone 15'], locale: 'hr-HR' });
     await phoneSheet(context, 'iphone');
     await context.close();
   } finally {

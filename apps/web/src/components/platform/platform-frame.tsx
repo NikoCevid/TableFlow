@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { ROUTES } from '../../lib/navigation.ts';
+import { LanguageMenu } from '../language-menu.tsx';
 import { SignOutButton } from '../staff-shell.tsx';
 
 /**
@@ -72,6 +73,7 @@ export function PlatformFrame({
               {t('nav.account')}
             </Link>
           </nav>
+          <LanguageMenu owner="account" />
           <SignOutButton />
         </>
       }

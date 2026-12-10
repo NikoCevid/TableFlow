@@ -97,13 +97,21 @@
                         },
                         "isPlatformAdmin": {
                           "type": "boolean"
+                        },
+                        "locale": {
+                          "type": "string",
+                          "enum": [
+                            "hr",
+                            "en"
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "email",
                         "name",
-                        "isPlatformAdmin"
+                        "isPlatformAdmin",
+                        "locale"
                       ],
                       "additionalProperties": false
                     },
@@ -364,13 +372,21 @@
                         },
                         "isPlatformAdmin": {
                           "type": "boolean"
+                        },
+                        "locale": {
+                          "type": "string",
+                          "enum": [
+                            "hr",
+                            "en"
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "email",
                         "name",
-                        "isPlatformAdmin"
+                        "isPlatformAdmin",
+                        "locale"
                       ],
                       "additionalProperties": false
                     },
@@ -495,6 +511,50 @@
           }
         ],
         "summary": "Current user, MFA state and memberships",
+        "tags": [
+          "Auth",
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/locale": {
+      "put": {
+        "operationId": "AuthController_setLocale",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "hr",
+                      "en"
+                    ]
+                  }
+                },
+                "required": [
+                  "locale"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The language of one's own interface and e-mails (A-216)",
         "tags": [
           "Auth",
           "auth"
@@ -1511,13 +1571,21 @@
                         },
                         "isPlatformAdmin": {
                           "type": "boolean"
+                        },
+                        "locale": {
+                          "type": "string",
+                          "enum": [
+                            "hr",
+                            "en"
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "email",
                         "name",
-                        "isPlatformAdmin"
+                        "isPlatformAdmin",
+                        "locale"
                       ],
                       "additionalProperties": false
                     },
@@ -1818,13 +1886,21 @@
                         },
                         "isPlatformAdmin": {
                           "type": "boolean"
+                        },
+                        "locale": {
+                          "type": "string",
+                          "enum": [
+                            "hr",
+                            "en"
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "email",
                         "name",
-                        "isPlatformAdmin"
+                        "isPlatformAdmin",
+                        "locale"
                       ],
                       "additionalProperties": false
                     },
@@ -2909,6 +2985,11 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
+                        "withoutEnglish": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
                         "modifierGroups": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -2920,6 +3001,7 @@
                         "products",
                         "soldOut",
                         "unpriced",
+                        "withoutEnglish",
                         "modifierGroups"
                       ],
                       "additionalProperties": false
@@ -29378,6 +29460,28 @@
                                 "productName": {
                                   "type": "string"
                                 },
+                                "productNameI18n": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "hr": {
+                                      "type": "string"
+                                    },
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    },
+                                    "it": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "hr"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "quantity": {
                                   "type": "integer",
                                   "minimum": -9007199254740991,
@@ -29414,6 +29518,28 @@
                                       "name": {
                                         "type": "string"
                                       },
+                                      "nameI18n": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "properties": {
+                                          "hr": {
+                                            "type": "string"
+                                          },
+                                          "en": {
+                                            "type": "string"
+                                          },
+                                          "de": {
+                                            "type": "string"
+                                          },
+                                          "it": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "hr"
+                                        ],
+                                        "additionalProperties": false
+                                      },
                                       "groupName": {
                                         "nullable": true,
                                         "type": "string"
@@ -29427,6 +29553,7 @@
                                     "required": [
                                       "modifierId",
                                       "name",
+                                      "nameI18n",
                                       "groupName",
                                       "priceDeltaGross"
                                     ],
@@ -29438,6 +29565,7 @@
                                 "id",
                                 "productId",
                                 "productName",
+                                "productNameI18n",
                                 "quantity",
                                 "unitPriceGross",
                                 "modifiersTotalGross",
@@ -29921,6 +30049,28 @@
                           "productName": {
                             "type": "string"
                           },
+                          "productNameI18n": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ],
+                            "additionalProperties": false
+                          },
                           "quantity": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -29957,6 +30107,28 @@
                                 "name": {
                                   "type": "string"
                                 },
+                                "nameI18n": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "hr": {
+                                      "type": "string"
+                                    },
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    },
+                                    "it": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "hr"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "groupName": {
                                   "nullable": true,
                                   "type": "string"
@@ -29970,6 +30142,7 @@
                               "required": [
                                 "modifierId",
                                 "name",
+                                "nameI18n",
                                 "groupName",
                                 "priceDeltaGross"
                               ],
@@ -29981,6 +30154,7 @@
                           "id",
                           "productId",
                           "productName",
+                          "productNameI18n",
                           "quantity",
                           "unitPriceGross",
                           "modifiersTotalGross",
@@ -30467,6 +30641,28 @@
                               "productName": {
                                 "type": "string"
                               },
+                              "productNameI18n": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "hr": {
+                                    "type": "string"
+                                  },
+                                  "en": {
+                                    "type": "string"
+                                  },
+                                  "de": {
+                                    "type": "string"
+                                  },
+                                  "it": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "hr"
+                                ],
+                                "additionalProperties": false
+                              },
                               "quantity": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -30503,6 +30699,28 @@
                                     "name": {
                                       "type": "string"
                                     },
+                                    "nameI18n": {
+                                      "nullable": true,
+                                      "type": "object",
+                                      "properties": {
+                                        "hr": {
+                                          "type": "string"
+                                        },
+                                        "en": {
+                                          "type": "string"
+                                        },
+                                        "de": {
+                                          "type": "string"
+                                        },
+                                        "it": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "hr"
+                                      ],
+                                      "additionalProperties": false
+                                    },
                                     "groupName": {
                                       "nullable": true,
                                       "type": "string"
@@ -30516,6 +30734,7 @@
                                   "required": [
                                     "modifierId",
                                     "name",
+                                    "nameI18n",
                                     "groupName",
                                     "priceDeltaGross"
                                   ],
@@ -30527,6 +30746,7 @@
                               "id",
                               "productId",
                               "productName",
+                              "productNameI18n",
                               "quantity",
                               "unitPriceGross",
                               "modifiersTotalGross",
@@ -31094,6 +31314,28 @@
                               "productName": {
                                 "type": "string"
                               },
+                              "productNameI18n": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "hr": {
+                                    "type": "string"
+                                  },
+                                  "en": {
+                                    "type": "string"
+                                  },
+                                  "de": {
+                                    "type": "string"
+                                  },
+                                  "it": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "hr"
+                                ],
+                                "additionalProperties": false
+                              },
                               "quantity": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -31130,6 +31372,28 @@
                                     "name": {
                                       "type": "string"
                                     },
+                                    "nameI18n": {
+                                      "nullable": true,
+                                      "type": "object",
+                                      "properties": {
+                                        "hr": {
+                                          "type": "string"
+                                        },
+                                        "en": {
+                                          "type": "string"
+                                        },
+                                        "de": {
+                                          "type": "string"
+                                        },
+                                        "it": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "hr"
+                                      ],
+                                      "additionalProperties": false
+                                    },
                                     "groupName": {
                                       "nullable": true,
                                       "type": "string"
@@ -31143,6 +31407,7 @@
                                   "required": [
                                     "modifierId",
                                     "name",
+                                    "nameI18n",
                                     "groupName",
                                     "priceDeltaGross"
                                   ],
@@ -31154,6 +31419,7 @@
                               "id",
                               "productId",
                               "productName",
+                              "productNameI18n",
                               "quantity",
                               "unitPriceGross",
                               "modifiersTotalGross",
@@ -31646,6 +31912,28 @@
                               "productName": {
                                 "type": "string"
                               },
+                              "productNameI18n": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "hr": {
+                                    "type": "string"
+                                  },
+                                  "en": {
+                                    "type": "string"
+                                  },
+                                  "de": {
+                                    "type": "string"
+                                  },
+                                  "it": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "hr"
+                                ],
+                                "additionalProperties": false
+                              },
                               "quantity": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -31682,6 +31970,28 @@
                                     "name": {
                                       "type": "string"
                                     },
+                                    "nameI18n": {
+                                      "nullable": true,
+                                      "type": "object",
+                                      "properties": {
+                                        "hr": {
+                                          "type": "string"
+                                        },
+                                        "en": {
+                                          "type": "string"
+                                        },
+                                        "de": {
+                                          "type": "string"
+                                        },
+                                        "it": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "hr"
+                                      ],
+                                      "additionalProperties": false
+                                    },
                                     "groupName": {
                                       "nullable": true,
                                       "type": "string"
@@ -31695,6 +32005,7 @@
                                   "required": [
                                     "modifierId",
                                     "name",
+                                    "nameI18n",
                                     "groupName",
                                     "priceDeltaGross"
                                   ],
@@ -31706,6 +32017,7 @@
                               "id",
                               "productId",
                               "productName",
+                              "productNameI18n",
                               "quantity",
                               "unitPriceGross",
                               "modifiersTotalGross",
@@ -32309,6 +32621,28 @@
                                 "productName": {
                                   "type": "string"
                                 },
+                                "productNameI18n": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "hr": {
+                                      "type": "string"
+                                    },
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    },
+                                    "it": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "hr"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "quantity": {
                                   "type": "integer",
                                   "minimum": -9007199254740991,
@@ -32345,6 +32679,28 @@
                                       "name": {
                                         "type": "string"
                                       },
+                                      "nameI18n": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "properties": {
+                                          "hr": {
+                                            "type": "string"
+                                          },
+                                          "en": {
+                                            "type": "string"
+                                          },
+                                          "de": {
+                                            "type": "string"
+                                          },
+                                          "it": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "hr"
+                                        ],
+                                        "additionalProperties": false
+                                      },
                                       "groupName": {
                                         "nullable": true,
                                         "type": "string"
@@ -32358,6 +32714,7 @@
                                     "required": [
                                       "modifierId",
                                       "name",
+                                      "nameI18n",
                                       "groupName",
                                       "priceDeltaGross"
                                     ],
@@ -32369,6 +32726,7 @@
                                 "id",
                                 "productId",
                                 "productName",
+                                "productNameI18n",
                                 "quantity",
                                 "unitPriceGross",
                                 "modifiersTotalGross",
@@ -35120,6 +35478,28 @@
                           "productName": {
                             "type": "string"
                           },
+                          "productNameI18n": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ],
+                            "additionalProperties": false
+                          },
                           "quantity": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -35152,6 +35532,28 @@
                                 "name": {
                                   "type": "string"
                                 },
+                                "nameI18n": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "hr": {
+                                      "type": "string"
+                                    },
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    },
+                                    "it": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "hr"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "groupName": {
                                   "nullable": true,
                                   "type": "string"
@@ -35164,6 +35566,7 @@
                               },
                               "required": [
                                 "name",
+                                "nameI18n",
                                 "groupName",
                                 "priceDeltaGross"
                               ],
@@ -35173,6 +35576,7 @@
                         },
                         "required": [
                           "productName",
+                          "productNameI18n",
                           "quantity",
                           "unitPriceGross",
                           "modifiersTotalGross",
@@ -35493,6 +35897,28 @@
                             "productName": {
                               "type": "string"
                             },
+                            "productNameI18n": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "hr": {
+                                  "type": "string"
+                                },
+                                "en": {
+                                  "type": "string"
+                                },
+                                "de": {
+                                  "type": "string"
+                                },
+                                "it": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "hr"
+                              ],
+                              "additionalProperties": false
+                            },
                             "quantity": {
                               "type": "integer",
                               "minimum": -9007199254740991,
@@ -35525,6 +35951,28 @@
                                   "name": {
                                     "type": "string"
                                   },
+                                  "nameI18n": {
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                      "hr": {
+                                        "type": "string"
+                                      },
+                                      "en": {
+                                        "type": "string"
+                                      },
+                                      "de": {
+                                        "type": "string"
+                                      },
+                                      "it": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "hr"
+                                    ],
+                                    "additionalProperties": false
+                                  },
                                   "groupName": {
                                     "nullable": true,
                                     "type": "string"
@@ -35537,6 +35985,7 @@
                                 },
                                 "required": [
                                   "name",
+                                  "nameI18n",
                                   "groupName",
                                   "priceDeltaGross"
                                 ],
@@ -35546,6 +35995,7 @@
                           },
                           "required": [
                             "productName",
+                            "productNameI18n",
                             "quantity",
                             "unitPriceGross",
                             "modifiersTotalGross",
@@ -35754,6 +36204,28 @@
                           "productName": {
                             "type": "string"
                           },
+                          "productNameI18n": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "hr": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              },
+                              "de": {
+                                "type": "string"
+                              },
+                              "it": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hr"
+                            ],
+                            "additionalProperties": false
+                          },
                           "quantity": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -35786,6 +36258,28 @@
                                 "name": {
                                   "type": "string"
                                 },
+                                "nameI18n": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "hr": {
+                                      "type": "string"
+                                    },
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    },
+                                    "it": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "hr"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "groupName": {
                                   "nullable": true,
                                   "type": "string"
@@ -35798,6 +36292,7 @@
                               },
                               "required": [
                                 "name",
+                                "nameI18n",
                                 "groupName",
                                 "priceDeltaGross"
                               ],
@@ -35807,6 +36302,7 @@
                         },
                         "required": [
                           "productName",
+                          "productNameI18n",
                           "quantity",
                           "unitPriceGross",
                           "modifiersTotalGross",

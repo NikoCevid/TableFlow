@@ -375,6 +375,14 @@ worker's cleanup job, `cleanup_security_notifications(limit)` (worker only)
 removes rows 30 days after their event, sent or not; the claim no longer
 deletes.
 
+### Languages (A-216)
+
+`20261210120000_languages` (additive): `users.locale` (`hr` or `en` by CHECK,
+`hr` by default; a person updates only their own row), and the names of an
+order in every language the menu had, beside the Croatian snapshots:
+`order_items.product_name_i18n`, `order_item_modifiers.name_i18n` (NULL on
+older orders; `tf_is_valid_i18n`, as on the menu).
+
 ### Notes (A-201 part 4)
 
 `20261124120000_order_notes_redaction`: a note can be removed, never changed.
@@ -455,7 +463,7 @@ Authentication (second migration):
 
 | Tables                                                                                                                                                                          | Privileges                                                                                                                                                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                                                                                                                                                                         | SELECT; UPDATE (`name`) only                                                                                                                                  |
+| `users`                                                                                                                                                                         | SELECT; UPDATE (`name`, `locale`) only                                                                                                                        |
 | `venues`                                                                                                                                                                        | SELECT; UPDATE of operational and legal columns only (not `status`, `currency`, `country`)                                                                    |
 | `venue_members`, `venue_invitations`, `tables`, `qr_codes`, `categories`, `media_assets`, `products`, `modifier_groups`, `modifiers`, `product_modifier_groups`, counter tables | SELECT, INSERT, UPDATE                                                                                                                                        |
 | `orders`                                                                                                                                                                        | SELECT, INSERT; UPDATE of `status`, `version`, `cancel_reason`, `cancel_reason_code`, `acknowledged_at`, `acknowledged_by_user_id`, `updated_at` only (A-201) |

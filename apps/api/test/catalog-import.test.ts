@@ -247,6 +247,13 @@ describe('adding from the catalogue', () => {
     const setup = await admin.get(`${API}/venues/${v.venueId}/setup`);
     venueSetupSchema.parse(setup.body);
     expect(setup.body.menu.unpriced).toBe(3);
+    // A-216: counted are the live products an English guest would read in Croatian.
+    const untranslated = await t.db.owner.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM products
+        WHERE venue_id = $1 AND deleted_at IS NULL AND NOT name_i18n ? 'en'`,
+      [v.venueId],
+    );
+    expect(setup.body.menu.withoutEnglish).toBe(untranslated.rows[0]?.n);
     expect(audit.rows[0]).toMatchObject({
       actor_type: 'PLATFORM',
       actor_user_id: adminId,

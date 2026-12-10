@@ -6,7 +6,7 @@ import {
   setTenantContext,
   withTenantContext,
 } from '@tableflow/database';
-import type { Role } from '@tableflow/types';
+import { isUiLocale, type Role, type UiLocale } from '@tableflow/types';
 import { PRISMA } from '../../common/tokens.ts';
 
 /** Row returned by auth_find_user_by_email(). */
@@ -190,6 +190,14 @@ export class Db {
       UserLoginRow[]
     >`SELECT * FROM auth_find_user_by_email(${email})`;
     return rows[0];
+  }
+
+  /** The language a person chose (A-216); Croatian when there is no such person. */
+  async localeOfUser(userId: string): Promise<UiLocale> {
+    const user = await this.run({ userId }, (tx) =>
+      tx.user.findUnique({ where: { id: userId }, select: { locale: true } }),
+    );
+    return isUiLocale(user?.locale) ? user.locale : 'hr';
   }
 
   async resolveSession(tokenHash: string): Promise<SessionRow | undefined> {

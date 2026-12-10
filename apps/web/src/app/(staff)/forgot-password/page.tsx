@@ -11,6 +11,7 @@ import { type FieldErrors, check } from '../../../lib/admin/form.ts';
 import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
 import { ROUTES } from '../../../lib/navigation.ts';
+import { LanguageMenu } from '../../../components/language-menu.tsx';
 
 /** Always the same answer, whether or not the account exists (no enumeration). */
 export default function ForgotPasswordPage() {
@@ -46,6 +47,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <main id="content" className="auth-page">
+      <LanguageMenu owner="signed-out" />
       <form className="tf-card auth-card tf-stack" onSubmit={(e) => void submit(e)} noValidate>
         <h1>{t('forgotTitle')}</h1>
         {sent ? (

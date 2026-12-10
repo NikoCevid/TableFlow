@@ -1,8 +1,11 @@
+import { headers } from 'next/headers';
 import { getRequestConfig } from 'next-intl/server';
-import { DEFAULT_LOCALE, DEFAULT_TIME_ZONE } from './locales.ts';
+import { LOCALE_HEADER } from './choose-locale.ts';
+import { DEFAULT_TIME_ZONE, toLocale } from './locales.ts';
 
+/** The language src/proxy.ts chose for this request (A-216). */
 export default getRequestConfig(async () => {
-  const locale = DEFAULT_LOCALE;
+  const locale = toLocale((await headers()).get(LOCALE_HEADER));
   const messages = (await import(`../../messages/${locale}.json`)) as {
     default: Record<string, unknown>;
   };

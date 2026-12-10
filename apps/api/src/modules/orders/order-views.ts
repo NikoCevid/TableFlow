@@ -5,6 +5,7 @@ import {
   NOTE_REDACTION_REASONS,
   type ActorType,
   type CancelReasonCode,
+  type I18nText,
   type NoteRedactionReason,
   type OrderStatus,
   type Role,
@@ -20,12 +21,16 @@ import {
 
 export interface OrderLineModifierView {
   readonly name: string;
+  /** In every language the menu had (A-216); null on an older order. */
+  readonly nameI18n: I18nText | null;
   readonly groupName: string | null;
   readonly priceDeltaGross: number;
 }
 
 export interface OrderLineView {
   readonly productName: string;
+  /** In every language the menu had (A-216); null on an older order. */
+  readonly productNameI18n: I18nText | null;
   readonly quantity: number;
   readonly unitPriceGross: number;
   /** Sum of the modifier deltas, per unit. */
@@ -124,6 +129,7 @@ const ITEMS = {
     id: true,
     productId: true,
     productNameSnapshot: true,
+    productNameI18n: true,
     unitPriceGross: true,
     quantity: true,
     modifiersTotalGross: true,
@@ -134,6 +140,7 @@ const ITEMS = {
       select: {
         modifierId: true,
         nameSnapshot: true,
+        nameI18n: true,
         groupNameSnapshot: true,
         priceDeltaGross: true,
       },
@@ -225,6 +232,7 @@ function lines(row: Pick<OrderRow, 'items'>): StaffOrderLineView[] {
     id: item.id,
     productId: item.productId,
     productName: item.productNameSnapshot,
+    productNameI18n: item.productNameI18n as I18nText | null,
     quantity: item.quantity,
     unitPriceGross: item.unitPriceGross,
     modifiersTotalGross: item.modifiersTotalGross,
@@ -233,6 +241,7 @@ function lines(row: Pick<OrderRow, 'items'>): StaffOrderLineView[] {
     modifiers: item.modifiers.map((modifier) => ({
       modifierId: modifier.modifierId,
       name: modifier.nameSnapshot,
+      nameI18n: modifier.nameI18n as I18nText | null,
       groupName: modifier.groupNameSnapshot,
       priceDeltaGross: modifier.priceDeltaGross,
     })),
@@ -252,6 +261,7 @@ export function toGuestOrderView(row: GuestOrderRow): GuestOrderView {
     createdAt: row.createdAt,
     items: lines(row).map((line) => ({
       productName: line.productName,
+      productNameI18n: line.productNameI18n,
       quantity: line.quantity,
       unitPriceGross: line.unitPriceGross,
       modifiersTotalGross: line.modifiersTotalGross,
@@ -259,6 +269,7 @@ export function toGuestOrderView(row: GuestOrderRow): GuestOrderView {
       note: line.note,
       modifiers: line.modifiers.map((modifier) => ({
         name: modifier.name,
+        nameI18n: modifier.nameI18n,
         groupName: modifier.groupName,
         priceDeltaGross: modifier.priceDeltaGross,
       })),

@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { DEFAULT_TIME_ZONE } from '../../i18n/locales.ts';
-import { displayDateTime } from '../../lib/format.ts';
+import { useFormat } from '../../lib/use-format.ts';
 
 export interface ShownSetupLink {
   /** Whose link it is: "Konobar Ivo" or an e-mail address. */
@@ -28,6 +28,7 @@ export function SetupLinkDialog({
   readonly link: ShownSetupLink | null;
   readonly onClose: () => void;
 }) {
+  const { displayDateTime } = useFormat();
   const ts = useTranslations('admin.staff.setup');
   // Both belong to one link: a new link shows neither until its own is ready.
   const [drawn, setDrawn] = useState<{ url: string; image: string } | null>(null);

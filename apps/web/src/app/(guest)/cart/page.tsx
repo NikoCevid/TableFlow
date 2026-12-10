@@ -14,7 +14,7 @@ import { LocationCheck } from '../../../components/guest/location-check.tsx';
 import { Opening } from '../../../components/guest/opening.tsx';
 import { QuantityStepper } from '../../../components/guest/quantity-stepper.tsx';
 import { API_ORIGIN, type GuestMenu, type GuestSession, api } from '../../../lib/api.ts';
-import { displayMoney } from '../../../lib/format.ts';
+import { useFormat } from '../../../lib/use-format.ts';
 import { retryWhileBusy } from '../../../lib/guest/busy-retry.ts';
 import { NOTE_MAX, itemCount } from '../../../lib/guest/cart.ts';
 import { findProduct } from '../../../lib/guest/catalog.ts';
@@ -78,6 +78,7 @@ function Checkout({
   readonly session: GuestSession;
   readonly refreshMenu: () => void;
 }) {
+  const { displayMoney } = useFormat();
   const t = useTranslations('guest');
   const errorText = useErrorText();
   const locale = useMenuLocale();

@@ -74,6 +74,8 @@ export interface RequestedLine {
 export interface PricedModifier {
   readonly modifierId: string;
   readonly name: string;
+  /** The name in every language it has (A-216), kept beside `name`. */
+  readonly nameI18n: I18nText;
   readonly groupName: string;
   readonly priceDeltaGross: number;
 }
@@ -82,6 +84,8 @@ export interface PricedLine {
   readonly productId: string;
   /** The name as it is now, kept with the order (the menu can change later). */
   readonly productName: string;
+  /** The name in every language it has (A-216), kept beside `productName`. */
+  readonly productNameI18n: I18nText;
   readonly unitPriceGross: number;
   readonly quantity: number;
   /** Sum of the modifier deltas, PER UNIT. */
@@ -209,6 +213,7 @@ export function priceOrder(
         modifiers.push({
           modifierId,
           name: snapshotName(found.modifier.name),
+          nameI18n: found.modifier.name,
           groupName: snapshotName(group.name),
           priceDeltaGross: found.modifier.priceDeltaGross,
         });
@@ -219,6 +224,7 @@ export function priceOrder(
     lines.push({
       productId: product.id,
       productName: snapshotName(product.name),
+      productNameI18n: product.name,
       unitPriceGross: product.priceGross,
       quantity: line.quantity,
       modifiersTotalGross,

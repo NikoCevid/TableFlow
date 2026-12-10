@@ -563,7 +563,9 @@
       "pausedTitle": "Naručivanje preko QR koda je zaustavljeno za cijeli lokal.",
       "pausedBody": "Gosti naručuju kod konobara dok ga ponovno ne uključite.",
       "unpriced": "Proizvoda bez cijene",
-      "unpricedLink": "Postavi cijene"
+      "unpricedLink": "Postavi cijene",
+      "untranslated": "Proizvoda bez engleskog naziva",
+      "untranslatedLink": "Prikaži ih"
     },
     "menu": {
       "title": "Meni",
@@ -581,6 +583,7 @@
       "productName": "Naziv (hrvatski)",
       "productNameEn": "Naziv (engleski, nije obavezno)",
       "description": "Opis (hrvatski, nije obavezno)",
+      "descriptionEn": "Opis (engleski, nije obavezno)",
       "price": "Cijena (bruto, {currency})",
       "category": "Kategorija",
       "available": "Dostupno za naručivanje",
@@ -596,12 +599,14 @@
       "addGroup": "Nova grupa modifikatora",
       "editGroup": "Uredi grupu",
       "groupName": "Naziv grupe (hrvatski)",
+      "groupNameEn": "Naziv grupe (engleski, nije obavezno)",
       "minSelect": "Najmanje odabranih",
       "maxSelect": "Najviše odabranih",
       "modifiers": "Modifikatori",
       "addModifier": "Novi modifikator",
       "editModifier": "Uredi modifikator",
       "modifierName": "Naziv (hrvatski)",
+      "modifierNameEn": "Naziv (engleski, nije obavezno)",
       "priceDelta": "Doplata (bruto, {currency})",
       "productGroups": "Ponuđene grupe modifikatora",
       "empty": "Još nema stavki.",
@@ -647,7 +652,10 @@
       "importNoneFound": "Nijedan proizvod ne odgovara pretrazi.",
       "noPrice": "Bez cijene",
       "filterUnpriced": "Prikazani su samo proizvodi bez cijene.",
-      "filterAll": "Prikaži sve"
+      "filterUntranslated": "Prikazani su samo proizvodi bez engleskog naziva.",
+      "filterAll": "Prikaži sve",
+      "englishLabel": "Engleski:",
+      "noEnglish": "Nema engleskog naziva"
     },
     "tables": {
       "title": "Stolovi i QR kodovi",
@@ -1086,7 +1094,9 @@
         "nextOwner": "Pozvati prvog vlasnika",
         "nextMenu": "Napraviti ili kopirati meni",
         "unpriced": "{count, plural, one {# proizvod bez cijene} few {# proizvoda bez cijene} other {# proizvoda bez cijene}}",
-        "unpricedLink": "Postavi cijene"
+        "unpricedLink": "Postavi cijene",
+        "untranslated": "{count, plural, one {# proizvod bez engleskog naziva} few {# proizvoda bez engleskog naziva} other {# proizvoda bez engleskog naziva}}",
+        "untranslatedLink": "Upiši nazive"
       }
     },
     "cityColumn": "Grad",
@@ -1328,5 +1338,10 @@
     "roomHint": "Ništa nije odabrano. Dodirnite element na tlocrtu da ga uredite.",
     "roomWidth": "Širina prostora (cm)",
     "roomHeight": "Dubina prostora (cm)"
+  },
+  "language": {
+    "title": "Jezik",
+    "button": "Jezik: hrvatski",
+    "notChanged": "Jezik nije promijenjen. Pokušajte ponovno."
   }
 }

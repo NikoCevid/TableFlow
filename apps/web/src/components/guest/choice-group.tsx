@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 import type { GuestModifierGroup } from '../../lib/api.ts';
 import { isSingleChoice, toggleChoice } from '../../lib/guest/choices.ts';
-import { displayMoney } from '../../lib/format.ts';
+import { useFormat } from '../../lib/use-format.ts';
 import { localized } from '../../lib/guest/text.ts';
 import { useMenuLocale } from '../../lib/guest/use-locale.ts';
 
@@ -31,6 +31,7 @@ export function ChoiceGroup({
   readonly error?: string | null;
   readonly testId?: string;
 }) {
+  const { displayMoney } = useFormat();
   const t = useTranslations('guest.product');
   const tm = useTranslations('guest.menu');
   const locale = useMenuLocale();

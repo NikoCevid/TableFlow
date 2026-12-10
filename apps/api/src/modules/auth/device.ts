@@ -1,3 +1,5 @@
+import type { UiLocale } from '@tableflow/types';
+
 /**
  * The general kind of device behind a user agent (A-204): what a security
  * notification may say, and what tells a new device from a known one. A
@@ -35,31 +37,33 @@ export function deviceOf(userAgent: string | null | undefined): Device {
   return `${kindOf(userAgent)}/${browserOf(userAgent)}`;
 }
 
-const KIND_LABEL: Readonly<Record<DeviceKind, string>> = {
-  computer: 'računalo',
-  phone: 'mobitel',
-  tablet: 'tablet',
-  other: 'nepoznat uređaj',
+const KIND_LABEL: Readonly<Record<UiLocale, Readonly<Record<DeviceKind, string>>>> = {
+  hr: { computer: 'računalo', phone: 'mobitel', tablet: 'tablet', other: 'nepoznat uređaj' },
+  en: { computer: 'computer', phone: 'phone', tablet: 'tablet', other: 'unknown device' },
 };
 
-const BROWSER_LABEL: Readonly<Record<BrowserFamily, string>> = {
+const BROWSER_LABEL: Readonly<Record<Exclude<BrowserFamily, 'other'>, string>> = {
   chrome: 'Chrome',
   edge: 'Edge',
   firefox: 'Firefox',
   safari: 'Safari',
   opera: 'Opera',
   samsung: 'Samsung Internet',
-  other: 'nepoznat preglednik',
+};
+const OTHER_BROWSER: Readonly<Record<UiLocale, string>> = {
+  hr: 'nepoznat preglednik',
+  en: 'unknown browser',
 };
 
-/** In Croatian, for the mail: "računalo, Chrome". */
-export function deviceLabel(device: string): string {
+/** For the mail, in the recipient's language: "računalo, Chrome", "computer, Chrome". */
+export function deviceLabel(device: string, locale: UiLocale): string {
   const [kind, browser] = device.split('/');
+  const kinds = KIND_LABEL[locale];
   const kindLabel =
-    kind !== undefined && kind in KIND_LABEL ? KIND_LABEL[kind as DeviceKind] : KIND_LABEL.other;
+    kind !== undefined && Object.hasOwn(kinds, kind) ? kinds[kind as DeviceKind] : kinds.other;
   const browserLabel =
-    browser !== undefined && browser in BROWSER_LABEL
-      ? BROWSER_LABEL[browser as BrowserFamily]
-      : BROWSER_LABEL.other;
+    browser !== undefined && Object.hasOwn(BROWSER_LABEL, browser)
+      ? BROWSER_LABEL[browser as keyof typeof BROWSER_LABEL]
+      : OTHER_BROWSER[locale];
   return `${kindLabel}, ${browserLabel}`;
 }

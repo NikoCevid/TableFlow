@@ -1,4 +1,4 @@
-import type { I18nText } from '@tableflow/types';
+import type { I18nText, Locale } from '@tableflow/types';
 import { localized } from './guest/text.ts';
 
 /** What the board's "Ponuda" panel needs of the staff menu. */
@@ -38,21 +38,32 @@ function normalised(text: string): string {
 /**
  * The products on offer by category, in the menu's order, for the board. Hidden
  * products are not on offer, so there is nothing to switch. An empty category is
- * left out, as is any that the search leaves empty.
+ * left out, as is any that the search leaves empty. Names are in the waiter's
+ * language (A-216); the search finds the Croatian one as well.
  */
-export function offerSections(menu: OfferMenu, query: string): readonly OfferSection[] {
+export function offerSections(
+  menu: OfferMenu,
+  query: string,
+  locale: Locale,
+): readonly OfferSection[] {
   const wanted = normalised(query);
   return menu.categories.flatMap((category) => {
     const products = menu.products
-      .filter((product) => product.categoryId === category.id && product.active)
+      .filter(
+        (product) =>
+          product.categoryId === category.id &&
+          product.active &&
+          [localized(product.name, locale), product.name.hr].some((name) =>
+            normalised(name).includes(wanted),
+          ),
+      )
       .map((product) => ({
         id: product.id,
-        name: localized(product.name, 'hr'),
+        name: localized(product.name, locale),
         available: product.available,
-      }))
-      .filter((product) => normalised(product.name).includes(wanted));
+      }));
     return products.length === 0
       ? []
-      : [{ id: category.id, name: localized(category.name, 'hr'), products }];
+      : [{ id: category.id, name: localized(category.name, locale), products }];
   });
 }

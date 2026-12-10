@@ -98,20 +98,21 @@ controls only; the server checks every permission again.
 
 ## Authentication (`/auth`)
 
-| Method and path                          | Access                          | Body                               | Success                                           |
-| ---------------------------------------- | ------------------------------- | ---------------------------------- | ------------------------------------------------- |
-| `POST /auth/login`                       | public                          | `{ email, password }`              | 200 session view, sets the cookie                 |
-| `POST /auth/logout`                      | signed in (MFA pending allowed) |                                    | 204, clears the cookie                            |
-| `GET /auth/me`                           | signed in (MFA pending allowed) |                                    | 200 session view                                  |
-| `POST /auth/password/change`             | signed in                       | `{ currentPassword, newPassword }` | 204; every other session is signed out            |
-| `POST /auth/password/forgot`             | public                          | `{ email }`                        | **always 202**, empty body                        |
-| `POST /auth/password/reset`              | public                          | `{ token, newPassword }`           | 204; every session is signed out; no sign-in      |
-| `POST /auth/mfa/enroll/start`            | signed in (MFA pending allowed) |                                    | 200 `{ secret, otpauthUri }` (shown once)         |
-| `POST /auth/mfa/enroll/confirm`          | signed in (MFA pending allowed) | `{ code }`                         | 200 `{ recoveryCodes: [10 codes] }` (shown once)  |
-| `POST /auth/mfa/verify`                  | signed in (MFA pending allowed) | `{ code }` or `{ recoveryCode }`   | 204                                               |
-| `POST /auth/mfa/disable`                 | signed in (A-192)               | `{ password, code }`               | 204; other sessions end; 409 for a platform admin |
-| `POST /auth/invitations/accept`          | public                          | `{ token, name, password }`        | 200 session view, sets the cookie                 |
-| `POST /auth/invitations/accept-existing` | signed in                       | `{ token }`                        | 200 session view (re-resolved)                    |
+| Method and path                          | Access                          | Body                               | Success                                                                                                  |
+| ---------------------------------------- | ------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `POST /auth/login`                       | public                          | `{ email, password }`              | 200 session view, sets the cookie                                                                        |
+| `POST /auth/logout`                      | signed in (MFA pending allowed) |                                    | 204, clears the cookie                                                                                   |
+| `GET /auth/me`                           | signed in (MFA pending allowed) |                                    | 200 session view                                                                                         |
+| `PUT /auth/locale`                       | signed in (MFA pending allowed) | `{ locale: "hr" \| "en" }`         | 204; the language of one's own interface and e-mails (A-216); `GET /auth/me` answers it as `user.locale` |
+| `POST /auth/password/change`             | signed in                       | `{ currentPassword, newPassword }` | 204; every other session is signed out                                                                   |
+| `POST /auth/password/forgot`             | public                          | `{ email }`                        | **always 202**, empty body                                                                               |
+| `POST /auth/password/reset`              | public                          | `{ token, newPassword }`           | 204; every session is signed out; no sign-in                                                             |
+| `POST /auth/mfa/enroll/start`            | signed in (MFA pending allowed) |                                    | 200 `{ secret, otpauthUri }` (shown once)                                                                |
+| `POST /auth/mfa/enroll/confirm`          | signed in (MFA pending allowed) | `{ code }`                         | 200 `{ recoveryCodes: [10 codes] }` (shown once)                                                         |
+| `POST /auth/mfa/verify`                  | signed in (MFA pending allowed) | `{ code }` or `{ recoveryCode }`   | 204                                                                                                      |
+| `POST /auth/mfa/disable`                 | signed in (A-192)               | `{ password, code }`               | 204; other sessions end; 409 for a platform admin                                                        |
+| `POST /auth/invitations/accept`          | public                          | `{ token, name, password }`        | 200 session view, sets the cookie                                                                        |
+| `POST /auth/invitations/accept-existing` | signed in                       | `{ token }`                        | 200 session view (re-resolved)                                                                           |
 
 Notes:
 
@@ -730,6 +731,10 @@ guests checked to be in it. `location.outcome`: this session's check so far
   a description, a product added or removed, a modifier changed; payload
   `{ type, id, version }` and nothing else) on the guest socket says to read
   it again.
+- An order's lines carry the name twice (A-216): `productName` (Croatian, as
+  ordered) and `productNameI18n` (every language the menu had then, or null on
+  an order from before that); modifiers likewise `name` and `nameI18n`. The
+  same on the staff's order.
 - Images: `GET <imagePath>` with the guest cookie (an `<img>` on the web app
   does this by itself when the API and the web app are on the same site).
 

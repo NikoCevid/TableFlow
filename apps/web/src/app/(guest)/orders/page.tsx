@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { GUEST_ROUTES, GuestShell } from '../../../components/guest/guest-shell.tsx';
-import { displayMoney } from '../../../lib/format.ts';
+import { useFormat } from '../../../lib/use-format.ts';
 import { guestStatus, isOpen } from '../../../lib/guest/order-status.ts';
 import { useGuestOrderList } from '../../../lib/guest/use-guest-orders.ts';
 
@@ -15,6 +15,7 @@ export default function GuestOrdersPage() {
 }
 
 function OrderList() {
+  const { displayMoney } = useFormat();
   const t = useTranslations('guest.orders');
   const errorText = useErrorText();
   const { state } = useGuestOrderList();

@@ -1,4 +1,4 @@
-import { ROLES } from '@tableflow/types';
+import { ROLES, UI_LOCALES } from '@tableflow/types';
 import { z } from 'zod';
 import { emailSchema, opaqueTokenSchema, singleLineText } from './primitives.ts';
 
@@ -13,6 +13,9 @@ import { emailSchema, opaqueTokenSchema, singleLineText } from './primitives.ts'
 const passwordInput = z.string().min(1, 'required').max(1024, 'too_long');
 
 export const loginSchema = z.object({ email: emailSchema, password: passwordInput }).strict();
+
+/** The language of one's own interface and e-mails (A-216). */
+export const setLocaleSchema = z.object({ locale: z.enum(UI_LOCALES) }).strict();
 
 export const changePasswordSchema = z
   .object({ currentPassword: passwordInput, newPassword: passwordInput })
@@ -87,6 +90,7 @@ export const updateMemberSchema = z
   .refine((value) => value.roles !== undefined || value.status !== undefined, 'nothing_to_update');
 
 export type LoginInput = z.infer<typeof loginSchema>;
+export type SetLocaleInput = z.infer<typeof setLocaleSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

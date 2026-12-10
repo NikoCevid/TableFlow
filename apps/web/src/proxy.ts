@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { LOCALE_HEADER, chooseLocale } from './i18n/choose-locale.ts';
 import { contentSecurityPolicy, newNonce } from './lib/csp.ts';
 import { parseApiOrigin, parseStorageUploadOrigin } from './lib/env.ts';
 
@@ -8,6 +9,7 @@ const storageUploadOrigin = parseStorageUploadOrigin(process.env.NEXT_PUBLIC_STO
 /**
  * A fresh nonce and Content Security Policy for every page response. Next.js
  * reads the nonce from the request's CSP header and puts it on its scripts.
+ * The page's language is chosen here too (A-216), where the path is known.
  */
 export function proxy(request: NextRequest): NextResponse {
   const policy = contentSecurityPolicy({
@@ -18,6 +20,14 @@ export function proxy(request: NextRequest): NextResponse {
   });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('Content-Security-Policy', policy);
+  requestHeaders.set(
+    LOCALE_HEADER,
+    chooseLocale({
+      pathname: request.nextUrl.pathname,
+      cookie: (name) => request.cookies.get(name)?.value,
+      acceptLanguage: request.headers.get('accept-language'),
+    }),
+  );
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('Content-Security-Policy', policy);
   return response;

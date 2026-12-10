@@ -4,7 +4,7 @@ import { Button, Dialog, ProductImage, TextAreaField } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { API_ORIGIN, type GuestMenu, type GuestProduct } from '../../lib/api.ts';
-import { displayMoney } from '../../lib/format.ts';
+import { useFormat } from '../../lib/use-format.ts';
 import { NOTE_MAX } from '../../lib/guest/cart.ts';
 import { type Choices, choiceTotal, chosenIds, currentChoices } from '../../lib/guest/choices.ts';
 import { localized } from '../../lib/guest/text.ts';
@@ -36,6 +36,7 @@ export function ProductDialog({
   ) => void;
   readonly onClose: () => void;
 }) {
+  const { displayMoney } = useFormat();
   const t = useTranslations('guest.product');
   const locale = useMenuLocale();
   const [quantity, setQuantity] = useState(1);

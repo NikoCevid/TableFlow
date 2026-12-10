@@ -105,15 +105,24 @@ describe('placing an order', () => {
     expect(order.items).toEqual([
       {
         productName: 'Espresso',
+        productNameI18n: expect.objectContaining({ hr: 'Espresso' }) as unknown,
         quantity: 2,
         unitPriceGross: 250,
         modifiersTotalGross: 30,
         lineTotalGross: 560,
         note: null,
-        modifiers: [{ name: 'Zobeno mlijeko', groupName: 'Mlijeko', priceDeltaGross: 30 }],
+        modifiers: [
+          {
+            name: 'Zobeno mlijeko',
+            nameI18n: expect.objectContaining({ hr: 'Zobeno mlijeko' }) as unknown,
+            groupName: 'Mlijeko',
+            priceDeltaGross: 30,
+          },
+        ],
       },
       {
         productName: 'Cappuccino',
+        productNameI18n: expect.objectContaining({ hr: 'Cappuccino' }) as unknown,
         quantity: 1,
         unitPriceGross: 320,
         modifiersTotalGross: 0,

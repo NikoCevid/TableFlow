@@ -9,6 +9,7 @@ import { useErrorText } from '../../../components/error-text.tsx';
 import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
 import { ROUTES, homeFor, routeForStep, stepFor } from '../../../lib/navigation.ts';
+import { LanguageMenu } from '../../../components/language-menu.tsx';
 
 export default function LoginPage() {
   return (
@@ -72,6 +73,7 @@ function LoginForm() {
       className={checking ? 'auth-page auth-page--checking' : 'auth-page'}
       aria-busy={checking}
     >
+      <LanguageMenu owner="signed-out" />
       {checking ? (
         <p className="muted auth-checking" role="status">
           {t('login.checking')}

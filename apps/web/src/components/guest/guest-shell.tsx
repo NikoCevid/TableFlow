@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import type { GuestSession } from '../../lib/api.ts';
 import { useGuest } from '../../lib/guest/guest-context.tsx';
 import { useErrorText } from '../error-text.tsx';
+import { LanguageMenu } from '../language-menu.tsx';
 import { Opening } from './opening.tsx';
 
 export const GUEST_ROUTES = {
@@ -85,6 +86,7 @@ export function GuestShell({
           <nav aria-label={t('nav.label')} className="guest-top__nav">
             {orders}
           </nav>
+          <LanguageMenu owner="guest" />
         </header>
       ) : (
         <header className="guest-top">
@@ -96,6 +98,7 @@ export function GuestShell({
             <nav aria-label={t('nav.label')} className="guest-top__nav">
               {orders}
             </nav>
+            <LanguageMenu owner="guest" />
           </div>
           <div className="guest-strip">
             <span>{t('strip', { venue: session.venue.name })}</span>
@@ -134,6 +137,7 @@ export function NoSession({
   const t = useTranslations('guest.noSession');
   return (
     <main id="content" className="guest-main guest-empty tf-stack">
+      <LanguageMenu owner="guest" />
       <span className="guest-empty__icon" aria-hidden="true">
         <Icon name="qr" size={28} />
       </span>

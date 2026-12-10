@@ -62,7 +62,7 @@ log records that it happened (code and count only).
 
 | Data                                                                                            | Where                               | How long                                                                       |
 | ----------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------ |
-| e-mail, name, status                                                                            | `users`                             | while the account exists; then pseudonymised (below)                           |
+| e-mail, name, status, language (A-216)                                                          | `users`                             | while the account exists; then pseudonymised (below)                           |
 | password (Argon2id hash only)                                                                   | `user_credentials`                  | until changed or pseudonymised                                                 |
 | second factor (TOTP secret, AES-256-GCM encrypted), recovery codes (SHA-256)                    | `mfa_factors`, `mfa_recovery_codes` | until replaced or pseudonymised                                                |
 | sessions: token SHA-256, IP HMAC, user agent, times                                             | `user_sessions`                     | deleted 30 days after they ended (`cleanup_expired_auth`)                      |
@@ -93,6 +93,13 @@ person.
   frames, route pattern, request id. No request data, user or IP (tested).
 - **E-mail** (SMTP provider): recipient address, the reset or invitation
   link (a one-time token), the venue name.
+- **Language cookies** (A-216), in the browser only: `tf_lang` (a guest's
+  choice) and `tf_staff_lang` (the staff's), one year, `SameSite=Lax`,
+  `Secure` over HTTPS. Each holds `hr` or `en` and nothing else: no
+  identifier, no tracking, not shared with anyone, not stored on the server.
+  Set when someone chooses a language (a guest's), and for staff also from
+  the account at sign-in. They are functional; cookie classification is
+  among the open points below.
 - **Images**: menu photos uploaded by staff (EXIF removed on re-encoding);
   a photo can show a person (Q-12).
 
@@ -140,8 +147,9 @@ Find the user id: platform administrator view, or as owner
 5. Breach notification: who tells whom, how fast (runbooks/incident.md).
 6. Privacy notice for guests (shown where? the guest UI has no page for it
    yet) and for staff.
-7. Cookies: only strictly necessary cookies are set (guest and staff
-   session); confirm that no consent banner is needed.
+7. Cookies: strictly necessary ones (guest and staff session) and the two
+   functional language cookies (A-216), set by the person's own choice;
+   confirm that no consent banner is needed.
 8. A CAPTCHA provider (Q-10) would be a new sub-processor that sees guests.
 9. The location check (A-213 B15): the lawful basis, the notice to guests
    (the one sentence above is what the guest reads; whether it is enough is

@@ -13,7 +13,9 @@ import {
   isUnattended,
   minutesSince,
 } from '../../lib/board.ts';
-import { displayMoney, displayTime } from '../../lib/format.ts';
+import { useFormat } from '../../lib/use-format.ts';
+import { snapshotName } from '../../lib/guest/text.ts';
+import { useMenuLocale } from '../../lib/guest/use-locale.ts';
 
 type Target = TransitionTarget;
 
@@ -63,6 +65,8 @@ export function OrderCard({
   /** The ticket's "Prihvati" did not accept this one: why (A-212 C, 9). */
   readonly failed?: string | null;
 }) {
+  const locale = useMenuLocale();
+  const { displayMoney, displayTime } = useFormat();
   const t = useTranslations('board');
   const tc = useTranslations('cancelReason');
   const [openLine, setOpenLine] = useState<string | null>(null);
@@ -150,10 +154,13 @@ export function OrderCard({
                 setOpenLine((current) => (current === line.id ? null : line.id));
               }}
             >
-              <strong>{line.quantity}×</strong> {line.productName}
+              <strong>{line.quantity}×</strong>{' '}
+              {snapshotName(line.productName, line.productNameI18n, locale)}
             </button>
             {line.modifiers.length === 0 ? null : (
-              <div className="mods">{line.modifiers.map((m) => m.name).join(', ')}</div>
+              <div className="mods">
+                {line.modifiers.map((m) => snapshotName(m.name, m.nameI18n, locale)).join(', ')}
+              </div>
             )}
             {line.note === null ? null : (
               <div className="mods line-note" data-testid="line-note">
@@ -166,7 +173,10 @@ export function OrderCard({
                 variant="secondary"
                 onClick={() => {
                   setOpenLine(null);
-                  onSoldOut(line.productId, line.productName);
+                  onSoldOut(
+                    line.productId,
+                    snapshotName(line.productName, line.productNameI18n, locale),
+                  );
                 }}
               >
                 {t('offer.markSoldOut')}

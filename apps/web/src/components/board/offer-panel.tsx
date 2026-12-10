@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { api, call } from '../../lib/api.ts';
 import { type OfferSection, offerSections } from '../../lib/board-offer.ts';
+import { useMenuLocale } from '../../lib/guest/use-locale.ts';
 import { useErrorText } from '../error-text.tsx';
 
 type Menu = Parameters<typeof offerSections>[0];
@@ -33,6 +34,7 @@ export function OfferPanel({
 }) {
   const t = useTranslations('board.offer');
   const errorText = useErrorText();
+  const locale = useMenuLocale();
   const [menu, setMenu] = useState<Menu | null>(null);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -61,8 +63,8 @@ export function OfferPanel({
   }, [open, venueId, revision, changes]);
 
   const sections: readonly OfferSection[] = useMemo(
-    () => (menu === null ? [] : offerSections(menu, query)),
-    [menu, query],
+    () => (menu === null ? [] : offerSections(menu, query, locale)),
+    [menu, query, locale],
   );
 
   const toggle = async (productId: string, name: string, available: boolean) => {

@@ -5,7 +5,7 @@ import { Badge, Icon, ProductImage } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, type Ref, useId, useState } from 'react';
 import { API_ORIGIN, type GuestMenu, type GuestProduct } from '../../lib/api.ts';
-import { displayMoney } from '../../lib/format.ts';
+import { useFormat } from '../../lib/use-format.ts';
 import {
   type Choices,
   addsDirectly,
@@ -99,6 +99,7 @@ export function MenuItem({
   readonly addRef: Ref<HTMLButtonElement>;
   readonly actions: MenuItemActions;
 }) {
+  const { displayMoney } = useFormat();
   const t = useTranslations('guest.menu');
   const locale = useMenuLocale();
   const name = localized(product.name, locale);
@@ -257,6 +258,7 @@ function InlineOptions({
   readonly onAdd: (modifierIds: readonly string[]) => void;
   readonly onClose: (row: HTMLElement) => void;
 }) {
+  const { displayMoney } = useFormat();
   const t = useTranslations('guest');
   const locale = useMenuLocale();
   const name = localized(product.name, locale);

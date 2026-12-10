@@ -13,6 +13,7 @@ import {
   QR_STATUSES,
   ROLES,
   SUPPORTED_LOCALES,
+  UI_LOCALES,
   VENUE_STATUSES,
 } from '@tableflow/types';
 import { z } from 'zod';
@@ -31,6 +32,18 @@ const isoDateTime = z.iso.datetime();
 /** Any canonical UUID (the application issues v7; the seed and tests other versions). */
 const uuid = uuidSchema;
 const money = z.number().int();
+
+/** Translated text as stored (`hr` always, other supported locales optional). */
+const i18nText = z
+  .object(
+    Object.fromEntries(
+      SUPPORTED_LOCALES.map((locale) => [
+        locale,
+        locale === 'hr' ? z.string() : z.string().optional(),
+      ]),
+    ) as Record<(typeof SUPPORTED_LOCALES)[number], z.ZodString | z.ZodOptional<z.ZodString>>,
+  )
+  .strict();
 
 // ---- auth ------------------------------------------------------------------
 
@@ -55,6 +68,8 @@ export const meViewSchema = z
         email: z.string(),
         name: z.string(),
         isPlatformAdmin: z.boolean(),
+        /** The language they chose for the interface and their e-mails (A-216). */
+        locale: z.enum(UI_LOCALES),
       })
       .strict(),
     mfa: z
@@ -146,6 +161,8 @@ export const staffOrderViewSchema = z
           id: uuid,
           productId: uuid,
           productName: z.string(),
+          /** In every language the menu had (A-216); null on an older order. */
+          productNameI18n: i18nText.nullable(),
           quantity: z.number().int(),
           unitPriceGross: money,
           modifiersTotalGross: money,
@@ -157,6 +174,7 @@ export const staffOrderViewSchema = z
               .object({
                 modifierId: uuid,
                 name: z.string(),
+                nameI18n: i18nText.nullable(),
                 groupName: z.string().nullable(),
                 priceDeltaGross: money,
               })
@@ -225,18 +243,6 @@ export const tableFinishSchema = z
   .strict();
 
 // ---- guest ------------------------------------------------------------------
-
-/** Translated text as stored (`hr` always, other supported locales optional). */
-const i18nText = z
-  .object(
-    Object.fromEntries(
-      SUPPORTED_LOCALES.map((locale) => [
-        locale,
-        locale === 'hr' ? z.string() : z.string().optional(),
-      ]),
-    ) as Record<(typeof SUPPORTED_LOCALES)[number], z.ZodString | z.ZodOptional<z.ZodString>>,
-  )
-  .strict();
 
 export const guestSessionViewSchema = z
   .object({
@@ -328,6 +334,8 @@ export const guestOrderViewSchema = z
       z
         .object({
           productName: z.string(),
+          /** In every language the menu had (A-216); null on an older order. */
+          productNameI18n: i18nText.nullable(),
           quantity: z.number().int(),
           unitPriceGross: money,
           modifiersTotalGross: money,
@@ -338,6 +346,7 @@ export const guestOrderViewSchema = z
             z
               .object({
                 name: z.string(),
+                nameI18n: i18nText.nullable(),
                 groupName: z.string().nullable(),
                 priceDeltaGross: money,
               })
@@ -604,6 +613,8 @@ export const venueSetupSchema = z
         soldOut: z.number().int(),
         /** Live products whose price is 0 (A-194): hidden until priced. */
         unpriced: z.number().int(),
+        /** Live products without an English name (A-216): an English guest sees the Croatian one. */
+        withoutEnglish: z.number().int(),
         modifierGroups: z.number().int(),
       })
       .strict(),

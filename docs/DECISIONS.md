@@ -4280,6 +4280,64 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
     rasprodano. Opcije su zatvorene."; a new price changes the amount on
     the open "Dodaj"; an option sold out since it was ticked is no longer
     chosen (`currentChoices`).
+- **A-216 English and the language menu** (2026-12-10, asked for by the
+  product owner). Built.
+  - **The menu** sits in every header (guest, board, administration,
+    platform) and in the corner of the pages without one (sign-in, second
+    factor, forgotten password, invitation, "scan the code"): a flag and
+    "HR" or "EN", named "Jezik: hrvatski" / "Language: English", opening a
+    list of "Hrvatski" and "English". The flags are our own SVG files
+    (`public/flags`), never an emoji and never from another server. A change
+    renders the page again where it stands: the address, the basket and
+    what is typed in a form stay.
+  - **The URL does not name the language.** The codes on the tables are
+    printed and a link is passed from person to person, so a page keeps one
+    address and the language belongs to who reads it. `/en/...` would help
+    search engines only, and every page is `noindex`.
+  - **A guest:** the browser's list (`Accept-Language`, by its weights): the
+    first of hr and en in it; a list with neither gives English; no list at
+    all gives Croatian. A choice is kept in `tf_lang` for a year.
+  - **Staff:** `users.locale`, Croatian until chosen, through `PUT
+/auth/locale`. The account wins over the device, so the next person on a
+    shared tablet finds their own language. `tf_staff_lang` only tells the
+    server the language before the account is read. What someone chooses on
+    the sign-in page is saved to the account that then signs in there. When
+    saving fails the language does not change, and the menu says so.
+  - **Both cookies are functional:** they hold `hr` or `en`, nothing that
+    identifies anyone, and nobody else reads them. Anything else in them is
+    ignored. Guests and staff have one each, so a waiter's phone used as a
+    guest's does not change the board.
+  - `src/proxy.ts` chooses the language (the path says whose page it is) and
+    hands it on in a request header it always overwrites. This ends the
+    statement in A-196 that no server code reads cookies or headers: it now
+    reads these two cookies and `Accept-Language`, and only as a choice
+    between two words.
+  - **The menu's texts:** Croatian stays required and is what is shown where
+    a translation is missing (a name, a description, a category, an option).
+    The platform writes English for products (with the description),
+    categories, modifier groups and modifiers; the owner reads the English
+    names and cannot change them. Both "Pregled" pages count the products
+    without an English name and lead to them (`?filter=untranslated`).
+    Importing from the catalogue and copying a menu already carried every
+    language; tests now hold it.
+  - **An order keeps its names in every language the menu had**
+    (`order_items.product_name_i18n`, `order_item_modifiers.name_i18n`)
+    beside the Croatian snapshot: the guest follows the order and the waiter
+    reads it each in their own language, also after the menu changes. NULL
+    on older orders, which show Croatian. Analytics and the audit log keep
+    the Croatian names: they are the venue's records.
+  - **E-mails** (invitation, password, login link, security notices) are in
+    the language of the recipient's account, whoever caused them; an address
+    without an account gets Croatian.
+  - **Amounts, dates and times** follow the language: "2,50 €" and "€2.50",
+    "10. 12. 2026. 14:05" and "10 Dec 2026, 14:05" (the month in letters, so
+    day and month cannot be mixed up). A price may be typed with a comma or
+    a point in either. The currency does not change.
+  - A cancelled order's reason is a code and is read in the guest's language;
+    a note is free text and stays as it was written.
+  - A new language needs its name in `UI_LOCALES`, a message file, the e-mail
+    texts, a flag and the CHECK on `users.locale`; the parity test and the
+    type checker point at what is missing.
 
 ### Configuration
 

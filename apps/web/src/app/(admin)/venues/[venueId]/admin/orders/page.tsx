@@ -22,11 +22,14 @@ import {
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
 import { isOrderOrTableEvent, useVenueLive } from '../../../../../../lib/use-venue-live.ts';
 import { LiveStatus } from '../../../../../../components/admin/live-status.tsx';
-import { displayMoney, displayTime } from '../../../../../../lib/format.ts';
+import { useFormat } from '../../../../../../lib/use-format.ts';
 import { formText } from '../../../../../../lib/form.ts';
 import { DEFAULT_TIME_ZONE } from '../../../../../../i18n/locales.ts';
+import { snapshotName } from '../../../../../../lib/guest/text.ts';
+import { useMenuLocale } from '../../../../../../lib/guest/use-locale.ts';
 
 export default function AdminOrdersPage() {
+  const { displayMoney, displayTime, displayDay } = useFormat();
   const t = useTranslations();
   const to = useTranslations('admin.orders');
   const errorText = useErrorText();
@@ -208,7 +211,8 @@ export default function AdminOrdersPage() {
                 data-order-number={order.number}
               >
                 <th scope="row">
-                  #{order.number} <span className="admin-cell__sub">{order.businessDate}</span>
+                  #{order.number}{' '}
+                  <span className="admin-cell__sub">{displayDay(order.businessDate)}</span>
                 </th>
                 <td>{displayTime(order.createdAt, timeZone)}</td>
                 <td>{order.table.number}</td>
@@ -275,6 +279,8 @@ function OrderDetail({
   readonly onClose: () => void;
   readonly onChanged: () => void;
 }) {
+  const locale = useMenuLocale();
+  const { displayMoney, displayTime, displayDay } = useFormat();
   const t = useTranslations();
   const to = useTranslations('admin.orders');
   const tb = useTranslations('board');
@@ -428,17 +434,17 @@ function OrderDetail({
               </Alert>
             ) : null}
             <p>
-              {tb('table', { number: order.table.number })} · {order.businessDate} ·{' '}
+              {tb('table', { number: order.table.number })} · {displayDay(order.businessDate)} ·{' '}
               <strong>{t(`board.status.${order.status}`)}</strong>
             </p>
             <h3>{tb('items')}</h3>
             <ul className="tf-stack">
               {order.items.map((item) => (
                 <li key={item.id}>
-                  {item.quantity} × {item.productName}
+                  {item.quantity} × {snapshotName(item.productName, item.productNameI18n, locale)}
                   {item.modifiers.length === 0
                     ? null
-                    : ` (${item.modifiers.map((m) => m.name).join(', ')})`}{' '}
+                    : ` (${item.modifiers.map((m) => snapshotName(m.name, m.nameI18n, locale)).join(', ')})`}{' '}
                   · {displayMoney(item.lineTotalGross, order.currency)}
                   {item.note === null ? null : (
                     <span className="line-note" data-testid="line-note">

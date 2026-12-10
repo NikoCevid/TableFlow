@@ -15,3 +15,6 @@ export function withLocales(base: I18nText | null, hr: string, en?: string | nul
   else if (en !== undefined) next.en = en;
   return next as I18nText;
 }
+
+/** Whether an English guest reads an English text here, and not the Croatian one (A-216). */
+export const hasEnglish = (text: I18nText): boolean => (text.en ?? '').trim() !== '';

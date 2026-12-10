@@ -23,7 +23,7 @@ import {
   call,
   ifMatch,
 } from '../../../../../../lib/api.ts';
-import { displayDateTime } from '../../../../../../lib/format.ts';
+import { useFormat } from '../../../../../../lib/use-format.ts';
 import {
   type FieldErrors,
   apiFieldErrors,
@@ -683,6 +683,7 @@ function QrDialog({
   readonly onRotate: (table: TableView, qr: TableQr) => void;
   readonly onRevoke: (table: TableView, qr: TableQr) => void;
 }) {
+  const { displayDateTime } = useFormat();
   const t = useTranslations();
   const tt = useTranslations('admin.tables');
   const errorText = useErrorText();

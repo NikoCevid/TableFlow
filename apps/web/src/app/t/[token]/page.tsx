@@ -12,6 +12,7 @@ import { Opening } from '../../../components/guest/opening.tsx';
 import { api, call } from '../../../lib/api.ts';
 import { retryWhileBusy } from '../../../lib/guest/busy-retry.ts';
 import { otherTable } from '../../../lib/guest/order-problems.ts';
+import { LanguageMenu } from '../../../components/language-menu.tsx';
 
 type Phase =
   | { readonly kind: 'working' }
@@ -75,6 +76,7 @@ export default function QrLandingPage() {
 
   return (
     <main id="content" className="guest-main guest-empty tf-stack">
+      <LanguageMenu owner="guest" />
       {phase.kind === 'working' ? (
         <Opening
           onRetry={() => {

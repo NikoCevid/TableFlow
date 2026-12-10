@@ -12,7 +12,7 @@ import {
   updateModifierSchema,
   updateProductSchema,
 } from '@tableflow/validation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { type ChangeEvent, type ReactNode, type SubmitEvent, useState } from 'react';
 import {
   type CategoryView,
@@ -30,6 +30,7 @@ import { parsePrice, priceInput } from '../../lib/admin/money-input.ts';
 import { imageProblem, uploadImage } from '../../lib/admin/upload-image.ts';
 import { apiUrl } from '../../lib/admin/urls.ts';
 import { formText } from '../../lib/form.ts';
+import { toLocale } from '../../i18n/locales.ts';
 import { useErrorText } from '../error-text.tsx';
 import { useAdmin } from './admin-context.tsx';
 import { useFieldError } from './use-field-error.ts';
@@ -267,6 +268,7 @@ function ProductForm({
 }) {
   const t = useTranslations('admin.menu');
   const errorText = useErrorText();
+  const locale = toLocale(useLocale());
   const { venueId } = useAdmin();
   const form = useSubmit(onSaved, onConflict);
   const fieldError = useFieldError(form.errors);
@@ -314,6 +316,11 @@ function ProductForm({
       return;
     }
     const descriptionHr = textOrNull(formText(data, 'descriptionHr'));
+    if (descriptionHr === null && textOrNull(formText(data, 'descriptionEn')) !== null) {
+      // Croatian is what everyone falls back to: an English text needs it.
+      form.setErrors({ 'description.hr': 'required' });
+      return;
+    }
     const value = {
       categoryId: formText(data, 'categoryId'),
       name: withLocales(
@@ -322,7 +329,13 @@ function ProductForm({
         textOrNull(formText(data, 'nameEn')),
       ),
       description:
-        descriptionHr === null ? null : withLocales(existing?.description ?? null, descriptionHr),
+        descriptionHr === null
+          ? null
+          : withLocales(
+              existing?.description ?? null,
+              descriptionHr,
+              textOrNull(formText(data, 'descriptionEn')),
+            ),
       priceGross: price,
       imageId: image?.id ?? null,
       active: checked(data, 'active'),
@@ -396,11 +409,18 @@ function ProductForm({
         defaultValue={existing?.description?.hr ?? ''}
         error={fieldError('description.hr') ?? fieldError('description')}
       />
+      <TextAreaField
+        label={t('descriptionEn')}
+        name="descriptionEn"
+        lang="en"
+        defaultValue={existing?.description?.en ?? ''}
+        error={fieldError('description.en')}
+      />
       <TextField
         label={t('price', { currency: menu.currency })}
         name="price"
         inputMode="decimal"
-        defaultValue={existing === null ? '' : priceInput(existing.priceGross)}
+        defaultValue={existing === null ? '' : priceInput(existing.priceGross, locale)}
         required
         error={fieldError('priceGross')}
       />
@@ -508,7 +528,11 @@ export function GroupDialog({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const value = {
-      name: withLocales(existing?.name ?? null, formText(data, 'nameHr')),
+      name: withLocales(
+        existing?.name ?? null,
+        formText(data, 'nameHr'),
+        textOrNull(formText(data, 'nameEn')),
+      ),
       minSelect: integerOrNull(formText(data, 'minSelect')) ?? 0,
       maxSelect: integerOrNull(formText(data, 'maxSelect')) ?? 1,
       sortOrder: integerOrNull(formText(data, 'sortOrder')) ?? 0,
@@ -559,6 +583,13 @@ export function GroupDialog({
           error={fieldError('name.hr') ?? fieldError('name')}
         />
         <TextField
+          label={t('groupNameEn')}
+          name="nameEn"
+          lang="en"
+          defaultValue={existing?.name.en ?? ''}
+          error={fieldError('name.en')}
+        />
+        <TextField
           label={t('minSelect')}
           name="minSelect"
           inputMode="numeric"
@@ -599,6 +630,7 @@ export function ModifierDialog({
   readonly currency: string;
 }) {
   const t = useTranslations('admin.menu');
+  const locale = toLocale(useLocale());
   const { venueId } = useAdmin();
   const form = useSubmit(onSaved, onConflict);
   const fieldError = useFieldError(form.errors);
@@ -620,7 +652,11 @@ export function ModifierDialog({
       return;
     }
     const value = {
-      name: withLocales(existing?.name ?? null, formText(data, 'nameHr')),
+      name: withLocales(
+        existing?.name ?? null,
+        formText(data, 'nameHr'),
+        textOrNull(formText(data, 'nameEn')),
+      ),
       priceDeltaGross: delta,
       active: checked(data, 'active'),
       available: checked(data, 'available'),
@@ -671,10 +707,17 @@ export function ModifierDialog({
           error={fieldError('name.hr') ?? fieldError('name')}
         />
         <TextField
+          label={t('modifierNameEn')}
+          name="nameEn"
+          lang="en"
+          defaultValue={existing?.name.en ?? ''}
+          error={fieldError('name.en')}
+        />
+        <TextField
           label={t('priceDelta', { currency })}
           name="priceDelta"
           inputMode="decimal"
-          defaultValue={existing === null ? '0,00' : priceInput(existing.priceDeltaGross)}
+          defaultValue={priceInput(existing?.priceDeltaGross ?? 0, locale)}
           error={fieldError('priceDeltaGross')}
         />
         <TextField

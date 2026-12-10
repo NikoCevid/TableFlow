@@ -10,6 +10,7 @@ import { useErrorText } from '../../../../components/error-text.tsx';
 import { type MfaEnrollment, api, call } from '../../../../lib/api.ts';
 import { formText } from '../../../../lib/form.ts';
 import { ROUTES, safeNextPath, withNext } from '../../../../lib/navigation.ts';
+import { LanguageMenu } from '../../../../components/language-menu.tsx';
 
 export default function MfaSetupPage() {
   return (
@@ -82,6 +83,7 @@ function MfaSetup() {
 
   return (
     <main id="content" className="auth-page">
+      <LanguageMenu owner="account" />
       <div className="tf-card auth-card tf-stack">
         <h1>{stage.kind === 'codes' ? t('mfa.recoveryTitle') : t('mfa.setupTitle')}</h1>
         {error === null ? null : (

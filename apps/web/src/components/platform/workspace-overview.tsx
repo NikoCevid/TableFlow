@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { DEFAULT_TIME_ZONE } from '../../i18n/locales.ts';
 import { useResource } from '../../lib/admin/use-resource.ts';
 import { api, call } from '../../lib/api.ts';
-import { displayDateTime } from '../../lib/format.ts';
+import { useFormat } from '../../lib/use-format.ts';
 import { useAdmin } from '../admin/admin-context.tsx';
 import { useAuditText } from '../admin/use-audit-text.ts';
 import { useErrorText } from '../error-text.tsx';
@@ -17,6 +17,7 @@ import { useErrorText } from '../error-text.tsx';
  * analytics.
  */
 export function WorkspaceOverview() {
+  const { displayDateTime } = useFormat();
   const t = useTranslations();
   const to = useTranslations('platform.workspace.overview');
   const errorText = useErrorText();
@@ -99,6 +100,14 @@ export function WorkspaceOverview() {
               <li>
                 {to('unpriced', { count: setup.menu.unpriced })} ·{' '}
                 <Link href={`${routes.menu(venueId)}?filter=unpriced`}>{to('unpricedLink')}</Link>
+              </li>
+            )}
+            {setup.menu.withoutEnglish === 0 ? null : (
+              <li data-testid="without-english">
+                {to('untranslated', { count: setup.menu.withoutEnglish })} ·{' '}
+                <Link href={`${routes.menu(venueId)}?filter=untranslated`}>
+                  {to('untranslatedLink')}
+                </Link>
               </li>
             )}
             <li>{to('modifierGroups', { count: setup.menu.modifierGroups })}</li>

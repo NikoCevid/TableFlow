@@ -12,6 +12,7 @@ import type { FieldErrors } from '../../../lib/admin/form.ts';
 import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
 import { ROUTES } from '../../../lib/navigation.ts';
+import { LanguageMenu } from '../../../components/language-menu.tsx';
 
 export default function ResetPasswordPage() {
   const t = useTranslations('account');
@@ -49,6 +50,7 @@ export default function ResetPasswordPage() {
 
   return (
     <main id="content" className="auth-page">
+      <LanguageMenu owner="signed-out" />
       <form
         method="post"
         className="tf-card auth-card tf-stack"

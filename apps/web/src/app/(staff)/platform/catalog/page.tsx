@@ -17,7 +17,7 @@ import { type CatalogCategory, type CatalogItem, api, call, ifMatch } from '../.
 import { useResource } from '../../../../lib/admin/use-resource.ts';
 import { apiUrl } from '../../../../lib/admin/urls.ts';
 import { DEFAULT_TIME_ZONE } from '../../../../i18n/locales.ts';
-import { displayDateTime } from '../../../../lib/format.ts';
+import { useFormat } from '../../../../lib/use-format.ts';
 import { ROUTES } from '../../../../lib/navigation.ts';
 import { matchesCatalogSearch } from '../../../../lib/platform/catalog.ts';
 import { useStaffSession } from '../../../../lib/use-staff-session.ts';
@@ -62,6 +62,7 @@ export default function CatalogPage() {
 }
 
 function Catalog() {
+  const { displayDateTime } = useFormat();
   const t = useTranslations();
   const tc = useTranslations('platform.catalog');
   const errorText = useErrorText();

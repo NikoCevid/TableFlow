@@ -1067,3 +1067,37 @@ e2e:artifacts` packages api, worker and web exactly like the images
   within min/max, a property check that toggling never leaves a selection
   the server refuses, the amount and a live price, sold-out options
   dropped, the confirmation's wording, the count and the line "−" takes).
+
+## A-216
+
+- `apps/web/e2e/a216.spec.ts` (project `a212`; alone:
+  `--project=a212 --no-deps a216`), on a venue of its own whose Gemišt has no
+  English name. Screenshots in `docs/design/screens/a216/` (not committed).
+  1. An English browser: menu, basket, sending and tracking in English
+     ("€2.50", "Tea", "Honey"), "Gemišt" in Croatian; the sent order in
+     Croatian after a switch. axe on each page.
+  2. The language menu: names, flags that load from our own origin, targets
+     of 44 px, Escape gives the focus back, axe while open; to Croatian and
+     back with the same address and basket; remembered over the browser's
+     language after a reload; the cookie's content.
+  3. A Croatian browser reads Croatian, a German one English, also on "scan
+     the code".
+  4. iPhone 15 (WebKit) and a 320 px phone: no sideways scroll.
+  5. A waiter changes the language: the board and the offer in English, kept
+     after a reload and on another device; the colleague who signs in next on
+     the same tablet gets Croatian.
+  6. A language chosen on the sign-in page goes to the account; a save that
+     fails changes nothing and says so.
+  7. The platform writes an English name, the count on "Pregled" goes, the
+     owner reads it without an edit button, the guest sees it.
+- Unit: web `i18n/choose-locale.test.ts` (weights, unsupported languages, a
+  spoilt cookie, every page folder known as the staff's or the guest's),
+  `lib/messages.test.ts` (**fails when a key of `hr.json` or `en.json` is
+  missing in the other**; the same values in both, every plural written in
+  both, no Croatian letters in English), `lib/format.test.ts`,
+  `lib/guest/text.test.ts`, `lib/board-offer.test.ts`.
+- API: `languages.test.ts` (`PUT /auth/locale`, e-mails in the recipient's
+  language, the names an order keeps, catalogue import and menu copy with
+  every language, the count of untranslated products).
+- Specs with a Croatian text run with `locale: 'hr-HR'` (the Playwright
+  config); a browser a spec launches itself must be given it.

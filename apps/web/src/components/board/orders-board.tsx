@@ -46,7 +46,7 @@ import {
   type SoundLedger,
   ticketSounds,
 } from '../../lib/board.ts';
-import { displayTime } from '../../lib/format.ts';
+import { useFormat } from '../../lib/use-format.ts';
 import { ROUTES, homeFor, withNext } from '../../lib/navigation.ts';
 import { signInAgain } from '../../lib/use-staff-session.ts';
 import { useNow } from '../../lib/use-now.ts';
@@ -85,6 +85,7 @@ export function OrdersBoardView({
   /** "Kafić Demo · Narudžbe": the page's heading. */
   readonly title: string;
 }) {
+  const { displayTime } = useFormat();
   const t = useTranslations('board');
   const errorText = useErrorText();
   const router = useRouter();

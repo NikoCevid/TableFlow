@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, Put, Res } from '@nestjs/common';
 import type { Env } from '@tableflow/config';
 import {
   type AcceptInvitationExistingInput,
@@ -25,6 +25,8 @@ import {
   recoveryCodesSchema,
   type ResetPasswordInput,
   resetPasswordSchema,
+  type SetLocaleInput,
+  setLocaleSchema,
 } from '@tableflow/validation';
 import type { Response } from 'express';
 import type { RequestMeta, SessionContext } from '../../common/http/request-context.ts';
@@ -105,6 +107,24 @@ export class AuthController {
   })
   me(@CurrentSession() session: SessionContext): Promise<MeView> {
     return this.auth.me(session);
+  }
+
+  @Put('locale')
+  @HttpCode(204)
+  @Authenticated()
+  @AllowPendingMfa()
+  @RateLimit({ rule: 'setLocalePerUser', by: 'user', onLimiterFailure: 'open' })
+  @ApiDoc({
+    tag: 'auth',
+    summary: "The language of one's own interface and e-mails (A-216)",
+    body: setLocaleSchema,
+    status: 204,
+  })
+  async setLocale(
+    @CurrentSession() session: SessionContext,
+    @Body(new ZodPipe(setLocaleSchema)) body: SetLocaleInput,
+  ): Promise<void> {
+    await this.auth.setLocale(session, body.locale);
   }
 
   @Post('password/change')

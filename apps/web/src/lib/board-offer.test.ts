@@ -16,7 +16,7 @@ const menu = {
 };
 
 const names = (query: string) =>
-  offerSections(menu, query).map((section) => [
+  offerSections(menu, query, 'hr').map((section) => [
     section.name,
     section.products.map((product) => product.name),
   ]);
@@ -27,7 +27,7 @@ describe('offerSections', () => {
       ['Pića', ['Coca-Cola']],
       ['Jela', ['Ćevapi', 'Đuveč']],
     ]);
-    expect(offerSections(menu, '')[0]?.products[0]?.available).toBe(false);
+    expect(offerSections(menu, '', 'hr')[0]?.products[0]?.available).toBe(false);
   });
 
   it('finds by name, ignoring case and diacritics, and drops what is left empty', () => {
@@ -36,5 +36,20 @@ describe('offerSections', () => {
     expect(names('duvec')).toEqual([['Jela', ['Đuveč']]]);
     expect(names('  ćev ')).toEqual([['Jela', ['Ćevapi']]]);
     expect(names('pizza')).toEqual([]);
+  });
+
+  it('in English: the English name, the Croatian one where there is none, found by either (A-216)', () => {
+    const bilingual = {
+      categories: [{ id: 'c', name: { hr: 'Pića', en: 'Drinks' } }],
+      products: [
+        { id: '1', categoryId: 'c', name: { hr: 'Čaj', en: 'Tea' }, active: true, available: true },
+        { id: '2', categoryId: 'c', name: { hr: 'Gemišt' }, active: true, available: true },
+      ],
+    };
+    const english = (query: string) =>
+      offerSections(bilingual, query, 'en').map((s) => [s.name, s.products.map((p) => p.name)]);
+    expect(english('')).toEqual([['Drinks', ['Tea', 'Gemišt']]]);
+    expect(english('tea')).toEqual([['Drinks', ['Tea']]]);
+    expect(english('caj')).toEqual([['Drinks', ['Tea']]]);
   });
 });

@@ -153,11 +153,13 @@ describe('prices', () => {
   });
 
   it('shows cents as an input value that parses back to the same amount', () => {
-    expect(priceInput(350)).toBe('3,50');
-    expect(priceInput(5)).toBe('0,05');
+    expect(priceInput(350, 'hr')).toBe('3,50');
+    expect(priceInput(5, 'hr')).toBe('0,05');
+    expect(priceInput(350, 'en')).toBe('3.50');
     fc.assert(
       fc.property(fc.integer({ min: 0, max: 100_000_000 }), (minor) => {
-        expect(parsePrice(priceInput(minor))).toBe(minor);
+        expect(parsePrice(priceInput(minor, 'hr'))).toBe(minor);
+        expect(parsePrice(priceInput(minor, 'en'))).toBe(minor);
       }),
     );
   });
@@ -297,9 +299,9 @@ describe('image uploads', () => {
 describe('displayDateTime()', () => {
   it('shows date and time in the venue zone, whatever the device zone', () => {
     // 23:05 UTC on 24 Oct is 01:05 on 25 Oct in Zagreb (summer time).
-    expect(displayDateTime('2026-10-24T23:05:00.000Z', 'Europe/Zagreb')).toMatch(
+    expect(displayDateTime('2026-10-24T23:05:00.000Z', 'Europe/Zagreb', 'hr')).toMatch(
       /^25\. ?10\. ?2026\.? 01:05$/,
     );
-    expect(displayDateTime('not a date', 'Europe/Zagreb')).toBe('');
+    expect(displayDateTime('not a date', 'Europe/Zagreb', 'hr')).toBe('');
   });
 });

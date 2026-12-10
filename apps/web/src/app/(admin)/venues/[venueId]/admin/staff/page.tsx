@@ -15,7 +15,7 @@ import {
 import { useFieldError } from '../../../../../../components/admin/use-field-error.ts';
 import { useErrorText } from '../../../../../../components/error-text.tsx';
 import { type InvitationView, type MemberView, api, call } from '../../../../../../lib/api.ts';
-import { displayDateTime } from '../../../../../../lib/format.ts';
+import { useFormat } from '../../../../../../lib/use-format.ts';
 import { type FieldErrors, apiFieldErrors, check } from '../../../../../../lib/admin/form.ts';
 import { can } from '../../../../../../lib/admin/permissions.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
@@ -34,6 +34,7 @@ type Pending =
   | { readonly kind: 'loginLink'; readonly member: MemberView };
 
 export default function StaffPage() {
+  const { displayDateTime } = useFormat();
   const t = useTranslations();
   const ts = useTranslations('admin.staff');
   const errorText = useErrorText();

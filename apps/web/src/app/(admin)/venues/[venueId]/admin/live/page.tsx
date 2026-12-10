@@ -16,6 +16,8 @@ import { useNow } from '../../../../../../lib/use-now.ts';
 import { type VenueChange, useOrdersBoard } from '../../../../../../lib/use-orders-board.ts';
 import { usePublishedPlans } from '../../../../../../lib/use-published-plans.ts';
 import type { RealtimeEndCode } from '../../../../../../lib/use-realtime-socket.ts';
+import { snapshotName } from '../../../../../../lib/guest/text.ts';
+import { useMenuLocale } from '../../../../../../lib/guest/use-locale.ts';
 
 /**
  * "Tlocrt uživo" (A-213, 12): the owner sees the venue's floor plan as the
@@ -23,6 +25,7 @@ import type { RealtimeEndCode } from '../../../../../../lib/use-realtime-socket.
  * accepted), live. Read only: nothing is accepted or moved from here.
  */
 export default function LivePlanPage() {
+  const locale = useMenuLocale();
   const t = useTranslations('board');
   const tl = useTranslations('admin.live');
   const errorText = useErrorText();
@@ -85,7 +88,7 @@ export default function LivePlanPage() {
             <ul>
               {order.items.map((line) => (
                 <li key={line.id}>
-                  {line.quantity}× {line.productName}
+                  {line.quantity}× {snapshotName(line.productName, line.productNameI18n, locale)}
                 </li>
               ))}
             </ul>

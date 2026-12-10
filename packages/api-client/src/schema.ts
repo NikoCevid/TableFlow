@@ -89,6 +89,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/auth/locale': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** The language of one's own interface and e-mails (A-216) */
+    put: operations['AuthController_setLocale'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/auth/password/change': {
     parameters: {
       query?: never;
@@ -1573,6 +1590,8 @@ export interface operations {
               email: string;
               name: string;
               isPlatformAdmin: boolean;
+              /** @enum {string} */
+              locale: 'hr' | 'en';
             };
             mfa: {
               /** @enum {string} */
@@ -1697,6 +1716,8 @@ export interface operations {
               email: string;
               name: string;
               isPlatformAdmin: boolean;
+              /** @enum {string} */
+              locale: 'hr' | 'en';
             };
             mfa: {
               /** @enum {string} */
@@ -1739,6 +1760,31 @@ export interface operations {
             }[];
           };
         };
+      };
+    };
+  };
+  AuthController_setLocale: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          locale: 'hr' | 'en';
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
@@ -2240,6 +2286,8 @@ export interface operations {
               email: string;
               name: string;
               isPlatformAdmin: boolean;
+              /** @enum {string} */
+              locale: 'hr' | 'en';
             };
             mfa: {
               /** @enum {string} */
@@ -2372,6 +2420,8 @@ export interface operations {
               email: string;
               name: string;
               isPlatformAdmin: boolean;
+              /** @enum {string} */
+              locale: 'hr' | 'en';
             };
             mfa: {
               /** @enum {string} */
@@ -2785,6 +2835,7 @@ export interface operations {
               products: number;
               soldOut: number;
               unpriced: number;
+              withoutEnglish: number;
               modifierGroups: number;
             };
             tables: {
@@ -13024,6 +13075,12 @@ export interface operations {
                 id: string;
                 productId: string;
                 productName: string;
+                productNameI18n: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                } | null;
                 quantity: number;
                 unitPriceGross: number;
                 modifiersTotalGross: number;
@@ -13032,6 +13089,12 @@ export interface operations {
                 modifiers: {
                   modifierId: string;
                   name: string;
+                  nameI18n: {
+                    hr: string;
+                    en?: string;
+                    de?: string;
+                    it?: string;
+                  } | null;
                   groupName: string | null;
                   priceDeltaGross: number;
                 }[];
@@ -13211,6 +13274,12 @@ export interface operations {
               id: string;
               productId: string;
               productName: string;
+              productNameI18n: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              } | null;
               quantity: number;
               unitPriceGross: number;
               modifiersTotalGross: number;
@@ -13219,6 +13288,12 @@ export interface operations {
               modifiers: {
                 modifierId: string;
                 name: string;
+                nameI18n: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                } | null;
                 groupName: string | null;
                 priceDeltaGross: number;
               }[];
@@ -13397,6 +13472,12 @@ export interface operations {
                 id: string;
                 productId: string;
                 productName: string;
+                productNameI18n: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                } | null;
                 quantity: number;
                 unitPriceGross: number;
                 modifiersTotalGross: number;
@@ -13405,6 +13486,12 @@ export interface operations {
                 modifiers: {
                   modifierId: string;
                   name: string;
+                  nameI18n: {
+                    hr: string;
+                    en?: string;
+                    de?: string;
+                    it?: string;
+                  } | null;
                   groupName: string | null;
                   priceDeltaGross: number;
                 }[];
@@ -13625,6 +13712,12 @@ export interface operations {
                 id: string;
                 productId: string;
                 productName: string;
+                productNameI18n: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                } | null;
                 quantity: number;
                 unitPriceGross: number;
                 modifiersTotalGross: number;
@@ -13633,6 +13726,12 @@ export interface operations {
                 modifiers: {
                   modifierId: string;
                   name: string;
+                  nameI18n: {
+                    hr: string;
+                    en?: string;
+                    de?: string;
+                    it?: string;
+                  } | null;
                   groupName: string | null;
                   priceDeltaGross: number;
                 }[];
@@ -13816,6 +13915,12 @@ export interface operations {
                 id: string;
                 productId: string;
                 productName: string;
+                productNameI18n: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                } | null;
                 quantity: number;
                 unitPriceGross: number;
                 modifiersTotalGross: number;
@@ -13824,6 +13929,12 @@ export interface operations {
                 modifiers: {
                   modifierId: string;
                   name: string;
+                  nameI18n: {
+                    hr: string;
+                    en?: string;
+                    de?: string;
+                    it?: string;
+                  } | null;
                   groupName: string | null;
                   priceDeltaGross: number;
                 }[];
@@ -14054,6 +14165,12 @@ export interface operations {
                 id: string;
                 productId: string;
                 productName: string;
+                productNameI18n: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                } | null;
                 quantity: number;
                 unitPriceGross: number;
                 modifiersTotalGross: number;
@@ -14062,6 +14179,12 @@ export interface operations {
                 modifiers: {
                   modifierId: string;
                   name: string;
+                  nameI18n: {
+                    hr: string;
+                    en?: string;
+                    de?: string;
+                    it?: string;
+                  } | null;
                   groupName: string | null;
                   priceDeltaGross: number;
                 }[];
@@ -15133,6 +15256,12 @@ export interface operations {
             createdAt: string;
             items: {
               productName: string;
+              productNameI18n: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              } | null;
               quantity: number;
               unitPriceGross: number;
               modifiersTotalGross: number;
@@ -15140,6 +15269,12 @@ export interface operations {
               note: string | null;
               modifiers: {
                 name: string;
+                nameI18n: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                } | null;
                 groupName: string | null;
                 priceDeltaGross: number;
               }[];
@@ -15244,6 +15379,12 @@ export interface operations {
             createdAt: string;
             items: {
               productName: string;
+              productNameI18n: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              } | null;
               quantity: number;
               unitPriceGross: number;
               modifiersTotalGross: number;
@@ -15251,6 +15392,12 @@ export interface operations {
               note: string | null;
               modifiers: {
                 name: string;
+                nameI18n: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                } | null;
                 groupName: string | null;
                 priceDeltaGross: number;
               }[];
@@ -15400,6 +15547,12 @@ export interface operations {
             createdAt: string;
             items: {
               productName: string;
+              productNameI18n: {
+                hr: string;
+                en?: string;
+                de?: string;
+                it?: string;
+              } | null;
               quantity: number;
               unitPriceGross: number;
               modifiersTotalGross: number;
@@ -15407,6 +15560,12 @@ export interface operations {
               note: string | null;
               modifiers: {
                 name: string;
+                nameI18n: {
+                  hr: string;
+                  en?: string;
+                  de?: string;
+                  it?: string;
+                } | null;
                 groupName: string | null;
                 priceDeltaGross: number;
               }[];

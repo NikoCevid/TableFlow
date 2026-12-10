@@ -14,10 +14,11 @@ import { type FieldErrors, textOrNull } from '../../../lib/admin/form.ts';
 import { useResource } from '../../../lib/admin/use-resource.ts';
 import { type Me, api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
-import { displayDateTime } from '../../../lib/format.ts';
+import { useFormat } from '../../../lib/use-format.ts';
 import { DEFAULT_TIME_ZONE } from '../../../i18n/locales.ts';
 import { ROUTES, routeForStep, stepFor } from '../../../lib/navigation.ts';
 import { signOut } from '../../../lib/use-staff-session.ts';
+import { LanguageMenu } from '../../../components/language-menu.tsx';
 
 /** Who is signed in on this browser (null: nobody). */
 async function currentUser(): Promise<Me | null> {
@@ -43,6 +44,7 @@ export default function InvitationPage() {
 
   return (
     <main id="content" className="auth-page">
+      <LanguageMenu owner="signed-out" />
       <div className="tf-card auth-card tf-stack">
         <h1>{t('inviteTitle')}</h1>
         {typeof token === 'string' ? <InvitationSummary token={token} /> : null}
@@ -76,6 +78,7 @@ export default function InvitationPage() {
  * role and until when (the server reveals nothing else about the venue).
  */
 function InvitationSummary({ token }: { readonly token: string }) {
+  const { displayDateTime } = useFormat();
   const t = useTranslations();
   const errorText = useErrorText();
   const { state } = useResource(

@@ -917,9 +917,9 @@ body {
 .guest-top__link[aria-current='page'] {
   color: var(--tf-accent-ink);
 }
-/* On a narrow phone the menu's bar keeps the venue's name: the link shows its icon, says its name. */
+/* On a narrow phone the bar keeps the venue's or the page's name: the link shows its icon, says its name. */
 @media (max-width: 30rem) {
-  .guest-top--home .guest-top__link span {
+  .guest-top__link span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -930,7 +930,7 @@ body {
 }
 .guest-top__bar {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
   gap: var(--tf-space-2);
   padding: var(--tf-space-1) var(--tf-space-2);
@@ -2715,4 +2715,100 @@ fieldset.row-actions {
 .catalog-categories__name {
   flex: 1 1 10rem;
   font-weight: 600;
+}
+
+/* A-216: the language menu of every header: a flag and "HR" or "EN". */
+.language {
+  position: relative;
+  flex: none;
+}
+.language__button,
+.language__list button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  min-height: var(--tf-touch);
+  min-width: var(--tf-touch);
+  padding: 0 var(--tf-space-2);
+  border: 0;
+  border-radius: var(--tf-radius);
+  background: none;
+  color: var(--tf-text);
+  font: inherit;
+  font-size: var(--tf-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.language__button:hover,
+.language__list button:hover {
+  background: var(--tf-sand-2);
+}
+.language__flag {
+  width: 1.5rem;
+  height: 1rem;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--tf-border);
+}
+.language__list {
+  position: absolute;
+  top: calc(100% + var(--tf-space-1));
+  right: 0;
+  z-index: 20;
+  min-width: 11rem;
+  margin: 0;
+  padding: var(--tf-space-1);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius);
+  background: var(--tf-surface);
+  box-shadow: var(--tf-shadow-lifted);
+  list-style: none;
+}
+.language__list button {
+  width: 100%;
+  padding: 0 var(--tf-space-3);
+  font-size: 1rem;
+  text-align: left;
+}
+.language__list button span {
+  flex: 1;
+}
+.language__error {
+  position: absolute;
+  top: calc(100% + var(--tf-space-1));
+  right: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: min(20rem, 80vw);
+}
+/* The narrowest phones: the venue's name gets a row of its own, not three letters. */
+@media (max-width: 24rem) {
+  .guest-top--home {
+    row-gap: 0;
+  }
+  .guest-top--home .guest-top__venue {
+    flex-basis: 100%;
+  }
+  .guest-top--home .guest-top__nav {
+    margin-left: auto;
+  }
+  .menu-section {
+    scroll-margin-top: 7rem;
+  }
+}
+/* Pages without a header (sign-in, "scan the code"): in the corner. */
+.auth-page,
+.guest-empty {
+  position: relative;
+}
+.auth-page > .language,
+.guest-empty > .language {
+  position: absolute;
+  top: var(--tf-space-3);
+  right: var(--tf-space-3);
+  margin: 0;
+}
+.menu-english {
+  display: block;
+  font-size: var(--tf-text-sm);
+  font-weight: 400;
 }

@@ -89,10 +89,13 @@ describe('priceOrder: prices come from the catalogue', () => {
     const [line] = result.lines;
     expect(line).toMatchObject({
       productName: 'Proizvod latte',
+      productNameI18n: expect.objectContaining({ hr: 'Proizvod latte' }) as unknown,
       unitPriceGross: 250,
       modifiersTotalGross: 80 + 50 + 60 + 30,
       lineTotalGross: (250 + 220) * 3,
     });
+    // A-216: every language the menu had comes along.
+    expect(line?.modifiers[0]?.nameI18n).toEqual({ hr: 'Mod large', en: 'Mod large (en)' });
     // In the product's group order, then in the order chosen.
     expect(
       line?.modifiers.map((m) => [m.modifierId, m.name, m.groupName, m.priceDeltaGross]),

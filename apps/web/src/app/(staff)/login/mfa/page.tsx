@@ -16,6 +16,7 @@ import {
   stepFor,
   withNext,
 } from '../../../../lib/navigation.ts';
+import { LanguageMenu } from '../../../../components/language-menu.tsx';
 
 export default function MfaVerifyPage() {
   return (
@@ -79,6 +80,7 @@ function MfaVerifyForm() {
 
   return (
     <main id="content" className="auth-page">
+      <LanguageMenu owner="account" />
       <form
         method="post"
         className="tf-card auth-card tf-stack"

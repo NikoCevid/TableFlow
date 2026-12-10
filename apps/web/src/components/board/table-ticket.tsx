@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import type { StaffOrder } from '../../lib/api.ts';
 import { type TableGroup, ticketStep } from '../../lib/board.ts';
-import { displayMoney } from '../../lib/format.ts';
+import { useFormat } from '../../lib/use-format.ts';
 
 /** One order of a ticket that "Prihvati" did not accept, as the waiter reads it. */
 export interface FailedOrder {
@@ -36,6 +36,7 @@ export function TableTicket({
   readonly renderOrder: (order: StaffOrder) => ReactNode;
   readonly onAccept: (group: TableGroup) => void;
 }) {
+  const { displayMoney } = useFormat();
   const t = useTranslations('board');
   const titleId = `ticket-${group.tableId}`;
   const steps = group.orders.map(ticketStep);

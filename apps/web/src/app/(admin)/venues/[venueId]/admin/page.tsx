@@ -11,6 +11,7 @@ import { type Venue, api, call, ifMatch } from '../../../../../lib/api.ts';
 import { useResource } from '../../../../../lib/admin/use-resource.ts';
 import { useVenueLive } from '../../../../../lib/use-venue-live.ts';
 import { LiveStatus } from '../../../../../components/admin/live-status.tsx';
+import { hasEnglish } from '../../../../../lib/admin/i18n-text.ts';
 
 /** Waiting orders counted on the overview; more than this shows as "100+". */
 const PENDING_COUNTED = 100;
@@ -54,6 +55,7 @@ export default function AdminOverviewPage() {
       soldOut: menu.products.filter((product) => product.active && !product.available).length,
       // A-194: from the catalogue or a copy without prices, hidden until priced.
       unpriced: menu.products.filter((product) => product.priceGross === 0).length,
+      untranslated: menu.products.filter((product) => !hasEnglish(product.name)).length,
     };
   }, [venueId]);
   const live = useVenueLive(venueId, reload);
@@ -112,6 +114,17 @@ export default function AdminOverviewPage() {
               link={{
                 href: `${ADMIN_ROUTES.menu(venueId)}?filter=unpriced`,
                 label: to('unpricedLink'),
+              }}
+            />
+          )}
+          {state.value.untranslated === 0 ? null : (
+            <Stat
+              label={to('untranslated')}
+              icon="offer"
+              value={String(state.value.untranslated)}
+              link={{
+                href: `${ADMIN_ROUTES.menu(venueId)}?filter=untranslated`,
+                label: to('untranslatedLink'),
               }}
             />
           )}

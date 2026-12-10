@@ -393,17 +393,28 @@ export class VenuesService {
     const venueId = actor.venueId;
     return this.db.snapshot({ venueId, userId: actor.userId }, async (tx) => {
       const live = { venueId, deletedAt: null };
-      const [categories, products, soldOut, unpriced, modifierGroups, tables, withCode] =
-        await Promise.all([
-          tx.category.count({ where: live }),
-          tx.product.count({ where: live }),
-          tx.product.count({ where: { ...live, available: false } }),
-          // A-194: products without a price (from the catalogue or a copy without prices).
-          tx.product.count({ where: { ...live, priceGross: 0 } }),
-          tx.modifierGroup.count({ where: live }),
-          tx.table.count({ where: live }),
-          tx.table.count({ where: { ...live, qrCodes: { some: { status: 'ACTIVE' } } } }),
-        ]);
+      const [
+        categories,
+        products,
+        soldOut,
+        unpriced,
+        modifierGroups,
+        tables,
+        withCode,
+        [untranslated],
+      ] = await Promise.all([
+        tx.category.count({ where: live }),
+        tx.product.count({ where: live }),
+        tx.product.count({ where: { ...live, available: false } }),
+        // A-194: products without a price (from the catalogue or a copy without prices).
+        tx.product.count({ where: { ...live, priceGross: 0 } }),
+        tx.modifierGroup.count({ where: live }),
+        tx.table.count({ where: live }),
+        tx.table.count({ where: { ...live, qrCodes: { some: { status: 'ACTIVE' } } } }),
+        tx.$queryRaw<{ count: number }[]>`
+            SELECT count(*)::int AS count FROM products
+             WHERE venue_id = ${venueId}::uuid AND deleted_at IS NULL AND name_i18n -> 'en' IS NULL`,
+      ]);
       const plans = await tx.floorPlan.findMany({
         where: live,
         select: { publishedNumber: true, state: true },
@@ -425,7 +436,14 @@ export class VenuesService {
       const names =
         last === null ? new Map<string, string>() : await this.db.auditPlatformActors(tx);
       return {
-        menu: { categories, products, soldOut, unpriced, modifierGroups },
+        menu: {
+          categories,
+          products,
+          soldOut,
+          unpriced,
+          withoutEnglish: untranslated?.count ?? 0,
+          modifierGroups,
+        },
         tables: { total: tables, withCode },
         floorPlans: {
           total: plans.length,

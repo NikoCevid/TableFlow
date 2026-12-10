@@ -228,6 +228,7 @@ describe('policy coverage (deny by default)', () => {
           "POST /venues/:venueId/tables/:tableId/location-pass": "permission(table.ordering) limits[staffWritePerUser/user]",
           "POST /venues/:venueId/tables/:tableId/qr/rotate": "permission(qr.manage) limits[qrGeneratePerUser/user]",
           "POST /venues/:venueId/tables/batch": "permission(table.write) limits[qrGeneratePerUser/user]",
+          "PUT /auth/locale": "authenticated pending-mfa-ok limits[setLocalePerUser/user]",
           "PUT /platform/catalog/images/:imageId/content": "platform_admin limits[catalogWritePerUser/user]",
           "PUT /platform/venues/:venueId/floor-plans/:planId/draft": "platform_admin limits[floorPlanWritePerUser/user]",
           "PUT /venues/:venueId/media/:mediaId/content": "permission(menu.write) limits[mediaWritePerUser/user]",
@@ -339,7 +340,7 @@ describe('policy coverage (deny by default)', () => {
     ).toEqual([]);
   });
 
-  it('only the MFA endpoints, me and logout are reachable with a pending second factor', () => {
+  it('only the MFA endpoints, me, logout and the own language are reachable with a pending second factor', () => {
     expect(
       routes
         .filter((route) => route.allowPendingMfa)
@@ -351,6 +352,8 @@ describe('policy coverage (deny by default)', () => {
       'POST /auth/mfa/enroll/confirm',
       'POST /auth/mfa/enroll/start',
       'POST /auth/mfa/verify',
+      // The second step has a language menu too; it changes nothing but the caller's own language.
+      'PUT /auth/locale',
     ]);
   });
 });

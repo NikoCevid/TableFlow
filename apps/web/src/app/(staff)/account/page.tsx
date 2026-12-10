@@ -14,6 +14,7 @@ import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
 import { homeFor } from '../../../lib/navigation.ts';
 import { useStaffSession } from '../../../lib/use-staff-session.ts';
+import { LanguageMenu } from '../../../components/language-menu.tsx';
 
 export default function AccountPage() {
   const t = useTranslations('account');
@@ -142,6 +143,7 @@ export default function AccountPage() {
   }
   return (
     <main id="content" className="auth-page account-page">
+      <LanguageMenu owner="account" />
       {page}
     </main>
   );

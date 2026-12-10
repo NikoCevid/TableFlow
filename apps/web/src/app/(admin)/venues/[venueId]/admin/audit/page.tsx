@@ -9,7 +9,7 @@ import { useAuditText } from '../../../../../../components/admin/use-audit-text.
 import { AUDIT_FAMILIES } from '../../../../../../lib/admin/analytics.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
 import { type AuditEntry, api, call } from '../../../../../../lib/api.ts';
-import { displayDateTime } from '../../../../../../lib/format.ts';
+import { useFormat } from '../../../../../../lib/use-format.ts';
 import { formText } from '../../../../../../lib/form.ts';
 import { DEFAULT_TIME_ZONE } from '../../../../../../i18n/locales.ts';
 
@@ -35,6 +35,7 @@ function auditQuery(filters: Filters, cursor: string | null) {
 
 /** Who changed what in the venue. Read-only, newest first. */
 export default function AuditPage() {
+  const { displayDateTime } = useFormat();
   const t = useTranslations();
   const tl = useTranslations('admin.audit');
   const errorText = useErrorText();

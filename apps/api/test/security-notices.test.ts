@@ -384,6 +384,12 @@ describe('the kind of device', () => {
     [null, 'other/other', 'nepoznat uređaj, nepoznat preglednik'],
   ])('%s', (userAgent, device, label) => {
     expect(deviceOf(userAgent)).toBe(device);
-    expect(deviceLabel(device)).toBe(label);
+    expect(deviceLabel(device, 'hr')).toBe(label);
+  });
+
+  it('in English (A-216)', () => {
+    expect(deviceLabel('computer/chrome', 'en')).toBe('computer, Chrome');
+    expect(deviceLabel('other/other', 'en')).toBe('unknown device, unknown browser');
+    expect(deviceLabel('toaster/constructor', 'en')).toBe('unknown device, unknown browser');
   });
 });

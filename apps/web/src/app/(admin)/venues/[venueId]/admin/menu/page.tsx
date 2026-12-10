@@ -4,7 +4,7 @@ import { ApiError } from '@tableflow/api-client';
 import { Alert, Badge, Button, ProductImage } from '@tableflow/ui';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { ConfirmDialog } from '../../../../../../components/admin/confirm-dialog.tsx';
@@ -26,11 +26,13 @@ import {
   call,
   ifMatch,
 } from '../../../../../../lib/api.ts';
+import { toLocale } from '../../../../../../i18n/locales.ts';
 import { can } from '../../../../../../lib/admin/permissions.ts';
 import { apiUrl } from '../../../../../../lib/admin/urls.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
 import { parsePrice, priceInput } from '../../../../../../lib/admin/money-input.ts';
-import { displayMoney } from '../../../../../../lib/format.ts';
+import { useFormat } from '../../../../../../lib/use-format.ts';
+import { type I18nText, hasEnglish } from '../../../../../../lib/admin/i18n-text.ts';
 
 type Pending =
   | { readonly kind: 'deleteCategory'; readonly category: CategoryView }
@@ -44,6 +46,7 @@ type Pending =
     };
 
 export default function MenuPage() {
+  const { displayMoney } = useFormat();
   const t = useTranslations();
   const tm = useTranslations('admin.menu');
   const errorText = useErrorText();
@@ -54,7 +57,11 @@ export default function MenuPage() {
   const mayPrice = mayWrite || can(access, 'menu.price');
   const mayAvailability = can(access, 'menu.availability');
   // "Postavi cijene" from the overview (A-194): only the products without a price.
-  const unpricedOnly = useSearchParams().get('filter') === 'unpriced';
+  const filter = useSearchParams().get('filter');
+  const unpricedOnly = filter === 'unpriced';
+  // "Prikaži ih" (A-216): only the products without an English name.
+  const untranslatedOnly = filter === 'untranslated';
+  const filtered = unpricedOnly || untranslatedOnly;
   const { state, reload, reloaded } = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}/menu', { params: { path: { venueId } } })),
     [venueId],
@@ -155,9 +162,10 @@ export default function MenuPage() {
       ) : null}
       {menu === null ? null : (
         <>
-          {unpricedOnly ? (
+          {filtered ? (
             <Alert tone="warning" className="board-notice">
-              {tm('filterUnpriced')} <Link href={routes.menu(venueId)}>{tm('filterAll')}</Link>
+              {unpricedOnly ? tm('filterUnpriced') : tm('filterUntranslated')}{' '}
+              <Link href={routes.menu(venueId)}>{tm('filterAll')}</Link>
             </Alert>
           ) : null}
           <section className="admin-section" aria-labelledby="menu-categories">
@@ -188,9 +196,12 @@ export default function MenuPage() {
             {menu.categories.length === 0 ? <p>{tm('empty')}</p> : null}
             {menu.categories.map((cat) => {
               const products = menu.products.filter(
-                (p) => p.categoryId === cat.id && (!unpricedOnly || p.priceGross === 0),
+                (p) =>
+                  p.categoryId === cat.id &&
+                  (!unpricedOnly || p.priceGross === 0) &&
+                  (!untranslatedOnly || !hasEnglish(p.name)),
               );
-              if (unpricedOnly && products.length === 0) return null;
+              if (filtered && products.length === 0) return null;
               return (
                 <section
                   key={cat.id}
@@ -202,6 +213,7 @@ export default function MenuPage() {
                     <h4 id={`category-${cat.id}`}>
                       {cat.name.hr}{' '}
                       {cat.active ? null : <Badge tone="warning">{tm('hidden')}</Badge>}
+                      <EnglishName name={cat.name} />
                     </h4>
                     {mayWrite ? (
                       <div className="row-actions">
@@ -266,6 +278,7 @@ export default function MenuPage() {
                               {item.priceGross === 0 ? (
                                 <Badge tone="warning">{tm('noPrice')}</Badge>
                               ) : null}
+                              <EnglishName name={item.name} />
                             </th>
                             <td>
                               {mayPrice ? (
@@ -383,6 +396,7 @@ export default function MenuPage() {
                       ({tm('minSelect')}: {grp.minSelect}, {tm('maxSelect')}: {grp.maxSelect})
                     </span>{' '}
                     {grp.active ? null : <Badge tone="warning">{tm('hidden')}</Badge>}
+                    <EnglishName name={grp.name} />
                   </h4>
                   <div className="row-actions" hidden={!mayWrite}>
                     <Button
@@ -429,6 +443,7 @@ export default function MenuPage() {
                             {mod.name.hr}{' '}
                             {mod.active ? null : <Badge tone="warning">{tm('hidden')}</Badge>}{' '}
                             {mod.available ? null : <Badge tone="warning">{tm('soldOut')}</Badge>}
+                            <EnglishName name={mod.name} />
                           </th>
                           <td>{displayMoney(mod.priceDeltaGross, currency)}</td>
                           {mayWrite ? (
@@ -538,6 +553,24 @@ export default function MenuPage() {
         }}
       />
     </section>
+  );
+}
+
+/** The English name under the Croatian one (A-216): the owner reads it, the platform writes it. */
+function EnglishName({ name }: { readonly name: I18nText }) {
+  const tm = useTranslations('admin.menu');
+  return (
+    <span className="menu-english muted" data-testid="english-name">
+      {hasEnglish(name) ? (
+        <>
+          <span aria-hidden="true">EN · </span>
+          <span className="tf-visually-hidden">{tm('englishLabel')} </span>
+          <span lang="en">{name.en}</span>
+        </>
+      ) : (
+        tm('noEnglish')
+      )}
+    </span>
   );
 }
 
@@ -755,8 +788,9 @@ function PriceCell({
   readonly onFailed: (error: unknown) => void;
 }) {
   const tm = useTranslations('admin.menu');
+  const locale = toLocale(useLocale());
   const { venueId } = useAdmin();
-  const [value, setValue] = useState(priceInput(product.priceGross));
+  const [value, setValue] = useState(priceInput(product.priceGross, locale));
   const [saving, setSaving] = useState(false);
   // One save at a time: Enter and then leaving the field must not send twice.
   const inFlight = useRef(false);
@@ -768,7 +802,7 @@ function PriceCell({
   if (product.version > known.version) {
     // A newer version arrived (a reload): show its price.
     setKnown({ price: product.priceGross, version: product.version });
-    setValue(priceInput(product.priceGross));
+    setValue(priceInput(product.priceGross, locale));
   }
 
   const save = async () => {
@@ -801,7 +835,7 @@ function PriceCell({
       setKnown({ price: saved.priceGross, version: saved.version });
       onSaved();
     } catch (error) {
-      setValue(priceInput(known.price));
+      setValue(priceInput(known.price, locale));
       onFailed(error);
     } finally {
       inFlight.current = false;
@@ -831,7 +865,7 @@ function PriceCell({
             event.preventDefault();
             void save();
           } else if (event.key === 'Escape') {
-            setValue(priceInput(known.price));
+            setValue(priceInput(known.price, locale));
             setInvalid(false);
           }
         }}

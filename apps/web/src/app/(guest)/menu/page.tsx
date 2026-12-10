@@ -10,7 +10,7 @@ import { Opening } from '../../../components/guest/opening.tsx';
 import { MenuItem, type MenuItemActions } from '../../../components/guest/menu-item.tsx';
 import { ProductDialog } from '../../../components/guest/product-dialog.tsx';
 import type { GuestMenu, GuestProduct } from '../../../lib/api.ts';
-import { displayMoney } from '../../../lib/format.ts';
+import { useFormat } from '../../../lib/use-format.ts';
 import { itemCount } from '../../../lib/guest/cart.ts';
 import { findProduct } from '../../../lib/guest/catalog.ts';
 import { countInCart, describeChoice, lineToDecrease } from '../../../lib/guest/choices.ts';
@@ -325,6 +325,7 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
 
 /** "Košarica · 2 · 5,80 €", at the bottom of the screen while the basket holds something. */
 function BasketBar({ menu }: { readonly menu: GuestMenu }) {
+  const { displayMoney } = useFormat();
   const t = useTranslations('guest.nav');
   const { cart } = useGuest();
   const count = itemCount(cart);

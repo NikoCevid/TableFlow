@@ -8,10 +8,12 @@ import { Suspense } from 'react';
 import { useErrorText } from '../../../../components/error-text.tsx';
 import { GUEST_ROUTES, GuestShell } from '../../../../components/guest/guest-shell.tsx';
 import type { GuestOrder } from '../../../../lib/api.ts';
-import { displayMoney, displayTime } from '../../../../lib/format.ts';
+import { useFormat } from '../../../../lib/use-format.ts';
 import { DEFAULT_TIME_ZONE } from '../../../../i18n/locales.ts';
 import { guestCancelMessage, guestStatus, isOpen } from '../../../../lib/guest/order-status.ts';
 import { useGuestOrder } from '../../../../lib/guest/use-guest-orders.ts';
+import { snapshotName } from '../../../../lib/guest/text.ts';
+import { useMenuLocale } from '../../../../lib/guest/use-locale.ts';
 
 /**
  * One order of the guest: just sent (Figma 10, `?placed=1`) or followed (11).
@@ -152,6 +154,7 @@ function OrderJourney({
   readonly already: boolean;
   readonly live: boolean;
 }) {
+  const { displayTime } = useFormat();
   const t = useTranslations('guest.orders');
   const status = guestStatus(order.status);
   const time = displayTime(order.createdAt, DEFAULT_TIME_ZONE);
@@ -255,6 +258,8 @@ function LiveLine({ order, live }: { readonly order: GuestOrder; readonly live: 
 }
 
 function OrderCard({ order }: { readonly order: GuestOrder }) {
+  const locale = useMenuLocale();
+  const { displayMoney, displayTime } = useFormat();
   const t = useTranslations('guest.orders');
   const tg = useTranslations('guest');
   return (
@@ -276,10 +281,11 @@ function OrderCard({ order }: { readonly order: GuestOrder }) {
         {order.items.map((line, index) => (
           <li key={index}>
             <span>
-              <strong>{line.quantity}×</strong> {line.productName}
+              <strong>{line.quantity}×</strong>{' '}
+              {snapshotName(line.productName, line.productNameI18n, locale)}
               {line.modifiers.length === 0 ? null : (
                 <span className="muted guest-order-card__mods">
-                  {line.modifiers.map((m) => m.name).join(' · ')}
+                  {line.modifiers.map((m) => snapshotName(m.name, m.nameI18n, locale)).join(' · ')}
                 </span>
               )}
               {line.note === null ? null : (

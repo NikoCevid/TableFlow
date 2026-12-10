@@ -163,6 +163,8 @@ model User {
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt       DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  /// The language of the interface and of this person's e-mails (A-216): hr or en.
+  locale          String     @default("hr")
 
   memberships         VenueMember[]
   invitationsSent     VenueInvitation[]    @relation("InvitationInvitedBy")
@@ -778,6 +780,8 @@ model OrderItem {
   lineTotalGross      Int      @map("line_total_gross")
   position            Int      @default(0)
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// The name in every language the menu had (A-216); null on older orders.
+  productNameI18n     Json?    @map("product_name_i18n")
 
   order     Order               @relation(fields: [venueId, orderId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   product   Product             @relation(fields: [venueId, productId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -820,6 +824,8 @@ model OrderItemModifier {
   groupNameSnapshot String?  @map("group_name_snapshot")
   priceDeltaGross   Int      @map("price_delta_gross")
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// The name in every language the menu had (A-216); null on older orders.
+  nameI18n          Json?    @map("name_i18n")
 
   orderItem OrderItem @relation(fields: [venueId, orderItemId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   modifier  Modifier  @relation(fields: [venueId, modifierId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)

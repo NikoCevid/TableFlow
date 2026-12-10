@@ -38,6 +38,7 @@ export interface RateLimits {
   readonly resetPasswordPerIp: RateLimitRule;
   readonly acceptInvitationPerIp: RateLimitRule;
   readonly changePasswordPerUser: RateLimitRule;
+  readonly setLocalePerUser: RateLimitRule;
   readonly invitePerUser: RateLimitRule;
   /** New login links a platform administrator issues (A-189). */
   readonly loginLinkPerUser: RateLimitRule;
@@ -100,6 +101,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   resetPasswordPerIp: { limit: 10, windowSeconds: 15 * MINUTE },
   acceptInvitationPerIp: { limit: 20, windowSeconds: 15 * MINUTE },
   changePasswordPerUser: { limit: 10, windowSeconds: 15 * MINUTE },
+  setLocalePerUser: { limit: 60, windowSeconds: 15 * MINUTE },
   invitePerUser: { limit: 30, windowSeconds: 60 * MINUTE },
   loginLinkPerUser: { limit: 30, windowSeconds: 60 * MINUTE },
   qrGeneratePerUser: { limit: 120, windowSeconds: 60 * MINUTE },

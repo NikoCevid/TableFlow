@@ -9,7 +9,7 @@ import { type SubmitEvent, useState } from 'react';
 import { DEFAULT_TIME_ZONE } from '../../i18n/locales.ts';
 import { type FieldErrors, apiFieldErrors, check, textOrNull } from '../../lib/admin/form.ts';
 import { api, call } from '../../lib/api.ts';
-import { displayDateTime } from '../../lib/format.ts';
+import { useFormat } from '../../lib/use-format.ts';
 import { formText } from '../../lib/form.ts';
 import { ROUTES } from '../../lib/navigation.ts';
 import { type ShownSetupLink, SetupLinkDialog } from '../admin/setup-link-dialog.tsx';
@@ -45,6 +45,7 @@ const venueFields = createVenueSchema.pick({
  * workspace finishes the rest.
  */
 export function VenueWizard() {
+  const { displayDateTime } = useFormat();
   const tw = useTranslations('platform.wizard');
   const [venueId] = useState(() => uuidv7());
   const [step, setStep] = useState<Step>('venue');
@@ -263,6 +264,7 @@ function OwnerStep({
   readonly onCreated: (owner: { email: string; expiresAt: string }, link: ShownSetupLink) => void;
   readonly onNext: () => void;
 }) {
+  const { displayDateTime } = useFormat();
   const tw = useTranslations('platform.wizard');
   const tp = useTranslations('platform');
   const ts = useTranslations('admin.staff');

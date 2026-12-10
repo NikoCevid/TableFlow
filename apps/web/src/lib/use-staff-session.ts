@@ -2,9 +2,11 @@
 
 import { ApiError } from '@tableflow/api-client';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useLocale } from 'next-intl';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Me, api, call } from './api.ts';
 import { ROUTES, routeForStep, stepFor, withNext } from './navigation.ts';
+import { localeSync } from './staff-locale.ts';
 
 export type StaffSession =
   | { readonly status: 'loading' }
@@ -39,6 +41,11 @@ export function useStaffSession(): StaffSession {
   const pathname = usePathname();
   const [state, setState] = useState<StaffSession>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const locale = useLocale();
+  const shownLocale = useRef(locale);
+  useEffect(() => {
+    shownLocale.current = locale;
+  }, [locale]);
   const retry = useCallback(() => {
     setState({ status: 'loading' });
     setAttempt((n) => n + 1);
@@ -46,6 +53,7 @@ export function useStaffSession(): StaffSession {
 
   useEffect(() => {
     let cancelled = false;
+    const syncLocale = localeSync();
     call(api().GET('/api/v1/auth/me')).then(
       (me) => {
         if (cancelled) return;
@@ -56,6 +64,10 @@ export function useStaffSession(): StaffSession {
           return;
         }
         setState({ status: 'ready', me });
+        // A-216: the person's own language, whatever this device showed before.
+        void syncLocale(me).then((own) => {
+          if (!cancelled && own !== null && own !== shownLocale.current) router.refresh();
+        });
       },
       (error: unknown) => {
         if (cancelled) return;

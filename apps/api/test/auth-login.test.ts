@@ -48,6 +48,7 @@ describe('POST /auth/login', () => {
         email: venue.waiter.email,
         name: 'Waiter',
         isPlatformAdmin: false,
+        locale: 'hr',
       },
       mfa: { state: 'NOT_REQUIRED', enrolled: false, required: false },
       memberships: [
