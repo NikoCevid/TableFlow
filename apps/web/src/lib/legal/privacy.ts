@@ -101,6 +101,11 @@ export const privacy: LegalText = ({ noteRetentionDays, sessionRetentionDays }) 
                   'Godinu dana.',
                 ],
                 [
+                  'tf_theme',
+                  'Pamti izgled koji ste odabrali. Sadrži samo „auto“, „light“ ili „dark“.',
+                  'Godinu dana.',
+                ],
+                [
                   'Pohrana kartice preglednika',
                   'Čuva vašu košaricu dok je stranica otvorena.',
                   'Dok ne zatvorite karticu.',
@@ -276,6 +281,11 @@ export const privacy: LegalText = ({ noteRetentionDays, sessionRetentionDays }) 
                 [
                   'tf_lang',
                   'Remembers the language you chose. It holds only “hr” or “en”.',
+                  'One year.',
+                ],
+                [
+                  'tf_theme',
+                  'Remembers the appearance you chose. It holds only “auto”, “light” or “dark”.',
                   'One year.',
                 ],
                 [

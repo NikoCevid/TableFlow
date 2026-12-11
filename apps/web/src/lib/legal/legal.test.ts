@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { loadLegalEnv } from '@tableflow/config';
 import { describe, expect, it } from 'vitest';
 import { LOCALE_COOKIE_MAX_AGE } from '../../i18n/choose-locale.ts';
+import { THEME_COOKIE_MAX_AGE } from '../theme.ts';
 import { type LegalDocument, type LegalText, UNDETERMINED } from './document.ts';
 import { privacy } from './privacy.ts';
 import { terms } from './terms.ts';
@@ -84,8 +85,9 @@ describe('periods (A-219)', () => {
     }
   });
 
-  it('the language cookie lasts the year the page says', () => {
+  it('the cookies of the language and the theme last the year the page says', () => {
     expect(LOCALE_COOKIE_MAX_AGE).toBe(365 * 24 * 60 * 60);
+    expect(THEME_COOKIE_MAX_AGE).toBe(365 * 24 * 60 * 60);
   });
 
   it.each(['ugovor-s-kaficem.md', 'ugovor-o-obradi.md'])(
@@ -120,7 +122,15 @@ describe('privacy (A-218)', () => {
   it('names the cookies and every sub-processor, in both languages', () => {
     for (const document of Object.values(privacy(facts))) {
       const text = JSON.stringify(document);
-      for (const name of ['__Host-tf_guest', 'tf_lang', 'Supabase', 'Hetzner', 'Brevo', 'Sentry']) {
+      for (const name of [
+        '__Host-tf_guest',
+        'tf_lang',
+        'tf_theme',
+        'Supabase',
+        'Hetzner',
+        'Brevo',
+        'Sentry',
+      ]) {
         expect(text, name).toContain(name);
       }
       expect(text).toContain('Backblaze');

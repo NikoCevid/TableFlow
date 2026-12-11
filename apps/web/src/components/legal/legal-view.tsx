@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import type { LegalBlock, LegalDocument } from '../../lib/legal/document.ts';
 import { LEGAL_ROUTES } from '../../lib/navigation.ts';
 import { LanguageMenu } from '../language-menu.tsx';
+import { ThemeMenu } from '../theme-menu.tsx';
 import { Party } from './party.tsx';
 import { VenueParty } from './venue-party.tsx';
 
@@ -39,6 +40,7 @@ export function LegalView({
             </Link>
           ))}
         </nav>
+        <ThemeMenu />
         <LanguageMenu owner="guest" />
       </header>
       <main id="content" className="legal" data-testid="legal-page">

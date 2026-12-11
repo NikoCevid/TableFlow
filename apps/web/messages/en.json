@@ -1392,6 +1392,13 @@
     "button": "Language: English",
     "notChanged": "The language was not changed. Please try again."
   },
+  "theme": {
+    "title": "Appearance",
+    "button": "Appearance: {current}",
+    "auto": "Automatic",
+    "light": "Light",
+    "dark": "Dark"
+  },
   "legal": {
     "navLabel": "Legal information",
     "privacy": "Privacy",

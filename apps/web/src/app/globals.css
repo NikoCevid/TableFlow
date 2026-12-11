@@ -776,7 +776,7 @@ body {
   padding: var(--tf-space-4);
 }
 .table-ticket {
-  border: 3px solid var(--tf-fp-new);
+  border: 3px solid var(--tf-fp-new-ink);
 }
 .table-accepted {
   border: 3px solid var(--tf-fp-accepted-edge);
@@ -795,7 +795,7 @@ body {
   font-size: var(--tf-text-lg);
 }
 .table-ticket .table-ticket__head h3 {
-  color: var(--tf-fp-new);
+  color: var(--tf-fp-new-ink);
 }
 .table-accepted .table-ticket__head h3 {
   color: var(--tf-fp-accepted-edge);
@@ -931,7 +931,7 @@ body {
 }
 .guest-top__bar {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto 1fr auto auto auto;
   align-items: center;
   gap: var(--tf-space-2);
   padding: var(--tf-space-1) var(--tf-space-2);
@@ -1433,6 +1433,9 @@ dialog[open] {
 }
 .cart-line__body {
   display: grid;
+  /* On a 320 px phone the empty padding of "Remove" may reach into the page's
+     margin; the price above it may not. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--tf-space-2);
   min-width: 0;
 }
@@ -1455,10 +1458,12 @@ dialog[open] {
 }
 .guest-summary {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--tf-space-3);
 }
 .cart-total {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: var(--tf-space-3);
@@ -1466,6 +1471,7 @@ dialog[open] {
   font-weight: 700;
 }
 .guest-summary .cart-total span:last-child {
+  margin-inline-start: auto;
   font-size: var(--tf-text-2xl);
 }
 .guest-summary__pay {
@@ -2784,7 +2790,17 @@ fieldset.row-actions {
 /* The narrowest phones: the venue's name gets a row of its own, not three letters. */
 @media (max-width: 24rem) {
   .guest-top--home {
-    row-gap: 0;
+    gap: 0;
+  }
+  /* A-222: one more choice in the header; the flag alone says the language. */
+  .guest-top__bar {
+    gap: 0;
+  }
+  .guest-top .language__button {
+    justify-content: center;
+  }
+  .guest-top .language__code {
+    display: none;
   }
   .guest-top--home .guest-top__venue {
     flex-basis: 100%;
@@ -2802,7 +2818,7 @@ fieldset.row-actions {
   position: relative;
 }
 .auth-page > .language,
-.guest-empty > .language {
+.guest-empty > .corner-menus {
   position: absolute;
   top: var(--tf-space-3);
   right: var(--tf-space-3);
@@ -2812,6 +2828,10 @@ fieldset.row-actions {
   display: block;
   font-size: var(--tf-text-sm);
   font-weight: 400;
+}
+
+.corner-menus {
+  display: flex;
 }
 
 /* ---- A-218 ------------------------------------------------------------------ */

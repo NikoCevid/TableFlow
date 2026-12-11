@@ -1392,6 +1392,13 @@
     "button": "Jezik: hrvatski",
     "notChanged": "Jezik nije promijenjen. Pokušajte ponovno."
   },
+  "theme": {
+    "title": "Izgled",
+    "button": "Izgled: {current}",
+    "auto": "Automatski",
+    "light": "Svijetlo",
+    "dark": "Tamno"
+  },
   "legal": {
     "navLabel": "Pravne informacije",
     "privacy": "Privatnost",

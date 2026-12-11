@@ -10,6 +10,7 @@ import { homeFor, showsVenuesLink } from '../lib/navigation.ts';
 import { type StaffSession, signOut, useStaffSession } from '../lib/use-staff-session.ts';
 import { useErrorText } from './error-text.tsx';
 import { LanguageMenu } from './language-menu.tsx';
+import { ThemeMenu } from './theme-menu.tsx';
 
 /** Header and main region of every signed-in staff page. */
 export function StaffShell({
@@ -62,6 +63,7 @@ export function StaffShell({
             {t('nav.venues')}
           </Link>
         ) : null}
+        <ThemeMenu />
         <LanguageMenu owner={session.status === 'ready' ? 'account' : 'signed-out'} />
         <Button
           variant="secondary"
@@ -144,6 +146,7 @@ export function StaffAccount({ me }: { readonly me: Me }) {
         {initials}
       </span>
       <span className="staff-account__name">{me.user.name}</span>
+      <ThemeMenu />
       <LanguageMenu owner="account" />
       {showsVenuesLink(me) ? (
         <Link className="tf-button tf-button--ghost" href={homeFor(me)}>

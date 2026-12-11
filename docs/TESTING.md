@@ -1196,3 +1196,17 @@ QR codes for the print shop (A-221):
 - `apps/web/e2e/a221.spec.ts` (project `a212`; alone:
   `--project=a212 --no-deps a221`). Screenshots in `docs/design/screens/a221/`
   (not committed).
+
+Night mode (A-222):
+
+- `apps/web/src/lib/contrast.test.ts`: both palettes against WCAG 2.2 AA; every
+  colour has a night value; the two night blocks are equal and for the screen only;
+  no colour outside the tokens.
+- `apps/web/src/lib/theme.test.ts`: which pages have a night mode, what the cookie
+  may hold, how long it lasts.
+- `apps/web/e2e/a222.spec.ts` (project `a212`; alone:
+  `--project=a212 --no-deps a222`): the switch and its memory, "Automatski" with
+  Playwright's `colorScheme`, the colour of every frame from the first one of a
+  load, axe in both themes for the menu, the basket, the order and the board, the
+  three states of a table, "nije povezano" in the dark, and light paper. Screenshots
+  in `docs/design/screens/a222/` (not committed).

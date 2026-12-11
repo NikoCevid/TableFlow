@@ -7,9 +7,8 @@
  * only the variables below. The apps use the variables and these classes and
  * never a colour of their own (a test checks it).
  *
- * Light only. A night mode for the board alone (open item of A-191) would be
- * one class on the page that redefines the semantic tokens below (bg,
- * surface, text, accent, warning, ...) and the `--tf-fp-*` ones.
+ * Night mode (A-222): `data-theme` on <html> redefines every colour below, in
+ * one place ("Night mode"). Paper is always light: that block is for the screen.
  */
 
 /* ---- Fonts (self-hosted, SIL OFL 1.1: fonts/OFL-*.txt) -------------------- */
@@ -152,6 +151,7 @@
   --tf-radius-xl: 1.25rem;
   --tf-radius-pill: 999px;
   --tf-shadow: 0 1px 2px rgb(43 39 34 / 0.04);
+  --tf-shadow-raised: 0 1px 3px rgb(43 39 34 / 0.12);
   --tf-shadow-lifted: 0 12px 40px rgb(43 39 34 / 0.18);
 
   /* Touch targets: at least 44 px (WCAG 2.2, 2.5.8 and platform guidance) */
@@ -605,7 +605,7 @@ textarea.tf-input {
   background: var(--tf-surface);
   color: var(--tf-accent-ink);
   font-weight: 650;
-  box-shadow: 0 1px 3px rgb(43 39 34 / 0.12);
+  box-shadow: var(--tf-shadow-raised);
 }
 
 /* ---- Table ----------------------------------------------------------------- */
@@ -1074,7 +1074,7 @@ img.tf-product-image--wide {
   --tf-fp-window: #8fb3c9;
   --tf-fp-room: #e4ddcf;
   --tf-fp-room-line: #a69e8e;
-  --tf-fp-room-text: #6b6458;
+  --tf-fp-room-text: #655e52;
   --tf-fp-bar: #2e2a25;
   --tf-fp-bar-text: #f7f5ef;
   --tf-fp-stool: #b9cbb9;
@@ -1092,6 +1092,7 @@ img.tf-product-image--wide {
   /* A-212 C (C-table-states.png): red and flashing, yellow, white. */
   --tf-fp-new: #c62828;
   --tf-fp-new-edge: #8e1b1b;
+  --tf-fp-new-ink: #c62828;
   --tf-fp-new-chair: #e8a0a0;
   --tf-fp-new-text: #ffffff;
   --tf-fp-new-light: #fde4e4;
@@ -1113,6 +1114,195 @@ img.tf-product-image--wide {
   --tf-fp-pill-text: #2b2722;
   --tf-fp-grid: rgb(43 39 34 / 0.06);
   --tf-fp-handle-hit: rgb(47 111 176 / 0.15);
+}
+
+/* ---- Night mode (A-222) ---------------------------------------------------- */
+/*
+ * Warm and dark: the sand and the green of the light palette by lamplight, not
+ * a cold grey. What floats (a toast, the basket bar) turns light, so it stands
+ * out as the dark bar does by day. A table keeps its red and its yellow; a free
+ * one is a dark surface with a light edge. Written twice because CSS cannot
+ * share it between a choice and the device's setting; a test holds the two equal.
+ */
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --tf-bg: #1b1814;
+    --tf-surface-2: #211d18;
+    --tf-surface: #28231d;
+    --tf-surface-muted: #332d25;
+    --tf-sand-2: #3b342b;
+    --tf-border: #463e33;
+    --tf-border-strong: #9c9282;
+    --tf-text: #f1ebdf;
+    --tf-text-muted: #bfb5a4;
+    --tf-accent: #448361;
+    --tf-accent-hover: #37704f;
+    --tf-accent-text: #ffffff;
+    --tf-accent-soft: #26382c;
+    --tf-accent-ink: #a6d3b5;
+    --tf-danger: #f2a39b;
+    --tf-danger-text: #3a0f0b;
+    --tf-danger-soft: #4a211d;
+    --tf-warning: #edc274;
+    --tf-warning-soft: #3f3118;
+    --tf-warning-line: #b9852f;
+    --tf-info: #a5cbdc;
+    --tf-info-soft: #22343d;
+    --tf-violet: #d9b3d2;
+    --tf-violet-soft: #3a2a37;
+    --tf-bar: #eee6d8;
+    --tf-bar-text: #2b2722;
+    --tf-focus: #d6ecdc;
+    --tf-focus-inner: #14110e;
+    --tf-backdrop: rgb(0 0 0 / 0.6);
+    --tf-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    --tf-shadow-raised: 0 1px 3px rgb(0 0 0 / 0.5);
+    --tf-shadow-lifted: 0 12px 40px rgb(0 0 0 / 0.55);
+    --tf-fp-canvas: #1e1a16;
+    --tf-fp-floor: #2b251e;
+    --tf-fp-wood: #2f281f;
+    --tf-fp-wood-line: #3a3227;
+    --tf-fp-tile: #2c2a26;
+    --tf-fp-tile-line: #38352f;
+    --tf-fp-terrace: #2b2c22;
+    --tf-fp-terrace-line: #3a3a2c;
+    --tf-fp-carpet: #2e2833;
+    --tf-fp-carpet-dot: #3d3543;
+    --tf-fp-wall: #8d8270;
+    --tf-fp-window: #5f8ba3;
+    --tf-fp-room: #352e25;
+    --tf-fp-room-line: #7d7361;
+    --tf-fp-room-text: #c4b9a6;
+    --tf-fp-bar: #55493a;
+    --tf-fp-bar-text: #f7f5ef;
+    --tf-fp-stool: #4f6a54;
+    --tf-fp-leaf: #5d8060;
+    --tf-fp-leaf-heart: #3f5c43;
+    --tf-fp-pillar-light: #5b5347;
+    --tf-fp-pillar-dark: #3f382e;
+    --tf-fp-pillar-edge: #8f8573;
+    --tf-fp-shadow: rgb(0 0 0 / 0.45);
+    --tf-fp-label: #c4b9a6;
+    --tf-fp-table: #3d362c;
+    --tf-fp-table-edge: #a99e8b;
+    --tf-fp-table-text: #f1ebdf;
+    --tf-fp-chair: #5a5041;
+    --tf-fp-new: #c62828;
+    --tf-fp-new-edge: #ff9d94;
+    --tf-fp-new-ink: #ff9d94;
+    --tf-fp-new-chair: #8a3a36;
+    --tf-fp-new-text: #ffffff;
+    --tf-fp-new-light: #fde4e4;
+    --tf-fp-new-light-text: #8e1b1b;
+    --tf-fp-new-double: #f1ebdf;
+    --tf-fp-new-pill: #c62828;
+    --tf-fp-new-pill-text: #ffffff;
+    --tf-fp-accepted: #f5b800;
+    --tf-fp-accepted-edge: #ffe08a;
+    --tf-fp-accepted-chair: #8a7230;
+    --tf-fp-accepted-text: #2b2722;
+    --tf-fp-tick: #8a6100;
+    --tf-fp-armed: #f9d88f;
+    --tf-fp-tick-mark: #ffffff;
+    --tf-fp-select: #7db4e8;
+    --tf-fp-handle: #1b1814;
+    --tf-fp-pending: #bfb5a4;
+    --tf-fp-pill: #211d18;
+    --tf-fp-pill-text: #f1ebdf;
+    --tf-fp-grid: rgb(255 255 255 / 0.05);
+    --tf-fp-handle-hit: rgb(125 180 232 / 0.2);
+  }
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root[data-theme='auto'] {
+    color-scheme: dark;
+    --tf-bg: #1b1814;
+    --tf-surface-2: #211d18;
+    --tf-surface: #28231d;
+    --tf-surface-muted: #332d25;
+    --tf-sand-2: #3b342b;
+    --tf-border: #463e33;
+    --tf-border-strong: #9c9282;
+    --tf-text: #f1ebdf;
+    --tf-text-muted: #bfb5a4;
+    --tf-accent: #448361;
+    --tf-accent-hover: #37704f;
+    --tf-accent-text: #ffffff;
+    --tf-accent-soft: #26382c;
+    --tf-accent-ink: #a6d3b5;
+    --tf-danger: #f2a39b;
+    --tf-danger-text: #3a0f0b;
+    --tf-danger-soft: #4a211d;
+    --tf-warning: #edc274;
+    --tf-warning-soft: #3f3118;
+    --tf-warning-line: #b9852f;
+    --tf-info: #a5cbdc;
+    --tf-info-soft: #22343d;
+    --tf-violet: #d9b3d2;
+    --tf-violet-soft: #3a2a37;
+    --tf-bar: #eee6d8;
+    --tf-bar-text: #2b2722;
+    --tf-focus: #d6ecdc;
+    --tf-focus-inner: #14110e;
+    --tf-backdrop: rgb(0 0 0 / 0.6);
+    --tf-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    --tf-shadow-raised: 0 1px 3px rgb(0 0 0 / 0.5);
+    --tf-shadow-lifted: 0 12px 40px rgb(0 0 0 / 0.55);
+    --tf-fp-canvas: #1e1a16;
+    --tf-fp-floor: #2b251e;
+    --tf-fp-wood: #2f281f;
+    --tf-fp-wood-line: #3a3227;
+    --tf-fp-tile: #2c2a26;
+    --tf-fp-tile-line: #38352f;
+    --tf-fp-terrace: #2b2c22;
+    --tf-fp-terrace-line: #3a3a2c;
+    --tf-fp-carpet: #2e2833;
+    --tf-fp-carpet-dot: #3d3543;
+    --tf-fp-wall: #8d8270;
+    --tf-fp-window: #5f8ba3;
+    --tf-fp-room: #352e25;
+    --tf-fp-room-line: #7d7361;
+    --tf-fp-room-text: #c4b9a6;
+    --tf-fp-bar: #55493a;
+    --tf-fp-bar-text: #f7f5ef;
+    --tf-fp-stool: #4f6a54;
+    --tf-fp-leaf: #5d8060;
+    --tf-fp-leaf-heart: #3f5c43;
+    --tf-fp-pillar-light: #5b5347;
+    --tf-fp-pillar-dark: #3f382e;
+    --tf-fp-pillar-edge: #8f8573;
+    --tf-fp-shadow: rgb(0 0 0 / 0.45);
+    --tf-fp-label: #c4b9a6;
+    --tf-fp-table: #3d362c;
+    --tf-fp-table-edge: #a99e8b;
+    --tf-fp-table-text: #f1ebdf;
+    --tf-fp-chair: #5a5041;
+    --tf-fp-new: #c62828;
+    --tf-fp-new-edge: #ff9d94;
+    --tf-fp-new-ink: #ff9d94;
+    --tf-fp-new-chair: #8a3a36;
+    --tf-fp-new-text: #ffffff;
+    --tf-fp-new-light: #fde4e4;
+    --tf-fp-new-light-text: #8e1b1b;
+    --tf-fp-new-double: #f1ebdf;
+    --tf-fp-new-pill: #c62828;
+    --tf-fp-new-pill-text: #ffffff;
+    --tf-fp-accepted: #f5b800;
+    --tf-fp-accepted-edge: #ffe08a;
+    --tf-fp-accepted-chair: #8a7230;
+    --tf-fp-accepted-text: #2b2722;
+    --tf-fp-tick: #8a6100;
+    --tf-fp-armed: #f9d88f;
+    --tf-fp-tick-mark: #ffffff;
+    --tf-fp-select: #7db4e8;
+    --tf-fp-handle: #1b1814;
+    --tf-fp-pending: #bfb5a4;
+    --tf-fp-pill: #211d18;
+    --tf-fp-pill-text: #f1ebdf;
+    --tf-fp-grid: rgb(255 255 255 / 0.05);
+    --tf-fp-handle-hit: rgb(125 180 232 / 0.2);
+  }
 }
 
 .tf-fp-canvas {

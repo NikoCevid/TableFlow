@@ -1315,7 +1315,8 @@ true` (a CHECK keeps such a table inactive): its code answers like an unknown on
   bottom sheet on a phone), fields, `Switch`); `apps/web` has no colour of its
   own (`no-hardcoded-colours.test.ts`); the few the browser needs outside CSS
   (`theme-color`, the manifest) are `@tableflow/ui/theme`. **Light only**: the
-  automatic dark mode by system setting is gone; the board's own dark theme
+  automatic dark mode by system setting is gone (a night mode came back with
+  A-222, for the guest and the board); the board's own dark theme
   stays until phase c makes it light like Figma 01. Done in phases: (a) tokens,
   fonts, icons, base components; (b) guest (with a search of the loaded menu);
   (c) board and floor plan; (d) owner's admin; (e) platform and editor; before
@@ -4486,6 +4487,39 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
     a name longer than 6 signs is smaller, so that it fits.
   - Two new runtime dependencies without dependencies of their own: `jsqr`
     (reads a code) and `fflate` (writes the ZIP).
+
+- **A-222 Night mode** (2026-12-11, asked for by the product owner). A guest in a
+  dim café and the tablet behind the bar can have dark colours. Until now the app
+  was light only.
+  - **Where:** everything a guest sees (entry, menu, basket, orders, the legal
+    pages), the waiter's board, the plan, and the owner's live plan, which draws
+    the board's own components. The rest of the administration, sign-in and the
+    platform stay light.
+  - **Three choices:** "Automatski" (the default, follows the device's
+    `prefers-color-scheme`), "Svijetlo", "Tamno", in a menu next to the language.
+    Kept for a year in a functional cookie: `tf_theme` for a guest,
+    `tf_staff_theme` for staff. Nothing in the database. The staff's choice
+    belongs to the **device**, not to the account: the tablet is shared, and the
+    light in the room is the same for the next shift.
+  - **No flash of the wrong colours.** The server writes
+    `<html data-theme="auto|light|dark">` from the cookie, and CSS alone decides
+    what "auto" means, so there is no script to wait for and the CSP stays as it
+    is. The browser's bar gets the same colour through `theme-color`.
+  - **Colours only through tokens** (`packages/ui/src/tokens.css`): a warm dark
+    palette, every colour with a night value. CSS cannot share one block between a
+    media query and an attribute, so the night block is written twice; a test keeps
+    the two equal, finds a colour without a night value, and measures the contrast
+    of both palettes (text 4.5:1, edges and focus 3:1).
+  - **A table says its state in words and signs, not only in colour:** free is a
+    dark surface, new is red, flashes and has a bell, accepted is yellow with a
+    tick. With `prefers-reduced-motion` nothing flashes; a second edge shows
+    instead.
+  - **Paper is always light.** The night block is inside `@media screen`, and the
+    pages of printed material have no night mode. The print-shop export (A-221) is
+    made on the server in its own fixed colours.
+  - Two older faults found on the way and corrected: the name of a room on the
+    light plan had 4.3:1 instead of 4.5:1, and on a 320 px phone the price in the
+    basket reached into the page's margin.
 
 ### Configuration
 

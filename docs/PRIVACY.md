@@ -112,6 +112,11 @@ nobody does.
   Sentry: it tells our API, which keeps the sender's address to itself (tested).
 - **E-mail** (SMTP provider): recipient address, the reset or invitation
   link (a one-time token), the venue name.
+- **Theme cookies** (A-222), in the browser only: `tf_theme` (a guest's choice)
+  and `tf_staff_theme` (the staff's, of that device), one year,
+  `SameSite=Lax`, `Secure` over HTTPS. Each holds `auto`, `light` or `dark`
+  and nothing else, and is set only when someone chooses in the menu.
+  Functional, like the language cookies below.
 - **Language cookies** (A-216), in the browser only: `tf_lang` (a guest's
   choice) and `tf_staff_lang` (the staff's), one year, `SameSite=Lax`,
   `Secure` over HTTPS. Each holds `hr` or `en` and nothing else: no
@@ -170,7 +175,8 @@ Find the user id: platform administrator view, or as owner
    Its text, the legal basis and whether staff need a notice of their own are
    to be validated.
 7. Cookies: strictly necessary ones (guest and staff session) and the two
-   functional language cookies (A-216), set by the person's own choice;
+   functional language cookies (A-216) and two theme cookies (A-222), set by
+   the person's own choice;
    confirm that no consent banner is needed.
 8. A CAPTCHA provider (Q-10) would be a new sub-processor that sees guests.
 9. The location check (A-213 B15): the lawful basis, the notice to guests

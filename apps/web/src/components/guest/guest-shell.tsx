@@ -10,6 +10,7 @@ import type { GuestSession } from '../../lib/api.ts';
 import { useGuest } from '../../lib/guest/guest-context.tsx';
 import { useErrorText } from '../error-text.tsx';
 import { LanguageMenu } from '../language-menu.tsx';
+import { ThemeMenu } from '../theme-menu.tsx';
 import { LegalLinks } from '../legal/legal-links.tsx';
 import { Opening } from './opening.tsx';
 import { GUEST_ROUTES } from './routes.ts';
@@ -81,6 +82,7 @@ export function GuestShell({
           <nav aria-label={t('nav.label')} className="guest-top__nav">
             {orders}
           </nav>
+          <ThemeMenu />
           <LanguageMenu owner="guest" />
         </header>
       ) : (
@@ -93,6 +95,7 @@ export function GuestShell({
             <nav aria-label={t('nav.label')} className="guest-top__nav">
               {orders}
             </nav>
+            <ThemeMenu />
             <LanguageMenu owner="guest" />
           </div>
           <div className="guest-strip">
@@ -133,7 +136,10 @@ export function NoSession({
   const t = useTranslations('guest.noSession');
   return (
     <main id="content" className="guest-main guest-empty tf-stack">
-      <LanguageMenu owner="guest" />
+      <div className="corner-menus">
+        <ThemeMenu />
+        <LanguageMenu owner="guest" />
+      </div>
       <span className="guest-empty__icon" aria-hidden="true">
         <Icon name="qr" size={28} />
       </span>
