@@ -111,7 +111,6 @@ test('2. a picture for a product and for the catalogue: nothing to tick', async 
     await page.getByRole('button', { name: 'Novi proizvod' }).click();
     const item = page.getByRole('dialog');
     await expect(item.getByRole('checkbox')).toHaveCount(0);
-    await item.getByLabel('Pravo korištenja slike').fill('Vlastita fotografija');
     await item.getByLabel('Odaberi sliku').scrollIntoViewIfNeeded();
     await settle(page);
     await page.screenshot({ path: shot('upload-catalogue') });

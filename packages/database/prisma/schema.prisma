@@ -579,8 +579,7 @@ model CatalogCategory {
   @@map("catalog_categories")
 }
 
-/// A catalogue picture: jpeg/png/webp in, re-encoded to WebP, never SVG; READY
-/// only with `rightsNote`, the right to use it (A-194).
+/// A catalogue picture: jpeg/png/webp in, re-encoded to WebP, never SVG (A-194).
 model CatalogImage {
   id              String      @id @default(uuid(7)) @db.Uuid
   storagePath     String      @unique @map("storage_path")
@@ -589,6 +588,7 @@ model CatalogImage {
   width           Int?
   height          Int?
   status          MediaStatus @default(PENDING)
+  /// No longer read or written (A-220); old values stay until a contract step.
   rightsNote      String?     @map("rights_note")
   createdByUserId String?     @map("created_by_user_id") @db.Uuid
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)

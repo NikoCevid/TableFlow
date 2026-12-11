@@ -337,7 +337,7 @@ export class CatalogService {
           return view;
         }
         await this.assertLiveCategory(tx, input.categoryId);
-        const image = await this.readyImage(tx, input.imageId ?? null, 'imageId');
+        await this.assertReadyImage(tx, input.imageId ?? null);
         await tx.catalogItem.createMany({
           data: [
             {
@@ -362,7 +362,6 @@ export class CatalogService {
             name: input.name,
             category_id: input.categoryId,
             image_id: input.imageId ?? null,
-            ...(image === null ? {} : { image_rights_note: image.rightsNote }),
           },
         });
         return this.item(tx, input.id);
@@ -403,13 +402,10 @@ export class CatalogService {
           after.description = input.description;
         }
         if (input.imageId !== undefined && input.imageId !== current.imageId) {
-          // A new picture brings its own right to use it (given when it was
-          // uploaded): the audit names it with the change (A-194).
-          const image = await this.readyImage(tx, input.imageId, 'imageId');
+          await this.assertReadyImage(tx, input.imageId);
           changes.imageId = input.imageId;
           before.image_id = current.imageId;
           after.image_id = input.imageId;
-          if (image !== null) after.image_rights_note = image.rightsNote;
         }
         if (Object.keys(changes).length === 0) return current;
         await tx.catalogItem.updateMany({
@@ -490,19 +486,13 @@ export class CatalogService {
     if (category === null) throw invalidField('categoryId', 'invalid');
   }
 
-  /** A READY, undeleted catalogue picture (with its right to use), or null for none. */
-  private async readyImage(
-    tx: TransactionClient,
-    imageId: string | null,
-    field: string,
-  ): Promise<{ rightsNote: string } | null> {
-    if (imageId === null) return null;
+  /** A READY, undeleted catalogue picture, or null for none. */
+  private async assertReadyImage(tx: TransactionClient, imageId: string | null): Promise<void> {
+    if (imageId === null) return;
     const image = await tx.catalogImage.findFirst({
       where: { id: imageId, status: 'READY', deletedAt: null },
-      select: { rightsNote: true },
+      select: { id: true },
     });
-    const rightsNote = image?.rightsNote ?? null;
-    if (rightsNote === null) throw invalidField(field, 'invalid');
-    return { rightsNote };
+    if (image === null) throw invalidField('imageId', 'invalid');
   }
 }

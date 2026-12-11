@@ -303,7 +303,6 @@ function ItemForm({
   const [image, setImage] = useState<{ id: string; path: string | null } | null>(
     initialImage === null ? null : { id: initialImage, path: existing?.imagePath ?? null },
   );
-  const [rights, setRights] = useState('');
   const [uploading, setUploading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
 
@@ -318,10 +317,6 @@ function ItemForm({
     const file = input.files?.[0];
     input.value = '';
     if (file === undefined) return;
-    if (rights.trim().length < 3) {
-      setImageError(t('rightsRequired'));
-      return;
-    }
     const problem = imageProblem(file);
     if (problem !== null) {
       setImageError(problem === 'type' ? tm('imageType') : tm('imageSize'));
@@ -329,7 +324,7 @@ function ItemForm({
     }
     setImageError(null);
     setUploading(true);
-    uploadCatalogImage(file, rights.trim()).then(
+    uploadCatalogImage(file).then(
       (done) => {
         setImage({ id: done.id, path: done.contentPath });
         setUploading(false);
@@ -418,15 +413,6 @@ function ItemForm({
         ) : image.path === null ? null : (
           <img className="thumb" src={apiUrl(image.path)} alt="" />
         )}
-        <TextField
-          label={t('rightsNote')}
-          hint={t('rightsHint')}
-          name="rightsNote"
-          value={rights}
-          onChange={(event) => {
-            setRights(event.currentTarget.value);
-          }}
-        />
         <label className="tf-field">
           <span className="tf-field__label">{t('uploadImage')}</span>
           <span className="tf-field__hint">{tm('imageHint')}</span>

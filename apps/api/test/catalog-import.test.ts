@@ -70,7 +70,7 @@ beforeAll(async () => {
   const announced = await admin
     .post(`${CATALOG}/images`)
     .set(browser)
-    .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length, rightsNote: 'Vlastita' });
+    .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length });
   const { image, upload } = announced.body as {
     image: { id: string };
     upload: { url: string; headers: Record<string, string> };

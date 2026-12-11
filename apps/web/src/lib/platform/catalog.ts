@@ -4,17 +4,16 @@ import { sendImageBytes } from '../admin/upload-image.ts';
 import { fold } from '../guest/search.ts';
 
 /**
- * A catalogue picture (A-194): announced with the right to use it, sent where
- * the announcement says, then inspected and re-encoded by the server, as a
+ * A catalogue picture (A-194): announced, sent where the
+ * announcement says, then inspected and re-encoded by the server, as a
  * venue's picture is. Answers the READY picture.
  */
-export async function uploadCatalogImage(file: File, rightsNote: string): Promise<CatalogImage> {
+export async function uploadCatalogImage(file: File): Promise<CatalogImage> {
   const announced = await call(
     api().POST('/api/v1/platform/catalog/images', {
       body: {
         contentType: file.type as (typeof IMAGE_UPLOAD.contentTypes)[number],
         sizeBytes: file.size,
-        rightsNote,
       },
     }),
   );

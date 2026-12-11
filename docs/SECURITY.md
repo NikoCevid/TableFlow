@@ -82,9 +82,8 @@ Every route carries exactly one of:
   never changed), never the other way, and no route counts a catalogue item
   across venues. An import writes only through the venue's own RLS in the
   venue's context, copies pictures as new files of the venue, and is audited
-  in the venue as PLATFORM; catalogue changes are audited with no venue. A
-  picture is READY only with the right to use it recorded (`rights_note`);
-  brands' pictures and logos: EXTERNAL VALIDATION REQUIRED.
+  in the venue as PLATFORM; catalogue changes are audited with no venue.
+  Brands' pictures and logos: EXTERNAL VALIDATION REQUIRED.
 - The platform never sees nor sets a password (A-189). It adds staff with
   invitations (the link shown once, only its hash stored; nobody joins
   without accepting) and gives a member a new login link through

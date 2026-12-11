@@ -5306,7 +5306,6 @@ export interface operations {
           /** @enum {string} */
           contentType: 'image/jpeg' | 'image/png' | 'image/webp';
           sizeBytes: number;
-          rightsNote: string;
         };
       };
     };
@@ -5326,7 +5325,6 @@ export interface operations {
               sizeBytes: number;
               width: number | null;
               height: number | null;
-              rightsNote: string;
               /** Format: date-time */
               createdAt: string;
               contentPath: string | null;
@@ -5633,7 +5631,6 @@ export interface operations {
             sizeBytes: number;
             width: number | null;
             height: number | null;
-            rightsNote: string;
             /** Format: date-time */
             createdAt: string;
             contentPath: string | null;

@@ -228,7 +228,7 @@ with no venue as `actor_type = PLATFORM` (`catalog.*`).
 | `POST /platform/catalog/items`                       | `{ id, categoryId, name, description?, imageId? }`                          | 201 the item, `ETag`                                            |
 | `PATCH /platform/catalog/items/:itemId`              | `If-Match`; any of those                                                    | 200 the item                                                    |
 | `DELETE /platform/catalog/items/:itemId`             | `If-Match`                                                                  | 204 (soft: no longer offered; venues keep their products)       |
-| `POST /platform/catalog/images`                      | `{ contentType, sizeBytes, rightsNote }`                                    | 201 `{ image, upload }` (as `/media`)                           |
+| `POST /platform/catalog/images`                      | `{ contentType, sizeBytes }`                                                | 201 `{ image, upload }` (as `/media`)                           |
 | `PUT /platform/catalog/images/:imageId/content`      | the bytes (only `via: 'api'`)                                               | 204                                                             |
 | `POST /platform/catalog/images/:imageId/complete`    |                                                                             | 200 the READY picture (WebP); 422 `image_rejected`              |
 | `GET /platform/catalog/images/:imageId/content`      |                                                                             | the picture, `image/webp`                                       |

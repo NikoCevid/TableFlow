@@ -61,12 +61,11 @@ const createItem = (categoryId: string, name: string, extra: Record<string, unkn
 async function uploadPicture(
   bytes: Buffer,
   contentType: string = IMAGE_TYPE.jpeg,
-  rightsNote = 'Vlastita fotografija, 2026.',
 ): Promise<supertest.Response> {
   const announced = await admin
     .post(`${BASE}/images`)
     .set(browser)
-    .send({ contentType, sizeBytes: bytes.length, rightsNote });
+    .send({ contentType, sizeBytes: bytes.length });
   expect(announced.status, JSON.stringify(announced.body)).toBe(201);
   const { image, upload } = announced.body as {
     image: { id: string };
@@ -154,22 +153,11 @@ describe('categories and items', () => {
 });
 
 describe('pictures', () => {
-  it('are announced with the right to use them, re-encoded to WebP and never taken as SVG', async () => {
+  it('are announced, re-encoded to WebP and never taken as SVG', async () => {
     const bytes = await sampleImage('jpeg', 400, 300);
-    const noRights = await admin
-      .post(`${BASE}/images`)
-      .set(browser)
-      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length });
-    expect(noRights.status).toBe(422);
-    expect(noRights.body.error.details.issues[0].path).toBe('rightsNote');
-
     const done = await uploadPicture(bytes);
     expect(done.status, JSON.stringify(done.body)).toBe(200);
-    expect(done.body).toMatchObject({
-      status: 'READY',
-      contentType: 'image/webp',
-      rightsNote: 'Vlastita fotografija, 2026.',
-    });
+    expect(done.body).toMatchObject({ status: 'READY', contentType: 'image/webp' });
     const content = await admin.get(
       `${API}${(done.body.contentPath as string).replace('/api/v1', '')}`,
     );
@@ -184,14 +172,70 @@ describe('pictures', () => {
     expect(refused.body.error.details.reason).toBe('image_rejected');
   });
 
-  it("an item's new picture is audited with the right to use it", async () => {
+  it('A-220: the right to use a picture is neither taken, stored, answered nor audited', async () => {
+    const bytes = await sampleImage('jpeg', 120, 120);
+    const sent = await admin
+      .post(`${BASE}/images`)
+      .set(browser)
+      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length, rightsNote: 'Vlastita' });
+    expect(sent.status).toBe(422);
+
+    const done = await uploadPicture(bytes);
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    const category = await createCategory('Bez polja');
+    const item = await createItem(category.body.id as string, 'Sok bez polja', {
+      imageId: done.body.id,
+    });
+    expect(item.status, JSON.stringify(item.body)).toBe(201);
+    const catalogue = await admin.get(BASE);
+    for (const body of [done.body, item.body, catalogue.body] as unknown[]) {
+      expect(JSON.stringify(body)).not.toMatch(/rights/i);
+    }
+    const stored = await t.db.owner.query<{ status: string; rights_note: string | null }>(
+      'SELECT status, rights_note FROM catalog_images WHERE id = $1',
+      [done.body.id],
+    );
+    expect(stored.rows).toEqual([{ status: 'READY', rights_note: null }]);
+    const audit = await t.db.owner.query<{ action: string; after: unknown }>(
+      'SELECT action, after FROM audit_logs WHERE entity_id = ANY($1) ORDER BY created_at, id',
+      [[done.body.id, item.body.id]],
+    );
+    expect(audit.rows.map(({ action }) => action)).toEqual([
+      'catalog.image_announced',
+      'catalog.image_uploaded',
+      'catalog.item_created',
+    ]);
+    expect(JSON.stringify(audit.rows)).not.toMatch(/rights/i);
+  });
+
+  it('A-220: a picture that has an old note is used as any other; the note stays', async () => {
+    const id = uuidv7();
+    await t.db.owner.query(
+      `INSERT INTO catalog_images (id, storage_path, content_type, size_bytes, rights_note)
+       VALUES ($1, $2, 'image/jpeg', 10, 'Stara bilješka')`,
+      [id, `uploads/catalog/${id}`],
+    );
+    await t.db.owner.query(
+      `UPDATE catalog_images SET status = 'READY', content_type = 'image/webp' WHERE id = $1`,
+      [id],
+    );
+    const category = await createCategory('Stara slika');
+    const item = await createItem(category.body.id as string, 'Sok sa starom slikom', {
+      imageId: id,
+    });
+    expect(item.status, JSON.stringify(item.body)).toBe(201);
+    expect(JSON.stringify(item.body)).not.toContain('Stara bilješka');
+    const stored = await t.db.owner.query<{ rights_note: string | null }>(
+      'SELECT rights_note FROM catalog_images WHERE id = $1',
+      [id],
+    );
+    expect(stored.rows).toEqual([{ rights_note: 'Stara bilješka' }]);
+  });
+
+  it("an item's new picture is audited", async () => {
     const category = await createCategory('Slike');
     const first = await uploadPicture(await sampleImage('png', 200, 200), IMAGE_TYPE.png);
-    const second = await uploadPicture(
-      await sampleImage('webp', 240, 240),
-      IMAGE_TYPE.webp,
-      'Licenca proizvođača, ugovor 12/2026',
-    );
+    const second = await uploadPicture(await sampleImage('webp', 240, 240), IMAGE_TYPE.webp);
     const item = await createItem(category.body.id as string, 'Cedevita 0,5 l', {
       imageId: first.body.id,
     });
@@ -213,10 +257,7 @@ describe('pictures', () => {
     expect(audit.rows).toEqual([
       {
         before: { image_id: first.body.id },
-        after: {
-          image_id: second.body.id,
-          image_rights_note: 'Licenca proizvođača, ugovor 12/2026',
-        },
+        after: { image_id: second.body.id },
       },
     ]);
   });
@@ -230,7 +271,7 @@ describe('the answers match their schemas (contract)', () => {
     const announced = await admin
       .post(`${BASE}/images`)
       .set(browser)
-      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length, rightsNote: 'Vlastita' });
+      .send({ contentType: IMAGE_TYPE.jpeg, sizeBytes: bytes.length });
     announcedCatalogImageSchema.parse(announced.body);
     const done = await uploadPicture(bytes);
     catalogImageViewSchema.parse(done.body);

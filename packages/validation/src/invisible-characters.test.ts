@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createCatalogCategorySchema,
-  createCatalogItemSchema,
-  rightsNoteSchema,
-} from './catalog.ts';
+import { createCatalogCategorySchema, createCatalogItemSchema } from './catalog.ts';
 import { createFloorPlanSchema } from './floor-plan.ts';
 import {
   createCategorySchema,
@@ -135,7 +131,6 @@ describe('invisible formatting characters', () => {
       createCatalogItemSchema,
       { id: ID, categoryId: ID, name: { hr: 'Hidra' }, description: { hr: bad } },
     ],
-    ['an image rights note', rightsNoteSchema, `Vlastita fotografija ${RLO}`],
     ['a floor plan name', createFloorPlanSchema, { name: bad }],
     ['a venue name', venueSettingsSchema, { name: bad }],
   ] as const)('refuses one in %s', (_name, schema, value) => {

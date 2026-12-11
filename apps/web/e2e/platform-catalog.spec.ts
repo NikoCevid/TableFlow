@@ -79,10 +79,6 @@ test('the catalogue: Hidra entered once, added to two venues, priced differently
   await itemDialog.getByLabel('Naziv (hrvatski)').fill(HIDRA);
   await itemDialog.getByLabel('Naziv (engleski)').fill(`Hidra still water 0.5 l ${stamp}`);
   await itemDialog.getByLabel('Opis (hrvatski)').fill('Negazirana prirodna voda.');
-  // No picture without the right to use it.
-  await itemDialog.getByLabel('Odaberi sliku').setInputFiles(PICTURE);
-  await expect(itemDialog.getByText('Upišite pravo korištenja prije odabira slike.')).toBeVisible();
-  await itemDialog.getByLabel('Pravo korištenja slike').fill('Vlastita fotografija');
   await itemDialog.getByLabel('Odaberi sliku').setInputFiles(PICTURE);
   await expect(itemDialog.locator('img.thumb')).toBeVisible();
   await itemDialog.getByRole('button', { name: 'Spremi' }).click();

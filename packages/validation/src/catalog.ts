@@ -1,7 +1,7 @@
 import { IMAGE_UPLOAD, MENU_TEXT_LIMITS, SORT_ORDER_LIMITS } from '@tableflow/shared';
 import { MEDIA_STATUSES, SUPPORTED_LOCALES } from '@tableflow/types';
 import { z } from 'zod';
-import { i18nTextSchema, singleLineText, typeError, uuidSchema } from './primitives.ts';
+import { i18nTextSchema, typeError, uuidSchema } from './primitives.ts';
 
 /**
  * The platform's product catalogue (A-194): request bodies and answers. Only a
@@ -18,9 +18,6 @@ const sortOrder = z
   .max(SORT_ORDER_LIMITS.max, 'too_large');
 const hasAnyField = (value: Record<string, unknown>) =>
   Object.values(value).some((entry) => entry !== undefined);
-
-/** Who may use a picture, and on what grounds (own photograph, a written licence…). */
-export const rightsNoteSchema = singleLineText(3, 500);
 
 // ---- requests -------------------------------------------------------------------
 
@@ -57,7 +54,7 @@ export const updateCatalogItemSchema = z
   .strict()
   .refine(hasAnyField, 'nothing_to_update');
 
-/** Announces a picture upload; the right to use it is given now, not later. */
+/** Announces a picture upload. */
 export const createCatalogImageSchema = z
   .object({
     contentType: z.enum(IMAGE_UPLOAD.contentTypes, { error: 'unsupported_image_type' }),
@@ -66,7 +63,6 @@ export const createCatalogImageSchema = z
       .int('must_be_integer')
       .min(1, 'too_small')
       .max(IMAGE_UPLOAD.maxBytes, 'too_large'),
-    rightsNote: rightsNoteSchema,
   })
   .strict();
 
@@ -157,7 +153,6 @@ export const catalogImageViewSchema = z
     sizeBytes: z.number().int(),
     width: z.number().int().nullable(),
     height: z.number().int().nullable(),
-    rightsNote: z.string(),
     createdAt: isoDateTime,
     contentPath: z.string().nullable(),
   })

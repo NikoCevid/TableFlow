@@ -37,7 +37,6 @@ const IMAGE_SELECT = {
   sizeBytes: true,
   width: true,
   height: true,
-  rightsNote: true,
   createdAt: true,
 } as const;
 
@@ -48,7 +47,6 @@ interface ImageRow {
   readonly sizeBytes: number;
   readonly width: number | null;
   readonly height: number | null;
-  readonly rightsNote: string | null;
   readonly createdAt: Date;
 }
 
@@ -59,8 +57,6 @@ export interface CatalogImageView {
   readonly sizeBytes: number;
   readonly width: number | null;
   readonly height: number | null;
-  /** The right to use the picture, as given when it was uploaded. */
-  readonly rightsNote: string;
   readonly createdAt: Date;
   readonly contentPath: string | null;
 }
@@ -75,7 +71,7 @@ export interface CatalogUploadInstructions {
 
 /**
  * Pictures of the platform's catalogue (A-194), the same way as a venue's
- * (MediaService): announced with the right to use it, sent to object storage
+ * (MediaService): announced, sent to object storage
  * (or through this API), then inspected and re-encoded to WebP by the same
  * pipeline (`processImage`: JPEG, PNG or WebP in, never SVG) before it is
  * READY. What was uploaded is never served as it arrived. Storage keys are
@@ -108,7 +104,6 @@ export class CatalogImagesService {
       sizeBytes: row.sizeBytes,
       width: row.width,
       height: row.height,
-      rightsNote: row.rightsNote ?? '',
       createdAt: row.createdAt,
       contentPath: row.status === 'READY' ? catalogImagePath(row.id) : null,
     };
@@ -160,7 +155,6 @@ export class CatalogImagesService {
             contentType: input.contentType,
             sizeBytes: input.sizeBytes,
             status: 'PENDING',
-            rightsNote: input.rightsNote,
             createdByUserId: session.userId,
             createdAt: now,
           },
@@ -172,7 +166,6 @@ export class CatalogImagesService {
         action: 'catalog.image_announced',
         entityType: 'catalog_image',
         entityId: id,
-        after: { rights_note: input.rightsNote },
         meta,
       });
       return this.find(tx, id);
@@ -345,7 +338,6 @@ export class CatalogImagesService {
               size_bytes: processed.body.length,
               width: processed.width,
               height: processed.height,
-              rights_note: row.rightsNote,
             },
             meta,
           });

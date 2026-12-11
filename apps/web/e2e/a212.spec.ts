@@ -256,7 +256,6 @@ test('7. product pictures: upright, wide and none, in the admin, the guest menu,
     await itemDialog.getByLabel('Kategorija').selectOption({ label: catalogCategory });
     await itemDialog.getByLabel('Naziv (hrvatski)').fill(product.name);
     if (product.file !== null) {
-      await itemDialog.getByLabel('Pravo korištenja slike').fill('Vlastita fotografija');
       await itemDialog.getByLabel('Odaberi sliku').setInputFiles(fixture(product.file));
       await expect(itemDialog.locator('img.thumb')).toBeVisible();
     }

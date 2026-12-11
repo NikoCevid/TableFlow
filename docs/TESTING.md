@@ -571,8 +571,8 @@ no mark on status change) are all caught.
   table, a waiter added by link, the board, a guest on a phone), checking at every
   step that the platform sees none of the venue's orders.
 - The catalogue (A-194): `packages/database/test/catalog.test.ts` (the name
-  key, one live name per key, pictures PENDING → READY only with their right
-  and as WebP then immutable, an item shows only a READY picture, a product's
+  key, one live name per key, pictures PENDING → READY only
+  as WebP then immutable, an item shows only a READY picture, a product's
   origin set once and kept); `rls.test.ts` (no catalogue row seen or written
   without a context, as an owner, a manager or a disabled administrator; an
   active one reads and writes, never deletes); `concurrency.test.ts` (A-195: a
@@ -1172,3 +1172,16 @@ TEST_MAILPIT=127.0.0.1 pnpm vitest run apps/api/test/unit/local-services.test.ts
   pages are those of the settings**; no invented period in `docs/legal/`).
 - The rehearsal starts the production image without company data and with a
   wrong OIB: it must stop by itself and print no value.
+
+## A-220
+
+- `packages/database/test/catalog-rights-migration.test.ts`: the migration on
+  rows written before it. Every row is the same afterwards, value for value and
+  not even rewritten (`xmin`); a picture without a note can then become READY,
+  still only as WebP; the old note of a READY picture still cannot be changed.
+- `apps/api/test/catalog.test.ts`: a product with a picture is saved without the
+  field; no answer, stored row or audit entry has it; a request that sends it
+  is refused; a picture with an old note is used as any other and keeps it.
+- `apps/web/e2e/a220.spec.ts` (project `a212`; alone:
+  `--project=a212 --no-deps a220`): the catalogue's form at 320 px and 1280 px.
+  Screenshots in `docs/design/screens/a220/` (not committed).

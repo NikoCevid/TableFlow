@@ -434,6 +434,8 @@ test('10. one ring per ticket; a ticket that waits too long rings again every 2 
       await waiter.api.dispose();
     }
     await expect(card(page, first.number)).toHaveAttribute('data-status', 'CONFIRMED');
+    // Both: while the board still has one of them open, the ticket rightly rings.
+    await expect(card(page, second.number)).toHaveAttribute('data-status', 'CONFIRMED');
     await page.clock.fastForward('02:05');
     await expect.poll(() => count(tableB, 'overdue')).toBe(3);
     expect(await count(tableA, 'overdue')).toBe(2);

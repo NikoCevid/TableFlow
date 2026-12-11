@@ -57,12 +57,12 @@ async function image(): Promise<string> {
   return id;
 }
 
-const ready = (id: string, rights: string | null = 'Vlastita fotografija') =>
+const ready = (id: string, contentType = 'image/webp', note: string | null = null) =>
   db.owner.query(
     `UPDATE catalog_images
-        SET status = 'READY', storage_path = $2, content_type = 'image/webp', rights_note = $3
+        SET status = 'READY', storage_path = $2, content_type = $3, rights_note = $4
       WHERE id = $1`,
-    [id, `catalog/media/${id}.webp`, rights],
+    [id, `catalog/media/${id}.webp`, contentType, note],
   );
 
 describe('the key a name is compared by', () => {
@@ -104,7 +104,7 @@ describe('the key a name is compared by', () => {
 });
 
 describe('catalogue images', () => {
-  it('start as an upload, become READY only as WebP with the right to use them recorded, then never change', async () => {
+  it('start as an upload, become READY only as WebP, with no note needed (A-220), then never change', async () => {
     const id = uuidv7();
     expect(
       await sqlStateOfRejection(
@@ -116,7 +116,7 @@ describe('catalogue images', () => {
       ),
     ).toBe('TF011');
     const pending = await image();
-    expect(await sqlStateOfRejection(ready(pending, null))).toBe('23514');
+    expect(await sqlStateOfRejection(ready(pending, 'image/jpeg'))).toBe('23514');
     await ready(pending);
     expect(
       await sqlStateOfRejection(

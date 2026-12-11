@@ -4438,6 +4438,24 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
     setting and no lawyer has decided them. The drafts in `docs/legal/` follow
     the same rule ("Za pravnika"), held by a test.
 
+- **A-220 The catalogue's field "Pravo korištenja slike" is removed**
+  (2026-12-11, decided by the product owner). It withdraws that part of A-194:
+  a catalogue picture needs no `rights_note`, nothing asks for one, and nothing
+  takes its place.
+  - **The application** no longer takes, stores, answers or audits it; a request
+    that still sends `rightsNote` is refused as any unknown field (422). Audit
+    entries written before keep what they say (append-only).
+  - **The database, expand step only** (`20261211120000_catalog_image_rights_optional`):
+    the CHECK that demanded a note for a READY picture is gone, its WebP half
+    stays as `catalog_images_ready_is_webp`. The column was already nullable,
+    without a default. No row is written; old values stay.
+  - **Left as they are on purpose:** the length CHECK (it allows NULL) and the
+    trigger `tf_catalog_images_guard`, which keeps the note of a READY picture
+    from changing and so protects the old values.
+  - **The column is dropped by a separate contract migration, only if that is
+    decided.** That step has to replace the trigger's function first: it
+    names the column.
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP
