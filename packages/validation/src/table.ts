@@ -1,4 +1,8 @@
-import { MAX_QR_GRACE_MINUTES, tableNumberRange } from '@tableflow/shared';
+import {
+  MAX_QR_GRACE_MINUTES,
+  MAX_TABLES_PER_QR_EXPORT,
+  tableNumberRange,
+} from '@tableflow/shared';
 import { z } from 'zod';
 import { opaqueTokenSchema, singleLineText, typeError, uuidSchema } from './primitives.ts';
 import { coordinateSchema } from './venue.ts';
@@ -42,6 +46,19 @@ export const createTableSchema = z
     orderingEnabled: tableFields.orderingEnabled.optional(),
   })
   .strict();
+
+/** POST /venues/:venueId/qr-export (A-221). Without `tableIds`: every table in use. */
+export const qrExportSchema = z
+  .object({
+    tableIds: z
+      .array(uuidSchema)
+      .min(1, 'too_few')
+      .max(MAX_TABLES_PER_QR_EXPORT, 'too_many')
+      .refine((ids) => new Set(ids).size === ids.length, 'duplicate_ids')
+      .optional(),
+  })
+  .strict();
+export type QrExportInput = z.output<typeof qrExportSchema>;
 
 /**
  * POST /venues/:venueId/tables/batch (A-212), with an Idempotency-Key:

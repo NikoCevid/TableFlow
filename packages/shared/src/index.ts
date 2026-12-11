@@ -9,6 +9,7 @@ export * from './order-flow.ts';
 export * from './order-state.ts';
 export * from './permissions.ts';
 export * from './pricing.ts';
+export * from './qr-print.ts';
 export * from './realtime.ts';
 export * from './table-numbers.ts';
 export * from './table-state.ts';

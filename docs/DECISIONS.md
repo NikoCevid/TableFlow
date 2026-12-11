@@ -4456,6 +4456,37 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
     decided.** That step has to replace the trigger's function first: it
     names the column.
 
+- **A-221 QR codes for a print shop** (2026-12-11, asked for by the product
+  owner). On _Materijali_ the platform downloads a ZIP: per table an SVG, a PNG
+  of at least 2000 px and a finished sticker, with a list and instructions.
+  - **The vector is read back from the stored PNG.** Only that PNG exists (1024
+    px, level Q, quiet zone 4); the token is stored nowhere. The picture is
+    lossless, so one point per module gives exactly the same code in any size.
+    No migration, no change of the storage, no rotation of codes that are
+    already on tables. Rejected: storing an SVG from now on and asking every
+    existing café for new codes.
+  - **Every code is checked before it goes in:** decoded in memory, its
+    token's hash compared with the table's, its address with `WEB_ORIGIN`. A
+    code made for an earlier address is left out and named: printed, it would
+    not work. The token is compared and forgotten, never logged or named.
+  - **What is left out is named** on the page and in the CSV: no active code, no
+    readable picture, an old address. Tables out of use are not in it at all.
+  - **The address is a test** unless `APP_ENV=production` with https on a public
+    name. Then the page warns before the download, and so do the instructions.
+  - **The platform's alone** through `qr.manage`, which no role of a venue holds:
+    403 for the owner and waiters, 404 for anyone else. 20 an hour per user, at
+    most 200 tables (about 3 MB, about 6 s), audited as `qr.exported` with the
+    numbers of tables only.
+  - **The sticker's letters are outlines**, generated once from our own fonts
+    (`scripts/sticker-glyphs.mjs`) and committed. They cover Croatian and Western
+    European letters; a table with another sign in its number gets its codes
+    without the sticker, and the CSV says so. The sticker has no coloured
+    background, so it needs no bleed; white material is in the instructions.
+  - **The number on the A6 stand is 14 mm instead of 9**, to be read from a chair;
+    a name longer than 6 signs is smaller, so that it fits.
+  - Two new runtime dependencies without dependencies of their own: `jsqr`
+    (reads a code) and `fflate` (writes the ZIP).
+
 ### Configuration
 
 - **A-16 Production email** was missing until phase 13; resolved by the SMTP

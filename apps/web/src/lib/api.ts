@@ -1,4 +1,10 @@
-import { type TableFlowClient, call, createApiClient, type paths } from '@tableflow/api-client';
+import {
+  type TableFlowClient,
+  call,
+  callWithResponse,
+  createApiClient,
+  type paths,
+} from '@tableflow/api-client';
 import { parseApiOrigin } from './env.ts';
 
 type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never;
@@ -96,7 +102,7 @@ export function api(): TableFlowClient {
   return client;
 }
 
-export { call };
+export { call, callWithResponse };
 
 /** The ETag form of an order version, for If-Match. */
 export const ifMatch = (version: number) => `"${String(version)}"`;

@@ -922,6 +922,7 @@
         "legal_updated": "izmijenjeni pravni podaci",
         "rotated": "zamijenjen",
         "revoked": "opozvano",
+        "exported": "izvezeno za tiskaru",
         "reissued": "poslan novi link",
         "cancelled": "otkazano",
         "notes_redacted": "obrisane napomene",
@@ -1214,6 +1215,23 @@
       "owner": {
         "title": "Upute za vlasnika",
         "body": "Jedna stranica sa slikama: prijava, pregled, cijene, osoblje i analitika."
+      },
+      "printShop": {
+        "title": "QR kodovi za tiskaru",
+        "body": "ZIP za tiskaru: za svaki stol vektor (SVG), PNG visoke rezolucije i gotova naljepnica, uz popis stolova i upute za tisak.",
+        "testAddress": "Ovi kodovi vode na testnu adresu i neće raditi u kafiću.",
+        "address": "Adresa u kodovima: {address}",
+        "some": "Samo neki stolovi",
+        "tables": "Stolovi za tiskaru",
+        "tooMany": "U jednom ZIP-u može biti najviše {limit} stolova. Označite samo dio njih.",
+        "download": "Preuzmi QR kodove za tiskaru",
+        "count": "{count, plural, one {# stol} few {# stola} other {# stolova}}",
+        "empty": "Nema stolova s QR kodom. Dodajte ih na stranici „Stolovi i QR”.",
+        "omitted": {
+          "no_code": "Izostavljeni, jer nemaju aktivan QR kod: {tables}. Izdajte kod na stranici „Stolovi i QR”.",
+          "no_image": "Izostavljeni, jer se slika QR koda ne može učitati: {tables}. Izdajte novi kod na stranici „Stolovi i QR”.",
+          "old_address": "Izostavljeni, jer njihov QR kod vodi na staru adresu: {tables}. Izdajte novi kod na stranici „Stolovi i QR”."
+        }
       }
     }
   },

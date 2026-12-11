@@ -3013,6 +3013,45 @@ fieldset.row-actions {
 .materials .tf-button {
   margin-top: auto;
 }
+.qr-export {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--tf-space-3);
+  margin-top: var(--tf-space-4);
+  padding: var(--tf-space-5);
+}
+.qr-export h3,
+.qr-export p {
+  margin: 0;
+}
+.qr-export .tf-alert {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.qr-export__some,
+.qr-export__tables label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  min-height: var(--tf-touch);
+}
+.qr-export__tables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--tf-space-5);
+  width: 100%;
+  margin: 0;
+  padding: var(--tf-space-2) var(--tf-space-4);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius);
+}
+.qr-export__go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-3);
+}
 .sheet-scroll {
   max-width: 100%;
   margin-top: var(--tf-space-4);
@@ -3069,8 +3108,14 @@ fieldset.row-actions {
   overflow-wrap: anywhere;
 }
 .stand__table strong {
-  font-size: 9mm;
+  font-size: 14mm;
+  line-height: 1;
+}
+/* A long name of a table ("Terasa dolje 12") still has to fit on the card. */
+.stand__table--long strong {
+  font-size: 8mm;
   line-height: 1.1;
+  overflow-wrap: anywhere;
 }
 .stand__table span,
 .stand__scan span {

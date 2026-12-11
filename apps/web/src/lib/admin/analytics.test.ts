@@ -110,6 +110,7 @@ describe('audit labels', () => {
       'qr.created',
       'qr.rotated',
       'qr.revoked',
+      'qr.exported',
       'category.created',
       'category.updated',
       'category.deleted',

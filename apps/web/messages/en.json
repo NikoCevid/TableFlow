@@ -922,6 +922,7 @@
         "legal_updated": "legal details changed",
         "rotated": "replaced",
         "revoked": "revoked",
+        "exported": "exported for the print shop",
         "reissued": "new link sent",
         "cancelled": "cancelled",
         "notes_redacted": "notes deleted",
@@ -1214,6 +1215,23 @@
       "owner": {
         "title": "Guide for the owner",
         "body": "One page with pictures, in Croatian: signing in, overview, prices, staff and analytics."
+      },
+      "printShop": {
+        "title": "QR codes for the print shop",
+        "body": "A ZIP for the print shop: for each table a vector (SVG), a high-resolution PNG and a finished sticker, with a list of tables and printing instructions (in Croatian).",
+        "testAddress": "These codes lead to a test address and will not work in the café.",
+        "address": "Address in the codes: {address}",
+        "some": "Only some tables",
+        "tables": "Tables for the print shop",
+        "tooMany": "One ZIP can hold at most {limit} tables. Choose only some of them.",
+        "download": "Download QR codes for the print shop",
+        "count": "{count, plural, one {# table} other {# tables}}",
+        "empty": "No tables with a QR code. Add them on the “Tables and QR” page.",
+        "omitted": {
+          "no_code": "Left out, no active QR code: {tables}. Issue a code on the “Tables and QR” page.",
+          "no_image": "Left out, the picture of the QR code cannot be loaded: {tables}. Issue a new code on the “Tables and QR” page.",
+          "old_address": "Left out, the QR code leads to an old address: {tables}. Issue a new code on the “Tables and QR” page."
+        }
       }
     }
   },

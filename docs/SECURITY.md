@@ -325,7 +325,7 @@ Rule names (for `RATE_LIMIT_OVERRIDES`, see [ENVIRONMENT.md](./ENVIRONMENT.md)):
 `loginPerIp`, `loginPerEmail`, `mfaVerifyPerSession`, `mfaVerifyPerUser`,
 `forgotPasswordPerIp`, `forgotPasswordPerEmail`, `resetPasswordPerIp`,
 `acceptInvitationPerIp`, `changePasswordPerUser`, `invitePerUser`,
-`qrGeneratePerUser`, `menuWritePerUser`, `mediaWritePerUser`,
+`qrGeneratePerUser`, `qrExportPerUser`, `menuWritePerUser`, `mediaWritePerUser`,
 `guestSessionCreatePerCodeAndIp`, `guestSessionCreatePerIp`,
 `guestSessionCreatePerCode`, `clientErrorPerIp`, `guestReadPerSession`, `guestReadPerIp`,
 `guestMediaPerSession`, `guestMediaPerIp`, `guestOrderCreatePerSession`,
@@ -674,7 +674,7 @@ so the bucket must expire `uploads/` by a lifecycle rule
   `invitation.revoked`, `invitation.accepted`, `member.role_changed`,
   `member.disabled`, `member.enabled`, `member.removed`, `venue.created`,
   `venue.updated`, `venue.legal_updated`, `table.created`, `table.updated`,
-  `table.deleted`, `qr.created`, `qr.rotated`, `qr.revoked`. Guest sessions are
+  `table.deleted`, `qr.created`, `qr.rotated`, `qr.revoked`, `qr.exported`. Guest sessions are
   not audited row by row (volume); they are rows of their own. Payloads hold no e-mail address, no
   token and no raw IP.
 

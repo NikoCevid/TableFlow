@@ -1185,3 +1185,14 @@ TEST_MAILPIT=127.0.0.1 pnpm vitest run apps/api/test/unit/local-services.test.ts
 - `apps/web/e2e/a220.spec.ts` (project `a212`; alone:
   `--project=a212 --no-deps a220`): the catalogue's form at 320 px and 1280 px.
   Screenshots in `docs/design/screens/a220/` (not committed).
+
+QR codes for the print shop (A-221):
+
+- `apps/api/test/unit/qr-export.test.ts`: the stored PNG gives back every module of
+  the code; SVG, PNG and sticker are decoded again; the CSV and the instructions.
+- `apps/api/test/qr-export.test.ts`: exactly the tables with a working code, each
+  picture opens its own table, no token in names, texts, logs or the audit
+  log, who may export, the rate limit.
+- `apps/web/e2e/a221.spec.ts` (project `a212`; alone:
+  `--project=a212 --no-deps a221`). Screenshots in `docs/design/screens/a221/`
+  (not committed).

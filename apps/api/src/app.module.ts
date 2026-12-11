@@ -103,6 +103,8 @@ import { RealtimeService } from './modules/realtime/realtime.service.ts';
 import { AnalyticsService } from './modules/reports/analytics.service.ts';
 import { AuditLogService } from './modules/reports/audit-log.service.ts';
 import { AnalyticsController, AuditLogController } from './modules/reports/reports.controller.ts';
+import { QrExportController } from './modules/tables/qr-export.controller.ts';
+import { QrExportService } from './modules/tables/qr-export.service.ts';
 import { TablesController } from './modules/tables/tables.controller.ts';
 import { FloorPlanSync } from './modules/tables/floor-plan-sync.ts';
 import { TablesService } from './modules/tables/tables.service.ts';
@@ -321,6 +323,7 @@ export class AppModule {
         PlatformMenuController,
         PlatformCatalogController,
         TablesController,
+        QrExportController,
         FloorPlansController,
         PlatformFloorPlansController,
         MediaController,
@@ -345,6 +348,7 @@ export class AppModule {
         VenuesService,
         MembersService,
         TablesService,
+        QrExportService,
         FloorPlanSync,
         FloorPlansService,
         MediaService,

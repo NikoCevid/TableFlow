@@ -411,6 +411,16 @@ issuing, rotating and revoking need `qr.manage` (the platform, A-213).
 | `DELETE .../qr`      | **`If-Match`**                               | 204: every working code of the table is revoked                   |
 | `GET .../qr/image`   |                                              | 200 `image/png` as an attachment (the active code)                |
 
+For the print shop (A-221), under `/venues/:venueId/qr-export`, `qr.manage`
+(the platform only):
+
+- `GET`: `{ address, testAddress, tables: [{ id, number, name, hasActiveQrCode }] }`,
+  the tables in use.
+- `POST` `{ tableIds? }` (limit `qrExportPerUser`, at most 200 tables): 200
+  `application/zip`. `X-Qr-Export-Omitted` names the tables left out, by reason,
+  as URI-encoded JSON (`no_code`, `no_image`, `old_address`). 404 for a table that
+  is not in use in this venue, 409 `no_printable_codes` when nothing is left.
+
 - A code view has `id`, `tokenPrefix`, `status`, `createdAt`, `rotatedAt`,
   `graceUntil` and `hasImage`. Never the token.
 - **Rotate**: the printed code stops working at once (default) or after

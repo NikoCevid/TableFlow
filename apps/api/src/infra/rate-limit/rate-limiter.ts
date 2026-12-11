@@ -44,6 +44,8 @@ export interface RateLimits {
   readonly loginLinkPerUser: RateLimitRule;
   /** Rendering a QR image costs CPU: creating a table and rotating a code. */
   readonly qrGeneratePerUser: RateLimitRule;
+  /** The print shop's ZIP (A-221): every table's code is read and drawn again. */
+  readonly qrExportPerUser: RateLimitRule;
   /** Every change of the menu (each takes the venue lock and writes audit rows). */
   readonly menuWritePerUser: RateLimitRule;
   /** Status changes and acknowledgements of orders. */
@@ -107,6 +109,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   invitePerUser: { limit: 30, windowSeconds: 60 * MINUTE },
   loginLinkPerUser: { limit: 30, windowSeconds: 60 * MINUTE },
   qrGeneratePerUser: { limit: 120, windowSeconds: 60 * MINUTE },
+  qrExportPerUser: { limit: 20, windowSeconds: 60 * MINUTE },
   menuWritePerUser: { limit: 600, windowSeconds: 10 * MINUTE },
   mediaWritePerUser: { limit: 300, windowSeconds: 10 * MINUTE },
   orderWritePerUser: { limit: 1200, windowSeconds: 10 * MINUTE },

@@ -4,6 +4,7 @@ import { Icon } from '@tableflow/ui';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { WORKSPACE_ROUTES, useAdmin } from '../../../../../../components/admin/admin-context.tsx';
+import { QrExport } from '../../../../../../components/materials/qr-export.tsx';
 
 /** "Materijali" (A-218): what the platform prints for a café before its first evening. */
 export default function MaterialsPage() {
@@ -32,6 +33,7 @@ export default function MaterialsPage() {
           </li>
         ))}
       </ul>
+      <QrExport />
     </section>
   );
 }

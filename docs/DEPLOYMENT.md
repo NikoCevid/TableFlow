@@ -399,7 +399,7 @@ about two minutes, with the images at hand.
 - [ ] Billing alerts at Supabase and Hetzner; a card that does not expire soon.
 - [ ] Data processing agreements accepted; the list in [PRIVACY.md](PRIVACY.md) is right.
 - [ ] A lawyer finished the texts of `/privatnost` and `/uvjeti` and both contracts ([legal/](legal/README.md)); no field on the pages says "nije upisano", also for the café after scanning its code.
-- [ ] The café has its stands and both guides (its workspace, _Materijali_), **printed at 100 %**, and one stand was scanned from paper.
+- [ ] The café has its stands and both guides (its workspace, _Materijali_), **printed at 100 %**, and one stand was scanned from paper. Codes for a print shop come from the same page, with no warning of a test address.
 - [ ] The café knows what to do without us ([venue-fallback](runbooks/venue-fallback.md)), and whom to call.
 - [ ] [PILOT.md](PILOT.md) and [SECURITY-CHECKLIST.md](SECURITY-CHECKLIST.md).
 

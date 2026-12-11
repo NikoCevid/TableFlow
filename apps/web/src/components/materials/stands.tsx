@@ -63,7 +63,11 @@ export function Stands() {
                   lang="hr"
                 >
                   <p className="stand__venue">{access.venueName}</p>
-                  <p className="stand__table">
+                  <p
+                    className={
+                      table.number.length > 6 ? 'stand__table stand__table--long' : 'stand__table'
+                    }
+                  >
                     <strong>
                       {STAND_TEXTS.table.hr} {table.number}
                     </strong>

@@ -492,6 +492,24 @@ export const tableQrViewSchema = z
   .object({ active: qrCodeViewSchema.nullable(), inGrace: z.array(qrCodeViewSchema) })
   .strict();
 
+/** What an export for the print shop would hold (A-221). */
+export const qrExportViewSchema = z
+  .object({
+    address: z.string(),
+    testAddress: z.boolean(),
+    tables: z.array(
+      z
+        .object({
+          id: uuid,
+          number: z.string(),
+          name: z.string().nullable(),
+          hasActiveQrCode: z.boolean(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 export const createdTableSchema = z
   .object({ table: tableViewSchema, qrCode: newQrCodeViewSchema })
   .strict();
