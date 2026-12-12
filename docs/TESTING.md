@@ -31,7 +31,15 @@ when the product owner asks for a push), and only after a green local run of:
 ```bash
 corepack pnpm check                      # floors, exceptions, lint, format, types, all tests
 corepack pnpm --filter @tableflow/web e2e # production build
+E2E_NEXT_DEV=1 corepack pnpm --filter @tableflow/web e2e # next dev, React StrictMode
 ```
+
+**Both e2e modes run before every push (A-224 B).** CI runs the suite in
+the production build and again in `next dev` with StrictMode, which reads
+twice and compiles pages on demand: timing faults that the production run
+never meets show up only there (A-224: a sign-out during a landing redirect
+ended on `/login?next=…`). Pushing after the production run alone failed
+CI's second step.
 
 **The final run is on the commit that is pushed (A-212).** The last
 `pnpm check` and e2e (and, when the push changes them, the images and Trivy)
@@ -1220,3 +1228,22 @@ The order screen follows the status (A-224):
   its own): in Croatian, the waiter accepts and the heading, the line and the
   pill change live; in English with the socket blocked, the 15 s poll brings
   the same change. No reload in either.
+
+Signing out (A-224 B):
+
+- `apps/web/src/lib/sign-out-state.test.ts`: a session read that started
+  before "Odjava" or while it ran never ends the signed-out state; one that
+  started afterwards and found a session (signed in again) does; a failed
+  sign-out leaves the person signed in.
+- `apps/web/e2e/sign-out.spec.ts` (project `tablet`, people of its own), in
+  both e2e modes: "Odjava" from the administration, the board and the
+  platform ends on `/login` without `next`; a protected page opened
+  afterwards asks with `next`; and "Odjava" during the landing redirect of
+  "/venues", held by the test so the race happens every time (it ended on
+  `/login?next=…admin` before the fix, 3 of 3 in `next dev`).
+- `sign-in.spec.ts`: waits for the landing page before "Odjava", expects the
+  plain `/login`, and puts the demo owner back without a second factor in
+  `finally`, so a failure halfway does not send the owner's later sign-ins
+  in other specs to `/login/mfa` (what turned one fault into four in A-224).
+  The other specs that change a person (password, second factor, language,
+  theme) use people of their own; the theme lives in a cookie of the context.

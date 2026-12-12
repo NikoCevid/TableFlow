@@ -8,13 +8,13 @@ import { type SubmitEvent, Suspense, useEffect, useState } from 'react';
 import { useErrorText } from '../../../../components/error-text.tsx';
 import { api, call } from '../../../../lib/api.ts';
 import { formText } from '../../../../lib/form.ts';
+import { signInAgain } from '../../../../lib/use-staff-session.ts';
 import {
   ROUTES,
   homeFor,
   routeForStep,
   safeNextPath,
   stepFor,
-  withNext,
 } from '../../../../lib/navigation.ts';
 import { LanguageMenu } from '../../../../components/language-menu.tsx';
 import { LegalLinks } from '../../../../components/legal/legal-links.tsx';
@@ -50,7 +50,7 @@ function MfaVerifyForm() {
       (failure: unknown) => {
         if (cancelled) return;
         if (failure instanceof ApiError && failure.code === 'UNAUTHENTICATED') {
-          router.replace(withNext(ROUTES.login, next));
+          router.replace(signInAgain(next));
         }
       },
     );

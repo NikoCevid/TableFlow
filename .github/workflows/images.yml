@@ -50,7 +50,8 @@ jobs:
   images:
     name: Build, scan, boot, smoke
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # A reserve over the usual ~10 minutes: a slow runner took 42 (A-224 B).
+    timeout-minutes: 55
 
     services:
       # 17 as in production (Supabase); the tests of ci.yml run on 16 (A-217).
@@ -95,6 +96,22 @@ jobs:
           docker buildx build --load --target web \
             --build-arg NEXT_PUBLIC_API_ORIGIN=http://localhost:3001 -t tableflow-web:ci .
 
+      # Trivy's vulnerability database, kept between runs (A-224 B): one key a
+      # day, yesterday's when today's is not there yet (Trivy then updates it).
+      # Restored once per job and saved right after the first scan, so a run
+      # that ends early still keeps it. The action's own cache (restored again
+      # for every image, saved only when the job succeeds) is off.
+      - name: Today's date for the Trivy cache
+        id: trivy-date
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - name: Restore the Trivy database
+        id: trivy-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/.cache/trivy
+          key: trivy-db-${{ steps.trivy-date.outputs.date }}
+          restore-keys: trivy-db-
+
       # Fails on HIGH or CRITICAL vulnerabilities that have a fix.
       # Pinned to the commit of v0.36.0. The action's tags were tampered with in
       # 2026: check a new pin against the project's advisory before updating it.
@@ -106,6 +123,13 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          cache: false
+      - name: Save the Trivy database
+        if: ${{ !cancelled() && steps.trivy-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/.cache/trivy
+          key: trivy-db-${{ steps.trivy-date.outputs.date }}
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
@@ -113,6 +137,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          cache: false
           skip-setup-trivy: true
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -121,6 +146,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          cache: false
           skip-setup-trivy: true
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -129,6 +155,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          cache: false
           skip-setup-trivy: true
 
       # Throwaway development credentials of the service containers above.
@@ -232,6 +259,22 @@ jobs:
             echo "::notice::The repository variable PRODUCTION_ORIGIN is not set: no web image is published."
           fi
 
+      # Trivy's vulnerability database, kept between runs (A-224 B): one key a
+      # day, yesterday's when today's is not there yet (Trivy then updates it).
+      # Restored once per job and saved right after the first scan, so a run
+      # that ends early still keeps it. The action's own cache (restored again
+      # for every image, saved only when the job succeeds) is off.
+      - name: Today's date for the Trivy cache
+        id: trivy-date
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - name: Restore the Trivy database
+        id: trivy-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/.cache/trivy
+          key: trivy-db-${{ steps.trivy-date.outputs.date }}
+          restore-keys: trivy-db-
+
       - name: Scan exactly these images (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -240,6 +283,13 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          cache: false
+      - name: Save the Trivy database
+        if: ${{ !cancelled() && steps.trivy-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/.cache/trivy
+          key: trivy-db-${{ steps.trivy-date.outputs.date }}
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
@@ -247,6 +297,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          cache: false
           skip-setup-trivy: true
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -255,6 +306,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          cache: false
           skip-setup-trivy: true
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         if: vars.PRODUCTION_ORIGIN != ''
@@ -264,6 +316,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          cache: false
           skip-setup-trivy: true
 
       - name: Push, and record the digests to deploy

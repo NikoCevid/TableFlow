@@ -615,8 +615,10 @@ test('7. every platform page has the top bar, and "Odjava" signs out', async ({ 
       }
     }
     await page.goto('/platform/catalog');
+    await expect(page).toHaveURL(/\/platform\/catalog$/);
     await page.getByRole('button', { name: 'Odjava' }).click();
-    await expect(page).toHaveURL(/\/login/);
+    // The plain sign-in page, never "come back here" (A-224 B).
+    await expect(page).toHaveURL(/\/login$/);
     await page.goto('/platform');
     await expect(page).toHaveURL(/\/login/);
   } finally {

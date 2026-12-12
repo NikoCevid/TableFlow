@@ -428,7 +428,7 @@ test('4. the board: free, new and accepted tell themselves apart in both themes;
 
     // The same tablet, the next shift: dark for the colleague too, in their session.
     await page.getByRole('button', { name: 'Odjava' }).click();
-    await expect(page).toHaveURL(/\/login/);
+    await expect(page).toHaveURL(/\/login$/);
     await expect(body(page)).toHaveCSS('background-color', LIGHT);
     await signIn(page, colleague);
     await expect(page).toHaveURL(new RegExp(`/venues/${venueId}/orders$`));

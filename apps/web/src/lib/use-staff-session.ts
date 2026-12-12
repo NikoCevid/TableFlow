@@ -6,6 +6,7 @@ import { useLocale } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Me, api, call } from './api.ts';
 import { ROUTES, routeForStep, stepFor, withNext } from './navigation.ts';
+import { createSignOutTracker } from './sign-out-state.ts';
 import { localeSync } from './staff-locale.ts';
 
 export type StaffSession =
@@ -14,21 +15,21 @@ export type StaffSession =
   | { readonly status: 'error'; readonly error: unknown; readonly retry: () => void };
 
 /**
- * The user asked to sign out: a session read still on its way (React reads it
- * twice in development) answers "unauthenticated" after the logout, and must
- * not send the browser to "sign in and come back here" over the sign-out's own
- * "sign in". Cleared by the next session that is read.
+ * The user asked to sign out (A-224 B): from then on every page that finds its
+ * session gone goes to the plain sign-in page, whatever was still on its way
+ * (a session read React makes twice in development, a landing redirect, the
+ * board's socket). Ended only by a read that started after the sign-out and
+ * found a session again.
  */
-let signingOut = false;
+const signOutState = createSignOutTracker();
 
 /**
  * Where a page goes when the server says its session is gone: back to `here`
- * after signing in, unless the user just signed out here (the socket of the
- * board ends with the session; A-214: a waiter of one venue signs out on the
- * board itself), when it is the plain sign-in page.
+ * after signing in, unless the user signed out on purpose, when it is the
+ * plain sign-in page.
  */
-export function signInAgain(here: string): string {
-  return signingOut ? ROUTES.login : withNext(ROUTES.login, here);
+export function signInAgain(here: string | null): string {
+  return signOutState.signedOut() ? ROUTES.login : withNext(ROUTES.login, here);
 }
 
 /**
@@ -54,10 +55,11 @@ export function useStaffSession(): StaffSession {
   useEffect(() => {
     let cancelled = false;
     const syncLocale = localeSync();
+    const ticket = signOutState.readStarted();
     call(api().GET('/api/v1/auth/me')).then(
       (me) => {
+        signOutState.sessionFound(ticket);
         if (cancelled) return;
-        signingOut = false;
         const step = stepFor(me);
         if (step !== 'ready') {
           router.replace(routeForStep(step, pathname));
@@ -96,7 +98,7 @@ export function useStaffSession(): StaffSession {
  * page says that signing out did not happen.
  */
 export async function signOut(navigate: (path: string) => void): Promise<void> {
-  signingOut = true;
+  signOutState.begin();
   try {
     await call(api().POST('/api/v1/auth/logout'));
   } catch (error) {
@@ -104,9 +106,10 @@ export async function signOut(navigate: (path: string) => void): Promise<void> {
       error instanceof ApiError &&
       (error.code === 'UNAUTHENTICATED' || error.code === 'SESSION_EXPIRED');
     if (!gone) {
-      signingOut = false;
+      signOutState.abort();
       throw error;
     }
   }
+  signOutState.finish();
   navigate(ROUTES.login);
 }

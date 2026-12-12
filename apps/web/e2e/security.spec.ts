@@ -55,7 +55,7 @@ test('staff and guest pages run under the policy without a single violation', as
   await page.goto('/forgot-password');
   await openBoardAsWaiter(page);
   await page.getByRole('button', { name: 'Odjava' }).click();
-  await expect(page).toHaveURL(/\/login/);
+  await expect(page).toHaveURL(/\/login$/);
 
   const guestContext = await browser.newContext();
   const guest = await guestContext.newPage();

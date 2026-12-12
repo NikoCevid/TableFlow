@@ -9,7 +9,8 @@ import { type SubmitEvent, Suspense, useState } from 'react';
 import { useErrorText } from '../../../../components/error-text.tsx';
 import { type MfaEnrollment, api, call } from '../../../../lib/api.ts';
 import { formText } from '../../../../lib/form.ts';
-import { ROUTES, safeNextPath, withNext } from '../../../../lib/navigation.ts';
+import { ROUTES, safeNextPath } from '../../../../lib/navigation.ts';
+import { signInAgain } from '../../../../lib/use-staff-session.ts';
 import { LanguageMenu } from '../../../../components/language-menu.tsx';
 
 export default function MfaSetupPage() {
@@ -43,7 +44,7 @@ function MfaSetup() {
 
   function fail(failure: unknown) {
     if (failure instanceof ApiError && failure.code === 'UNAUTHENTICATED') {
-      router.replace(withNext(ROUTES.login, pathname));
+      router.replace(signInAgain(pathname));
       return;
     }
     setError(failure);

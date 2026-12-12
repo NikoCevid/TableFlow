@@ -4610,6 +4610,31 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
   - Delivered and cancelled keep the thanks: the pill and the cancellation's
     reason say what happened, and the closing screen after "Dovršeno"
     ("Hvala i uživajte!", A-223) is unchanged.
+- **A-224 B Signing out always ends on the plain sign-in page** (2026-12-12,
+  after the e2e run in `next dev` failed on GitHub).
+  - **What went wrong:** an owner pressed "Odjava" while "/venues" was still
+    sending them on to their administration. The session read of "/venues",
+    already on its way, answered "signed in" after "Odjava" and cleared the
+    "signing out" flag; the administration then found the session gone and
+    sent the browser to `/login?next=…admin`.
+  - **Now:** "Odjava" from any page (administration, board, platform, the
+    second-factor pages, and during a redirect) ends on `/login` without
+    `next`. The signed-out state (`lib/sign-out-state.ts`) is ended only by a
+    session read that started after the sign-out finished and found a session,
+    i.e. someone signed in again; a read that started earlier counts for
+    nothing. `?next=` is only for someone who opens a protected page without
+    being signed in. A reload after signing out starts clean, and then a
+    protected page rightly asks with `next`.
+  - **Tests that change a shared demo person put it back in `finally`**
+    (`sign-in.spec.ts`: the owner's second factor), and wait for the landing
+    page, by condition, before "Odjava".
+  - **Images workflow:** Trivy's database is cached by our own step, one key a
+    day with yesterday's as a fallback, restored once per job and saved right
+    after the first scan (the action's cache restored it again for each image
+    and saved it only when the job succeeded). The job's limit is 55 minutes
+    instead of 40, as a reserve. Thresholds and the scanned images are
+    unchanged.
+  - **Before every push** both e2e modes run locally (`docs/TESTING.md`).
 
 ### Configuration
 
