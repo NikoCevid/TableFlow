@@ -644,6 +644,7 @@ test('8. the owner’s audit log reads in sentences: "Važno" first, never an id
   const page = await context.newPage();
   try {
     await signIn(page, owner);
+    await expect(page).toHaveURL(/\/admin$/);
     await page.goto(`/venues/${venueId}/admin/audit`);
     await expect(page.getByRole('heading', { name: 'Zapisnik promjena' })).toBeVisible();
     await expect(page.getByTestId('audit-scope-important')).toHaveAttribute('aria-pressed', 'true');
