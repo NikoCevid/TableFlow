@@ -3,6 +3,7 @@ import { GUEST_SESSION_END_REASONS, ORDER_LIMITS } from '@tableflow/shared';
 import { CANCEL_REASON_CODES, ORDER_STATUSES } from '@tableflow/types';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import en from '../../../messages/en.json' with { type: 'json' };
 import hr from '../../../messages/hr.json' with { type: 'json' };
 import type { GuestMenu } from '../api.ts';
 import { EMPTY_CART, cartReducer, itemCount, lineKey, parseStoredCart } from './cart.ts';
@@ -10,7 +11,14 @@ import { findProduct, toCatalog } from './catalog.ts';
 import { fingerprint, newPending, samePurchase } from './checkout.ts';
 import { changedTotal, conflictReason, lineProblems, otherTable } from './order-problems.ts';
 import { failureOutcome } from './send-outcome.ts';
-import { GUEST_STEPS, guestCancelMessage, guestStatus, isOpen, stepIndex } from './order-status.ts';
+import {
+  GUEST_STEPS,
+  guestCancelMessage,
+  guestStatus,
+  isOpen,
+  placedText,
+  stepIndex,
+} from './order-status.ts';
 import { orderRequest, priceCart } from './pricing.ts';
 import { sessionEndReason } from './session-end.ts';
 import { localized } from './text.ts';
@@ -343,6 +351,25 @@ describe('texts', () => {
     expect(stepIndex('CANCELLED')).toBe(-1);
     expect(isOpen('READY')).toBe(true);
     expect(isOpen('CANCELLED')).toBe(false);
+  });
+
+  it('the "just sent" screen thanks while it waits and says "accepted" once taken (A-224)', () => {
+    const t = (locale: typeof hr, key: string) =>
+      (locale.guest.orders as unknown as Record<string, string>)[key];
+    const pending = placedText('PENDING');
+    expect(t(hr, pending.title)).toBe('Hvala, narudžba je stigla.');
+    expect(t(hr, pending.intro)).toBe('Konobar je vidi odmah i uskoro će je prihvatiti.');
+    for (const status of ['CONFIRMED', 'IN_PREPARATION', 'READY'] as const) {
+      const accepted = placedText(status);
+      expect(t(hr, accepted.title), status).toBe('Narudžba je prihvaćena.');
+      expect(t(hr, accepted.intro), status).toBe('Još malo i stiže!');
+      expect(t(en, accepted.title), status).toBe('Your order has been accepted.');
+      expect(t(en, accepted.intro), status).toBe("Almost there, it's on its way!");
+    }
+    expect(t(en, pending.title)).toBe('Thank you, we have your order.');
+    // Delivered and cancelled keep the thanks; the pill says what happened.
+    expect(placedText('DELIVERED')).toEqual(pending);
+    expect(placedText('CANCELLED')).toEqual(pending);
   });
 
   it('every cancellation code has the agreed guest sentence, OTHER reads as ASK_STAFF (A-201)', () => {

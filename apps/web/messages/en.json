@@ -435,6 +435,8 @@
       "loadingList": "Loading your orders…",
       "placedTitle": "Thank you, we have your order.",
       "placedIntro": "The waiter sees it right away and will accept it shortly.",
+      "acceptedTitle": "Your order has been accepted.",
+      "acceptedIntro": "Almost there, it's on its way!",
       "pill": {
         "PENDING": "Waiting",
         "CONFIRMED": "Accepted",

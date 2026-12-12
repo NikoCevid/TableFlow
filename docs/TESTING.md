@@ -1210,3 +1210,13 @@ Night mode (A-222):
   load, axe in both themes for the menu, the basket, the order and the board, the
   three states of a table, "nije povezano" in the dark, and light paper. Screenshots
   in `docs/design/screens/a222/` (not committed).
+
+The order screen follows the status (A-224):
+
+- `apps/web/src/lib/guest/guest.test.ts`: the heading and line for every status,
+  in Croatian and English (accepted also for an order in preparation or ready;
+  delivered and cancelled keep the thanks).
+- `apps/web/e2e/a224.spec.ts` (project `tablet`, guests on a Pixel 7, tables of
+  its own): in Croatian, the waiter accepts and the heading, the line and the
+  pill change live; in English with the socket blocked, the 15 s poll brings
+  the same change. No reload in either.

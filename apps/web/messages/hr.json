@@ -435,6 +435,8 @@
       "loadingList": "Učitavanje narudžbi…",
       "placedTitle": "Hvala, narudžba je stigla.",
       "placedIntro": "Konobar je vidi odmah i uskoro će je prihvatiti.",
+      "acceptedTitle": "Narudžba je prihvaćena.",
+      "acceptedIntro": "Još malo i stiže!",
       "pill": {
         "PENDING": "Čeka prihvat",
         "CONFIRMED": "Prihvaćeno",

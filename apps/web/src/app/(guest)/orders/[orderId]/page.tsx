@@ -11,7 +11,12 @@ import { GUEST_ROUTES } from '../../../../components/guest/routes.ts';
 import type { GuestOrder } from '../../../../lib/api.ts';
 import { useFormat } from '../../../../lib/use-format.ts';
 import { DEFAULT_TIME_ZONE } from '../../../../i18n/locales.ts';
-import { guestCancelMessage, guestStatus, isOpen } from '../../../../lib/guest/order-status.ts';
+import {
+  guestCancelMessage,
+  guestStatus,
+  isOpen,
+  placedText,
+} from '../../../../lib/guest/order-status.ts';
 import { useGuestOrder } from '../../../../lib/guest/use-guest-orders.ts';
 import { snapshotName } from '../../../../lib/guest/text.ts';
 import { useMenuLocale } from '../../../../lib/guest/use-locale.ts';
@@ -101,6 +106,8 @@ function CancelReason({ order }: { readonly order: GuestOrder }) {
 
 function OrderPlaced({ order, live }: { readonly order: GuestOrder; readonly live: boolean }) {
   const t = useTranslations('guest.orders');
+  // Follows the order like the pill under it (A-224): accepted reads as such.
+  const text = placedText(order.status);
   return (
     <div
       className="tf-stack guest-placed"
@@ -110,8 +117,12 @@ function OrderPlaced({ order, live }: { readonly order: GuestOrder; readonly liv
       <span className="guest-placed__check" aria-hidden="true">
         <Icon name="check" size={32} />
       </span>
-      <h1 className="tf-display guest-page-title">{t('placedTitle')}</h1>
-      <p className="muted">{t('placedIntro')}</p>
+      <h1 className="tf-display guest-page-title" data-testid="guest-placed-title">
+        {t(text.title)}
+      </h1>
+      <p className="muted" data-testid="guest-placed-intro">
+        {t(text.intro)}
+      </p>
       <div>
         <StatusPill order={order} />
       </div>

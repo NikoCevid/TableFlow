@@ -4594,6 +4594,22 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
       would be wrong.
     - **Not in the venue's log:** accepting an order is not audited, and a
       sign-in has no venue, so "Sve" cannot show them.
+- **A-224 The guest's order screen says where the order is** (2026-12-12, from
+  the product owner after the test on devices). The screen right after sending
+  (`/orders/<id>?placed=1`) no longer thanks the guest for a waiting order once
+  the waiter has accepted it:
+  - **Sent** (PENDING): "Hvala, narudžba je stigla." and "Konobar je vidi odmah
+    i uskoro će je prihvatiti." (as before).
+  - **Accepted** (CONFIRMED, and an older order in preparation or ready):
+    "Narudžba je prihvaćena." and "Još malo i stiže!"; in English "Your order
+    has been accepted." and "Almost there, it's on its way!".
+  - The pill under them ("Prihvaćeno") is unchanged. Heading and line come
+    from the same order state as the pill (`placedText()` in
+    `lib/guest/order-status.ts`), so they change with it, without a reload,
+    by the live socket or, while it is down, the 15 s poll.
+  - Delivered and cancelled keep the thanks: the pill and the cancellation's
+    reason say what happened, and the closing screen after "Dovršeno"
+    ("Hvala i uživajte!", A-223) is unchanged.
 
 ### Configuration
 

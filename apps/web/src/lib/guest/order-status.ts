@@ -15,6 +15,20 @@ export function guestStatus(status: OrderStatus): GuestStatus {
     : 'CONFIRMED';
 }
 
+/**
+ * The heading and line of the "just sent" screen (A-224): thanks while it
+ * waits, "accepted" once the waiter took it, changing with the pill under it.
+ * Delivered and cancelled keep the thanks (the pill and the reason say more).
+ */
+export function placedText(status: OrderStatus): {
+  readonly title: 'placedTitle' | 'acceptedTitle';
+  readonly intro: 'placedIntro' | 'acceptedIntro';
+} {
+  return guestStatus(status) === 'CONFIRMED'
+    ? { title: 'acceptedTitle', intro: 'acceptedIntro' }
+    : { title: 'placedTitle', intro: 'placedIntro' };
+}
+
 /** Index of the current step (CANCELLED: -1). */
 export function stepIndex(status: OrderStatus): number {
   return (GUEST_STEPS as readonly OrderStatus[]).indexOf(guestStatus(status));
