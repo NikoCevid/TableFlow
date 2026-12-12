@@ -17,6 +17,7 @@ import {
   useFrameElements,
   useKeyboardFields,
   useScrollMemory,
+  useSteadyDock,
 } from './guest-frame.tsx';
 import { Opening } from './opening.tsx';
 import { GUEST_ROUTES } from './routes.ts';
@@ -47,6 +48,7 @@ export function GuestShell({
   const { scroller, setScroller, dock, setDock } = useFrameElements();
   useScrollMemory(scroller, pathname);
   useKeyboardFields(scroller);
+  useSteadyDock(scroller, dock);
 
   if (state.status === 'loading') {
     return (

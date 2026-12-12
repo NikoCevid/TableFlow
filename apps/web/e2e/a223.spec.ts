@@ -236,6 +236,8 @@ test('1. the guest’s menu scrolls in its own box; the basket bar and "Dodano" 
     await expect(toast).toContainText('Dodano: Limunada');
     const bar = page.locator('.guest-basket-bar');
     await expect(bar).toBeVisible();
+    // The dock grows once the taps have stopped (useSteadyDock).
+    await expect(page.locator('.guest-dock')).not.toHaveAttribute('data-held', '');
     const [list, toastBox, barBox] = [await box(scroller(page)), await box(toast), await box(bar)];
     expect(toastBox.y).toBeGreaterThanOrEqual(list.y + list.height - 1);
     expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(barBox.y + 1);
@@ -355,6 +357,8 @@ test('3. the logo of the legal pages leads home, from the session, never from th
     try {
       const page = await context.newPage();
       await signIn(page, email);
+      // Signed in (or at the second factor) before the legal page is opened.
+      await expect(page).toHaveURL(mfa ? /\/mfa\/setup/ : href);
       if (mfa) {
         // Halfway through signing in, the logo leads back to that step.
         await open(page);

@@ -221,7 +221,7 @@ test('7. product pictures: upright, wide and none, in the admin, the guest menu,
   const first = guest.getByTestId('product').filter({ hasText: PICTURES[0].name });
   await first.scrollIntoViewIfNeeded();
   await guest.evaluate(() => {
-    window.scrollBy(0, -120);
+    (document.querySelector('[data-guest-scroller]') ?? window).scrollBy(0, -120);
   });
   await settle(guest);
   await guest.screenshot({ path: shot('7b-guest-menu') });

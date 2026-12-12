@@ -324,7 +324,12 @@ function InlineOptions({
           />
         </div>
       ))}
-      <TapButton className="menu-options__add" data-testid="menu-options-add" onTap={add}>
+      <TapButton
+        className="menu-options__add"
+        data-testid="menu-options-add"
+        data-keep-above-dock=""
+        onTap={add}
+      >
         {t('product.add', { total: amount })}
       </TapButton>
     </section>

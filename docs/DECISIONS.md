@@ -4541,7 +4541,12 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
       view, and the document goes back to the top once the keyboard closes.
     - An open sheet locks the box, not `body`.
     - The dock is part of the column, not laid over it, so the toast and the bar
-      never cover a drink: the list ends where the dock begins. The basket's
+      never cover a drink: the list ends where the dock begins. Because the box
+      gets shorter when the dock grows, the dock **does not grow while the guest
+      is tapping**: its height is held from each touch until 400 ms after the
+      last one, so a quick double tap on a drink near the bottom still lands on
+      it twice (A-215). After that the dock takes its full height, and the
+      control in focus, or "Dodaj" under open options, is scrolled back above it. The basket's
       "Pošalji narudžbu" is in the page's flow, not fixed, so it needed no change.
     - The long venue name in the menu's header takes two lines at most (a smaller
       font on a phone, the table pill under it), and is shortened only past that.

@@ -148,6 +148,56 @@ export function useKeyboardFields(scroller: HTMLElement | null): void {
   }, [scroller]);
 }
 
+/** Marks what must not end up under the dock once it grows (see useSteadyDock). */
+export const KEEP_ABOVE_DOCK_ATTRIBUTE = 'data-keep-above-dock';
+
+/** How long after the last touch the dock may grow (a quick second tap comes sooner). */
+const DOCK_SETTLE_MS = 400;
+
+/**
+ * The dock does not grow under a finger that is still tapping (A-223, 1). The
+ * dock is part of the column, so when the basket bar or "Dodano" appears the
+ * box above it gets shorter, and a drink near the bottom would slide under the
+ * dock between the two taps of a quick double tap: the second tap would land on
+ * the dock. While the guest taps, the dock keeps its height (what is new shows
+ * from its bottom, the basket bar first); once the taps stop, it takes its full
+ * height, and the control just tapped is brought back into view if the dock
+ * now covers it.
+ */
+export function useSteadyDock(scroller: HTMLElement | null, dock: HTMLElement | null): void {
+  useEffect(() => {
+    if (scroller === null || dock === null) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const release = () => {
+      dock.style.removeProperty('max-height');
+      dock.removeAttribute('data-held');
+      // What the guest is working with stays above the dock: the control in
+      // focus, and what the page marks (such as "Dodaj" under open options).
+      const active = document.activeElement;
+      const kept = [
+        ...(active instanceof HTMLElement && scroller.contains(active) ? [active] : []),
+        ...scroller.querySelectorAll<HTMLElement>(`[${KEEP_ABOVE_DOCK_ATTRIBUTE}]`),
+      ];
+      const limit = scroller.getBoundingClientRect().bottom - 12;
+      const below = Math.max(0, ...kept.map((each) => each.getBoundingClientRect().bottom - limit));
+      if (below > 0) scroller.scrollBy({ top: below, behavior: 'instant' });
+    };
+    const hold = () => {
+      // Its height now, at every touch: it may have shrunk since the last one.
+      dock.style.maxHeight = `${String(dock.offsetHeight)}px`;
+      dock.setAttribute('data-held', '');
+      clearTimeout(timer);
+      timer = setTimeout(release, DOCK_SETTLE_MS);
+    };
+    scroller.addEventListener('pointerdown', hold, { capture: true, passive: true });
+    return () => {
+      clearTimeout(timer);
+      scroller.removeEventListener('pointerdown', hold, { capture: true });
+      release();
+    };
+  }, [scroller, dock]);
+}
+
 /** The frame's two elements, as state: the hooks above run once they exist. */
 export function useFrameElements() {
   const [scroller, setScroller] = useState<HTMLElement | null>(null);

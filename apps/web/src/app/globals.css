@@ -959,8 +959,15 @@ html:has(dialog[open]) .guest-scroll {
 }
 /* Under the box, never over it: "Dodano: …" above the basket bar. */
 .guest-dock {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  /* Held while the guest taps (useSteadyDock): what is new shows from the bottom. */
+  justify-content: flex-end;
   background: var(--tf-surface-2);
+}
+.guest-dock[data-held] {
+  overflow: hidden;
 }
 .guest-dock .tf-toast-region {
   position: static;

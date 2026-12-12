@@ -176,6 +176,8 @@ async function settle(page: Page): Promise<void> {
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
+  // The dock has taken its height after the last tap (A-223: useSteadyDock).
+  await expect(page.locator('.guest-dock[data-held]')).toHaveCount(0);
   // A smooth scroll has come to rest.
   await page.waitForFunction(
     () =>
@@ -424,7 +426,10 @@ test('4. two drinks: "+" on the second closes the first, and the second stays un
     // Kakao near the top of the screen, below the open Macchiato.
     const kakao = row(page, 'Kakao');
     await kakao.evaluate((element) => {
-      window.scrollBy({ top: element.getBoundingClientRect().top - 140, behavior: 'instant' });
+      (document.querySelector('[data-guest-scroller]') ?? window).scrollBy({
+        top: element.getBoundingClientRect().top - 140,
+        behavior: 'instant',
+      });
     });
     const before = (await box(kakao)).y;
     await plus(page, 'Kakao').tap();
