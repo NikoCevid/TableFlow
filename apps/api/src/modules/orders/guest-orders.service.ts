@@ -17,6 +17,7 @@ import { AppError } from '../../common/errors/app-error.ts';
 import type { GuestPrincipal, RequestMeta } from '../../common/http/request-context.ts';
 import { CLOCK, ENV } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
+import { tableSubject } from '../../infra/audit/subjects.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import { claimIdempotencyKey, rememberResponse } from '../../infra/idempotency/idempotency.ts';
 import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
@@ -238,6 +239,8 @@ export class GuestOrdersService {
             number,
             business_date: day,
             table_id: guest.tableId,
+            // A-223, 5: the table as it was called (the order's own number is above).
+            subject: await tableSubject(tx, guest.venueId, guest.tableId),
             total_gross: priced.totalGross,
             lines: priced.lines.length,
             // How many notes, never their text (A-201 part 4).

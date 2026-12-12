@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
+import { GuestDock, guestScroller } from '../../../components/guest/guest-frame.tsx';
 import { GuestShell } from '../../../components/guest/guest-shell.tsx';
 import { GUEST_ROUTES } from '../../../components/guest/routes.ts';
 import { Opening } from '../../../components/guest/opening.tsx';
@@ -126,16 +127,17 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
     if (openId === null || top === null) return;
     const row = document.querySelector<HTMLElement>(`[data-product-id="${openId}"]`);
     if (row === null) return;
+    const scroller = guestScroller();
     const moved = row.getBoundingClientRect().top - top;
-    if (Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: 'instant' });
+    if (Math.abs(moved) >= 1) scroller.scrollBy({ top: moved, behavior: 'instant' });
     const button = row.querySelector<HTMLElement>('.menu-options__add');
     if (button === null) return;
-    const bar = document.querySelector('.guest-basket-bar');
-    const limit = (bar === null ? window.innerHeight : bar.getBoundingClientRect().top) - 12;
+    // The dock (the basket bar) is under the box: its bottom edge is the limit.
+    const limit = Math.min(window.innerHeight, scroller.getBoundingClientRect().bottom) - 12;
     const below = button.getBoundingClientRect().bottom - limit;
     if (below > 0) {
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollBy({ top: below, behavior: still ? 'instant' : 'smooth' });
+      scroller.scrollBy({ top: below, behavior: still ? 'instant' : 'smooth' });
     }
   }, [openId]);
 
@@ -310,16 +312,19 @@ function MenuList({ menu }: { readonly menu: GuestMenu }) {
           setSheet(null);
         }}
       />
-      <BasketBar menu={menu} />
-      <Toast
-        className="guest-toast"
-        // The same message again (a second Coca-Cola) differs by an invisible
-        // no-break space, so it is read out again; the visible text stays
-        // the same (a count here read like the basket's and was not).
-        message={
-          notice === null ? null : `${notice.text}${notice.count % 2 === 0 ? NO_BREAK_SPACE : ''}`
-        }
-      />
+      {/* A-223, 1: under the list, never over it (guest-frame.tsx). */}
+      <GuestDock>
+        <Toast
+          className="guest-toast"
+          // The same message again (a second Coca-Cola) differs by an invisible
+          // no-break space, so it is read out again; the visible text stays
+          // the same (a count here read like the basket's and was not).
+          message={
+            notice === null ? null : `${notice.text}${notice.count % 2 === 0 ? NO_BREAK_SPACE : ''}`
+          }
+        />
+        <BasketBar menu={menu} />
+      </GuestDock>
     </>
   );
 }

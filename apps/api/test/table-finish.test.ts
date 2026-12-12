@@ -160,7 +160,13 @@ describe('POST /venues/:venueId/tables/:tableId/finish ("Dovršeno")', () => {
         entity_id: table.id,
         actor_type: 'STAFF',
         actor_user_id: venue.waiter.id,
-        after: { delivered: [a, b], still_waiting: 1, still_accepted: 0, sessions_ended: 2 },
+        after: {
+          delivered: [a, b],
+          still_waiting: 1,
+          still_accepted: 0,
+          sessions_ended: 2,
+          subject: { table: { number: table.number, name: null } },
+        },
       },
     ]);
     const ended = sessions.filter((s) => s.status === 'REVOKED').map((s) => s.id);

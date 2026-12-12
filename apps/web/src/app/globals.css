@@ -507,12 +507,68 @@ body {
   gap: var(--tf-space-2);
 }
 
+/*
+ * A-223, 4: a page that fills the screen (the board's plan, the owner's live
+ * plan). The shell is exactly as tall as the screen and the page takes what
+ * the top bar leaves, however tall the bar grows (a title in two lines on a
+ * tablet held upright): nothing is guessed, so nothing is pushed below the
+ * edge. On a screen too low for the plan, the page scrolls in its own box.
+ */
+.tf-shell:has(.page-fill) {
+  height: 100dvh;
+  min-height: 30rem;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+@media (max-width: 64rem) {
+  .tf-shell:not(.tf-shell--rail):has(.page-fill) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+}
+@media (max-width: 48rem) {
+  .tf-shell--rail:has(.page-fill) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+}
+.tf-shell:has(.page-fill) > .tf-shell__main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+.page-fill {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 24rem;
+}
+
+/* The owner's live plan (A-213, 12; A-223, 4): the title and its line in one row. */
+.live-page__head {
+  flex: none;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: var(--tf-space-1) var(--tf-space-4);
+}
+.live-page__head p {
+  flex: 1 1 24rem;
+  margin: 0;
+}
+.live-page > .tf-alert {
+  flex: none;
+}
+.live-page > #live-space-panel {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.mfa-reminder-wrap {
+  flex: none;
+  margin-bottom: var(--tf-space-4);
+}
 /* The plan (Figma 01): the counts, a card with its tools, the plan and the legend; a table's panel beside. */
 .board-page--plan {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 4.5rem - 2 * var(--tf-space-4));
-  min-height: 30rem;
 }
 .board-page--plan > [role='tabpanel'] {
   display: flex;
@@ -744,6 +800,37 @@ body {
     grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
   }
 }
+/* A-223, 4: upright (a tablet held portrait, a phone), the panel goes under
+   the plan instead of squeezing it into a strip beside. */
+@media (orientation: portrait) and (max-width: 64rem) {
+  .board-plan--panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(16rem, 1fr) auto;
+  }
+  .board-plan--panel > .board-panel {
+    max-height: 50dvh;
+  }
+}
+/* A-223, 4: a tablet held sideways (800 px high): the notices and the counts
+   take less height, the plan more. Buttons keep 44 px. */
+@media (orientation: landscape) and (min-width: 48.01rem) and (max-height: 56rem) {
+  .board-shell .tf-shell__main {
+    padding: var(--tf-space-3) var(--tf-space-4);
+  }
+  .board-page .board-notice,
+  .board-page .sound-off-banner,
+  .board-stats {
+    margin-bottom: var(--tf-space-2);
+  }
+  .board-page .sound-off-banner {
+    min-height: var(--tf-touch);
+    padding: var(--tf-space-2) var(--tf-space-4);
+    font-size: var(--tf-text-md);
+  }
+  .board-stats .tf-stat {
+    padding: var(--tf-space-2) var(--tf-space-3);
+  }
+}
 /* A card in a table's panel: tighter, so two short orders fit at 1280×800. */
 .order-card--compact {
   gap: var(--tf-space-1);
@@ -850,9 +937,44 @@ body {
 
 /* ---- Guest (mobile first; A-191 phase b, Figma 06-11) ----------------------- */
 
+/* A-223, 1: a column the height of the screen; the page scrolls in its own
+   box and the document never does, so iOS Safari keeps its toolbar and every
+   tap at the bottom reaches the page (guest-frame.tsx). */
 .guest {
-  min-height: 100dvh;
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
   background: var(--tf-surface-2);
+}
+.guest-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+/* While a dialog is open, the box under it does not scroll either (A-213, 2). */
+html:has(dialog[open]) .guest-scroll {
+  overflow: hidden;
+}
+/* Under the box, never over it: "Dodano: …" above the basket bar. */
+.guest-dock {
+  flex: none;
+  background: var(--tf-surface-2);
+}
+.guest-dock .tf-toast-region {
+  position: static;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--tf-space-4);
+  transform: none;
+}
+.guest-dock .tf-toast-region:not(:empty) {
+  padding-top: var(--tf-space-2);
+  border-top: 1px solid var(--tf-border);
+}
+.guest-dock .tf-toast-region:not(:empty):last-child {
+  padding-bottom: calc(var(--tf-space-2) + env(safe-area-inset-bottom, 0px));
 }
 .guest-top {
   position: sticky;
@@ -868,16 +990,43 @@ body {
   padding: var(--tf-space-3) var(--tf-space-4);
   border-bottom: 1px solid var(--tf-border);
 }
-.guest-top__venue {
+.guest-top__place {
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-1) var(--tf-space-3);
   min-width: 0;
+}
+/* A-223, 1: a long name is never cut to "Ljubi…": up to two lines, then an ellipsis. */
+.guest-top__venue {
+  display: -webkit-box;
+  min-width: 0;
+  max-width: 100%;
   font-family: var(--tf-font-display);
   font-size: 1.375rem;
   font-weight: 500;
+  line-height: 1.2;
   letter-spacing: -0.01em;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* A phone: the name above the table, beside the header's buttons, which keep their place. */
+@media (max-width: 40rem) {
+  .guest-top__place {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .guest-top__venue {
+    font-size: 1.1875rem;
+  }
+  /* The taller header: a category's title stays below it. */
+  .menu-section {
+    scroll-margin-top: 7.5rem;
+  }
 }
 .guest-top__table {
   display: inline-flex;
@@ -966,12 +1115,8 @@ body {
   font-size: var(--tf-text-xs);
   align-self: center;
 }
-/* A-214, 1: the basket bar's height, so what must stay above it can. */
-:root {
-  --guest-basket-bar-height: calc(3.5rem + 2 * var(--tf-space-3) + var(--tf-bottom-gap));
-}
 .guest-main {
-  padding: var(--tf-space-5) var(--tf-space-4) calc(var(--guest-basket-bar-height) + 2.5rem);
+  padding: var(--tf-space-5) var(--tf-space-4) var(--tf-space-6);
   max-width: 40rem;
   margin: 0 auto;
 }
@@ -1204,22 +1349,15 @@ body {
   margin: 0;
 }
 
-/* The basket bar: always in reach of the thumb. */
+/* The basket bar: always in reach of the thumb, in the dock under the page.
+   Safari's toolbar stays out (A-223, 1); the home indicator keeps its strip. */
 .guest-basket-bar {
-  position: fixed;
-  z-index: 6;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: var(--tf-space-3) var(--tf-space-4) calc(var(--tf-space-3) + var(--tf-bottom-gap));
-  background: linear-gradient(to top, var(--tf-surface-2) 70%, transparent);
+  padding: var(--tf-space-3) var(--tf-space-4)
+    calc(var(--tf-space-3) + env(safe-area-inset-bottom, 0px));
 }
-/* A-214, 1: "Dodano u košaricu: …" shows above the basket bar, never over it. */
-.tf-toast-region.guest-toast {
-  bottom: calc(var(--guest-basket-bar-height) + var(--tf-space-2));
+.guest-dock .tf-toast-region:empty + .guest-basket-bar {
+  border-top: 1px solid var(--tf-border);
 }
-/* A-215: a finger tapping "−"/"+" under the toast reaches the button. */
-.tf-toast-region.guest-toast,
 .guest-toast .tf-toast {
   pointer-events: none;
 }
@@ -1995,22 +2133,49 @@ fieldset.row-actions {
   font-size: var(--tf-text-sm);
   margin-bottom: var(--tf-space-3);
 }
-.audit-diff {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: var(--tf-space-3);
+/* The owner's log in sentences (A-223, 5). */
+.audit-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2) var(--tf-space-4);
+  margin: var(--tf-space-3) 0;
 }
-.audit-diff pre {
+.audit-scope__options {
+  display: flex;
+  gap: var(--tf-space-2);
+}
+.audit-scope .meta {
+  flex: 1 1 20rem;
   margin: 0;
-  padding: var(--tf-space-3);
-  background: var(--tf-surface-muted);
-  border-radius: var(--tf-radius);
-  font-family: var(--tf-font-mono);
-  font-size: var(--tf-text-sm);
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 20rem;
-  overflow: auto;
+}
+.audit-time {
+  white-space: nowrap;
+  color: var(--tf-text-muted);
+}
+/* The sentence is the button: the whole line opens the entry. */
+.audit-entry {
+  display: block;
+  width: 100%;
+  min-height: var(--tf-touch);
+  padding: var(--tf-space-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--tf-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--tf-border-strong);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.audit-entry:hover {
+  text-decoration-color: currentColor;
+}
+.audit-changes td:nth-child(3) {
+  color: var(--tf-text-muted);
+  text-align: center;
 }
 
 /* ---- Floor plan (A-183) ------------------------------------------------------ */
@@ -2505,10 +2670,13 @@ fieldset.row-actions {
 /* While the sound is off: conspicuous and permanent, and the button that turns it on. */
 .sound-off-banner {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--tf-space-3);
   width: 100%;
   min-height: 3.25rem;
+  /* A-223, 6: its own space; never touches the cards under it. */
+  margin: 0 0 var(--tf-space-3);
   padding: var(--tf-space-3) var(--tf-space-4);
   border: 2px solid var(--tf-warning-line);
   border-radius: var(--tf-radius-lg);
@@ -2787,7 +2955,7 @@ fieldset.row-actions {
   width: max-content;
   max-width: min(20rem, 80vw);
 }
-/* The narrowest phones: the venue's name gets a row of its own, not three letters. */
+/* The narrowest phones: the header's buttons close up, the name keeps its room. */
 @media (max-width: 24rem) {
   .guest-top--home {
     gap: 0;
@@ -2801,15 +2969,6 @@ fieldset.row-actions {
   }
   .guest-top .language__code {
     display: none;
-  }
-  .guest-top--home .guest-top__venue {
-    flex-basis: 100%;
-  }
-  .guest-top--home .guest-top__nav {
-    margin-left: auto;
-  }
-  .menu-section {
-    scroll-margin-top: 7rem;
   }
 }
 /* Pages without a header (sign-in, "scan the code"): in the corner. */
@@ -2880,6 +3039,13 @@ fieldset.row-actions {
   padding: var(--tf-space-2) var(--tf-space-4);
   border-bottom: 1px solid var(--tf-border);
   background: var(--tf-surface-2);
+}
+.legal-top__home {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tf-touch);
+  color: var(--tf-accent-ink);
+  text-decoration: none;
 }
 .legal-top nav {
   display: flex;

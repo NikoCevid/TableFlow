@@ -726,7 +726,7 @@ export class FloorPlansService {
         deletedAt: null,
         awaitingFloorPlan: true,
       },
-      select: { id: true },
+      select: { id: true, number: true, name: true },
     });
     for (const table of waiting) {
       await tx.table.updateMany({
@@ -741,7 +741,12 @@ export class FloorPlansService {
         entityType: 'table',
         entityId: table.id,
         before: { active: false, awaitingFloorPlan: true },
-        after: { active: true, awaitingFloorPlan: false },
+        // A-223, 5: the table as it was called.
+        after: {
+          active: true,
+          awaitingFloorPlan: false,
+          subject: { table: { number: table.number, name: table.name } },
+        },
         meta,
       });
     }

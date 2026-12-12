@@ -295,7 +295,8 @@ export class ProductsService {
         entityType: 'product',
         entityId: productId,
         before: { available: row.available },
-        after: { available },
+        // A-223, 5: the name as it was, for the log once the product is renamed or gone.
+        after: { available, subject: { name: toProductView(principal.venueId, row).name } },
       });
       await this.announceAvailability(tx, principal, productId, version, now);
       return { changed: true, id: productId, available, version };
@@ -341,7 +342,7 @@ export class ProductsService {
           entityType: 'product',
           entityId: productId,
           before: { priceGross: current.priceGross },
-          after: { priceGross },
+          after: { priceGross, subject: { name: current.name } },
         });
         const after = await this.find(tx, principal, productId);
         if (after === null) throw new AppError('NOT_FOUND');
@@ -436,7 +437,7 @@ export class ProductsService {
             entityType: 'product',
             entityId: productId,
             before: { priceGross: current.priceGross },
-            after: { priceGross },
+            after: { priceGross, subject: { name: current.name } },
           });
         }
         const otherFields = Object.keys(other) as (keyof typeof other)[];
@@ -447,7 +448,7 @@ export class ProductsService {
             entityType: 'product',
             entityId: productId,
             before: pick(current, otherFields),
-            after: other,
+            after: { ...other, subject: { name: current.name } },
           });
         }
         if (changed.available !== undefined) {

@@ -4520,6 +4520,75 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
   - Two older faults found on the way and corrected: the name of a room on the
     light plan had 4.3:1 instead of 4.5:1, and on a 320 px phone the price in the
     basket reached into the page's margin.
+- **A-223 Fixes after the test on real devices** (2026-12-12, from the product
+  owner's test on an iPhone in Safari and a tablet, over the LAN demo).
+  - **The basket bar needed two taps on the iPhone.** Safari hides its bottom bar
+    while the document scrolls and spends the first tap near the bottom edge on
+    bringing it back. Of the two ways offered, the guest's page now **scrolls in
+    a box of its own** (option b), not `body`. The frame (`guest-frame.tsx`) is
+    a column as high as the screen: the box with the header and the page, then
+    the dock with the "Dodano: …" message above the basket bar. The document never
+    scrolls, so Safari never hides its bar and every tap reaches the page. Option
+    a (`viewport-fit=cover` and the safe area) only moves the bar out of the way
+    of the home indicator. It does not stop Safari hiding its own bar, and how
+    high Safari's tap zone reaches is not documented: A-214's gap above the edge
+    was already not enough. What the box takes over:
+    - The place on the menu is kept per page for the visit (back from the basket
+      lands where the guest was). It is restored once the list is tall enough,
+      undoing the router's jump to the top, and the guest's own finger or wheel
+      wins.
+    - The keyboard over a note: a field left under the keyboard is brought into
+      view, and the document goes back to the top once the keyboard closes.
+    - An open sheet locks the box, not `body`.
+    - The dock is part of the column, not laid over it, so the toast and the bar
+      never cover a drink: the list ends where the dock begins. The basket's
+      "Pošalji narudžbu" is in the page's flow, not fixed, so it needed no change.
+    - The long venue name in the menu's header takes two lines at most (a smaller
+      font on a phone, the table pill under it), and is shortened only past that.
+    - **Not testable here:** no browser in Playwright reproduces Safari's
+      collapsing bar. The e2e test proves the document never scrolls (what makes
+      Safari collapse it); the double tap itself is checked on the iPhone.
+  - **The legal pages' logo leads home**, worked out from the signed-in session
+    (`/auth/me`), never from the address, so it cannot be an open redirect:
+    - a guest goes to `/menu`, which is their table's menu while the session
+      lives and otherwise asks them to scan the QR code;
+    - a waiter goes to the board, an owner to the administration, a platform
+      administrator to `/platform`;
+    - anyone halfway through signing in goes back to that step.
+  - **The guest's closing words** are "Hvala i uživajte!" ("Thank you, enjoy!").
+  - **A tablet held sideways** (1280×800, 1180×820, 1340×800): the board and the
+    owner's live plan fill the screen and nothing else scrolls (`.page-fill`: the
+    shell is exactly `100dvh`, and the plan takes what the bar, the notices and
+    the head leave). The table's panel sits beside the plan, never over it, and
+    on low screens the notices and paddings are compact. Held upright (64rem or
+    narrower) the panel goes under the plan. "Zvuk isključen" keeps its own
+    44 px row with a margin and never touches the cards below it.
+  - **The owner's audit log reads in sentences**, such as "Odbijena narudžba #1
+    za Stol 4: Nema nikoga za stolom", with who did it in a column of its own,
+    "Ivana (vlasnik)". Opening an entry shows "Prije → Poslije" in words, with
+    every amount through `formatMoney`.
+    - **No ids, JSON, request id, IP hash or user agent** in the owner's view;
+      they stay in the database.
+    - **"Važno" is the default** (`IMPORTANT_AUDIT_ACTIONS` in
+      `@tableflow/shared`, and `scope=important|all` on `GET …/audit`): prices,
+      refused and cancelled orders, ordering paused for the café or a table, sold
+      out, staff, deleted notes. "Sve" adds the routine actions.
+    - **Names come from the entry itself:** entries about a product, a table or
+      an order store what it was called then under `subject` in `after`, so the
+      sentence still reads after a rename or a deletion. Older entries read
+      without the name ("Otkazana narudžba").
+    - **Names of people are never copied into an entry.** The actor's roles and
+      the name of a staff member an entry is about are read when the log is
+      read (`actor.roles`, `target`).
+    - **A guest's note is never shown,** only that one was deleted, and how many.
+    - Every recorded action has hr and en words. An unknown one reads "Izmjena:
+      <action>", never JSON, and a unit test scans the API for every action and
+      checks this.
+    - **The sentences are gender-neutral** (passive forms, "Cijena … promijenjena
+      je"): the app does not know a person's gender, and guessing it from a name
+      would be wrong.
+    - **Not in the venue's log:** accepting an order is not audited, and a
+      sign-in has no venue, so "Sve" cannot show them.
 
 ### Configuration
 

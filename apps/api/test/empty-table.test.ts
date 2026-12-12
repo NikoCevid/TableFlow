@@ -277,7 +277,12 @@ describe('"Nema nikoga za stolom"', () => {
       {
         action: 'guest_session.ended',
         actor_user_id: venue.waiter.id,
-        after: { status: 'REVOKED', reason: 'nobody_at_table', order_id: orderId },
+        after: {
+          status: 'REVOKED',
+          reason: 'nobody_at_table',
+          order_id: orderId,
+          subject: { order: expect.any(Number) as unknown, table: expect.any(Object) as unknown },
+        },
       },
     ]);
 

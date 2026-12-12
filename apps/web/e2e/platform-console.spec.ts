@@ -174,7 +174,9 @@ test("the owner's audit log names the platform's changes: Platforma (name)", asy
   await expect(page).toHaveURL(SIGNED_IN);
   await page.goto(`/venues/${venueId}/admin/audit`);
   await expect(page.getByRole('heading', { name: 'Zapisnik promjena' })).toBeVisible();
-  const row = page.getByRole('row').filter({ hasText: 'Proizvodi: promijenjena cijena' }).first();
+  const row = page
+    .locator('[data-testid="audit-row"][data-action="product.price_changed"]')
+    .first();
   await expect(row).toContainText(`Platforma (${adminName})`);
   await expectAccessible(page);
   await page.screenshot({ path: shot('13-owner-audit-platform.png') });

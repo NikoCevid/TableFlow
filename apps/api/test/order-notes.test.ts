@@ -297,7 +297,14 @@ describe('removing the notes on request (A-201 part 4)', () => {
       [orderId],
     );
     expect(audit).toEqual([
-      { actor_user_id: s.venue.owner.id, after: { reason: 'GUEST_REQUEST', notes: 2 } },
+      {
+        actor_user_id: s.venue.owner.id,
+        after: {
+          reason: 'GUEST_REQUEST',
+          notes: 2,
+          subject: { order: expect.any(Number) as unknown, table: expect.any(Object) as unknown },
+        },
+      },
     ]);
 
     // Again: nothing left, nothing written.

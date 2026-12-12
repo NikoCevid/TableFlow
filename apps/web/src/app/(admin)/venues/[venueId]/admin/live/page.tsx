@@ -99,11 +99,12 @@ export default function LivePlanPage() {
   };
 
   return (
-    <section data-testid="live-plan">
-      <div className="admin-section__head">
+    // A-223, 4: the plan fills the screen of a tablet held sideways, its panel beside it.
+    <section data-testid="live-plan" className="live-page page-fill">
+      <div className="admin-section__head live-page__head">
         <h2 className="admin-title">{tl('title')}</h2>
+        <p className="muted">{tl('hint')}</p>
       </div>
-      <p className="muted">{tl('hint')}</p>
       {board.loadError === null && plans.error === null ? null : (
         <Alert tone="danger" live="alert">
           {errorText(board.loadError ?? plans.error)}

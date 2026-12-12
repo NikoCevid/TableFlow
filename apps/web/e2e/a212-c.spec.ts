@@ -360,7 +360,7 @@ test('C2–C4. one ticket per table; a failed order marked; "Dovršeno"; "Završ
     // The guest whose orders were all delivered: told so, and signed out.
     const told = second.locator('[data-reason="table_finished"]');
     await expect(told).toHaveText(
-      'Vaša je narudžba dostavljena. Hvala i dobar tek! Za novu narudžbu skenirajte QR kod na stolu ponovno.',
+      'Vaša je narudžba dostavljena. Hvala i uživajte! Za novu narudžbu skenirajte QR kod na stolu ponovno.',
       { timeout: 20_000 },
     );
     await expectAccessible(second);

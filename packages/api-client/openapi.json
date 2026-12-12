@@ -34370,6 +34370,18 @@
               "type": "string",
               "pattern": "^20\\d{2}-\\d{2}-\\d{2}$"
             }
+          },
+          {
+            "name": "scope",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "important",
+                "all"
+              ]
+            }
           }
         ],
         "responses": {
@@ -34424,10 +34436,34 @@
                               },
                               "name": {
                                 "type": "string"
+                              },
+                              "roles": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "OWNER",
+                                    "WAITER"
+                                  ]
+                                }
                               }
                             },
                             "required": [
                               "id",
+                              "name",
+                              "roles"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "target": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
                               "name"
                             ],
                             "additionalProperties": false
@@ -34447,6 +34483,7 @@
                           "entityId",
                           "actorType",
                           "actor",
+                          "target",
                           "before",
                           "after",
                           "requestId"

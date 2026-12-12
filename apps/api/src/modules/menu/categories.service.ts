@@ -145,7 +145,8 @@ export class CategoriesService {
         entityType: 'category',
         entityId: categoryId,
         before: pick(current, fields),
-        after: changed,
+        // A-223, 5: the name as it was, for the log.
+        after: { ...changed, subject: { name: current.name } },
       });
       return toCategoryView(after);
     });

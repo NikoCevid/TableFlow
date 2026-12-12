@@ -228,10 +228,13 @@ test.describe.serial('venue administration (owner)', () => {
       .locator('[data-testid="audit-row"][data-action="table.ordering_changed"]')
       .first();
     await expect(paused).toBeVisible();
-    await paused.getByRole('button', { name: 'Detalji' }).click();
+    // A-223: a sentence, and "before → after" in words, never the field's name.
+    await expect(paused).toContainText(/naručivanje/i);
+    await paused.getByTestId('audit-open').click();
     const detail = page.getByTestId('audit-detail');
     await expect(detail).toContainText('Prije');
-    await expect(detail).toContainText('orderingEnabled');
+    await expect(detail).toContainText('Naručivanje');
+    await expect(detail).not.toContainText('orderingEnabled');
     await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Zatvori' }).click();
   });

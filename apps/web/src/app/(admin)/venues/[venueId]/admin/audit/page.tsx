@@ -5,7 +5,9 @@ import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { useErrorText } from '../../../../../../components/error-text.tsx';
+import { useAuditStory } from '../../../../../../components/admin/use-audit-story.ts';
 import { useAuditText } from '../../../../../../components/admin/use-audit-text.ts';
+import type { AuditScope } from '@tableflow/shared';
 import { AUDIT_FAMILIES } from '../../../../../../lib/admin/analytics.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
 import { type AuditEntry, api, call } from '../../../../../../lib/api.ts';
@@ -19,13 +21,16 @@ interface Filters {
   readonly action: string;
   readonly from: string;
   readonly to: string;
+  /** A-223, 5: "Važno" (the default) or "Sve". */
+  readonly scope: AuditScope;
 }
 
-const NO_FILTERS: Filters = { action: '', from: '', to: '' };
+const NO_FILTERS: Filters = { action: '', from: '', to: '', scope: 'important' };
 
 function auditQuery(filters: Filters, cursor: string | null) {
   return {
     limit: PAGE_SIZE,
+    scope: filters.scope,
     ...(filters.action === '' ? {} : { action: filters.action }),
     ...(filters.from === '' ? {} : { from: filters.from }),
     ...(filters.to === '' ? {} : { to: filters.to }),
@@ -33,7 +38,12 @@ function auditQuery(filters: Filters, cursor: string | null) {
   };
 }
 
-/** Who changed what in the venue. Read-only, newest first. */
+/**
+ * Who changed what in the venue, in sentences (A-223, 5). Read-only, newest
+ * first; the important entries unless the owner asks for all. An entry opens
+ * on its changes in words ("Cijena: 1,50 € → 1,70 €"): never JSON, an id, the
+ * request's mark or anything about the device.
+ */
 export default function AuditPage() {
   const { displayDateTime } = useFormat();
   const t = useTranslations();
@@ -56,6 +66,9 @@ export default function AuditPage() {
     [venueId],
   );
   const timeZone = venue.state.status === 'ready' ? venue.state.value.timezone : DEFAULT_TIME_ZONE;
+  const currency = venue.state.status === 'ready' ? venue.state.value.currency : 'EUR';
+  const story = useAuditStory(currency);
+  const tr = useTranslations('admin.audit.story.roles');
   const { state } = useResource(
     () =>
       call(
@@ -76,11 +89,17 @@ export default function AuditPage() {
     const action = formText(form, 'action');
     setExtra(null);
     setMoreError(null);
-    setFilters({
+    setFilters((current) => ({
       action: (AUDIT_FAMILIES as readonly string[]).includes(action) ? action : '',
       from: formText(form, 'from'),
       to: formText(form, 'to'),
-    });
+      scope: current.scope,
+    }));
+  };
+  const chooseScope = (scope: AuditScope) => {
+    setExtra(null);
+    setMoreError(null);
+    setFilters((current) => (current.scope === scope ? current : { ...current, scope }));
   };
 
   const loadMore = async () => {
@@ -110,7 +129,14 @@ export default function AuditPage() {
     }
   };
 
-  const { label, who } = useAuditText();
+  const { who } = useAuditText();
+  // "Ivana (vlasnik)": the name, and the roles in the venue now.
+  const whoWithRole = (entry: AuditEntry) => {
+    const name = who(entry);
+    const roles = (entry.actor?.roles ?? []).map((role) => tr(role)).join(', ');
+    return entry.actorType === 'STAFF' && roles !== '' ? tl('whoRole', { name, roles }) : name;
+  };
+  const openStory = open === null ? null : story(open);
 
   return (
     <section>
@@ -118,6 +144,25 @@ export default function AuditPage() {
         <h2 className="admin-title">{tl('title')}</h2>
       </div>
       <p className="muted">{tl('intro')}</p>
+      <div className="audit-scope">
+        <div role="group" aria-label={tl('scope')} className="audit-scope__options">
+          {(['important', 'all'] as const).map((scope) => (
+            <button
+              key={scope}
+              type="button"
+              className="tf-chip"
+              aria-pressed={filters.scope === scope}
+              data-testid={`audit-scope-${scope}`}
+              onClick={() => {
+                chooseScope(scope);
+              }}
+            >
+              {scope === 'important' ? tl('scopeImportant') : tl('scopeAll')}
+            </button>
+          ))}
+        </div>
+        <p className="meta">{tl('scopeHint')}</p>
+      </div>
       <form
         className="form-grid admin-section admin-filters"
         onSubmit={apply}
@@ -164,27 +209,37 @@ export default function AuditPage() {
               <th scope="col">{tl('time')}</th>
               <th scope="col">{tl('who')}</th>
               <th scope="col">{tl('what')}</th>
-              <th scope="col">{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
-            {items.map((entry) => (
-              <tr key={entry.id} data-testid="audit-row" data-action={entry.action}>
-                <td>{displayDateTime(entry.createdAt, timeZone)}</td>
-                <td>{who(entry)}</td>
-                <th scope="row">{label(entry.action)}</th>
-                <td>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setOpen(entry);
-                    }}
-                  >
-                    {tl('details')}
-                  </Button>
-                </td>
-              </tr>
-            ))}
+            {items.map((entry) => {
+              const told = story(entry);
+              return (
+                <tr
+                  key={entry.id}
+                  data-testid="audit-row"
+                  data-action={entry.action}
+                  data-important={String(told.important)}
+                >
+                  <td className="audit-time">{displayDateTime(entry.createdAt, timeZone)}</td>
+                  <td>{whoWithRole(entry)}</td>
+                  <th scope="row">
+                    {/* The whole sentence opens the entry: a big target, read as it is. */}
+                    <button
+                      type="button"
+                      className="audit-entry"
+                      aria-haspopup="dialog"
+                      data-testid="audit-open"
+                      onClick={() => {
+                        setOpen(entry);
+                      }}
+                    >
+                      {told.sentence}
+                    </button>
+                  </th>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       ) : null}
@@ -203,7 +258,7 @@ export default function AuditPage() {
 
       <Dialog
         open={open !== null}
-        title={open === null ? '' : label(open.action)}
+        title={openStory === null ? '' : openStory.sentence}
         onClose={() => {
           setOpen(null);
         }}
@@ -218,45 +273,39 @@ export default function AuditPage() {
           </Button>
         }
       >
-        {open === null ? null : (
+        {open === null || openStory === null ? null : (
           <div className="tf-stack" data-testid="audit-detail">
-            <p>
-              {displayDateTime(open.createdAt, timeZone)} · {who(open)}
+            <p className="muted">
+              {displayDateTime(open.createdAt, timeZone)} · {whoWithRole(open)}
             </p>
-            <div className="audit-diff">
-              <Snapshot title={tl('before')} value={open.before} empty={tl('nothing')} />
-              <Snapshot title={tl('after')} value={open.after} empty={tl('nothing')} />
-            </div>
-            {open.requestId === null ? null : (
-              <p className="muted">{tl('requestId', { id: open.requestId })}</p>
+            {openStory.changes.length === 0 ? (
+              <p>{tl('noChanges')}</p>
+            ) : (
+              <table className="tf-table audit-changes" data-testid="audit-changes">
+                <caption className="tf-visually-hidden">{tl('change')}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{tl('change')}</th>
+                    <th scope="col">{tl('before')}</th>
+                    <th scope="col" aria-hidden="true" />
+                    <th scope="col">{tl('after')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {openStory.changes.map((change, index) => (
+                    <tr key={index} data-testid="audit-change">
+                      <th scope="row">{change.label}</th>
+                      <td>{change.before}</td>
+                      <td aria-hidden="true">→</td>
+                      <td>{change.after}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         )}
       </Dialog>
     </section>
-  );
-}
-
-/** A recorded value, shown as text (never as HTML). */
-function Snapshot({
-  title,
-  value,
-  empty,
-}: {
-  readonly title: string;
-  readonly value: unknown;
-  readonly empty: string;
-}) {
-  const text = value === null || value === undefined ? empty : JSON.stringify(value, null, 2);
-  return (
-    <figure className="tf-stack" style={{ margin: 0 }}>
-      <figcaption>
-        <strong>{title}</strong>
-      </figcaption>
-      {/* Focusable: it may scroll, and keyboard users must be able to scroll it. */}
-      <pre tabIndex={0} aria-label={title}>
-        {text}
-      </pre>
-    </figure>
   );
 }

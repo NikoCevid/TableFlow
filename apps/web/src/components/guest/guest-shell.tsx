@@ -12,6 +12,12 @@ import { useErrorText } from '../error-text.tsx';
 import { LanguageMenu } from '../language-menu.tsx';
 import { ThemeMenu } from '../theme-menu.tsx';
 import { LegalLinks } from '../legal/legal-links.tsx';
+import {
+  DockProvider,
+  useFrameElements,
+  useKeyboardFields,
+  useScrollMemory,
+} from './guest-frame.tsx';
 import { Opening } from './opening.tsx';
 import { GUEST_ROUTES } from './routes.ts';
 
@@ -38,6 +44,9 @@ export function GuestShell({
   const errorText = useErrorText();
   const { state, reload } = useGuest();
   const pathname = usePathname();
+  const { scroller, setScroller, dock, setDock } = useFrameElements();
+  useScrollMemory(scroller, pathname);
+  useKeyboardFields(scroller);
 
   if (state.status === 'loading') {
     return (
@@ -74,46 +83,55 @@ export function GuestShell({
   );
 
   return (
+    // A-223, 1: the page scrolls in its own box and the dock sits under it (guest-frame.tsx).
     <div className="guest">
-      {home ? (
-        <header className="guest-top guest-top--home">
-          <span className="guest-top__venue">{session.venue.name}</span>
-          <span className="guest-top__table">{table}</span>
-          <nav aria-label={t('nav.label')} className="guest-top__nav">
-            {orders}
-          </nav>
-          <ThemeMenu />
-          <LanguageMenu owner="guest" />
-        </header>
-      ) : (
-        <header className="guest-top">
-          <div className="guest-top__bar">
-            <Link href={GUEST_ROUTES.menu} className="guest-top__back" aria-label={t('nav.menu')}>
-              <Icon name="back" />
-            </Link>
-            <span className="guest-top__title">{title}</span>
+      <div className="guest-scroll" ref={setScroller} data-guest-scroller="">
+        {home ? (
+          <header className="guest-top guest-top--home">
+            {/* A-223, 1: the name over the table on a phone, in two lines if it must. */}
+            <div className="guest-top__place">
+              <span className="guest-top__venue" data-testid="guest-venue">
+                {session.venue.name}
+              </span>
+              <span className="guest-top__table">{table}</span>
+            </div>
             <nav aria-label={t('nav.label')} className="guest-top__nav">
               {orders}
             </nav>
             <ThemeMenu />
             <LanguageMenu owner="guest" />
-          </div>
-          <div className="guest-strip">
-            <span>{t('strip', { venue: session.venue.name })}</span>
-            <strong>{table}</strong>
-          </div>
-        </header>
-      )}
-      <main id="content" className="guest-main">
-        {session.orderingEnabled ? null : (
-          <Alert tone="warning" className="board-notice">
-            {t('paused')}
-          </Alert>
+          </header>
+        ) : (
+          <header className="guest-top">
+            <div className="guest-top__bar">
+              <Link href={GUEST_ROUTES.menu} className="guest-top__back" aria-label={t('nav.menu')}>
+                <Icon name="back" />
+              </Link>
+              <span className="guest-top__title">{title}</span>
+              <nav aria-label={t('nav.label')} className="guest-top__nav">
+                {orders}
+              </nav>
+              <ThemeMenu />
+              <LanguageMenu owner="guest" />
+            </div>
+            <div className="guest-strip">
+              <span>{t('strip', { venue: session.venue.name })}</span>
+              <strong>{table}</strong>
+            </div>
+          </header>
         )}
-        {children(session)}
-        {payNote ? <p className="guest-footer">{t('payNote')}</p> : null}
-        <LegalLinks />
-      </main>
+        <main id="content" className="guest-main">
+          {session.orderingEnabled ? null : (
+            <Alert tone="warning" className="board-notice">
+              {t('paused')}
+            </Alert>
+          )}
+          <DockProvider value={dock}>{children(session)}</DockProvider>
+          {payNote ? <p className="guest-footer">{t('payNote')}</p> : null}
+          <LegalLinks />
+        </main>
+      </div>
+      <div className="guest-dock" ref={setDock} />
     </div>
   );
 }

@@ -766,7 +766,7 @@ export function OrdersBoardView({
         </ul>
       }
     >
-      <div className={`board-page${view === 'plan' ? ' board-page--plan' : ''}`}>
+      <div className={`board-page${view === 'plan' ? ' board-page--plan page-fill' : ''}`}>
         {alarmCount === 0 ? null : (
           <Alert tone="danger" live="alert" className="board-notice board-alarm">
             <strong>{t('alarm', { count: alarmCount })}</strong>

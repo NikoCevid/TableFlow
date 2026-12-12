@@ -115,7 +115,7 @@ describe('PATCH /venues/:venueId/products/:productId/availability', () => {
         actor_type: 'STAFF',
         actor_user_id: s.venue.waiter.id,
         before: { available: true },
-        after: { available: false },
+        after: { available: false, subject: { name: { hr: 'Cappuccino' } } },
       },
     ]);
     expect(await eventsOf(s.venue.secondProductId)).toEqual([

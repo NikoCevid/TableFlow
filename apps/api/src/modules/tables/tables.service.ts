@@ -32,6 +32,7 @@ import {
 import { generateOpaqueToken, sha256Hex } from '../../common/security/tokens.ts';
 import { CLOCK, ENV, LOGGER, STORAGE_PROVIDER } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
+import { tableSubject } from '../../infra/audit/subjects.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import { claimIdempotencyKey, rememberResponse } from '../../infra/idempotency/idempotency.ts';
 import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
@@ -473,7 +474,11 @@ export class TablesService {
           action: 'qr.created',
           entityType: 'qr_code',
           entityId: code.id,
-          after: { table_id: tableId, token_prefix: code.tokenPrefix },
+          after: {
+            table_id: tableId,
+            token_prefix: code.tokenPrefix,
+            subject: { table: { number: created.number, name: created.name } },
+          },
           meta,
         });
         // On the floor plan at once (A-212 B); a table made on the editor is placed there.
@@ -646,7 +651,11 @@ export class TablesService {
               action: 'qr.created',
               entityType: 'qr_code',
               entityId: code.id,
-              after: { table_id: tableId, token_prefix: code.tokenPrefix },
+              after: {
+                table_id: tableId,
+                token_prefix: code.tokenPrefix,
+                subject: { table: { number: row.number, name: null } },
+              },
               meta,
             });
           }
@@ -760,7 +769,11 @@ export class TablesService {
           before: Object.fromEntries(
             changed.map(([field]) => [field, current[field as keyof typeof current]]),
           ),
-          after: Object.fromEntries(changed),
+          // A-223, 5: the table as it was called before the change.
+          after: {
+            ...Object.fromEntries(changed),
+            subject: { table: { number: current.number, name: current.name } },
+          },
           meta,
         });
         await this.announce(tx, principal, tableId, after.version);
@@ -827,7 +840,10 @@ export class TablesService {
         entityType: 'table',
         entityId: tableId,
         before: { orderingEnabled: current.orderingEnabled },
-        after: { orderingEnabled: after.orderingEnabled },
+        after: {
+          orderingEnabled: after.orderingEnabled,
+          subject: { table: { number: current.number, name: current.name } },
+        },
         meta,
       });
       await this.announce(tx, principal, tableId, after.version);
@@ -930,7 +946,10 @@ export class TablesService {
           entityType: 'qr_code',
           entityId: code.id,
           before: { table_id: tableId, token_prefix: code.tokenPrefix, status: code.status },
-          after: { reason: 'table_deleted' },
+          after: {
+            reason: 'table_deleted',
+            subject: { table: { number: before.number, name: before.name } },
+          },
           meta,
         });
       }
@@ -1026,6 +1045,7 @@ export class TablesService {
           after: {
             token_prefix: code.tokenPrefix,
             grace_minutes: graceMinutes,
+            subject: await tableSubject(tx, principal.venueId, tableId),
             older_codes_ended: retired.ended.filter((ended) => ended.status === 'ROTATED').length,
           },
           meta,
@@ -1076,6 +1096,7 @@ export class TablesService {
           entityType: 'qr_code',
           entityId: code.id,
           before: { table_id: tableId, token_prefix: code.tokenPrefix, status: code.status },
+          after: { subject: await tableSubject(tx, principal.venueId, tableId) },
           meta,
         });
       }

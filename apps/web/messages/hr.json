@@ -295,7 +295,7 @@
       "idle": "Sesija je istekla jer dulje vrijeme nije bilo aktivnosti. Skenirajte QR kod na stolu ponovno.",
       "nobody_at_table": "Narudžba je odbijena jer konobar za stolom nije zatekao nikoga. Ako ste za stolom, skenirajte QR kod ponovno.",
       "lifetime": "Sesija je istekla jer je otvorena najdulje koliko lokal dopušta. Skenirajte QR kod na stolu ponovno.",
-      "table_finished": "Vaša je narudžba dostavljena. Hvala i dobar tek! Za novu narudžbu skenirajte QR kod na stolu ponovno."
+      "table_finished": "Vaša je narudžba dostavljena. Hvala i uživajte! Za novu narudžbu skenirajte QR kod na stolu ponovno."
     },
     "nav": {
       "menu": "Meni",
@@ -973,7 +973,283 @@
         "table_removed": "stol uklonjen s tlocrta",
         "location_pass": "dopušteno naručivanje bez provjere lokacije"
       },
-      "platformActor": "Platforma ({name})"
+      "platformActor": "Platforma ({name})",
+      "story": {
+        "someTable": "stol",
+        "table": "Stol {number}",
+        "someMember": "bivši član",
+        "productPrice": {
+          "named": "Cijena proizvoda „{name}” promijenjena je s {from} na {to}",
+          "unnamed": "Cijena proizvoda promijenjena je s {from} na {to}"
+        },
+        "modifierPrice": {
+          "named": "Doplata za „{name}” promijenjena je s {from} na {to}",
+          "unnamed": "Doplata promijenjena je s {from} na {to}"
+        },
+        "soldOut": {
+          "named": "Proizvod „{name}” je rasprodan",
+          "unnamed": "Proizvod je rasprodan"
+        },
+        "backOnOffer": {
+          "named": "Proizvod „{name}” je ponovno u ponudi",
+          "unnamed": "Proizvod je ponovno u ponudi"
+        },
+        "orderRefused": {
+          "numbered": "Odbijena narudžba #{order} za {table}",
+          "unnumbered": "Odbijena narudžba"
+        },
+        "orderCancelled": {
+          "numbered": "Otkazana narudžba #{order} za {table}",
+          "unnumbered": "Otkazana narudžba"
+        },
+        "withReason": "{text}: {reason}",
+        "reasons": {
+          "SOLD_OUT": "rasprodano",
+          "NOT_SERVING_NOW": "trenutno ne poslužujemo",
+          "DUPLICATE": "poslana dvaput",
+          "ASK_STAFF": "gost se treba obratiti konobaru",
+          "OTHER": "drugi razlog",
+          "NOBODY_AT_TABLE": "Nema nikoga za stolom"
+        },
+        "venuePaused": "Naručivanje u kafiću pauzirano",
+        "venueResumed": "Naručivanje u kafiću ponovno uključeno",
+        "tablePaused": "Naručivanje za {table} pauzirano",
+        "tableResumed": "Naručivanje za {table} ponovno uključeno",
+        "notesRedacted": {
+          "numbered": "Obrisane napomene gosta na narudžbi #{order} za {table} ({count, plural, one {# napomena} few {# napomene} other {# napomena}})",
+          "unnumbered": "Obrisane napomene gosta ({count, plural, one {# napomena} few {# napomene} other {# napomena}})"
+        },
+        "memberRoles": "Promijenjene uloge ({member}): {from} → {to}",
+        "member": {
+          "removed": "Članstvo u kafiću ukinuto ({member})",
+          "disabled": "Pristup onemogućen ({member})",
+          "enabled": "Pristup ponovno omogućen ({member})",
+          "login_link_issued": "Izdana nova poveznica za prijavu ({member})",
+          "accepted": "Pozivnica prihvaćena ({member})"
+        },
+        "invitation": {
+          "created": "Poslana pozivnica za ulogu: {roles}",
+          "revoked": "Opozvana pozivnica za ulogu: {roles}",
+          "reissued": "Ponovno poslana pozivnica za ulogu: {roles}"
+        },
+        "orderSent": "Poslana narudžba #{order} za {table} ({total})",
+        "tableFinished": "{table} dovršen ({count, plural, one {# narudžba} few {# narudžbe} other {# narudžbi}})",
+        "locationPass": "{table}: dopušteno naručivanje bez provjere lokacije",
+        "tableCreated": "Dodan {table}",
+        "tableDeleted": "Obrisan {table}",
+        "tableUpdated": "Izmijenjen {table}",
+        "sessionFinished": "Završena sesija gosta za {table} („Dovršeno”)",
+        "sessionNobody": "Završena sesija gosta za {table}: nema nikoga za stolom",
+        "sessionEnded": "Završena sesija gosta",
+        "qr": {
+          "created": "Novi QR kod za {table}",
+          "rotated": "Zamijenjen QR kod za {table}",
+          "revoked": "Opozvan QR kod za {table}"
+        },
+        "qrExported": "QR kodovi izvezeni za tiskaru ({count, plural, one {# stol} few {# stola} other {# stolova}})",
+        "productCreated": {
+          "named": "Dodan proizvod „{name}”",
+          "unnamed": "Dodan proizvod"
+        },
+        "productUpdated": {
+          "named": "Izmijenjen proizvod „{name}”",
+          "unnamed": "Izmijenjen proizvod"
+        },
+        "productDeleted": {
+          "named": "Obrisan proizvod „{name}”",
+          "unnamed": "Obrisan proizvod"
+        },
+        "categoryCreated": {
+          "named": "Dodana kategorija „{name}”",
+          "unnamed": "Dodana kategorija"
+        },
+        "categoryUpdated": {
+          "named": "Izmijenjena kategorija „{name}”",
+          "unnamed": "Izmijenjena kategorija"
+        },
+        "categoryDeleted": {
+          "named": "Obrisana kategorija „{name}”",
+          "unnamed": "Obrisana kategorija"
+        },
+        "modifierGroupCreated": {
+          "named": "Dodana grupa dodataka „{name}”",
+          "unnamed": "Dodana grupa dodataka"
+        },
+        "modifierGroupUpdated": {
+          "named": "Izmijenjena grupa dodataka „{name}”",
+          "unnamed": "Izmijenjena grupa dodataka"
+        },
+        "modifierGroupDeleted": {
+          "named": "Obrisana grupa dodataka „{name}”",
+          "unnamed": "Obrisana grupa dodataka"
+        },
+        "modifierCreated": {
+          "named": "Dodan dodatak „{name}”",
+          "unnamed": "Dodan dodatak"
+        },
+        "modifierUpdated": {
+          "named": "Izmijenjen dodatak „{name}”",
+          "unnamed": "Izmijenjen dodatak"
+        },
+        "modifierDeleted": {
+          "named": "Obrisan dodatak „{name}”",
+          "unnamed": "Obrisan dodatak"
+        },
+        "floorPlanCreated": {
+          "named": "Dodan tlocrt „{name}”",
+          "unnamed": "Dodan tlocrt"
+        },
+        "floorPlanUpdated": {
+          "named": "Izmijenjen tlocrt „{name}”",
+          "unnamed": "Izmijenjen tlocrt"
+        },
+        "floorPlanDeleted": {
+          "named": "Obrisan tlocrt „{name}”",
+          "unnamed": "Obrisan tlocrt"
+        },
+        "floorPlanPublished": {
+          "named": "Objavljen tlocrt „{name}”",
+          "unnamed": "Objavljen tlocrt"
+        },
+        "floorPlanUnlocked": {
+          "named": "Tlocrt „{name}” otključan za uređivanje",
+          "unnamed": "Tlocrt otključan za uređivanje"
+        },
+        "floorPlanDraftDiscarded": {
+          "named": "Odbačen nacrt tlocrta „{name}”",
+          "unnamed": "Odbačen nacrt tlocrta"
+        },
+        "floorPlanTablePlaced": "{table} postavljen na tlocrt",
+        "floorPlanTableRemoved": "{table} uklonjen s tlocrta",
+        "mediaUploaded": "Učitana slika",
+        "mediaRejected": "Slika odbijena",
+        "mediaDeleted": "Slika obrisana",
+        "mediaUploadExpired": "Učitavanje slike isteklo",
+        "venueCreated": "Kafić dodan na platformu",
+        "venueUpdated": "Izmijenjene postavke kafića",
+        "venueLegalUpdated": "Izmijenjeni podaci kafića za pravne stranice",
+        "invitationAcceptRejectedPlatformAdmin": "Pozivnicu nije prihvatio administrator platforme (nije dopušteno)",
+        "menuCopied": "Meni kopiran ({count, plural, one {# proizvod} few {# proizvoda} other {# proizvoda}})",
+        "catalogImported": "Dodano iz kataloga ({count, plural, one {# proizvod} few {# proizvoda} other {# proizvoda}})",
+        "unknown": "Izmjena: {action}",
+        "roles": {
+          "OWNER": "vlasnik",
+          "WAITER": "konobar"
+        },
+        "fields": {
+          "other": "Ostalo",
+          "priceGross": "Cijena",
+          "priceDeltaGross": "Doplata",
+          "total_gross": "Ukupno",
+          "available": "Ponuda",
+          "orderingEnabled": "Naručivanje",
+          "active": "Prikaz",
+          "name": "Naziv",
+          "description": "Opis",
+          "sortOrder": "Redoslijed",
+          "status": "Stanje",
+          "roles": "Uloge",
+          "granted": "Dodano",
+          "revoked": "Oduzeto",
+          "reason_code": "Razlog",
+          "number": "Broj stola",
+          "capacity": "Broj mjesta",
+          "area": "Prostor",
+          "minSelect": "Najmanje odabira",
+          "maxSelect": "Najviše odabira",
+          "awaitingFloorPlan": "Čeka tlocrt",
+          "notes": "Obrisanih napomena",
+          "lines": "Stavki",
+          "delivered": "Dostavljenih narudžbi",
+          "still_waiting": "Još čeka prihvat",
+          "still_accepted": "Još prihvaćeno",
+          "sessions_ended": "Završenih sesija",
+          "sessions": "Sesija",
+          "tables": "Stolova",
+          "omitted": "Izostavljeno",
+          "products": "Proizvoda",
+          "categories": "Kategorija",
+          "categories_created": "Novih kategorija",
+          "modifier_groups": "Grupa dodataka",
+          "modifiers": "Dodataka",
+          "images": "Slika",
+          "skipped": "Preskočeno",
+          "duplicates_allowed": "Dopuštenih duplikata",
+          "with_prices": "S cijenama",
+          "grace_minutes": "Stari kod vrijedi još (min)",
+          "older_codes_ended": "Ugašenih starih kodova",
+          "size_bytes": "Veličina (bajtova)",
+          "width": "Širina",
+          "height": "Visina",
+          "expires_at": "Vrijedi do",
+          "sessions_revoked": "Odjavljenih uređaja",
+          "legalName": "Naziv tvrtke ili obrta",
+          "oib": "OIB",
+          "address": "Adresa",
+          "city": "Grad",
+          "postalCode": "Poštanski broj",
+          "contactEmail": "E-mail",
+          "contactPhone": "Telefon",
+          "timezone": "Vremenska zona",
+          "acceptanceMode": "Prihvat narudžbi",
+          "unacknowledgedAlertSeconds": "Upozorenje nakon (s)",
+          "locationCheck": "Provjera lokacije",
+          "locationRadiusM": "Polumjer lokacije (m)",
+          "latitude": "Lokacija (širina)",
+          "longitude": "Lokacija (dužina)"
+        },
+        "values": {
+          "none": "—",
+          "available": {
+            "true": "u ponudi",
+            "false": "rasprodano"
+          },
+          "ordering": {
+            "true": "uključeno",
+            "false": "pauzirano"
+          },
+          "onOff": {
+            "true": "uključeno",
+            "false": "isključeno"
+          },
+          "yesNo": {
+            "true": "da",
+            "false": "ne"
+          }
+        },
+        "statuses": {
+          "order": {
+            "PENDING": "čeka prihvat",
+            "CONFIRMED": "prihvaćena",
+            "IN_PREPARATION": "u pripremi",
+            "READY": "spremna",
+            "DELIVERED": "dostavljena",
+            "CANCELLED": "otkazana"
+          },
+          "member": {
+            "ACTIVE": "aktivno",
+            "DISABLED": "onemogućeno"
+          },
+          "guest_session": {
+            "ACTIVE": "aktivna",
+            "REVOKED": "završena",
+            "EXPIRED": "istekla"
+          },
+          "media": {
+            "PENDING": "čeka",
+            "READY": "spremna",
+            "REJECTED": "odbijena"
+          }
+        }
+      },
+      "scope": "Prikaz",
+      "scopeImportant": "Važno",
+      "scopeAll": "Sve",
+      "scopeHint": "Važno: cijene, odbijene i otkazane narudžbe, pauze naručivanja, rasprodano, osoblje i brisanje napomena. Sve: i rutinske radnje (narudžbe, „Dovršeno”, QR kodovi, slike).",
+      "open": "Otvori pojedinosti",
+      "change": "Što se promijenilo",
+      "noChanges": "Nema pojedinosti za prikaz.",
+      "whoRole": "{name} ({roles})"
     },
     "live": {
       "title": "Tlocrt uživo",
@@ -1413,6 +1689,14 @@
     "email": "E-mail",
     "privacyEmail": "E-mail za privatnost",
     "venueUnknown": "Podatke kafića vidite kada ovu stranicu otvorite iz njegova menija, a možete ih zatražiti i od osoblja.",
-    "backToMenu": "Natrag na meni"
+    "backToMenu": "Natrag na meni",
+    "home": {
+      "guest": "TableFlow, natrag na meni",
+      "board": "TableFlow, natrag na ploču",
+      "admin": "TableFlow, natrag na administraciju",
+      "platform": "TableFlow, natrag na platformu",
+      "venues": "TableFlow, natrag na popis lokala",
+      "signIn": "TableFlow, natrag na prijavu"
+    }
   }
 }

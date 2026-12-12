@@ -220,7 +220,12 @@ describe('staff let a table through by hand', () => {
         WHERE venue_id = $1 AND action = 'table.location_pass' AND entity_id = $2`,
       [a.venueId, seated.table.id],
     );
-    expect(audit.rows).toEqual([{ actor_user_id: a.waiter.id, after: { sessions: 2 } }]);
+    expect(audit.rows).toEqual([
+      {
+        actor_user_id: a.waiter.id,
+        after: { sessions: 2, subject: { table: expect.any(Object) as unknown } },
+      },
+    ]);
 
     // A guest who scans after the pass is asked as usual.
     const later = await seatGuest(t, a.venueId, seated.table);

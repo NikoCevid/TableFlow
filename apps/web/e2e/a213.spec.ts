@@ -127,14 +127,17 @@ test('2. one tap on "Dodaj" adds the drink, even when the finger moves a little'
       [2, 6],
     ] as const) {
       await page.evaluate(() => {
-        window.scrollTo(0, 200);
+        // A-223: the guest's page scrolls in its own box, not the document.
+        (document.querySelector('[data-guest-scroller]') ?? window).scrollTo(0, 200);
       });
       await products.nth(round).locator('.product-card__name').tap();
       const add = page.locator('.product-sheet__add');
       await expect(add).toBeVisible();
       const box = await add.boundingBox();
       if (box === null) throw new Error('no "Dodaj" on the sheet');
-      const scrolled = await page.evaluate(() => window.scrollY);
+      const scrolled = await page.evaluate(
+        () => document.querySelector('[data-guest-scroller]')?.scrollTop ?? window.scrollY,
+      );
       // A tap, or a finger that slides 18 px while it presses (the tablet's case).
       await fingerTap(cdp, box.x + 24, box.y + box.height / 2, moves, 3);
       await expect(add).toBeHidden();
@@ -143,7 +146,11 @@ test('2. one tap on "Dodaj" adds the drink, even when the finger moves a little'
       await expect(page).toHaveURL(/\/menu$/);
       await expect(basket).toHaveAttribute('aria-label', new RegExp(`· ${String(round)} ·`));
       // The page under the sheet did not move either.
-      expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+      expect(
+        await page.evaluate(
+          () => document.querySelector('[data-guest-scroller]')?.scrollTop ?? window.scrollY,
+        ),
+      ).toBe(scrolled);
     }
     await settle(page);
     await page.screenshot({ path: shot('2-guest-one-tap') });

@@ -198,7 +198,11 @@ describe('POST /venues/:venueId/tables', () => {
       {
         action: 'qr.created',
         before: null,
-        after: { table_id: table.id, token_prefix: qrCode.tokenPrefix },
+        after: {
+          table_id: table.id,
+          token_prefix: qrCode.tokenPrefix,
+          subject: { table: { number: 'Audit 1', name: 'Kod prozora' } },
+        },
         actor_user_id: a.platform.id,
         venue_id: a.venueId,
       },
@@ -367,7 +371,11 @@ describe('PATCH /venues/:venueId/tables/:tableId', () => {
       {
         action: 'table.updated',
         before: { name: 'Before', area: null },
-        after: { name: 'After', area: 'Terasa' },
+        after: {
+          name: 'After',
+          area: 'Terasa',
+          subject: { table: { number: expect.any(String) as unknown, name: 'Before' } },
+        },
         actor_user_id: a.platform.id,
         venue_id: a.venueId,
       },

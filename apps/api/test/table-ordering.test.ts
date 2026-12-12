@@ -131,13 +131,13 @@ describe('PUT /venues/:venueId/tables/:tableId/ordering', () => {
         action: 'table.ordering_changed',
         actor_user_id: venue.waiter.id,
         before: { orderingEnabled: true },
-        after: { orderingEnabled: false },
+        after: { orderingEnabled: false, subject: { table: { number: table.number, name: null } } },
       },
       {
         action: 'table.ordering_changed',
         actor_user_id: venue.waiter.id,
         before: { orderingEnabled: false },
-        after: { orderingEnabled: true },
+        after: { orderingEnabled: true, subject: { table: { number: table.number, name: null } } },
       },
     ]);
     const events = await eventsOf(table.id);

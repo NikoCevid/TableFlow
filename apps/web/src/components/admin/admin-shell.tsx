@@ -180,7 +180,7 @@ export function AdminShell({
       >
         {showsMfaReminder(membership.roles, me.mfa) ? (
           // The test id on a wrapper: Alert passes on only its own props.
-          <div data-testid="mfa-reminder">
+          <div data-testid="mfa-reminder" className="mfa-reminder-wrap">
             <Alert tone="info" live="none" className="mfa-reminder">
               <Icon name="info" /> {t('admin.mfaReminder.text')}{' '}
               <Link href={ROUTES.account}>{t('admin.mfaReminder.link')}</Link>

@@ -435,7 +435,12 @@ describe('POST .../qr/rotate', () => {
           qr_code_id: table.qrCodeId,
           token_prefix: table.token.slice(0, 8),
         },
-        after: { token_prefix: fresh.tokenPrefix, grace_minutes: 15, older_codes_ended: 0 },
+        after: {
+          token_prefix: fresh.tokenPrefix,
+          grace_minutes: 15,
+          older_codes_ended: 0,
+          subject: { table: { number: table.number, name: null } },
+        },
         actor_user_id: a.platform.id,
       },
     ]);

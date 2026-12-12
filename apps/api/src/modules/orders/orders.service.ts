@@ -19,6 +19,7 @@ import type { RequestMeta, StaffPrincipal } from '../../common/http/request-cont
 import { assertStillPermitted } from '../../common/security/staff-access.ts';
 import { CLOCK, ENV } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
+import { orderSubject, tableSubject } from '../../infra/audit/subjects.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import { claimIdempotencyKey, rememberResponse } from '../../infra/idempotency/idempotency.ts';
 import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
@@ -145,7 +146,10 @@ export class OrdersService {
         action: 'table.location_pass',
         entityType: 'table',
         entityId: tableId,
-        after: { sessions: passed.count },
+        after: {
+          sessions: passed.count,
+          subject: await tableSubject(tx, principal.venueId, tableId),
+        },
         meta,
       });
       return { sessions: passed.count };
@@ -393,7 +397,13 @@ export class OrdersService {
             entityType: 'order',
             entityId: orderId,
             before: { status: from },
-            after: { status: to, reason, reason_code: reasonCode },
+            after: {
+              status: to,
+              reason,
+              reason_code: reasonCode,
+              // A-223, 5: "narudžba #12 za Stol 2", as they were called then.
+              subject: await orderSubject(tx, principal.venueId, orderId),
+            },
             meta,
           });
         }
@@ -557,6 +567,8 @@ export class OrdersService {
             data: { status: 'REVOKED', endedReason: 'table_finished' },
           });
         }
+        // A-223, 5: the table as it was called when it was finished.
+        const subject = await tableSubject(tx, venueId, tableId);
         for (const session of sessions) {
           await this.audit.record(tx, {
             venueId,
@@ -571,6 +583,7 @@ export class OrdersService {
               reason: 'table_finished',
               table_id: tableId,
               caused_by: principal.userId,
+              subject,
             },
             meta,
           });
@@ -587,6 +600,7 @@ export class OrdersService {
             still_waiting: waiting.length,
             still_accepted: unseen.length,
             sessions_ended: sessions.length,
+            subject,
           },
           meta,
         });
@@ -664,7 +678,12 @@ export class OrdersService {
       entityType: 'guest_session',
       entityId: guestSessionId,
       before: { status: 'ACTIVE' },
-      after: { status: 'REVOKED', reason: 'nobody_at_table', order_id: orderId },
+      after: {
+        status: 'REVOKED',
+        reason: 'nobody_at_table',
+        order_id: orderId,
+        subject: await orderSubject(tx, principal.venueId, orderId),
+      },
       meta,
     });
   }
@@ -776,7 +795,12 @@ export class OrdersService {
             action: 'order.notes_redacted',
             entityType: 'order',
             entityId: orderId,
-            after: { reason: 'GUEST_REQUEST', notes: redacted },
+            // How many, never what they said (A-201); the order as it was called.
+            after: {
+              reason: 'GUEST_REQUEST',
+              notes: redacted,
+              subject: await orderSubject(tx, principal.venueId, orderId),
+            },
             meta,
           });
         }

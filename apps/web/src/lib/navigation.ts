@@ -142,3 +142,39 @@ export function safeNextPath(next: string | null | undefined): string | null {
     return null;
   }
 }
+
+/** Where the logo of a legal page leads, and what it says (A-223, 2). */
+export type LegalHomeKind = 'guest' | 'board' | 'admin' | 'platform' | 'venues' | 'signIn';
+
+/**
+ * The logo on a legal page goes home (A-223, 2). Decided only from the
+ * session the API answered for (`me`, or null when there is no staff
+ * session), never from the address: no parameter can send anyone elsewhere.
+ *  - a platform administrator: the platform's list;
+ *  - an owner: the administration; a waiter: the board (its plan);
+ *  - a member of several venues: the list to choose from;
+ *  - a half signed-in user: the second factor they still owe;
+ *  - nobody signed in: the guest's menu, which shows the table's menu while
+ *    the guest's session lasts and "Skenirajte QR kod" when it does not.
+ */
+export function legalHome(
+  me: {
+    readonly user: Pick<Me['user'], 'isPlatformAdmin'>;
+    readonly memberships: readonly HomeMembership[];
+    readonly mfa: Pick<Me, 'mfa'>['mfa'];
+  } | null,
+): {
+  readonly href: string;
+  readonly kind: LegalHomeKind;
+} {
+  if (me === null) return { href: GUEST_MENU, kind: 'guest' };
+  const step = stepFor(me);
+  if (step !== 'ready') return { href: routeForStep(step, null), kind: 'signIn' };
+  const href = homeFor(me);
+  if (href === ROUTES.platform) return { href, kind: 'platform' };
+  if (href === ROUTES.venues) return { href, kind: 'venues' };
+  return { href, kind: href.endsWith('/admin') ? 'admin' : 'board' };
+}
+
+/** The guest's menu (components/guest/routes.ts; repeated here to keep lib free of components). */
+const GUEST_MENU = '/menu';

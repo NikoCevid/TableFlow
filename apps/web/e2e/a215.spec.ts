@@ -180,9 +180,11 @@ async function settle(page: Page): Promise<void> {
   await page.waitForFunction(
     () =>
       new Promise<boolean>((resolve) => {
-        const y = window.scrollY;
+        const y = document.querySelector('[data-guest-scroller]')?.scrollTop ?? window.scrollY;
         setTimeout(() => {
-          resolve(window.scrollY === y);
+          resolve(
+            (document.querySelector('[data-guest-scroller]')?.scrollTop ?? window.scrollY) === y,
+          );
         }, 150);
       }),
   );
@@ -440,12 +442,18 @@ test('5. at the bottom of the list: one tap adds, and "Dodaj" comes up above the
 }) => {
   await onPhones(browser, async (page, phone) => {
     await page.evaluate(() => {
-      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+      (document.querySelector('[data-guest-scroller]') ?? window).scrollTo({
+        top: 1e6,
+        behavior: 'instant',
+      });
     });
     await plus(page, 'Bitter lemon').tap();
     await expect(row(page, 'Bitter lemon').getByTestId('menu-count')).toHaveText('1');
     await page.evaluate(() => {
-      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+      (document.querySelector('[data-guest-scroller]') ?? window).scrollTo({
+        top: 1e6,
+        behavior: 'instant',
+      });
     });
     await plus(page, 'Ledeni kakao').tap();
     await expect(row(page, 'Ledeni kakao').getByTestId('menu-options')).toBeVisible();

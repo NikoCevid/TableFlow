@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ROUTES,
   homeFor,
+  legalHome,
   routeForStep,
   safeNextPath,
   showsBoardLink,
@@ -165,5 +166,64 @@ describe('the header (A-213)', () => {
     // A-213 B16: an owner the platform made a waiter too.
     expect(showsBoardLink(['OWNER', 'WAITER'])).toBe(true);
     expect(showsBoardLink(null)).toBe(false);
+  });
+});
+
+describe('the logo of a legal page goes home (A-223, 2)', () => {
+  const membership = (venueId: string, roles: ('OWNER' | 'WAITER')[]) => ({
+    venueId,
+    venueStatus: 'ACTIVE' as const,
+    roles,
+    permissions: roles.includes('OWNER')
+      ? (['audit.read', 'order.read'] as const)
+      : (['order.read'] as const),
+  });
+  const me = (
+    memberships: ReturnType<typeof membership>[],
+    { admin = false, mfa = 'NOT_REQUIRED' }: { admin?: boolean; mfa?: string } = {},
+  ) =>
+    ({
+      user: { isPlatformAdmin: admin },
+      memberships,
+      mfa: { state: mfa },
+    }) as unknown as Parameters<typeof legalHome>[0];
+
+  it('nobody signed in: the guest menu, which shows "Skenirajte QR kod" without a session', () => {
+    expect(legalHome(null)).toEqual({ href: '/menu', kind: 'guest' });
+  });
+
+  it('a waiter: the board; an owner: the administration; the platform: its list', () => {
+    expect(legalHome(me([membership('v1', ['WAITER'])]))).toEqual({
+      href: '/venues/v1/orders',
+      kind: 'board',
+    });
+    expect(legalHome(me([membership('v1', ['OWNER'])]))).toEqual({
+      href: '/venues/v1/admin',
+      kind: 'admin',
+    });
+    expect(legalHome(me([], { admin: true }))).toEqual({ href: ROUTES.platform, kind: 'platform' });
+  });
+
+  it('several venues: the list; a second factor still owed: that step', () => {
+    expect(legalHome(me([membership('v1', ['WAITER']), membership('v2', ['OWNER'])]))).toEqual({
+      href: ROUTES.venues,
+      kind: 'venues',
+    });
+    expect(legalHome(me([membership('v1', ['OWNER'])], { mfa: 'VERIFICATION_REQUIRED' }))).toEqual({
+      href: ROUTES.mfaVerify,
+      kind: 'signIn',
+    });
+  });
+
+  it('only ever one of the app’s own pages: nothing from an address can change it', () => {
+    const homes = [
+      legalHome(null),
+      legalHome(me([membership('https://evil.example', ['WAITER'])])),
+      legalHome(me([membership('//evil', ['OWNER'])])),
+    ];
+    for (const home of homes) {
+      expect(home.href.startsWith('/')).toBe(true);
+      expect(home.href.startsWith('//')).toBe(false);
+    }
   });
 });

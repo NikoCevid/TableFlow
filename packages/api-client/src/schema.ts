@@ -14904,6 +14904,7 @@ export interface operations {
         entityType?: string;
         from?: string;
         to?: string;
+        scope?: 'important' | 'all';
       };
       header?: never;
       path: {
@@ -14931,6 +14932,10 @@ export interface operations {
               actorType: 'STAFF' | 'GUEST' | 'SYSTEM' | 'PLATFORM';
               actor: {
                 id: string;
+                name: string;
+                roles: ('OWNER' | 'WAITER')[];
+              } | null;
+              target: {
                 name: string;
               } | null;
               before: unknown;

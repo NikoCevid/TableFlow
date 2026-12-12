@@ -1,4 +1,5 @@
-import { ACTOR_TYPES } from '@tableflow/types';
+import { AUDIT_SCOPES } from '@tableflow/shared';
+import { ACTOR_TYPES, ROLES } from '@tableflow/types';
 import { z } from 'zod';
 import { calendarDateSchema, cursorPaginationSchema, uuidSchema } from './primitives.ts';
 
@@ -45,6 +46,8 @@ export const auditQuerySchema = cursorPaginationSchema
       .optional(),
     from: calendarDateSchema.optional(),
     to: calendarDateSchema.optional(),
+    /** A-223, 5: `important` keeps the entries of IMPORTANT_AUDIT_ACTIONS; absent or `all`: every one. */
+    scope: z.enum(AUDIT_SCOPES).optional(),
   })
   .strict()
   .refine((value) => value.from === undefined || value.to === undefined || value.from <= value.to, {
@@ -106,8 +109,21 @@ export const auditEntrySchema = z
     entityType: z.string(),
     entityId: uuid.nullable(),
     actorType: z.enum(ACTOR_TYPES),
-    /** The staff member (null for guests, the system, or a user no longer visible). */
-    actor: z.object({ id: uuid, name: z.string() }).strict().nullable(),
+    /**
+     * The staff member (null for guests, the system, or a user no longer
+     * visible), with their roles in the venue now (A-223, 5: "Ivana (vlasnik)";
+     * empty for the platform and a former member).
+     */
+    actor: z
+      .object({ id: uuid, name: z.string(), roles: z.array(z.enum(ROLES)) })
+      .strict()
+      .nullable(),
+    /**
+     * A-223, 5: the member an entry about a member is about, by their name now
+     * (read when the log is read, never copied into the entry); null for any
+     * other entry, or a member no longer visible.
+     */
+    target: z.object({ name: z.string() }).strict().nullable(),
     before: z.unknown(),
     after: z.unknown(),
     requestId: z.string().nullable(),

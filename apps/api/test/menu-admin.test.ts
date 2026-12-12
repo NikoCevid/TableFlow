@@ -270,7 +270,8 @@ describe('categories', () => {
       {
         action: 'category.updated',
         before: { name: { hr: 'Staro' } },
-        after: { name: { hr: 'Novo' } },
+        // A-223: what it was called, for the owner's log.
+        after: { name: { hr: 'Novo' }, subject: { name: { hr: 'Staro' } } },
         actor_user_id: a.platform.id,
       },
     ]);
@@ -558,19 +559,23 @@ describe('products', () => {
       {
         action: 'product.price_changed',
         before: { priceGross: 250 },
-        after: { priceGross: 270 },
+        after: { priceGross: 270, subject: { name: { hr: 'Espresso' } } },
         actor_user_id: a.platform.id,
       },
       {
         action: 'product.price_changed',
         before: { priceGross: 270 },
-        after: { priceGross: 300 },
+        after: { priceGross: 300, subject: { name: { hr: 'Espresso' } } },
         actor_user_id: a.platform.id,
       },
       {
         action: 'product.updated',
         before: { name: { hr: 'Espresso' }, available: true },
-        after: { name: { hr: 'Dupli espresso' }, available: false },
+        after: {
+          name: { hr: 'Dupli espresso' },
+          available: false,
+          subject: { name: { hr: 'Espresso' } },
+        },
         actor_user_id: a.platform.id,
       },
     ]);
@@ -1018,13 +1023,13 @@ describe('modifiers', () => {
       {
         action: 'modifier.price_changed',
         before: { priceDeltaGross: 50 },
-        after: { priceDeltaGross: 70 },
+        after: { priceDeltaGross: 70, subject: { name: { hr: 'Staro' } } },
         actor_user_id: a.platform.id,
       },
       {
         action: 'modifier.updated',
         before: { name: { hr: 'Staro' } },
-        after: { name: { hr: 'Novo' } },
+        after: { name: { hr: 'Novo' }, subject: { name: { hr: 'Staro' } } },
         actor_user_id: a.platform.id,
       },
     ]);
@@ -1191,7 +1196,7 @@ describe('roles and tenants', () => {
     expect(await auditOf(product)).toContainEqual({
       action: 'product.price_changed',
       before: { priceGross: 250 },
-      after: { priceGross: 300 },
+      after: { priceGross: 300, subject: { name: expect.any(Object) as unknown } },
       actor_user_id: a.owner.id,
     });
 

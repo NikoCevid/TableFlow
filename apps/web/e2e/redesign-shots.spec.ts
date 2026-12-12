@@ -119,7 +119,7 @@ test('guest', async ({ browser }) => {
     .getByRole('button', { name: /^Dodaj ·/ })
     .click();
   await page.evaluate(() => {
-    window.scrollTo(0, 0);
+    (document.querySelector('[data-guest-scroller]') ?? window).scrollTo(0, 0);
   });
   await both('06-guest-menu-home');
 

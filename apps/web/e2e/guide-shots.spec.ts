@@ -28,7 +28,10 @@ const insert = async (text: string, params: unknown[]): Promise<string> =>
 /** Past what is the same on every page, to what the step is about. */
 const scroll = (page: Page, top: number) =>
   page.evaluate((y) => {
-    window.scrollTo({ top: y, behavior: 'instant' });
+    (document.querySelector('[data-guest-scroller]') ?? window).scrollTo({
+      top: y,
+      behavior: 'instant',
+    });
   }, top);
 
 async function take(page: Page, guide: GuideName, step: number): Promise<void> {

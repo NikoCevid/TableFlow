@@ -479,7 +479,12 @@ describe('moving an order along', () => {
         action: 'order.cancelled',
         actor_user_id: s.venue.waiter.id,
         before: { status: 'CONFIRMED' },
-        after: { status: 'CANCELLED', reason: 'Nestalo mlijeka', reason_code: 'SOLD_OUT' },
+        after: {
+          status: 'CANCELLED',
+          reason: 'Nestalo mlijeka',
+          reason_code: 'SOLD_OUT',
+          subject: { order: expect.any(Number) as unknown, table: expect.any(Object) as unknown },
+        },
       },
     ]);
   });
@@ -657,7 +662,14 @@ describe('the reason a guest is told (A-201)', () => {
         [id],
       );
       expect(audit).toEqual([
-        { after: { status: 'CANCELLED', reason: 'Interna napomena', reason_code: reasonCode } },
+        {
+          after: {
+            status: 'CANCELLED',
+            reason: 'Interna napomena',
+            reason_code: reasonCode,
+            subject: { order: expect.any(Number) as unknown, table: expect.any(Object) as unknown },
+          },
+        },
       ]);
     },
   );

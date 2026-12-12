@@ -295,7 +295,7 @@
       "idle": "Your session ended because nothing happened for a while. Please scan the QR code on your table again.",
       "nobody_at_table": "Your order was declined because the waiter found nobody at the table. If you are there, please scan the QR code again.",
       "lifetime": "Your session ended because it had been open for as long as the venue allows. Please scan the QR code on your table again.",
-      "table_finished": "Your order has been served. Thank you, and enjoy! To order again, scan the QR code on your table."
+      "table_finished": "Your order has been served. Thank you, enjoy! To order again, scan the QR code on your table."
     },
     "nav": {
       "menu": "Menu",
@@ -973,7 +973,283 @@
         "table_removed": "table removed from the floor plan",
         "location_pass": "ordering allowed without the location check"
       },
-      "platformActor": "Platform ({name})"
+      "platformActor": "Platform ({name})",
+      "story": {
+        "someTable": "a table",
+        "table": "Table {number}",
+        "someMember": "a former member",
+        "productPrice": {
+          "named": "Price of “{name}” changed from {from} to {to}",
+          "unnamed": "A product’s price changed from {from} to {to}"
+        },
+        "modifierPrice": {
+          "named": "Surcharge for “{name}” changed from {from} to {to}",
+          "unnamed": "A surcharge changed from {from} to {to}"
+        },
+        "soldOut": {
+          "named": "“{name}” is sold out",
+          "unnamed": "A product is sold out"
+        },
+        "backOnOffer": {
+          "named": "“{name}” is on offer again",
+          "unnamed": "A product is on offer again"
+        },
+        "orderRefused": {
+          "numbered": "Order #{order} for {table} refused",
+          "unnumbered": "An order was refused"
+        },
+        "orderCancelled": {
+          "numbered": "Order #{order} for {table} cancelled",
+          "unnumbered": "An order was cancelled"
+        },
+        "withReason": "{text}: {reason}",
+        "reasons": {
+          "SOLD_OUT": "sold out",
+          "NOT_SERVING_NOW": "not serving it now",
+          "DUPLICATE": "sent twice",
+          "ASK_STAFF": "the guest should ask the waiter",
+          "OTHER": "another reason",
+          "NOBODY_AT_TABLE": "Nobody at the table"
+        },
+        "venuePaused": "Ordering paused for the café",
+        "venueResumed": "Ordering resumed for the café",
+        "tablePaused": "Ordering paused for {table}",
+        "tableResumed": "Ordering resumed for {table}",
+        "notesRedacted": {
+          "numbered": "Guest notes removed from order #{order} for {table} ({count, plural, one {# note} other {# notes}})",
+          "unnumbered": "Guest notes removed ({count, plural, one {# note} other {# notes}})"
+        },
+        "memberRoles": "Roles changed ({member}): {from} → {to}",
+        "member": {
+          "removed": "Membership of the café ended ({member})",
+          "disabled": "Access disabled ({member})",
+          "enabled": "Access enabled again ({member})",
+          "login_link_issued": "New sign-in link issued ({member})",
+          "accepted": "Invitation accepted ({member})"
+        },
+        "invitation": {
+          "created": "Invitation sent for the role: {roles}",
+          "revoked": "Invitation revoked for the role: {roles}",
+          "reissued": "Invitation sent again for the role: {roles}"
+        },
+        "orderSent": "Order #{order} sent from {table} ({total})",
+        "tableFinished": "{table} finished ({count, plural, one {# order} other {# orders}})",
+        "locationPass": "{table}: ordering allowed without the location check",
+        "tableCreated": "{table} added",
+        "tableDeleted": "{table} deleted",
+        "tableUpdated": "{table} changed",
+        "sessionFinished": "Guest session for {table} ended (“Done”)",
+        "sessionNobody": "Guest session for {table} ended: nobody at the table",
+        "sessionEnded": "A guest session ended",
+        "qr": {
+          "created": "New QR code for {table}",
+          "rotated": "QR code for {table} replaced",
+          "revoked": "QR code for {table} revoked"
+        },
+        "qrExported": "QR codes exported for a print shop ({count, plural, one {# table} other {# tables}})",
+        "productCreated": {
+          "named": "Product “{name}” added",
+          "unnamed": "A product was added"
+        },
+        "productUpdated": {
+          "named": "Product “{name}” changed",
+          "unnamed": "A product was changed"
+        },
+        "productDeleted": {
+          "named": "Product “{name}” deleted",
+          "unnamed": "A product was deleted"
+        },
+        "categoryCreated": {
+          "named": "Category “{name}” added",
+          "unnamed": "A category was added"
+        },
+        "categoryUpdated": {
+          "named": "Category “{name}” changed",
+          "unnamed": "A category was changed"
+        },
+        "categoryDeleted": {
+          "named": "Category “{name}” deleted",
+          "unnamed": "A category was deleted"
+        },
+        "modifierGroupCreated": {
+          "named": "Group of extras “{name}” added",
+          "unnamed": "A group of extras was added"
+        },
+        "modifierGroupUpdated": {
+          "named": "Group of extras “{name}” changed",
+          "unnamed": "A group of extras was changed"
+        },
+        "modifierGroupDeleted": {
+          "named": "Group of extras “{name}” deleted",
+          "unnamed": "A group of extras was deleted"
+        },
+        "modifierCreated": {
+          "named": "Extra “{name}” added",
+          "unnamed": "An extra was added"
+        },
+        "modifierUpdated": {
+          "named": "Extra “{name}” changed",
+          "unnamed": "An extra was changed"
+        },
+        "modifierDeleted": {
+          "named": "Extra “{name}” deleted",
+          "unnamed": "An extra was deleted"
+        },
+        "floorPlanCreated": {
+          "named": "Floor plan “{name}” added",
+          "unnamed": "A floor plan was added"
+        },
+        "floorPlanUpdated": {
+          "named": "Floor plan “{name}” changed",
+          "unnamed": "A floor plan was changed"
+        },
+        "floorPlanDeleted": {
+          "named": "Floor plan “{name}” deleted",
+          "unnamed": "A floor plan was deleted"
+        },
+        "floorPlanPublished": {
+          "named": "Floor plan “{name}” published",
+          "unnamed": "A floor plan was published"
+        },
+        "floorPlanUnlocked": {
+          "named": "Floor plan “{name}” unlocked for editing",
+          "unnamed": "A floor plan was unlocked for editing"
+        },
+        "floorPlanDraftDiscarded": {
+          "named": "Draft of the floor plan “{name}” discarded",
+          "unnamed": "A floor plan draft was discarded"
+        },
+        "floorPlanTablePlaced": "{table} placed on the floor plan",
+        "floorPlanTableRemoved": "{table} removed from the floor plan",
+        "mediaUploaded": "A picture was uploaded",
+        "mediaRejected": "A picture was refused",
+        "mediaDeleted": "A picture was deleted",
+        "mediaUploadExpired": "A picture’s upload expired",
+        "venueCreated": "Café added to the platform",
+        "venueUpdated": "Café settings changed",
+        "venueLegalUpdated": "The café’s details for the legal pages changed",
+        "invitationAcceptRejectedPlatformAdmin": "A platform administrator could not accept an invitation (not allowed)",
+        "menuCopied": "Menu copied ({count, plural, one {# product} other {# products}})",
+        "catalogImported": "Added from the catalogue ({count, plural, one {# product} other {# products}})",
+        "unknown": "Change: {action}",
+        "roles": {
+          "OWNER": "owner",
+          "WAITER": "waiter"
+        },
+        "fields": {
+          "other": "Other",
+          "priceGross": "Price",
+          "priceDeltaGross": "Surcharge",
+          "total_gross": "Total",
+          "available": "Offer",
+          "orderingEnabled": "Ordering",
+          "active": "Shown",
+          "name": "Name",
+          "description": "Description",
+          "sortOrder": "Order",
+          "status": "State",
+          "roles": "Roles",
+          "granted": "Granted",
+          "revoked": "Taken away",
+          "reason_code": "Reason",
+          "number": "Table number",
+          "capacity": "Seats",
+          "area": "Area",
+          "minSelect": "At least",
+          "maxSelect": "At most",
+          "awaitingFloorPlan": "Waits for the floor plan",
+          "notes": "Notes removed",
+          "lines": "Lines",
+          "delivered": "Orders delivered",
+          "still_waiting": "Still waiting",
+          "still_accepted": "Still accepted",
+          "sessions_ended": "Sessions ended",
+          "sessions": "Sessions",
+          "tables": "Tables",
+          "omitted": "Left out",
+          "products": "Products",
+          "categories": "Categories",
+          "categories_created": "New categories",
+          "modifier_groups": "Groups of extras",
+          "modifiers": "Extras",
+          "images": "Pictures",
+          "skipped": "Skipped",
+          "duplicates_allowed": "Duplicates allowed",
+          "with_prices": "With prices",
+          "grace_minutes": "Old code still works (min)",
+          "older_codes_ended": "Older codes ended",
+          "size_bytes": "Size (bytes)",
+          "width": "Width",
+          "height": "Height",
+          "expires_at": "Valid until",
+          "sessions_revoked": "Devices signed out",
+          "legalName": "Company name",
+          "oib": "OIB",
+          "address": "Address",
+          "city": "City",
+          "postalCode": "Postcode",
+          "contactEmail": "E-mail",
+          "contactPhone": "Phone",
+          "timezone": "Time zone",
+          "acceptanceMode": "Accepting orders",
+          "unacknowledgedAlertSeconds": "Alert after (s)",
+          "locationCheck": "Location check",
+          "locationRadiusM": "Location radius (m)",
+          "latitude": "Location (latitude)",
+          "longitude": "Location (longitude)"
+        },
+        "values": {
+          "none": "—",
+          "available": {
+            "true": "on offer",
+            "false": "sold out"
+          },
+          "ordering": {
+            "true": "on",
+            "false": "paused"
+          },
+          "onOff": {
+            "true": "on",
+            "false": "off"
+          },
+          "yesNo": {
+            "true": "yes",
+            "false": "no"
+          }
+        },
+        "statuses": {
+          "order": {
+            "PENDING": "waiting",
+            "CONFIRMED": "accepted",
+            "IN_PREPARATION": "in preparation",
+            "READY": "ready",
+            "DELIVERED": "delivered",
+            "CANCELLED": "cancelled"
+          },
+          "member": {
+            "ACTIVE": "active",
+            "DISABLED": "disabled"
+          },
+          "guest_session": {
+            "ACTIVE": "active",
+            "REVOKED": "ended",
+            "EXPIRED": "expired"
+          },
+          "media": {
+            "PENDING": "waiting",
+            "READY": "ready",
+            "REJECTED": "refused"
+          }
+        }
+      },
+      "scope": "Show",
+      "scopeImportant": "Important",
+      "scopeAll": "All",
+      "scopeHint": "Important: prices, refused and cancelled orders, ordering paused, sold out, staff and removed notes. All: routine actions too (orders, “Done”, QR codes, pictures).",
+      "open": "Open the details",
+      "change": "What changed",
+      "noChanges": "No details to show.",
+      "whoRole": "{name} ({roles})"
     },
     "live": {
       "title": "Live floor plan",
@@ -1413,6 +1689,14 @@
     "email": "E-mail",
     "privacyEmail": "E-mail for privacy",
     "venueUnknown": "You see the café's details when you open this page from its menu; you can also ask its staff.",
-    "backToMenu": "Back to the menu"
+    "backToMenu": "Back to the menu",
+    "home": {
+      "guest": "TableFlow, back to the menu",
+      "board": "TableFlow, back to the board",
+      "admin": "TableFlow, back to the administration",
+      "platform": "TableFlow, back to the platform",
+      "venues": "TableFlow, back to the list of venues",
+      "signIn": "TableFlow, back to signing in"
+    }
   }
 }

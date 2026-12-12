@@ -199,7 +199,7 @@ export class ModifiersService {
         entityType: 'modifier_group',
         entityId: groupId,
         before: pick(current, fields) as Prisma.InputJsonObject,
-        after: changed,
+        after: { ...changed, subject: { name: current.name } },
       });
       const after = await this.findGroup(tx, principal, groupId);
       if (after === null) throw new AppError('NOT_FOUND');
@@ -364,7 +364,8 @@ export class ModifiersService {
           entityType: 'modifier',
           entityId: modifierId,
           before: { priceDeltaGross: current.priceDeltaGross },
-          after: { priceDeltaGross },
+          // A-223, 5: the name as it was, for the log.
+          after: { priceDeltaGross, subject: { name: current.name } },
         });
       }
       const otherFields = Object.keys(other) as (keyof typeof other)[];
@@ -375,7 +376,7 @@ export class ModifiersService {
           entityType: 'modifier',
           entityId: modifierId,
           before: pick(current, otherFields),
-          after: other,
+          after: { ...other, subject: { name: current.name } },
         });
       }
       // A-214, 5: a guest choosing this modifier sees the change at once.

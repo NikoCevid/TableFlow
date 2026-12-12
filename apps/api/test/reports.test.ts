@@ -1,5 +1,6 @@
 import type supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { isImportantAuditAction } from '@tableflow/shared';
 import {
   API,
   type SeatedGuest,
@@ -232,6 +233,7 @@ describe('GET /venues/:venueId/audit', () => {
         'entityType',
         'id',
         'requestId',
+        'target',
       ]);
     }
     expect(JSON.stringify(response.body)).not.toMatch(/ipHash|ip_hash|userAgent|guestSession/);
@@ -272,6 +274,67 @@ describe('GET /venues/:venueId/audit', () => {
     );
     expect((await actions(`action=table.created&from=${today}&to=${today}`)).length).toBe(4);
     expect(await actions('action=table.created&from=2020-01-01&to=2020-01-02')).toEqual([]);
+  });
+
+  it('A-223: the important actions by default on the page, every one with scope=all', async () => {
+    const s = await scene();
+    const { venueId } = s.venue;
+    const orderId = await s.order(s.venue.productId, 1, s.venue.productPrice);
+    await s.move(orderId, 'CANCELLED');
+    const actions = async (query: string) => {
+      const response = await s.owner.get(`${API}/venues/${venueId}/audit?limit=100&${query}`);
+      expect(response.status).toBe(200);
+      return (response.body.items as { action: string }[]).map((item) => item.action);
+    };
+    const important = await actions('scope=important');
+    expect(important).toContain('order.cancelled');
+    expect(important).not.toContain('order.created');
+    expect(important.every((action) => isImportantAuditAction(action))).toBe(true);
+    const all = await actions('scope=all');
+    expect(all).toEqual(expect.arrayContaining(['order.created', 'order.cancelled']));
+    expect(await actions('')).toEqual(all);
+    expect((await s.owner.get(`${API}/venues/${venueId}/audit?scope=most`)).status).toBe(422);
+  });
+
+  it('A-223: the actor carries the roles, the entry names its subject as it was then', async () => {
+    const s = await scene();
+    const { venueId, productId } = s.venue;
+    const price = await s.owner
+      .put(`${API}/venues/${venueId}/products/${productId}/price`)
+      .set(browser)
+      .set('If-Match', '"0"')
+      .send({ priceGross: s.venue.productPrice + 20 });
+    expect(price.status, JSON.stringify(price.body)).toBe(200);
+    const orderId = await s.order(s.venue.secondProductId, 1, 320);
+    await s.move(orderId, 'CANCELLED');
+    const items = (await s.owner.get(`${API}/venues/${venueId}/audit?limit=100`)).body.items as {
+      action: string;
+      after: { subject?: unknown } | null;
+    }[];
+    const changed = items.find((item) => item.action === 'product.price_changed');
+    expect(changed).toMatchObject({
+      actorType: 'STAFF',
+      actor: { roles: ['OWNER'] },
+      after: { priceGross: s.venue.productPrice + 20, subject: { name: { hr: 'Espresso' } } },
+      target: null,
+    });
+    const cancelled = items.find((item) => item.action === 'order.cancelled');
+    expect(cancelled?.after?.subject).toEqual({
+      order: expect.any(Number),
+      table: { number: s.guest.table.number, name: null },
+    });
+    // A staff entry names the member it is about, read when the log is.
+    await t.db.owner.query(
+      `INSERT INTO audit_logs (id, venue_id, actor_type, actor_user_id, action, entity_type, entity_id)
+       VALUES (gen_random_uuid(), $1, 'STAFF', $2, 'venue_member.role_changed', 'venue_member', $3)`,
+      [venueId, s.venue.ownerUserId, s.venue.waiterMemberId],
+    );
+    const staff = (
+      (await s.owner.get(`${API}/venues/${venueId}/audit?action=venue_member`)).body.items as {
+        target: unknown;
+      }[]
+    )[0];
+    expect(staff?.target).toEqual({ name: 'Waiter' });
   });
 
   it.each([

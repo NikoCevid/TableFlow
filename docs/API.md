@@ -982,10 +982,10 @@ scrubbed and passed on without who sent it. Rate limit `clientErrorPerIp`
 
 ## Reports (`/venues/:venueId`, phase 9)
 
-| Route            | Permission       | Query                                                                                       | Answer                                                                                                                                                                                             |
-| ---------------- | ---------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /analytics` | `analytics.read` | `from`, `to`: business dates, inclusive, at most 92 days                                    | counts (placed, cancelled, delivered, accepted), `totalGross` and `averageGross` of accepted orders, top 10 products, orders per local hour (24), every day of the period, `computedAt`, `pending` |
-| `GET /audit`     | `audit.read`     | `limit`, `cursor`, `action` (an action or a family), `entityType`, `from`/`to` (local days) | `{ items: [{ id, createdAt, action, entityType, entityId, actorType, actor, before, after, requestId }], nextCursor }`, newest first                                                               |
+| Route            | Permission       | Query                                                                                                                                    | Answer                                                                                                                                                                                             |
+| ---------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /analytics` | `analytics.read` | `from`, `to`: business dates, inclusive, at most 92 days                                                                                 | counts (placed, cancelled, delivered, accepted), `totalGross` and `averageGross` of accepted orders, top 10 products, orders per local hour (24), every day of the period, `computedAt`, `pending` |
+| `GET /audit`     | `audit.read`     | `limit`, `cursor`, `action` (an action or a family), `entityType`, `from`/`to` (local days), `scope` (`important` or `all`, the default) | `{ items: [{ id, createdAt, action, entityType, entityId, actorType, actor, before, after, requestId, target }], nextCursor }`, newest first                                                       |
 
 Analytics are read from the worker's aggregates, never computed from the
 orders on request; `pending: true` means a day of the period changed and is
@@ -993,6 +993,14 @@ computed within a minute. Amounts are informative sums of order totals: not
 receipts and not turnover for tax purposes. The audit log never returns the
 IP hash, the user agent or a guest session id. Dates are `YYYY-MM-DD` in the
 years 2000-2099.
+
+Since A-223: `scope=important` keeps the actions in `IMPORTANT_AUDIT_ACTIONS`
+(`@tableflow/shared`). A staff `actor` carries `roles`, its roles in the venue
+now; `target` is `{ name }` of the staff member a `venue_member` entry is about,
+read when the log is read (names of people are never stored in an entry), and
+otherwise null. Entries about a product, a category, a modifier, a table or an
+order keep what it was called then under `subject` in `after` (or `before`):
+`{ name }`, `{ table: { number, name } }` or `{ order, table }`.
 
 ## Roles and permissions
 
