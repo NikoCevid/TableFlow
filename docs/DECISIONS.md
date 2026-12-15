@@ -4647,6 +4647,18 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
   - **E2E workflow:** the job's limit is 50 minutes instead of 35. Its three
     runs of the suite no longer fit: the first two passed, and the third was
     cut off.
+- **A-224 D The sign-in page takes the focus from nobody** (2026-12-15, after
+  `a216.spec.ts` failed once in `next dev`).
+  - **What went wrong:** the sign-in page first asks whether there is a session
+    (A-213). When the answer came, the form was mounted again and its e-mail
+    field took the focus. A language menu opened in that first moment lost
+    the focus and closed. Both builds did it, every time the order was this one.
+  - **Now:** when the check ends, the e-mail field takes the focus only if
+    nothing else has it (`document.activeElement` is the body or null).
+  - **The other account pages were checked and need no change.** The second
+    factor at sign-in and the forgotten password focus their field when the
+    page is first shown, with no check that moves the focus later. The second
+    factor's set-up, the password reset and the invitation focus nothing.
 
 ### Configuration
 

@@ -1,5 +1,5 @@
 import { TOTP } from 'otpauth';
-import { expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
 import {
   alert,
   expectAccessible,
@@ -59,6 +59,60 @@ test('without JavaScript the sign-in form never puts the password into the URL',
   } finally {
     await context.close();
   }
+});
+
+test.describe('the end of the session check takes the focus from nobody (A-224 D)', () => {
+  /** The sign-in page while its session check waits; `answer` lets the check end. */
+  async function openWhileChecking(page: Page): Promise<{ answer: () => Promise<void> }> {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/v1/auth/me', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/login');
+    const main = page.locator('main');
+    await expect(main).toHaveAttribute('aria-busy', 'true');
+    return {
+      async answer() {
+        release();
+        await expect(main).toHaveAttribute('aria-busy', 'false');
+        await expect(page.getByLabel('E-mail')).toBeVisible();
+      },
+    };
+  }
+
+  test('a language menu opened before the check ends stays open, and its choice counts', async ({
+    page,
+  }) => {
+    const check = await openWhileChecking(page);
+    await page.getByRole('button', { name: 'Jezik: hrvatski' }).click();
+    const list = page.getByRole('list', { name: 'Jezik' });
+    await expect(list).toBeVisible();
+
+    await check.answer();
+    await expect(page.getByLabel('E-mail')).not.toBeFocused();
+    await expect(list).toBeVisible();
+    await list.getByText('English').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('button', { name: 'Language: English' })).toBeFocused();
+  });
+
+  test('a link reached with the keyboard keeps the focus', async ({ page }) => {
+    const check = await openWhileChecking(page);
+    const privacy = page.getByRole('link', { name: 'Privatnost' });
+    await privacy.focus();
+    await check.answer();
+    await expect(privacy).toBeFocused();
+  });
+
+  test('when nothing was touched, the e-mail field has it', async ({ page }) => {
+    const check = await openWhileChecking(page);
+    await check.answer();
+    await expect(page.getByLabel('E-mail')).toBeFocused();
+  });
 });
 
 test('a staff page without a session sends to sign-in and back', async ({ page }) => {

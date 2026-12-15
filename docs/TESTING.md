@@ -1254,3 +1254,11 @@ Deleting an image while it is completed (A-224 C):
   before it read the file": the whole deletion runs at that moment every time,
   and the completion answers 404. The test of both at once, whoever comes
   first, stays as it was; a file never sent still answers 409.
+
+The focus on the sign-in page (A-224 D):
+
+- `apps/web/e2e/sign-in.spec.ts`, "the end of the session check takes the focus
+  from nobody": the check is held by the test, so the order is the same every
+  time. A language menu opened before it ends stays open and its choice counts;
+  a link reached with the keyboard keeps the focus; with nothing touched, the
+  e-mail field has it.

@@ -4,7 +4,7 @@ import { Alert, Button, TextField } from '@tableflow/ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { type SubmitEvent, Suspense, useEffect, useState } from 'react';
+import { type SubmitEvent, Suspense, useEffect, useRef, useState } from 'react';
 import { useErrorText } from '../../../components/error-text.tsx';
 import { api, call } from '../../../lib/api.ts';
 import { formText } from '../../../lib/form.ts';
@@ -47,6 +47,17 @@ function LoginForm() {
     };
   }, [router, next]);
 
+  // The form is ready: its first field takes the focus, unless the person has
+  // put it somewhere meanwhile. Taking it from the language menu closed the
+  // menu under their finger (A-224 D).
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (checking) return;
+    const focused = document.activeElement;
+    if (focused !== null && focused !== document.body) return;
+    formRef.current?.querySelector<HTMLInputElement>('input[name="email"]')?.focus();
+  }, [checking]);
+
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -81,8 +92,10 @@ function LoginForm() {
         </p>
       ) : null}
       <form
-        // Mounted again when the check ends, so the e-mail field takes the focus.
+        // Mounted again when the check ends: the field with `autoFocus` below
+        // is only for the page without scripts.
         key={checking ? 'checking' : 'ready'}
+        ref={formRef}
         method="post"
         className="tf-card auth-card tf-stack"
         onSubmit={(e) => void submit(e)}
@@ -101,7 +114,7 @@ function LoginForm() {
           autoComplete="username"
           inputMode="email"
           required
-          autoFocus
+          autoFocus={checking}
         />
         <TextField
           label={t('login.password')}
