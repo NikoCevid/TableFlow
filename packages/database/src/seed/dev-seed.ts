@@ -82,18 +82,31 @@ interface SeedProduct {
   readonly hr: string;
   readonly en: string;
   readonly priceGross: number;
+  /** The price on SEED_BASE_PRICE_DATE (A-225): the same or lower; one drink has none. */
+  readonly basePriceGross?: number;
   readonly withMilk?: boolean;
 }
 
+/** The reference date a venue starts with (venues.base_price_reference_date). */
+export const SEED_BASE_PRICE_DATE = '2026-09-10';
+
 /** Prices are gross, in cents. */
 const PRODUCTS: readonly SeedProduct[] = [
-  { index: 1, category: 'coffee', hr: 'Espresso', en: 'Espresso', priceGross: 180 },
+  {
+    index: 1,
+    category: 'coffee',
+    hr: 'Espresso',
+    en: 'Espresso',
+    priceGross: 180,
+    basePriceGross: 170,
+  },
   {
     index: 2,
     category: 'coffee',
     hr: 'Macchiato',
     en: 'Macchiato',
     priceGross: 200,
+    basePriceGross: 200,
     withMilk: true,
   },
   {
@@ -102,6 +115,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     hr: 'Cappuccino',
     en: 'Cappuccino',
     priceGross: 240,
+    basePriceGross: 230,
     withMilk: true,
   },
   {
@@ -110,6 +124,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     hr: 'Bijela kava',
     en: 'Caffè latte',
     priceGross: 260,
+    basePriceGross: 260,
     withMilk: true,
   },
   {
@@ -118,15 +133,31 @@ const PRODUCTS: readonly SeedProduct[] = [
     hr: 'Cijeđena naranča',
     en: 'Fresh orange juice',
     priceGross: 420,
+    basePriceGross: 400,
   },
-  { index: 6, category: 'juices', hr: 'Sok od jabuke', en: 'Apple juice', priceGross: 320 },
-  { index: 7, category: 'juices', hr: 'Limunada', en: 'Lemonade', priceGross: 350 },
+  {
+    index: 6,
+    category: 'juices',
+    hr: 'Sok od jabuke',
+    en: 'Apple juice',
+    priceGross: 320,
+    basePriceGross: 320,
+  },
+  {
+    index: 7,
+    category: 'juices',
+    hr: 'Limunada',
+    en: 'Lemonade',
+    priceGross: 350,
+    basePriceGross: 350,
+  },
   {
     index: 8,
     category: 'beer',
     hr: 'Točeno pivo 0,5 l',
     en: 'Draught beer 0.5 l',
     priceGross: 450,
+    basePriceGross: 420,
   },
   {
     index: 9,
@@ -316,6 +347,11 @@ export async function seedDevelopmentData(
       const data = {
         nameI18n: { hr: product.hr, en: product.en },
         priceGross: product.priceGross,
+        basePriceGross: product.basePriceGross ?? null,
+        basePriceDate:
+          product.basePriceGross === undefined
+            ? null
+            : new Date(`${SEED_BASE_PRICE_DATE}T00:00:00Z`),
         sortOrder: product.index,
       };
       await tx.product.upsert({

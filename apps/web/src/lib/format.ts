@@ -51,8 +51,23 @@ export function displayDateTime(iso: string, timeZone: string, locale: Locale): 
     : inZone(date, timeZone, locale, { ...dateParts(locale), ...TIME });
 }
 
-/** A calendar day without a time ("2026-10-25", a business day): "25. 10. 2026.", "25 Oct 2026". */
+/**
+ * A calendar day without a time ("2026-10-25", a business day): "25. 10. 2026.",
+ * "25 Oct 2026". Two things Intl decides by its own data, whatever the options
+ * say, are set right here, the same in every browser and on the server: the
+ * Croatian day and month have no leading zero ("2. 5. 2025."), and the English
+ * month has three letters ("10 Sep 2026", not "Sept"). Its spaces do not break:
+ * a date is never split over two lines of a narrow phone.
+ */
 export function displayDay(day: string, locale: Locale): string {
   const date = new Date(`${day}T00:00:00Z`);
-  return Number.isNaN(date.getTime()) ? day : inZone(date, 'UTC', locale, dateParts(locale));
+  if (Number.isNaN(date.getTime())) return day;
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { ...dateParts(locale), timeZone: 'UTC' })
+    .formatToParts(date)
+    .map((part) =>
+      part.type === 'literal'
+        ? part.value.replaceAll(' ', '\u00a0')
+        : part.value.replace(/^0|(?<=^Sep)t$/, ''),
+    )
+    .join('');
 }

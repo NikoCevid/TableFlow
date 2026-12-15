@@ -1,5 +1,6 @@
 export * from './audit.ts';
 export * from './auth.ts';
+export * from './base-price.ts';
 export * from './business-day.ts';
 export * from './guest.ts';
 export * from './location.ts';

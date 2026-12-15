@@ -827,7 +827,7 @@ describe('least privilege of the runtime role', () => {
         {
           "orders": "acknowledged_at acknowledged_by_user_id cancel_reason cancel_reason_code status updated_at version",
           "users": "locale name updated_at",
-          "venues": "acceptance_mode address business_day_cutoff_minutes city contact_email contact_phone guest_session_idle_minutes guest_session_ttl_minutes latitude legal_name location_check location_radius_m longitude name oib ordering_enabled postal_code timezone unacknowledged_alert_seconds updated_at version",
+          "venues": "acceptance_mode address base_price_reference_date business_day_cutoff_minutes city contact_email contact_phone guest_session_idle_minutes guest_session_ttl_minutes latitude legal_name location_check location_radius_m longitude name oib ordering_enabled postal_code timezone unacknowledged_alert_seconds updated_at version",
         }
       `);
   });

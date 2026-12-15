@@ -12,6 +12,7 @@ import type { GuestPrincipal } from '../../common/http/request-context.ts';
 import type { VenueActor } from '../../common/security/staff-access.ts';
 import { sha256Hex } from '../../common/security/tokens.ts';
 import { Db } from '../../infra/db/db.service.ts';
+import { toDay } from './base-price.ts';
 import {
   CATEGORY_SELECT,
   type CategoryView,
@@ -29,12 +30,14 @@ import {
 } from './menu-common.ts';
 
 /** Raise when the guest menu's answer changes shape: phones must not keep the old one. */
-const GUEST_MENU_SHAPE = 1;
+const GUEST_MENU_SHAPE = 2;
 
 /** Everything in a venue's menu, including what guests do not see. For staff. */
 export interface StaffMenuView {
   /** ISO 4217. Every price in the menu is in minor units of this currency. */
   readonly currency: string;
+  /** The venue's reference date of base prices (A-225), `YYYY-MM-DD`. */
+  readonly basePriceReferenceDate: string;
   readonly categories: readonly CategoryView[];
   readonly products: readonly ProductView[];
   readonly modifierGroups: readonly ModifierGroupView[];
@@ -63,6 +66,9 @@ export interface GuestProductView {
   readonly description: I18nText | null;
   /** Gross price in minor units. Informative: the server prices the order itself. */
   readonly priceGross: number;
+  /** The price on `basePriceDate` (A-225), shown beside the price; both null: none. */
+  readonly basePriceGross: number | null;
+  readonly basePriceDate: string | null;
   /** Where the guest's browser fetches the image (relative to the API origin). */
   readonly imagePath: string | null;
   /** Can be ordered right now. */
@@ -100,7 +106,7 @@ export class MenuService {
     return this.db.snapshot(context(principal), async (tx) => {
       const venue = await tx.venue.findFirst({
         where: { id: principal.venueId },
-        select: { currency: true },
+        select: { currency: true, basePriceReferenceDate: true },
       });
       if (venue === null) throw new AppError('NOT_FOUND');
       const categories = await tx.category.findMany({
@@ -123,6 +129,7 @@ export class MenuService {
       });
       return {
         currency: venue.currency,
+        basePriceReferenceDate: toDay(venue.basePriceReferenceDate),
         categories: categories.map(toCategoryView),
         products: products.map((row) => toProductView(principal.venueId, row)),
         modifierGroups: groups.map(toGroupView),
@@ -197,6 +204,8 @@ export class MenuService {
           name: i18n(product.nameI18n),
           description: nullableI18n(product.descriptionI18n),
           priceGross: product.priceGross,
+          basePriceGross: product.basePriceGross,
+          basePriceDate: product.basePriceDate === null ? null : toDay(product.basePriceDate),
           imagePath: product.imageId === null ? null : guestImagePath(product.imageId),
           available: isProductOrderable(product, offered),
           modifierGroups: offered

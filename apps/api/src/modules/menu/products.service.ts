@@ -4,6 +4,7 @@ import { MENU_LIMITS, uuidv7 } from '@tableflow/shared';
 import type {
   CreateProductInput,
   ListProductsQuery,
+  ProductBasePriceInput,
   UpdateProductInput,
 } from '@tableflow/validation';
 import type { Clock } from '../../common/clock.ts';
@@ -14,6 +15,14 @@ import { CLOCK } from '../../common/tokens.ts';
 import { AuditService } from '../../infra/audit/audit.service.ts';
 import { Db } from '../../infra/db/db.service.ts';
 import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
+import {
+  type BasePriceFields,
+  automatic,
+  basePriceColumns,
+  basePriceVenue,
+  chosen,
+  sameBasePrice,
+} from './base-price.ts';
 import {
   announceMenuChanged,
   DISPLAY_ORDER,
@@ -52,6 +61,11 @@ type EditableProduct = Pick<
  * every order placed from now on; orders already placed keep the price they
  * were placed at (they carry their own snapshot). Every price change is
  * written to the audit trail as its own entry.
+ *
+ * The base price (A-225) is a separate fact: the price on a past date, for the
+ * guest to compare with. A change of the price never changes it. A product
+ * introduced after the venue's reference date gets it by itself, once: with its
+ * first price.
  */
 @Injectable()
 export class ProductsService {
@@ -210,6 +224,11 @@ export class ProductsService {
           await this.assertImage(tx, principal, input.imageId);
         }
         await this.assertGroups(tx, principal, groupIds);
+        const venue = await basePriceVenue(tx, principal.venueId, now);
+        const basePrice =
+          input.basePriceGross === undefined && input.basePriceDate === undefined
+            ? automatic(venue, input.priceGross, now)
+            : chosen(venue, { basePriceGross: null, basePriceDate: null }, input);
 
         await tx.product.createMany({
           data: [
@@ -223,6 +242,7 @@ export class ProductsService {
                 : { descriptionI18n: input.description }),
               imageId: input.imageId ?? null,
               priceGross: input.priceGross,
+              ...basePriceColumns(basePrice),
               active: input.active ?? true,
               available: input.available ?? true,
               sortOrder: input.sortOrder ?? 0,
@@ -250,6 +270,8 @@ export class ProductsService {
             categoryId: view.categoryId,
             name: view.name,
             priceGross: view.priceGross,
+            basePriceGross: view.basePriceGross,
+            basePriceDate: view.basePriceDate,
             active: view.active,
             available: view.available,
             sortOrder: view.sortOrder,
@@ -309,6 +331,8 @@ export class ProductsService {
    * stale price must not overwrite a newer one. The same price again changes
    * nothing and writes nothing. Audited as `product.price_changed`, as a price
    * changed by the platform's editor. Orders already sent keep their own price.
+   * The base price stays as it is, unless this is the first price of a product
+   * introduced after the reference date (A-225).
    */
   async setPrice(
     principal: VenueActor,
@@ -325,16 +349,18 @@ export class ProductsService {
         const current = toProductView(principal.venueId, row);
         if (current.priceGross === priceGross) return current;
         if (row.version !== expectedVersion) throw versionConflict(row.version);
+        const now = this.clock.now();
+        const basePrice = await this.basePriceWithPrice(tx, principal, current, priceGross, now);
         await tx.product.updateMany({
           where: { id: productId, venueId: principal.venueId, deletedAt: null },
-          data: { priceGross, version: { increment: 1 } },
+          data: { priceGross, ...basePriceColumns(basePrice), version: { increment: 1 } },
         });
         // A-214, 5: a guest with the menu open sees the new price at once.
         await announceMenuChanged(
           tx,
           principal.venueId,
           { type: 'product', id: productId, version: row.version + 1 },
-          this.clock.now(),
+          now,
         );
         await this.audit.record(tx, {
           ...staffAudit(principal, meta),
@@ -344,6 +370,7 @@ export class ProductsService {
           before: { priceGross: current.priceGross },
           after: { priceGross, subject: { name: current.name } },
         });
+        await this.auditBasePrice(tx, principal, current, basePrice, meta);
         const after = await this.find(tx, principal, productId);
         if (after === null) throw new AppError('NOT_FOUND');
         return toProductView(principal.venueId, after);
@@ -351,6 +378,84 @@ export class ProductsService {
     } catch (error) {
       throw this.translate(error);
     }
+  }
+
+  /**
+   * The base price that goes with a new price: the one the product has, always.
+   * Only a product that has none, was not priced until now and was introduced
+   * after the reference date gets one, with this first price (A-225).
+   */
+  private async basePriceWithPrice(
+    tx: TransactionClient,
+    principal: VenueActor,
+    current: ProductView,
+    priceGross: number,
+    now: Date,
+  ): Promise<BasePriceFields> {
+    if (current.basePriceGross !== null || current.priceGross !== 0) return current;
+    const venue = await basePriceVenue(tx, principal.venueId, now);
+    return automatic(venue, priceGross, current.createdAt);
+  }
+
+  /** A base price is its own audit entry, like a price; nothing when it did not change. */
+  private async auditBasePrice(
+    tx: TransactionClient,
+    principal: VenueActor,
+    current: ProductView,
+    next: BasePriceFields,
+    meta: RequestMeta,
+  ): Promise<void> {
+    if (sameBasePrice(current, next)) return;
+    await this.audit.record(tx, {
+      ...staffAudit(principal, meta),
+      action: 'product.base_price_changed',
+      entityType: 'product',
+      entityId: current.id,
+      before: pick(current, ['basePriceGross', 'basePriceDate']),
+      after: {
+        basePriceGross: next.basePriceGross,
+        basePriceDate: next.basePriceDate,
+        subject: { name: current.name },
+      },
+    });
+  }
+
+  /**
+   * A product's base price and its date, nothing else (A-225): the owner and
+   * the platform. With If-Match, like the price; the same again changes nothing
+   * and writes nothing. Guests with the menu open see it at once.
+   */
+  async setBasePrice(
+    principal: VenueActor,
+    productId: string,
+    input: ProductBasePriceInput,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<ProductView> {
+    const now = this.clock.now();
+    return this.db.run(context(principal), async (tx) => {
+      await lockMenu(tx, principal, 'menu.base_price');
+      const row = await this.find(tx, principal, productId);
+      if (row === null) throw new AppError('NOT_FOUND');
+      const current = toProductView(principal.venueId, row);
+      const next = chosen(await basePriceVenue(tx, principal.venueId, now), current, input);
+      if (sameBasePrice(current, next)) return current;
+      if (row.version !== expectedVersion) throw versionConflict(row.version);
+      await tx.product.updateMany({
+        where: { id: productId, venueId: principal.venueId, deletedAt: null },
+        data: { ...basePriceColumns(next), version: { increment: 1 } },
+      });
+      await announceMenuChanged(
+        tx,
+        principal.venueId,
+        { type: 'product', id: productId, version: row.version + 1 },
+        now,
+      );
+      await this.auditBasePrice(tx, principal, current, next, meta);
+      const after = await this.find(tx, principal, productId);
+      if (after === null) throw new AppError('NOT_FOUND');
+      return toProductView(principal.venueId, after);
+    });
   }
 
   /** Tells the boards and the guests of the venue to read the menu again. */
@@ -388,13 +493,24 @@ export class ProductsService {
         if (row.version !== expectedVersion) throw versionConflict(row.version);
 
         const current = toProductView(principal.venueId, row);
-        const changed = changesOf<EditableProduct>(current, input, {
+        const { basePriceGross, basePriceDate, ...editable } = input;
+        const changed = changesOf<EditableProduct>(current, editable, {
           name: sameI18n,
           description: sameI18n,
           modifierGroupIds: sameList,
         });
         const fields = Object.keys(changed) as (keyof EditableProduct)[];
-        if (fields.length === 0) return current;
+        const basePrice =
+          basePriceGross === undefined && basePriceDate === undefined
+            ? changed.priceGross === undefined
+              ? current
+              : await this.basePriceWithPrice(tx, principal, current, changed.priceGross, now)
+            : chosen(await basePriceVenue(tx, principal.venueId, now), current, {
+                basePriceGross,
+                basePriceDate,
+              });
+        const basePriceChanged = !sameBasePrice(current, basePrice);
+        if (fields.length === 0 && !basePriceChanged) return current;
 
         if (changed.categoryId !== undefined) {
           await this.assertCategory(tx, principal, changed.categoryId);
@@ -417,6 +533,7 @@ export class ProductsService {
                 { descriptionI18n: changed.description ?? Prisma.DbNull }),
             ...(changed.imageId === undefined ? {} : { imageId: changed.imageId }),
             ...(changed.priceGross === undefined ? {} : { priceGross: changed.priceGross }),
+            ...(basePriceChanged ? basePriceColumns(basePrice) : {}),
             ...(changed.active === undefined ? {} : { active: changed.active }),
             ...(changed.available === undefined ? {} : { available: changed.available }),
             ...(changed.sortOrder === undefined ? {} : { sortOrder: changed.sortOrder }),
@@ -440,6 +557,7 @@ export class ProductsService {
             after: { priceGross, subject: { name: current.name } },
           });
         }
+        await this.auditBasePrice(tx, principal, current, basePrice, meta);
         const otherFields = Object.keys(other) as (keyof typeof other)[];
         if (otherFields.length > 0) {
           await this.audit.record(tx, {
@@ -455,7 +573,11 @@ export class ProductsService {
           await this.announceAvailability(tx, principal, productId, row.version + 1, now);
         }
         // Anything else a guest sees (A-214, 5): the price, the name, the picture...
-        if (priceGross !== undefined || otherFields.some((field) => field !== 'available')) {
+        if (
+          priceGross !== undefined ||
+          basePriceChanged ||
+          otherFields.some((field) => field !== 'available')
+        ) {
           await announceMenuChanged(
             tx,
             principal.venueId,

@@ -185,7 +185,7 @@ test('B15-1. the platform turns the check on for the venue, with its position', 
   await section.getByLabel('Geografska širina kafića').fill(String(CAFE.latitude));
   await section.getByLabel('Geografska dužina kafića').fill(String(CAFE.longitude));
   await section.getByLabel('Polumjer (metri)').fill('150');
-  await page.getByRole('button', { name: 'Spremi' }).click();
+  await page.getByRole('button', { name: 'Spremi', exact: true }).click();
   await expect(page.getByText('Spremljeno')).toBeVisible();
   expect(
     await query(

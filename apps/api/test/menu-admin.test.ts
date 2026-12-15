@@ -1,4 +1,4 @@
-import { MENU_LIMITS, PRICE_MAX_MINOR_UNITS } from '@tableflow/shared';
+import { MENU_LIMITS, PRICE_MAX_MINOR_UNITS, calendarDay } from '@tableflow/shared';
 import type supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -398,6 +398,9 @@ describe('products', () => {
           categoryId: a.categoryId,
           name: { hr: 'Bijela kava', en: 'Latte' },
           priceGross: 280,
+          // Introduced after the reference date (A-225): its price, today.
+          basePriceGross: 280,
+          basePriceDate: calendarDay(new Date(), 'Europe/Zagreb'),
           active: true,
           available: false,
           sortOrder: 4,

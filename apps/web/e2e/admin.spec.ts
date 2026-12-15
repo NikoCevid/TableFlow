@@ -148,7 +148,7 @@ test.describe.serial('venue administration (owner)', () => {
     await nav(page, 'Postavke').click();
     await expect(page.locator('.settings-read-only')).toBeVisible();
     await expect(page.getByLabel('Kontakt telefon')).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Spremi' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Spremi', exact: true })).toHaveCount(0);
     await expectAccessible(page);
   });
 
@@ -415,7 +415,7 @@ test.describe.serial('the platform sets the venue up', () => {
     await page.goto(`${workspace}/settings`);
     await expectAccessible(page);
     await page.getByLabel('Kontakt telefon').fill('+385 1 234 5678');
-    await page.getByRole('button', { name: 'Spremi' }).click();
+    await page.getByRole('button', { name: 'Spremi', exact: true }).click();
     await expect(notice(page)).toHaveText('Spremljeno.');
 
     // Someone else changes the venue meanwhile.
@@ -424,7 +424,7 @@ test.describe.serial('the platform sets the venue up', () => {
         WHERE name = 'Kafić Demo'`,
     );
     await page.getByLabel('Grad').fill('Split');
-    await page.getByRole('button', { name: 'Spremi' }).click();
+    await page.getByRole('button', { name: 'Spremi', exact: true }).click();
     await expect(alert(page)).toContainText('Netko je u međuvremenu promijenio ove podatke');
     await expect(page.getByLabel('Kontakt telefon')).toHaveValue('+385 1 000 0000');
   });

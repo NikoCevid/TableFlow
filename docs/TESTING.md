@@ -1262,3 +1262,20 @@ The focus on the sign-in page (A-224 D):
   time. A language menu opened before it ends stays open and its choice counts;
   a link reached with the keyboard keeps the focus; with nothing touched, the
   e-mail field has it.
+
+The base price (A-225):
+
+- `packages/database/test/base-price.test.ts`: the default date, the CHECKs, RLS
+  between tenants, the menu version. `packages/shared/src/base-price.test.ts`:
+  when it is filled in.
+- `apps/api/test/base-price.test.ts`: owner and platform may, the waiter may not,
+  a non-member gets 404; `If-Match`; a new product and one from the catalogue; a
+  price never changes an existing base price; a date in the future; a new
+  reference date rewrites nothing; the guest menu and its `ETag`; nothing of it
+  on an order; the audit entries.
+- `apps/web/e2e/a225.spec.ts` (project `a212`, a venue of its own): the guest's
+  menu and product in Croatian and English, light and dark, at 320 px (14 px or
+  more, nothing cut, axe); nothing in the basket, on the order or while it is
+  followed; the owner's warning, quick entry, dialog, reference date and log;
+  the platform's form. Screenshots in `docs/design/screens/a225/` (not
+  committed).

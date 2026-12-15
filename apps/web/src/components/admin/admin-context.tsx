@@ -21,6 +21,8 @@ export interface AdminAccess {
 export interface AdminRoutes {
   readonly overview: (venueId: string) => string;
   readonly menu: (venueId: string) => string;
+  /** Quick entry of base prices (A-225). */
+  readonly basePrices: (venueId: string) => string;
   readonly tables: (venueId: string) => string;
   readonly printQr: (venueId: string) => string;
   readonly staff: (venueId: string) => string;
@@ -69,6 +71,7 @@ export const ADMIN_ROUTES = {
   overview: (venueId: string) => at(venueId),
   live: (venueId: string) => at(venueId, '/live'),
   menu: (venueId: string) => at(venueId, '/menu'),
+  basePrices: (venueId: string) => at(venueId, '/menu/base-prices'),
   tables: (venueId: string) => at(venueId, '/tables'),
   printQr: (venueId: string) => at(venueId, '/tables/print'),
   staff: (venueId: string) => at(venueId, '/staff'),
@@ -82,6 +85,7 @@ export const ADMIN_ROUTES = {
 export const WORKSPACE_ROUTES = {
   overview: (venueId: string) => workspace(venueId),
   menu: (venueId: string) => workspace(venueId, '/menu'),
+  basePrices: (venueId: string) => workspace(venueId, '/menu/base-prices'),
   tables: (venueId: string) => workspace(venueId, '/tables'),
   printQr: (venueId: string) => workspace(venueId, '/tables/print'),
   floorPlans: (venueId: string) => workspace(venueId, '/floor-plans'),

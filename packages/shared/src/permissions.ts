@@ -44,6 +44,11 @@ export const PERMISSIONS = [
   'menu.write',
   /** Only a product's price, with If-Match and audited (A-213). The owner. */
   'menu.price',
+  /**
+   * A product's base price and the venue's reference date for it, nothing else
+   * (A-225). The owner and the platform.
+   */
+  'menu.base_price',
   /** Only `products.available`: sold out or back on offer, nothing else (A-184). */
   'menu.availability',
   'order.read',
@@ -74,6 +79,7 @@ const OWNER_ONLY: readonly Permission[] = [
   'member.read',
   'qr.read',
   'menu.price',
+  'menu.base_price',
   'order.cancel_started',
   'order.notes.redact',
   'audit.read',
@@ -125,6 +131,7 @@ export const PLATFORM_SETUP_PERMISSIONS: readonly Permission[] = [
   'qr.manage',
   'menu.read',
   'menu.write',
+  'menu.base_price',
   'menu.availability',
 ];
 

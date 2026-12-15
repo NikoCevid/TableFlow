@@ -7,6 +7,7 @@ import {
   createModifierGroupSchema,
   createModifierSchema,
   createProductSchema,
+  productBasePriceSchema,
   updateCategorySchema,
   updateModifierGroupSchema,
   updateModifierSchema,
@@ -26,6 +27,7 @@ import {
 } from '../../lib/api.ts';
 import { changedFields, check, integerOrNull, textOrNull } from '../../lib/admin/form.ts';
 import { withLocales } from '../../lib/admin/i18n-text.ts';
+import { readBasePrice } from '../../lib/admin/base-price.ts';
 import { parsePrice, priceInput } from '../../lib/admin/money-input.ts';
 import { imageProblem, uploadImage } from '../../lib/admin/upload-image.ts';
 import { apiUrl } from '../../lib/admin/urls.ts';
@@ -33,6 +35,7 @@ import { formText } from '../../lib/form.ts';
 import { toLocale } from '../../i18n/locales.ts';
 import { useErrorText } from '../error-text.tsx';
 import { useAdmin } from './admin-context.tsx';
+import { BasePriceFields } from './base-price-fields.tsx';
 import { useFieldError } from './use-field-error.ts';
 import { useSubmit } from './use-submit.ts';
 
@@ -267,6 +270,7 @@ function ProductForm({
   readonly menu: StaffMenu;
 }) {
   const t = useTranslations('admin.menu');
+  const tb = useTranslations('admin.basePrice');
   const errorText = useErrorText();
   const locale = toLocale(useLocale());
   const { venueId } = useAdmin();
@@ -315,6 +319,11 @@ function ProductForm({
       form.setErrors({ priceGross: 'price' });
       return;
     }
+    const basePrice = readBasePrice(formText(data, 'basePrice'), formText(data, 'basePriceDate'));
+    if (!basePrice.ok) {
+      form.setErrors(basePrice.errors);
+      return;
+    }
     const descriptionHr = textOrNull(formText(data, 'descriptionHr'));
     if (descriptionHr === null && textOrNull(formText(data, 'descriptionEn')) !== null) {
       // Croatian is what everyone falls back to: an English text needs it.
@@ -337,6 +346,8 @@ function ProductForm({
               textOrNull(formText(data, 'descriptionEn')),
             ),
       priceGross: price,
+      // Left empty on a new product: the server fills it in when it should (A-225).
+      ...(existing === null && basePrice.value.basePriceGross === null ? {} : basePrice.value),
       imageId: image?.id ?? null,
       active: checked(data, 'active'),
       available: checked(data, 'available'),
@@ -424,6 +435,12 @@ function ProductForm({
         required
         error={fieldError('priceGross')}
       />
+      <BasePriceFields
+        product={existing}
+        referenceDate={menu.basePriceReferenceDate}
+        hint={existing === null ? tb('hintNew') : tb('hint')}
+        fieldError={fieldError}
+      />
       <TextField
         label={t('sortOrder')}
         name="sortOrder"
@@ -501,6 +518,67 @@ function ProductForm({
           )}
         </fieldset>
       )}
+    </FormDialog>
+  );
+}
+
+/** Only the base price and its date (A-225): the owner's, who has no form of the whole product. */
+export function BasePriceDialog({
+  product,
+  referenceDate,
+  onClose,
+  onSaved,
+  onConflict,
+}: Callbacks & { readonly product: ProductView | null; readonly referenceDate: string }) {
+  const tb = useTranslations('admin.basePrice');
+  const { venueId } = useAdmin();
+  const form = useSubmit(onSaved, onConflict);
+  const fieldError = useFieldError(form.errors);
+
+  const submit = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (product === null) return;
+    const data = new FormData(event.currentTarget);
+    const read = readBasePrice(formText(data, 'basePrice'), formText(data, 'basePriceDate'));
+    if (!read.ok) {
+      form.setErrors(read.errors);
+      return;
+    }
+    void form.submit(check(productBasePriceSchema, read.value), (body) =>
+      call(
+        api().PUT('/api/v1/venues/{venueId}/products/{productId}/base-price', {
+          params: {
+            path: { venueId, productId: product.id },
+            header: { 'If-Match': ifMatch(product.version) },
+          },
+          body,
+        }),
+      ),
+    );
+  };
+
+  return (
+    <FormDialog
+      open={product !== null}
+      title={product === null ? tb('title') : tb('priceOf', { name: product.name.hr })}
+      formId="base-price-form"
+      busy={form.busy}
+      failure={form.failure}
+      formError={fieldError('')}
+      onClose={() => {
+        form.reset();
+        onClose();
+      }}
+      onSubmit={submit}
+    >
+      <div key={product?.id ?? 'closed'}>
+        <BasePriceFields
+          product={product}
+          referenceDate={referenceDate}
+          hint={tb('hint')}
+          fieldError={fieldError}
+        />
+      </div>
     </FormDialog>
   );
 }

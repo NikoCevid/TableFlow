@@ -186,11 +186,13 @@ describe('schema.prisma conventions', () => {
   it('money columns are integers', () => {
     const money = expected.tables.flatMap((table) =>
       table.columns
-        .filter((column) => /(_gross|price|total)/.test(column.name))
+        // The day of a base price (A-225) is a date, not an amount.
+        .filter((column) => /(_gross|price|total)/.test(column.name) && column.type !== 'date')
         .map((column) => `${table.name}.${column.name}:${column.type}`),
     );
     expect(money).toEqual([
       'products.price_gross:integer',
+      'products.base_price_gross:integer',
       'modifiers.price_delta_gross:integer',
       'orders.total_gross:integer',
       'order_items.unit_price_gross:integer',

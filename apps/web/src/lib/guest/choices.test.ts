@@ -62,6 +62,8 @@ const product = (
   name: { hr: name },
   description: null,
   priceGross,
+  basePriceGross: null,
+  basePriceDate: null,
   imagePath: null,
   available: true,
   modifierGroups,

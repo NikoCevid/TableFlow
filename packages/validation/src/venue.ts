@@ -1,6 +1,7 @@
 import { ACCEPTANCE_MODES } from '@tableflow/types';
 import { z } from 'zod';
 import {
+  calendarDateSchema,
   emailSchema,
   oibSchema,
   singleLineText,
@@ -69,6 +70,16 @@ export const venueOrderingSchema = z
   .object({ orderingEnabled: z.boolean(typeError('must_be_boolean')) })
   .strict();
 export type VenueOrderingInput = z.infer<typeof venueOrderingSchema>;
+
+/**
+ * PUT /venues/:venueId/base-price-date (the owner and the platform, A-225): the
+ * reference date of the venue's base prices, nothing else. It rewrites no
+ * product's base price. A date after today is refused by the service.
+ */
+export const venueBasePriceDateSchema = z
+  .object({ basePriceReferenceDate: calendarDateSchema })
+  .strict();
+export type VenueBasePriceDateInput = z.infer<typeof venueBasePriceDateSchema>;
 
 /** Legal identity. Only an OWNER may change it (`venue.update_legal`). */
 export const venueLegalSchema = z

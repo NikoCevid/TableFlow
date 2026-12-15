@@ -336,7 +336,8 @@
       "requiredMin": "Choose at least {min}",
       "requiredMax": "Choose no more than {max}",
       "soldOutWhileOpen": "{name} has just sold out. The options are closed.",
-      "openDetails": "Details and note: {name}"
+      "openDetails": "Details and note: {name}",
+      "priceOn": "Price on {date}: {amount}"
     },
     "product": {
       "quantity": "Quantity",
@@ -496,7 +497,9 @@
     "range_too_many": "No more than 50 tables at once.",
     "range_too_long": "A table number can have at most 16 characters.",
     "price": "Enter an amount, e.g. 3.50.",
-    "mismatch": "The passwords do not match."
+    "mismatch": "The passwords do not match.",
+    "invalid_date": "Enter a valid date.",
+    "in_future": "The date cannot be in the future."
   },
   "cancelReason": {
     "SOLD_OUT": "This item has just sold out.",
@@ -973,7 +976,9 @@
         "finished": "finished (“Done”)",
         "table_placed": "table placed on the floor plan",
         "table_removed": "table removed from the floor plan",
-        "location_pass": "ordering allowed without the location check"
+        "location_pass": "ordering allowed without the location check",
+        "base_price_changed": "base price changed",
+        "base_price_date_changed": "reference date of base prices changed"
       },
       "platformActor": "Platform ({name})",
       "story": {
@@ -1198,7 +1203,10 @@
           "locationCheck": "Location check",
           "locationRadiusM": "Location radius (m)",
           "latitude": "Location (latitude)",
-          "longitude": "Location (longitude)"
+          "longitude": "Location (longitude)",
+          "basePriceGross": "Base price",
+          "basePriceDate": "Base price date",
+          "basePriceReferenceDate": "Reference date of base prices"
         },
         "values": {
           "none": "—",
@@ -1242,12 +1250,29 @@
             "READY": "ready",
             "REJECTED": "refused"
           }
-        }
+        },
+        "basePriceChanged": {
+          "named": "Base price of “{name}” changed from {from} to {to} (on {date})",
+          "unnamed": "A product’s base price changed from {from} to {to} (on {date})"
+        },
+        "basePriceSet": {
+          "named": "Base price of “{name}” set to {to} (on {date})",
+          "unnamed": "A product’s base price set to {to} (on {date})"
+        },
+        "basePriceRemoved": {
+          "named": "Base price of “{name}” removed",
+          "unnamed": "A product’s base price removed"
+        },
+        "basePriceDate": {
+          "named": "Base price date of “{name}” changed from {fromDate} to {date}",
+          "unnamed": "A product’s base price date changed from {fromDate} to {date}"
+        },
+        "basePriceReferenceDate": "Reference date of base prices changed from {from} to {to}"
       },
       "scope": "Show",
       "scopeImportant": "Important",
       "scopeAll": "All",
-      "scopeHint": "Important: prices, refused and cancelled orders, ordering paused, sold out, staff and removed notes. All: routine actions too (orders, “Done”, QR codes, pictures).",
+      "scopeHint": "Important: prices and base prices, refused and cancelled orders, ordering paused, sold out, staff and removed notes. All: routine actions too (orders, “Done”, QR codes, pictures).",
       "open": "Open the details",
       "change": "What changed",
       "noChanges": "No details to show.",
@@ -1257,6 +1282,34 @@
       "title": "Live floor plan",
       "hint": "The tables as on the waiters’ board: free, new orders, how long they have been waiting, and accepted. For viewing only: waiters accept the orders.",
       "noPlan": "The venue has no published floor plan yet. The platform sets it up."
+    },
+    "basePrice": {
+      "title": "Base price",
+      "price": "Base price",
+      "date": "Base price date",
+      "hint": "The price the product had on that date. Guests see it beside the current price. Empty: the product has no base price.",
+      "hintNew": "The price the product had on that date. Empty: a product introduced after the reference date gets today’s price and date.",
+      "priceOf": "Base price: {name}",
+      "dateOf": "Base price date: {name}",
+      "none": "No base price",
+      "shown": "Base: {price} ({date})",
+      "missing": "{count, plural, one {# item has no base price.} other {# items have no base price.}}",
+      "enterThem": "Enter base prices",
+      "entryTitle": "Base prices",
+      "backToMenu": "Back to the menu",
+      "entryIntro": "Enter the price each item had on the reference date ({date}). Enter saves and moves to the next item. An empty field changes nothing.",
+      "allEntered": "Every item has a base price.",
+      "missingOnly": "Showing only the items that had no base price.",
+      "showAll": "Show all",
+      "priceNow": "Current price: {price}",
+      "otherDay": "Not the reference date",
+      "dateTitle": "Base prices",
+      "referenceDate": "Reference date of base prices",
+      "dateHint": "The date the base prices of the items refer to. Check with your accountant or the competent authority which date applies to your café. Changing it does not change base prices already entered.",
+      "saveDate": "Save date",
+      "dateSaved": "The reference date has been saved.",
+      "othersTitle": "The reference date has been saved. {count, plural, one {# item has} other {# items have}} a base price with another date. They were not changed, please check them:",
+      "openEntry": "Open base prices"
     }
   },
   "account": {

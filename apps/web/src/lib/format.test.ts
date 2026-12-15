@@ -13,6 +13,8 @@ describe('amounts, dates and times by language (A-216)', () => {
       /^10\. 12\. 2026\. 14:05$/,
     );
     expect(plain(displayDay('2026-12-10', 'hr'))).toBe('10. 12. 2026.');
+    expect(plain(displayDay('2026-09-10', 'hr'))).toBe('10. 9. 2026.');
+    expect(plain(displayDay('2025-05-02', 'hr'))).toBe('2. 5. 2025.');
   });
 
   it('English: euros stay, the month is in letters', () => {
@@ -20,6 +22,7 @@ describe('amounts, dates and times by language (A-216)', () => {
     expect(displayTime(INSTANT, 'Europe/Zagreb', 'en')).toBe('14:05');
     expect(plain(displayDateTime(INSTANT, 'Europe/Zagreb', 'en'))).toBe('10 Dec 2026, 14:05');
     expect(plain(displayDay('2026-12-10', 'en'))).toBe('10 Dec 2026');
+    expect(plain(displayDay('2026-09-10', 'en'))).toBe('10 Sep 2026');
   });
 
   it('what is not a date stays as it is, or empty', () => {

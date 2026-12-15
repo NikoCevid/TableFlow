@@ -7,7 +7,7 @@ import { createTranslator } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 import en from '../../../messages/en.json' with { type: 'json' };
 import hr from '../../../messages/hr.json' with { type: 'json' };
-import { displayMoney } from '../format.ts';
+import { displayDay, displayMoney } from '../format.ts';
 import { type StoryEntry, type StoryTools, auditStory } from './audit-story.ts';
 
 /**
@@ -69,6 +69,7 @@ function tools(locale: Locale): StoryTools {
     t: (key, values) => (t as (k: string, v?: object) => string)(key, values),
     has: (key) => t.has(key as never),
     money: (amount) => displayMoney(amount, 'EUR', locale),
+    day: (value) => displayDay(value, locale),
     locale,
     label: (action) => action,
   };
@@ -201,6 +202,52 @@ describe('audit entries in words (A-223, 5)', () => {
     ]);
   });
 
+  it('a base price and the reference date, with their days (A-225)', () => {
+    const subject = { name: { hr: 'Espresso', en: 'Espresso' } };
+    const entry = (before: object, after: object): StoryEntry => ({
+      action: 'product.base_price_changed',
+      before,
+      after: { ...after, subject },
+    });
+    const none = { basePriceGross: null, basePriceDate: null };
+    const old = { basePriceGross: 270, basePriceDate: '2026-09-10' };
+    const now = { basePriceGross: 280, basePriceDate: '2026-09-10' };
+    const told = (value: StoryEntry, locale: Locale) => plain(auditStory(value, tools(locale)));
+
+    expect(told(entry(old, now), 'hr')).toEqual({
+      sentence:
+        'Bazna cijena proizvoda „Espresso” promijenjena je s 2,70 € na 2,80 € (na 10. 9. 2026.)',
+      important: true,
+      changes: [{ label: 'Bazna cijena', before: '2,70 €', after: '2,80 €' }],
+    });
+    expect(told(entry(old, now), 'en').sentence).toBe(
+      'Base price of “Espresso” changed from €2.70 to €2.80 (on 10 Sep 2026)',
+    );
+    expect(told(entry(none, now), 'hr').sentence).toBe(
+      'Bazna cijena proizvoda „Espresso” postavljena je na 2,80 € (na 10. 9. 2026.)',
+    );
+    expect(told(entry(now, none), 'hr').sentence).toBe(
+      'Bazna cijena proizvoda „Espresso” je uklonjena',
+    );
+    expect(told(entry(now, { ...now, basePriceDate: '2026-11-20' }), 'hr')).toMatchObject({
+      sentence:
+        'Datum bazne cijene proizvoda „Espresso” promijenjen je s 10. 9. 2026. na 20. 11. 2026.',
+      changes: [{ label: 'Datum bazne cijene', before: '10. 9. 2026.', after: '20. 11. 2026.' }],
+    });
+    const date: StoryEntry = {
+      action: 'venue.base_price_date_changed',
+      before: { basePriceReferenceDate: '2026-09-10' },
+      after: { basePriceReferenceDate: '2025-05-02' },
+    };
+    expect(told(date, 'hr')).toMatchObject({
+      sentence: 'Referentni datum bazne cijene promijenjen je s 10. 9. 2026. na 2. 5. 2025.',
+      important: true,
+    });
+    expect(told(date, 'en').sentence).toBe(
+      'Reference date of base prices changed from 10 Sep 2026 to 2 May 2025',
+    );
+  });
+
   it('a renamed or deleted thing keeps the name it had: from the entry, not from now', () => {
     const entry: StoryEntry = {
       action: 'product.availability_changed',
@@ -263,6 +310,8 @@ describe('audit entries in words (A-223, 5)', () => {
       [
         'product.price_changed',
         'modifier.price_changed',
+        'product.base_price_changed',
+        'venue.base_price_date_changed',
         'order.cancelled',
         'venue.ordering_changed',
         'table.ordering_changed',

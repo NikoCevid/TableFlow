@@ -8,6 +8,9 @@ export const IMPORTANT_AUDIT_ACTIONS = [
   // Prices.
   'product.price_changed',
   'modifier.price_changed',
+  // Base prices, and the day they are of (A-225).
+  'product.base_price_changed',
+  'venue.base_price_date_changed',
   // Orders refused or cancelled (both are `order.cancelled`; "from PENDING" is a refusal).
   'order.cancelled',
   // Ordering paused or resumed, for the café and for one table.

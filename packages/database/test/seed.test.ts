@@ -213,6 +213,19 @@ describe('development seed', () => {
     expect(idsAfter.rows).toEqual(idsBefore.rows);
   });
 
+  it('base prices (A-225): some the same as the price, some lower, one product without', async () => {
+    const { rows } = await db.owner.query<{ price: number; base: number | null; day: string }>(
+      `SELECT price_gross AS price, base_price_gross AS base, base_price_date::text AS day
+         FROM products`,
+    );
+    const priced = rows.filter((row) => row.base !== null);
+    expect(rows.length - priced.length).toBe(1);
+    expect(priced.some((row) => row.base === row.price)).toBe(true);
+    expect(priced.some((row) => (row.base ?? 0) < row.price)).toBe(true);
+    expect(priced.every((row) => (row.base ?? 0) <= row.price)).toBe(true);
+    expect(new Set(priced.map((row) => row.day))).toEqual(new Set(['2026-09-10']));
+  });
+
   it('restores seeded rows that were changed, without duplicating them', async () => {
     await db.owner.query(`UPDATE products SET price_gross = 1 WHERE id = $1`, [
       SEED_IDS.product(1),

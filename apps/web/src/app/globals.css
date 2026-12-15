@@ -3408,3 +3408,66 @@ fieldset.row-actions {
     break-after: auto;
   }
 }
+
+/* ---- Base price (A-225) ------------------------------------------------------ */
+
+/* Under the price, on a line of its own; wraps on the narrowest phone, never cut. */
+.base-price {
+  display: block;
+  flex-basis: 100%;
+  color: var(--tf-text);
+  font-size: var(--tf-text-sm);
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.base-price-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--tf-space-3);
+}
+.base-price-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.base-price-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem 10.5rem 6rem;
+  gap: var(--tf-space-1) var(--tf-space-3);
+  align-items: center;
+  padding: var(--tf-space-2) 0;
+  border-bottom: 1px solid var(--tf-border);
+}
+.base-price-row:last-child {
+  border-bottom: 0;
+}
+.base-price-row__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--tf-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.base-price-row .tf-input {
+  width: 100%;
+  min-height: var(--tf-touch);
+}
+.base-price-row__status,
+.base-price-row__error {
+  font-size: var(--tf-text-sm);
+}
+.base-price-row__error {
+  grid-column: 1 / -1;
+}
+@media (max-width: 48rem) {
+  .base-price-row {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .base-price-row__name,
+  .base-price-row__status {
+    grid-column: 1 / -1;
+  }
+}

@@ -235,8 +235,10 @@ describe('policy coverage (deny by default)', () => {
           "PUT /auth/locale": "authenticated pending-mfa-ok limits[setLocalePerUser/user]",
           "PUT /platform/catalog/images/:imageId/content": "platform_admin limits[catalogWritePerUser/user]",
           "PUT /platform/venues/:venueId/floor-plans/:planId/draft": "platform_admin limits[floorPlanWritePerUser/user]",
+          "PUT /venues/:venueId/base-price-date": "permission(menu.base_price) limits[staffWritePerUser/user]",
           "PUT /venues/:venueId/media/:mediaId/content": "permission(menu.write) limits[mediaWritePerUser/user]",
           "PUT /venues/:venueId/ordering": "permission(venue.ordering) limits[staffWritePerUser/user]",
+          "PUT /venues/:venueId/products/:productId/base-price": "permission(menu.base_price) limits[menuWritePerUser/user]",
           "PUT /venues/:venueId/products/:productId/price": "permission(menu.price) limits[menuWritePerUser/user]",
           "PUT /venues/:venueId/tables/:tableId/ordering": "permission(table.ordering) limits[staffWritePerUser/user]",
         }
@@ -475,6 +477,7 @@ describe('tenant isolation on every venue route', () => {
       'qr.manage',
       'menu.read',
       'menu.write',
+      'menu.base_price',
       'menu.availability',
     ]);
     for (const permission of PLATFORM_SETUP_PERMISSIONS) {

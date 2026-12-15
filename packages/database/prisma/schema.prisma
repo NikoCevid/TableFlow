@@ -227,6 +227,8 @@ model Venue {
   longitude                  Float?
   /// Metres from the venue's position that count as in the café (50–1000).
   locationRadiusM            Int            @default(150) @map("location_radius_m")
+  /// The day whose prices are the products' base prices, by default (A-225). Changing it rewrites none of them.
+  basePriceReferenceDate     DateTime       @default(dbgenerated("'2026-09-10'::date")) @map("base_price_reference_date") @db.Date
 
   members             VenueMember[]
   invitations         VenueInvitation[]
@@ -539,6 +541,9 @@ model Product {
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
   /// The catalogue item it was made from (A-194): set once, never changed.
   catalogItemId   String?   @map("catalog_item_id") @db.Uuid
+  /// The price on `basePriceDate`, shown to guests beside the price (A-225). Both or neither (CHECK).
+  basePriceGross  Int?      @map("base_price_gross")
+  basePriceDate   DateTime? @map("base_price_date") @db.Date
 
   category       Category               @relation(fields: [venueId, categoryId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)
   image          MediaAsset?            @relation(fields: [venueId, imageId], references: [venueId, id], onDelete: Restrict, onUpdate: Restrict)

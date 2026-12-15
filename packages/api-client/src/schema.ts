@@ -362,6 +362,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/base-price-date': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Change the reference date of the venue's base prices, nothing else; the owner and the platform (A-225). It rewrites no product's base price. Never a future date. Requires If-Match with the ETag of GET. */
+    put: operations['VenuesController_setBasePriceDate'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/platform/venues': {
     parameters: {
       query?: never;
@@ -1186,6 +1203,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/venues/{venueId}/products/{productId}/base-price': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set or remove a product's base price and its date, nothing else: the owner and the platform (A-225). Without a date: the one it has, or the venue's reference date. Never a future date. Requires If-Match with the product's ETag; audited. The same again changes nothing. */
+    put: operations['ProductsController_setBasePrice'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/venues/{venueId}/modifier-groups': {
     parameters: {
       query?: never;
@@ -1702,6 +1736,7 @@ export interface operations {
                 | 'menu.read'
                 | 'menu.write'
                 | 'menu.price'
+                | 'menu.base_price'
                 | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
@@ -1828,6 +1863,7 @@ export interface operations {
                 | 'menu.read'
                 | 'menu.write'
                 | 'menu.price'
+                | 'menu.base_price'
                 | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
@@ -2398,6 +2434,7 @@ export interface operations {
                 | 'menu.read'
                 | 'menu.write'
                 | 'menu.price'
+                | 'menu.base_price'
                 | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
@@ -2532,6 +2569,7 @@ export interface operations {
                 | 'menu.read'
                 | 'menu.write'
                 | 'menu.price'
+                | 'menu.base_price'
                 | 'menu.availability'
                 | 'order.read'
                 | 'order.transition'
@@ -2625,6 +2663,7 @@ export interface operations {
               | 'menu.read'
               | 'menu.write'
               | 'menu.price'
+              | 'menu.base_price'
               | 'menu.availability'
               | 'order.read'
               | 'order.transition'
@@ -2681,6 +2720,7 @@ export interface operations {
             latitude: number | null;
             longitude: number | null;
             locationRadiusM: number;
+            basePriceReferenceDate: string;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -2801,6 +2841,7 @@ export interface operations {
             latitude: number | null;
             longitude: number | null;
             locationRadiusM: number;
+            basePriceReferenceDate: string;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -3035,6 +3076,150 @@ export interface operations {
             latitude: number | null;
             longitude: number | null;
             locationRadiusM: number;
+            basePriceReferenceDate: string;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VERSION_CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  VenuesController_setBasePriceDate: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          basePriceReferenceDate: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+            legalName: string | null;
+            oib: string | null;
+            address: string | null;
+            city: string | null;
+            postalCode: string | null;
+            country: string;
+            timezone: string;
+            currency: string;
+            contactEmail: string | null;
+            contactPhone: string | null;
+            /** @enum {string} */
+            status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+            /** @enum {string} */
+            acceptanceMode: 'AUTO' | 'MANUAL';
+            businessDayCutoffMinutes: number;
+            guestSessionTtlMinutes: number;
+            guestSessionIdleMinutes: number;
+            unacknowledgedAlertSeconds: number;
+            orderingEnabled: boolean;
+            locationCheck: boolean;
+            latitude: number | null;
+            longitude: number | null;
+            locationRadiusM: number;
+            basePriceReferenceDate: string;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -10416,6 +10601,7 @@ export interface operations {
         content: {
           'application/json': {
             currency: string;
+            basePriceReferenceDate: string;
             categories: {
               id: string;
               name: {
@@ -10450,6 +10636,8 @@ export interface operations {
               imageId: string | null;
               imagePath: string | null;
               priceGross: number;
+              basePriceGross: number | null;
+              basePriceDate: string | null;
               active: boolean;
               available: boolean;
               sortOrder: number;
@@ -11162,6 +11350,8 @@ export interface operations {
             imageId: string | null;
             imagePath: string | null;
             priceGross: number;
+            basePriceGross: number | null;
+            basePriceDate: string | null;
             active: boolean;
             available: boolean;
             sortOrder: number;
@@ -11256,6 +11446,8 @@ export interface operations {
             it?: string;
           };
           priceGross: number;
+          basePriceGross?: number | null;
+          basePriceDate?: string | null;
           description?: {
             hr: string;
             en?: string;
@@ -11295,6 +11487,8 @@ export interface operations {
             imageId: string | null;
             imagePath: string | null;
             priceGross: number;
+            basePriceGross: number | null;
+            basePriceDate: string | null;
             active: boolean;
             available: boolean;
             sortOrder: number;
@@ -11445,6 +11639,8 @@ export interface operations {
             imageId: string | null;
             imagePath: string | null;
             priceGross: number;
+            basePriceGross: number | null;
+            basePriceDate: string | null;
             active: boolean;
             available: boolean;
             sortOrder: number;
@@ -11654,6 +11850,8 @@ export interface operations {
           } | null;
           imageId?: string | null;
           priceGross?: number;
+          basePriceGross?: number | null;
+          basePriceDate?: string | null;
           active?: boolean;
           available?: boolean;
           sortOrder?: number;
@@ -11686,6 +11884,8 @@ export interface operations {
             imageId: string | null;
             imagePath: string | null;
             priceGross: number;
+            basePriceGross: number | null;
+            basePriceDate: string | null;
             active: boolean;
             available: boolean;
             sortOrder: number;
@@ -11959,6 +12159,170 @@ export interface operations {
             imageId: string | null;
             imagePath: string | null;
             priceGross: number;
+            basePriceGross: number | null;
+            basePriceDate: string | null;
+            active: boolean;
+            available: boolean;
+            sortOrder: number;
+            modifierGroupIds: string[];
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description FORBIDDEN */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description CONFLICT | VERSION_CONFLICT */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              /** @description Stable machine-readable code. Translate this, not the message. */
+              code: string;
+              /** @description English text for developers and logs. */
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+              request_id: string;
+            };
+          };
+        };
+      };
+    };
+  };
+  ProductsController_setBasePrice: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag (version) of the resource as last read, e.g. "3". */
+        'If-Match': string;
+      };
+      path: {
+        venueId: string;
+        productId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          basePriceGross: number | null;
+          basePriceDate?: string | null;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            categoryId: string;
+            name: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            };
+            description: {
+              hr: string;
+              en?: string;
+              de?: string;
+              it?: string;
+            } | null;
+            imageId: string | null;
+            imagePath: string | null;
+            priceGross: number;
+            basePriceGross: number | null;
+            basePriceDate: string | null;
             active: boolean;
             available: boolean;
             sortOrder: number;
@@ -15415,6 +15779,8 @@ export interface operations {
                   it?: string;
                 } | null;
                 priceGross: number;
+                basePriceGross: number | null;
+                basePriceDate: string | null;
                 imagePath: string | null;
                 available: boolean;
                 modifierGroups: {

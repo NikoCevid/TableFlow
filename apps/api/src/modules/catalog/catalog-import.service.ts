@@ -361,7 +361,8 @@ export class CatalogImportService {
               ? {}
               : { descriptionI18n: item.descriptionI18n as Prisma.InputJsonValue }),
             imageId,
-            // No price: nothing is on offer until the venue prices it.
+            // No price: nothing is on offer until the venue prices it. Nor a base
+            // price (A-225): it comes with the first price, never as 0,00 €.
             priceGross: 0,
             active: false,
             available: true,

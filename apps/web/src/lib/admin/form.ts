@@ -32,6 +32,8 @@ export const VALIDATION_CODES = [
   'range_order',
   'range_too_many',
   'range_too_long',
+  'invalid_date',
+  'in_future',
 ] as const;
 export type ValidationCode = (typeof VALIDATION_CODES)[number];
 

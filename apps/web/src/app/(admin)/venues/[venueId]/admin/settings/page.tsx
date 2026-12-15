@@ -4,6 +4,7 @@ import { updateVenueSchema, VENUE_LIMITS } from '@tableflow/validation';
 import { Alert, Button, TextField } from '@tableflow/ui';
 import { useTranslations } from 'next-intl';
 import { type SubmitEvent, useState } from 'react';
+import { BasePriceDateForm } from '../../../../../../components/admin/base-price-date-form.tsx';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { useFieldError } from '../../../../../../components/admin/use-field-error.ts';
 import { useErrorText } from '../../../../../../components/error-text.tsx';
@@ -24,7 +25,7 @@ import { ApiError } from '@tableflow/api-client';
 export default function SettingsPage() {
   const t = useTranslations();
   const errorText = useErrorText();
-  const { venueId } = useAdmin();
+  const { venueId, access } = useAdmin();
   const { state, reloaded } = useResource(
     () => call(api().GET('/api/v1/venues/{venueId}', { params: { path: { venueId } } })),
     [venueId],
@@ -44,6 +45,9 @@ export default function SettingsPage() {
         <Alert tone="danger" live="alert">
           {errorText(state.error)}
         </Alert>
+      ) : null}
+      {state.status === 'ready' && can(access, 'menu.base_price') ? (
+        <BasePriceDateForm venue={state.value} reloaded={reloaded} />
       ) : null}
       {state.status === 'ready' ? (
         <SettingsForm

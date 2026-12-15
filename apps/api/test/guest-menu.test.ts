@@ -149,6 +149,8 @@ describe('GET /guest/menu', () => {
     const espresso = category?.products.find((product) => product.id === s.venue.productId);
     expect(Object.keys(espresso ?? {}).sort()).toEqual([
       'available',
+      'basePriceDate',
+      'basePriceGross',
       'description',
       'id',
       'imagePath',
@@ -161,6 +163,8 @@ describe('GET /guest/menu', () => {
       name: { hr: 'Espresso', en: 'Espresso' },
       description: { hr: 'Kratka kava', en: 'Short coffee' },
       priceGross: s.venue.productPrice,
+      basePriceGross: null,
+      basePriceDate: null,
       imagePath: `${API}/guest/media/${image.id}`,
       available: true,
       modifierGroups: [

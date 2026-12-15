@@ -638,7 +638,9 @@ so the bucket must expire `uploads/` by a lifecycle rule
   once) (`canManageRole` still forbids anything
   else, no privilege escalation). The owner and the waiter pause a table or
   the venue (`table.ordering`, `venue.ordering`); the owner alone changes a
-  price (`menu.price`, If-Match, audited).
+  price (`menu.price`, If-Match, audited). A product's base price and the
+  venue's reference date (A-225, `menu.base_price`, If-Match, audited) are the
+  owner's and the platform's; the waiter gets 403, a non-member 404.
 - The last active OWNER cannot be removed, demoted or disabled. Membership
   changes of a venue are serialised by a row lock, so two owners cannot remove
   each other at the same moment.

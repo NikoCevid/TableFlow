@@ -11,6 +11,7 @@ import { type Choices, choiceTotal, chosenIds, currentChoices } from '../../lib/
 import { localized } from '../../lib/guest/text.ts';
 import { useMenuLocale } from '../../lib/guest/use-locale.ts';
 import { useTouchTap } from '../../lib/use-touch-tap.ts';
+import { BasePrice } from './base-price.tsx';
 import { ChoiceGroup } from './choice-group.tsx';
 import { QuantityStepper } from './quantity-stepper.tsx';
 
@@ -96,8 +97,9 @@ export function ProductDialog({
     >
       {product === null ? null : (
         <div className="tf-stack product-sheet">
-          <p className="product-sheet__price price">
-            {displayMoney(product.priceGross, menu.currency)}
+          <p className="product-sheet__price">
+            <span className="price">{displayMoney(product.priceGross, menu.currency)}</span>
+            <BasePrice product={product} currency={menu.currency} />
           </p>
           {product.description === null ? null : (
             <p className="muted">{localized(product.description, locale)}</p>

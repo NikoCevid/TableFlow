@@ -89,6 +89,8 @@ protection holds even if application code forgets its `WHERE`).
 ### CHECK constraints (selection)
 
 - money ranges (`price_gross` 0..100 000 000, modifier delta >= 0, totals 0..2 000 000 000);
+- `products.base_price_gross` 0..100 000 000, and it and `base_price_date` are both
+  set or both null (A-225); `venues.base_price_reference_date` is never null;
 - `order_items.line_total_gross = (unit_price_gross + modifiers_total_gross) * quantity`,
   `quantity` 1..99;
 - token hashes and IP hashes are 64 lowercase hex characters (a raw IP or a raw

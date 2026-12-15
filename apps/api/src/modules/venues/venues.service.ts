@@ -1,9 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { PLATFORM_LINK_TTL_DAYS, rolesHavePermission, uuidv7 } from '@tableflow/shared';
+import {
+  PLATFORM_LINK_TTL_DAYS,
+  calendarDay,
+  rolesHavePermission,
+  uuidv7,
+} from '@tableflow/shared';
 import { DB_ERROR_CODES, sqlStateOf } from '@tableflow/database';
 import {
   type CreateVenueInput,
   type UpdateVenueInput,
+  type VenueBasePriceDateInput,
   type VenueSetupDto,
   VENUE_LEGAL_FIELDS,
 } from '@tableflow/validation';
@@ -23,6 +29,7 @@ import { BackgroundTasks } from '../../infra/background-tasks.service.ts';
 import { Db, type PlatformDirectoryRow } from '../../infra/db/db.service.ts';
 import { Mailer } from '../../infra/email/mailer.service.ts';
 import { appendOutboxEvent } from '../../infra/outbox/outbox.ts';
+import { fromDay, toDay } from '../menu/base-price.ts';
 
 const VENUE_SELECT = {
   id: true,
@@ -48,10 +55,16 @@ const VENUE_SELECT = {
   latitude: true,
   longitude: true,
   locationRadiusM: true,
+  basePriceReferenceDate: true,
   version: true,
   createdAt: true,
   updatedAt: true,
 } as const;
+
+/** A venue as it is answered: the reference date is a calendar day, not an instant. */
+function toVenueView<T extends { readonly basePriceReferenceDate: Date }>(row: T) {
+  return { ...row, basePriceReferenceDate: toDay(row.basePriceReferenceDate) };
+}
 
 /** The location check of A-213 B15: the platform's alone, whoever else may edit settings. */
 const LOCATION_FIELDS = ['locationCheck', 'latitude', 'longitude', 'locationRadiusM'] as const;
@@ -84,7 +97,7 @@ export class VenuesService {
       (tx) => tx.venue.findUnique({ where: { id: principal.venueId }, select: VENUE_SELECT }),
     );
     if (venue === null) throw new AppError('NOT_FOUND');
-    return venue;
+    return toVenueView(venue);
   }
 
   /**
@@ -145,7 +158,7 @@ export class VenuesService {
         ([field, value]) =>
           (value as unknown) !== undefined && before[field as keyof typeof before] !== value,
       );
-      if (changed.length === 0) return before;
+      if (changed.length === 0) return toVenueView(before);
 
       // A-213 B15: only the platform turns the location check on or moves the
       // venue's position, even if a role ever gets `venue.update`.
@@ -191,7 +204,7 @@ export class VenuesService {
         after: Object.fromEntries(changed),
         meta,
       });
-      return after;
+      return toVenueView(after);
     });
   }
 
@@ -216,7 +229,7 @@ export class VenuesService {
         select: VENUE_SELECT,
       });
       if (before === null) throw new AppError('NOT_FOUND');
-      if (before.orderingEnabled === orderingEnabled) return before;
+      if (before.orderingEnabled === orderingEnabled) return toVenueView(before);
       if (before.version !== expectedVersion) {
         throw new AppError('VERSION_CONFLICT', { details: { current_version: before.version } });
       }
@@ -245,7 +258,57 @@ export class VenuesService {
         payload: { version: after.version },
         createdAt: this.clock.now(),
       });
-      return after;
+      return toVenueView(after);
+    });
+  }
+
+  /**
+   * The reference date of the venue's base prices (A-225): the owner and the
+   * platform, and nothing else of the settings. It rewrites no product: every
+   * base price keeps the date it has, and the pages list the ones that differ.
+   * The same date again changes nothing and writes nothing.
+   */
+  async setBasePriceDate(
+    principal: VenueActor,
+    input: VenueBasePriceDateInput,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ) {
+    const next = input.basePriceReferenceDate;
+    return this.db.run({ venueId: principal.venueId, userId: principal.userId }, async (tx) => {
+      await assertActorStillPermitted(tx, principal, 'menu.base_price', 'exclusive');
+      const row = await tx.venue.findUnique({
+        where: { id: principal.venueId },
+        select: VENUE_SELECT,
+      });
+      if (row === null) throw new AppError('NOT_FOUND');
+      const before = toVenueView(row);
+      if (before.basePriceReferenceDate === next) return before;
+      if (before.version !== expectedVersion) {
+        throw new AppError('VERSION_CONFLICT', { details: { current_version: before.version } });
+      }
+      if (next > calendarDay(this.clock.now(), before.timezone)) {
+        throw new AppError('VALIDATION_FAILED', {
+          details: { issues: [{ path: 'basePriceReferenceDate', message: 'in_future' }] },
+        });
+      }
+      const after = await tx.venue.update({
+        where: { id: principal.venueId },
+        data: { basePriceReferenceDate: fromDay(next), version: { increment: 1 } },
+        select: VENUE_SELECT,
+      });
+      await this.audit.record(tx, {
+        venueId: principal.venueId,
+        actorType: actorTypeOf(principal),
+        actorUserId: principal.userId,
+        action: 'venue.base_price_date_changed',
+        entityType: 'venue',
+        entityId: principal.venueId,
+        before: { basePriceReferenceDate: before.basePriceReferenceDate },
+        after: { basePriceReferenceDate: next },
+        meta,
+      });
+      return toVenueView(after);
     });
   }
 

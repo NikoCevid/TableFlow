@@ -14,16 +14,17 @@ import { useAuditText } from './use-audit-text.ts';
 export function useAuditStory(currency: string): (entry: StoryEntry) => Story {
   const t = useTranslations('admin.audit.story');
   const locale = toLocale(useLocale());
-  const { displayMoney } = useFormat();
+  const { displayDay, displayMoney } = useFormat();
   const { label } = useAuditText();
   return useMemo(() => {
     const tools = {
       t: (key: string, values?: Record<string, string | number>) => t(key, values),
       has: (key: string) => t.has(key),
       money: (amount: number) => displayMoney(amount, currency),
+      day: displayDay,
       locale,
       label,
     };
     return (entry: StoryEntry) => auditStory(entry, tools);
-  }, [t, locale, displayMoney, currency, label]);
+  }, [t, locale, displayDay, displayMoney, currency, label]);
 }

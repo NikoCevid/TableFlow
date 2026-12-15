@@ -4659,6 +4659,48 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
     factor at sign-in and the forgotten password focus their field when the
     page is first shown, with no check that moves the focus later. The second
     factor's set-up, the password reset and the invitation focus nothing.
+- **A-225 The base price beside every price** (2026-12-15, from the product
+  owner). A guest reads, under a product's price, what it cost on a reference
+  date: "Cijena na 10. 9. 2026.: 2,80 €", "Price on 10 Sep 2026: €2.80". Whether
+  a QR menu needs it and which date applies is **EXTERNAL VALIDATION REQUIRED**
+  (section 4); nothing in the app or here says that a menu complies with a rule.
+  - **Data:** `venues.base_price_reference_date` (2026-09-10 until changed) and,
+    per product, `base_price_gross` with `base_price_date`, both or neither. The
+    platform's catalogue has none. Products that existed before the migration
+    have none until someone enters it.
+  - **Who:** one new permission, `menu.base_price`, for the OWNER and the
+    platform, on two narrow routes with `If-Match`. It covers the reference date
+    too. Neither date may be in the future (venue's time zone).
+  - **Filled in by itself:** a product introduced after the reference date gets its
+    price and today's date. "After" is strict: on the reference date itself
+    nothing is filled in.
+  - **A product without a price yet** (0, what a catalogue import makes, A-194)
+    would get 0,00 €. It gets its base price with its FIRST price instead, on
+    that day, in an audit entry of its own. This is the one case where setting a
+    price writes a base price: only an empty one, only for a product introduced
+    after the reference date and priced for the first time. An existing base
+    price is never changed by a price.
+  - **A copied menu** (A-190) does not take over the other venue's base prices:
+    the products are new in this one, and are filled in like any new product.
+  - **A new reference date rewrites nothing.** The settings then list the
+    products whose base price is of another day, and the quick entry marks
+    them. Products introduced later are on that list too, and rightly so.
+  - **Entry:** in the product's form (platform), in a dialog of its own (owner),
+    and for the whole menu on one screen, where leaving a row or Enter saves it.
+    An emptied field there changes nothing; a base price is removed in the
+    product's form or dialog only. The warning "N artikala nema baznu cijenu"
+    counts hidden products too.
+  - **The guest** never reads "bazna" or "sidrena", and sees nothing extra for a
+    product without one. It is not in the basket, on the order or in its
+    snapshot. The `ETag` of the guest menu follows `menu_versions`, which every
+    change of a product raises; its shape number went up by one.
+  - **The log** says "Bazna cijena proizvoda „Espresso” promijenjena je s 2,70 €
+    na 2,80 € (na 10. 9. 2026.)", with the person and the role in the column
+    "Tko", as every sentence since A-223: names are not declined and no verb
+    guesses a gender. Both actions are under "Važno".
+  - **Dates** of a day (`displayDay`) have no leading zero in Croatian, "Sep" in
+    English, and do not break over two lines.
+  - **Not built:** a base price for a modifier with a price (Q-23).
 
 ### Configuration
 
@@ -4697,6 +4739,7 @@ These do not block the current phase. Each needs a decision before the phase nam
 | Q-20 | **Decided (A-217):** by neither: one API behind Caddy. `/health` is the container's health, `/ready` is for `deploy.sh` and the outside monitor. Staff keep the board while Redis is down.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Q-21 | **Who is on call** during opening hours (evenings, nights) and how pages reach them (docs/PILOT.md go/no-go).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Pilot     |
 | Q-22 | **Who signs in on a restaurant's kitchen tablet** (A-205 b). One KITCHEN account per cook, or a device account. **The product owner prefers a device account:** no e-mail, bound to one venue, paired once by a one-time QR code (like A-189's login link), the kitchen screen only, revoked with one click, audited. **Decided (A-205 phase 2, 2026-12-01):** a new kind of principal, `DevicePrincipal` (neither a user nor a member); `@AllowDevice()` routes only; paired by the venue's OWNER or MANAGER only, never the platform (which may list and revoke); no MFA, compensated by a security e-mail on every pairing and revocation, a 14-day idle expiry and instant revocation. Built in sub-phase 2e. **Withdrawn (A-208, 2026-12-04):** a café has no kitchen tablet. Sub-phase 2e was built locally and never pushed; it is kept in `archive/restaurants`. | --        |
+| Q-23 | **Base price of extras with a price (A-225).** Does an extra with a price of its own (e.g. soy milk, "sojino mlijeko", +0,30 €) need a base price beside it, as a product has? Not built. **EXTERNAL VALIDATION REQUIRED.**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ## 4. EXTERNAL VALIDATION REQUIRED
 
@@ -4709,6 +4752,10 @@ either absent (Lite) or explicitly marked as unvalidated.
 - **Fiscalisation** (law and technical specification valid at launch date, CIS
   availability rules, business premises registration, certificates).
 - **VAT rates** per item type.
+- **The base price (A-225):** whether the duty to show it covers a QR menu at all,
+  and which reference date applies to drinks in hospitality (10 September 2026
+  is the default; 2 May 2025 is possible). The date is a setting of the venue for
+  that reason.
 - **GDPR**: controller/processor roles, the DPA with venues, retention periods,
   lawful basis for staff data, cookie classification.
 - **Whether a QR ordering system that issues no receipt needs any registration**

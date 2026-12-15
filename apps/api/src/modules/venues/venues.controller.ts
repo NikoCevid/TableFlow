@@ -21,6 +21,8 @@ import {
   type PlatformVenuesQuery,
   type UpdateVenueInput,
   updateVenueSchema,
+  type VenueBasePriceDateInput,
+  venueBasePriceDateSchema,
   type VenueOrderingInput,
   venueOrderingSchema,
   venueSetupSchema,
@@ -136,6 +138,35 @@ export class VenuesController {
     const venue = await this.venues.setOrdering(
       principal,
       body.orderingEnabled,
+      requireIfMatchVersion(ifMatch),
+      meta,
+    );
+    res.setHeader('ETag', versionEtag(venue.version));
+    return venue;
+  }
+
+  @Put(':venueId/base-price-date')
+  @RequirePermission('menu.base_price')
+  @RateLimit({ rule: 'staffWritePerUser', by: 'user', onLimiterFailure: 'open' })
+  @ApiDoc({
+    ifMatch: true,
+    tag: 'venues',
+    summary:
+      "Change the reference date of the venue's base prices, nothing else; the owner and the platform (A-225). It rewrites no product's base price. Never a future date. Requires If-Match with the ETag of GET.",
+    body: venueBasePriceDateSchema,
+    response: venueViewSchema,
+    errors: ['NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT'],
+  })
+  async setBasePriceDate(
+    @CurrentActor() principal: VenueActor,
+    @Headers('if-match') ifMatch: unknown,
+    @Body(new ZodPipe(venueBasePriceDateSchema)) body: VenueBasePriceDateInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const venue = await this.venues.setBasePriceDate(
+      principal,
+      body,
       requireIfMatchVersion(ifMatch),
       meta,
     );

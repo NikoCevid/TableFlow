@@ -396,6 +396,9 @@ export function parsePrismaSchema(source: string): ExpectedSchema {
             defaultValue = { kind: 'now' };
           } else if (/^(true|false|-?\d+)$/.test(value)) {
             defaultValue = { kind: 'literal', sql: value };
+          } else if (/^dbgenerated\("'\d{4}-\d{2}-\d{2}'::date"\)$/.test(value)) {
+            // A calendar day (A-225): Prisma has no literal for a DATE, so the SQL is spelled out.
+            defaultValue = { kind: 'literal', sql: value.slice('dbgenerated("'.length, -2) };
           } else if (value.startsWith('"')) {
             defaultValue = { kind: 'string', value: unquote(value) };
           } else if (enumType?.values.includes(value) === true) {

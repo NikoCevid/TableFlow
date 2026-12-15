@@ -196,6 +196,11 @@ audit log) answers them 404, as for anyone outside the venue.
   guests as `venue.ordering_changed`; a guest's new order is refused as on a
   paused table. Since A-213 `PATCH` (`venue.update`) is the platform's only,
   the guest-session times included.
+- `PUT /venues/:venueId/base-price-date` (A-225, `menu.base_price`, `If-Match`):
+  `{ basePriceReferenceDate }`, a day that is not in the future (venue's time
+  zone). The only way to change it (`PATCH` refuses the field). No product's base
+  price is rewritten. The same date again writes nothing. Audited as
+  `venue.base_price_date_changed`.
 - `GET /platform/venues?q=` matches a part of the name or the legal name,
   ignoring case and Croatian diacritics (`tf_fold`, A-213).
 - `GET /venues/:venueId/setup` (`venue.update`: the platform): what
@@ -553,6 +558,16 @@ item carries its `ETag` and a `version`.
   `{ "issues": [{ "path": "imageId", "message": "unknown_image" }] }`
   (`unknown_category`, `unknown_image`, `image_not_ready`,
   `unknown_modifier_group`, `min_exceeds_max`).
+- Base price (A-225): a product carries `basePriceGross` and `basePriceDate`, both
+  or neither (null). `PUT /products/:id/base-price` (`menu.base_price`,
+  `If-Match`) takes `{ basePriceGross, basePriceDate? }`: without a date, the
+  product's own date stays, or the venue's reference date is taken;
+  `basePriceGross: null` removes both. A date in the future is 422. `POST` and
+  `PATCH /products` (platform) take the same two fields. A new product without
+  them gets its price and today's date when it is introduced after the reference
+  date; one made without a price (0) gets them with its first price. Any other
+  change of the price leaves them alone. Audited as `product.base_price_changed`.
+  `GET /menu` also answers the venue's `basePriceReferenceDate`.
 - 409 `CONFLICT` with `{ "reason": "too_many_products", "limit": 1000 }` (and
   `too_many_categories`, `too_many_modifier_groups`, `too_many_modifiers`) at
   the limits of a venue.
@@ -704,6 +719,8 @@ guests checked to be in it. `location.outcome`: this session's check so far
           "name": { "hr": "Espresso", "en": "Espresso" },
           "description": null,
           "priceGross": 190,
+          "basePriceGross": 170,
+          "basePriceDate": "2026-09-10",
           "imagePath": "/api/v1/guest/media/<id>",
           "available": true,
           "modifierGroups": [
@@ -1011,12 +1028,13 @@ order keep what it was called then under `subject` in `after` (or `before`):
 | `venue.read`, `table.read`, `menu.read`, `menu.availability`                                                                            |  yes  |  yes   |       yes        |
 | `venue.ordering`, `table.ordering`, `order.read`, `order.transition`                                                                    |  yes  |  yes   |        no        |
 | `member.read`, `qr.read`                                                                                                                |  yes  |   no   |       yes        |
+| `menu.base_price`                                                                                                                       |  yes  |   no   |       yes        |
 | `menu.price`, `order.cancel_started`, `order.notes.redact`, `audit.read`, `analytics.read`                                              |  yes  |   no   |        no        |
 | `venue.update`, `venue.update_legal`, `member.invite`, `member.disable`, `member.change_role`, `table.write`, `qr.manage`, `menu.write` |  no   |   no   |       yes        |
 
 Since A-213 there are two roles (MANAGER and KITCHEN were converted to
 WAITER). The owner sees everything of the evening and changes only a price,
-sold out, a table's and the venue's ordering, and notes on request; setting
+a base price and the venue's reference date (A-225), sold out, a table's and the venue's ordering, and notes on request; setting
 the venue up is the platform's, which never sees orders, guests or analytics.
 The source of truth is `packages/shared/src/permissions.ts`.
 

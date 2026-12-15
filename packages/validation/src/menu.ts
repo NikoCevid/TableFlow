@@ -6,7 +6,13 @@ import {
   SORT_ORDER_LIMITS,
 } from '@tableflow/shared';
 import { z } from 'zod';
-import { i18nTextSchema, minorUnitsSchema, uuidSchema, typeError } from './primitives.ts';
+import {
+  calendarDateSchema,
+  i18nTextSchema,
+  minorUnitsSchema,
+  typeError,
+  uuidSchema,
+} from './primitives.ts';
 
 /**
  * Request bodies of the menu administration endpoints.
@@ -66,6 +72,9 @@ const productFields = {
   imageId: uuidSchema.nullable(),
   /** Gross price in minor units. */
   priceGross: minorUnitsSchema,
+  /** The price on `basePriceDate` (A-225), or null for none; see productBasePriceSchema. */
+  basePriceGross: minorUnitsSchema.nullable(),
+  basePriceDate: calendarDateSchema.nullable(),
   /** Shown in the menu at all. */
   active: flag,
   /** Can be ordered right now ("sold out" when false). */
@@ -79,6 +88,9 @@ export const createProductSchema = z
     categoryId: productFields.categoryId,
     name: productFields.name,
     priceGross: productFields.priceGross,
+    /** Left out: filled in by itself for a product introduced after the reference date (A-225). */
+    basePriceGross: productFields.basePriceGross.optional(),
+    basePriceDate: productFields.basePriceDate.optional(),
     description: productFields.description.optional(),
     imageId: productFields.imageId.optional(),
     active: productFields.active.optional(),
@@ -102,6 +114,20 @@ export const productAvailabilitySchema = z
 /** PUT /venues/:venueId/products/:productId/price: the price only (the owner, A-213). */
 export const productPriceSchema = z.object({ priceGross: productFields.priceGross }).strict();
 export type ProductPriceInput = z.infer<typeof productPriceSchema>;
+
+/**
+ * PUT /venues/:venueId/products/:productId/base-price (the owner and the
+ * platform, A-225): the base price and its date, nothing else. Without a date:
+ * the one the product has, or the venue's reference date. `null` removes both.
+ * A date after today (in the venue's time zone) is refused by the service.
+ */
+export const productBasePriceSchema = z
+  .object({
+    basePriceGross: productFields.basePriceGross,
+    basePriceDate: productFields.basePriceDate.optional(),
+  })
+  .strict();
+export type ProductBasePriceInput = z.infer<typeof productBasePriceSchema>;
 
 /** GET /venues/:venueId/products: optionally only the products of one category. */
 export const listProductsQuerySchema = z.object({ categoryId: uuidSchema.optional() }).strict();

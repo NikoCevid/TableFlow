@@ -328,6 +328,20 @@ describe('responses match their documented schemas', () => {
       .send({ priceGross: 330 });
     expect(priced.status).toBe(200);
     conforms(productViewSchema, priced.body);
+    const based = await owner
+      .put(`${productPath}/base-price`)
+      .set(browser)
+      .set('If-Match', await etag(productPath))
+      .send({ basePriceGross: 310 });
+    expect(based.status).toBe(200);
+    conforms(productViewSchema, based.body);
+    const dated = await owner
+      .put(`${base}/base-price-date`)
+      .set(browser)
+      .set('If-Match', await etag(base))
+      .send({ basePriceReferenceDate: '2025-05-02' });
+    expect(dated.status).toBe(200);
+    conforms(venueViewSchema, dated.body);
     const stopped = await owner
       .put(`${base}/ordering`)
       .set(browser)

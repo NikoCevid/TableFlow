@@ -31,6 +31,8 @@ import {
   type ProductAvailabilityInput,
   productAvailabilitySchema,
   productAvailabilityViewSchema,
+  type ProductBasePriceInput,
+  productBasePriceSchema,
   type ProductPriceInput,
   productPriceSchema,
   productViewSchema,
@@ -333,6 +335,38 @@ export class ProductsController {
         principal,
         productId,
         body.priceGross,
+        requireIfMatchVersion(ifMatch),
+        meta,
+      ),
+    );
+  }
+
+  @Put(':productId/base-price')
+  @RequirePermission('menu.base_price')
+  @RateLimit(WRITE_LIMIT)
+  @ApiDoc({
+    ifMatch: true,
+    tag: 'menu',
+    summary:
+      "Set or remove a product's base price and its date, nothing else: the owner and the platform (A-225). Without a date: the one it has, or the venue's reference date. Never a future date. Requires If-Match with the product's ETag; audited. The same again changes nothing.",
+    body: productBasePriceSchema,
+    response: productViewSchema,
+    errors: CHANGE_ERRORS,
+  })
+  async setBasePrice(
+    @CurrentActor() principal: VenueActor,
+    @Param('productId', new UuidParamPipe()) productId: string,
+    @Headers('if-match') ifMatch: unknown,
+    @Body(new ZodPipe(productBasePriceSchema)) body: ProductBasePriceInput,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ProductView> {
+    return withEtag(
+      res,
+      await this.products.setBasePrice(
+        principal,
+        productId,
+        body,
         requireIfMatchVersion(ifMatch),
         meta,
       ),

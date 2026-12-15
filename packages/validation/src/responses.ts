@@ -32,6 +32,8 @@ const isoDateTime = z.iso.datetime();
 /** Any canonical UUID (the application issues v7; the seed and tests other versions). */
 const uuid = uuidSchema;
 const money = z.number().int();
+/** A calendar day, without a time. */
+const calendarDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 /** Translated text as stored (`hr` always, other supported locales optional). */
 const i18nText = z
@@ -119,6 +121,8 @@ export const venueViewSchema = z
     latitude: z.number().nullable(),
     longitude: z.number().nullable(),
     locationRadiusM: z.number().int(),
+    /** The day whose prices are the products' base prices, by default (A-225). */
+    basePriceReferenceDate: calendarDay,
     version: z.number().int(),
     createdAt: isoDateTime,
     updatedAt: isoDateTime,
@@ -304,6 +308,9 @@ export const guestMenuSchema = z
                 description: i18nText.nullable(),
                 /** Informative: the server prices the order itself. */
                 priceGross: money,
+                /** The price on `basePriceDate`, shown beside the price (A-225); both null: none. */
+                basePriceGross: money.nullable(),
+                basePriceDate: calendarDay.nullable(),
                 /** Relative to the API origin; fetched with the guest cookie. */
                 imagePath: z.string().nullable(),
                 /** Can be ordered right now (false: sold out, or a required choice is not possible). */
@@ -568,6 +575,9 @@ export const productViewSchema = z
     imageId: uuid.nullable(),
     imagePath: z.string().nullable(),
     priceGross: money,
+    /** The price on `basePriceDate` (A-225); both null when the product has none. */
+    basePriceGross: money.nullable(),
+    basePriceDate: calendarDay.nullable(),
     active: z.boolean(),
     available: z.boolean(),
     sortOrder: z.number().int(),
@@ -615,6 +625,8 @@ export const productAvailabilityViewSchema = z
 export const staffMenuSchema = z
   .object({
     currency: z.string(),
+    /** The venue's reference date (A-225): the default date of a base price entered by hand. */
+    basePriceReferenceDate: calendarDay,
     categories: z.array(categoryViewSchema),
     products: z.array(productViewSchema),
     modifierGroups: z.array(modifierGroupViewSchema),

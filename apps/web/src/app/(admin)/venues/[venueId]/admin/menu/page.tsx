@@ -9,6 +9,7 @@ import { useRef, useState } from 'react';
 import { useAdmin } from '../../../../../../components/admin/admin-context.tsx';
 import { ConfirmDialog } from '../../../../../../components/admin/confirm-dialog.tsx';
 import {
+  BasePriceDialog,
   CategoryDialog,
   GroupDialog,
   ModifierDialog,
@@ -31,6 +32,7 @@ import { can } from '../../../../../../lib/admin/permissions.ts';
 import { apiUrl } from '../../../../../../lib/admin/urls.ts';
 import { productIcon } from '../../../../../../lib/product-icon.ts';
 import { useResource } from '../../../../../../lib/admin/use-resource.ts';
+import { withoutBasePrice } from '../../../../../../lib/admin/base-price.ts';
 import { parsePrice, priceInput } from '../../../../../../lib/admin/money-input.ts';
 import { useFormat } from '../../../../../../lib/use-format.ts';
 import { type I18nText, hasEnglish } from '../../../../../../lib/admin/i18n-text.ts';
@@ -47,8 +49,9 @@ type Pending =
     };
 
 export default function MenuPage() {
-  const { displayMoney } = useFormat();
+  const { displayDay, displayMoney } = useFormat();
   const t = useTranslations();
+  const tb = useTranslations('admin.basePrice');
   const tm = useTranslations('admin.menu');
   const errorText = useErrorText();
   const { venueId, access, routes } = useAdmin();
@@ -57,6 +60,8 @@ export default function MenuPage() {
   const mayWrite = can(access, 'menu.write');
   const mayPrice = mayWrite || can(access, 'menu.price');
   const mayAvailability = can(access, 'menu.availability');
+  // A-225: the owner too; the platform has the fields in the product's form.
+  const mayBasePrice = can(access, 'menu.base_price');
   // "Postavi cijene" from the overview (A-194): only the products without a price.
   const filter = useSearchParams().get('filter');
   const unpricedOnly = filter === 'unpriced';
@@ -72,6 +77,7 @@ export default function MenuPage() {
     product: ProductView | null;
     categoryId: string;
   } | null>(null);
+  const [basePrice, setBasePrice] = useState<ProductView | null>(null);
   const [group, setGroup] = useState<ModifierGroupView | 'new' | null>(null);
   const [modifier, setModifier] = useState<{
     group: ModifierGroupView;
@@ -87,6 +93,7 @@ export default function MenuPage() {
   const conflict = () => {
     setCategory(null);
     setProduct(null);
+    setBasePrice(null);
     setGroup(null);
     setModifier(null);
     setNotice({ ok: false, text: t('common.conflict') });
@@ -95,6 +102,7 @@ export default function MenuPage() {
   const saved = () => {
     setCategory(null);
     setProduct(null);
+    setBasePrice(null);
     setGroup(null);
     setModifier(null);
     setNotice({ ok: true, text: t('common.saved') });
@@ -122,6 +130,7 @@ export default function MenuPage() {
 
   const menu = state.status === 'ready' ? state.value : null;
   const currency = menu?.currency ?? 'EUR';
+  const missingBasePrice = menu === null ? 0 : withoutBasePrice(menu.products).length;
 
   return (
     <section>
@@ -169,10 +178,27 @@ export default function MenuPage() {
               <Link href={routes.menu(venueId)}>{tm('filterAll')}</Link>
             </Alert>
           ) : null}
+          {mayBasePrice && missingBasePrice > 0 ? (
+            <div data-testid="base-price-warning">
+              {/* Always there, not news: the live region is for what was just saved. */}
+              <Alert tone="warning" live="none" className="board-notice">
+                {tb('missing', { count: missingBasePrice })}{' '}
+                <Link href={`${routes.basePrices(venueId)}?filter=missing`}>{tb('enterThem')}</Link>
+              </Alert>
+            </div>
+          ) : null}
           <section className="admin-section" aria-labelledby="menu-categories">
             <div className="admin-section__head">
               <h3 id="menu-categories">{tm('categories')}</h3>
               <div className="row-actions">
+                {mayBasePrice && menu.products.length > 0 ? (
+                  <Link
+                    className="tf-button tf-button--secondary"
+                    href={routes.basePrices(venueId)}
+                  >
+                    {tb('entryTitle')}
+                  </Link>
+                ) : null}
                 {access.roles === null ? (
                   <Button
                     variant="secondary"
@@ -314,6 +340,14 @@ export default function MenuPage() {
                               ) : (
                                 displayMoney(item.priceGross, currency)
                               )}
+                              <span className="admin-cell__sub" data-testid="menu-base-price">
+                                {item.basePriceGross === null || item.basePriceDate === null
+                                  ? tb('none')
+                                  : tb('shown', {
+                                      price: displayMoney(item.basePriceGross, currency),
+                                      date: displayDay(item.basePriceDate),
+                                    })}
+                              </span>
                             </td>
                             <td>
                               <div className="row-actions">
@@ -326,6 +360,18 @@ export default function MenuPage() {
                                     }}
                                   >
                                     {t('common.edit')}
+                                  </Button>
+                                ) : null}
+                                {mayBasePrice && !mayWrite ? (
+                                  <Button
+                                    variant="secondary"
+                                    disabled={busyId === item.id}
+                                    aria-label={tb('priceOf', { name: item.name.hr })}
+                                    onClick={() => {
+                                      setBasePrice(item);
+                                    }}
+                                  >
+                                    {tb('title')}
                                   </Button>
                                 ) : null}
                                 {mayAvailability ? (
@@ -520,6 +566,15 @@ export default function MenuPage() {
             menu={menu}
             onClose={() => {
               setProduct(null);
+            }}
+            onSaved={saved}
+            onConflict={conflict}
+          />
+          <BasePriceDialog
+            product={basePrice}
+            referenceDate={menu.basePriceReferenceDate}
+            onClose={() => {
+              setBasePrice(null);
             }}
             onSaved={saved}
             onConflict={conflict}

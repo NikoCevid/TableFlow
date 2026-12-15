@@ -7,6 +7,8 @@ const product = (id: string, hr: string, description: string | null, en?: string
   name: en === undefined ? { hr } : { hr, en },
   description: description === null ? null : { hr: description },
   priceGross: 200,
+  basePriceGross: null,
+  basePriceDate: null,
   imagePath: null,
   available: true,
   modifierGroups: [],

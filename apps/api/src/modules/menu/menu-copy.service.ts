@@ -15,6 +15,7 @@ import {
   mediaKey,
   pendingUploadKey,
 } from '../../infra/storage/storage-provider.ts';
+import { automatic, basePriceColumns, basePriceVenue } from './base-price.ts';
 import { lockMenu } from './menu-common.ts';
 
 export interface MenuCopied {
@@ -88,6 +89,8 @@ const json = (value: Prisma.JsonValue) => value as Prisma.InputJsonValue;
  *  - Without prices every price is 0 and every product starts hidden: no guest
  *    ever sees a free product. Hidden (active) is copied; sold out (available)
  *    is the source's state of the day and is not: everything starts on offer.
+ *  - The base price (A-225) is the other venue's, so it is not copied: every
+ *    product is new here and gets its own, as a product made by hand does.
  *  - The whole copy is ONE transaction on the target, under its menu lock: all
  *    or nothing. Files written for a copy that did not commit are deleted.
  *  - A menu that is not empty is refused (409 menu_not_empty): a repeated
@@ -231,6 +234,7 @@ export class MenuCopyService {
     return this.db.run({ venueId: target, userId: actor.userId }, async (tx) => {
       await lockMenu(tx, actor, 'menu.write');
       await this.assertEmpty(tx, target);
+      const basePrices = await basePriceVenue(tx, target, now);
 
       // Images first (a product may only show a READY image): each one starts
       // as an upload and becomes READY with its file, as an uploaded one does.
@@ -316,6 +320,9 @@ export class MenuCopyService {
           imageId:
             product.imageId !== null && ids.has(product.imageId) ? mapped(product.imageId) : null,
           priceGross: input.withPrices ? product.priceGross : 0,
+          ...basePriceColumns(
+            automatic(basePrices, input.withPrices ? product.priceGross : 0, now),
+          ),
           // Without prices nothing is on offer until it is priced.
           active: input.withPrices ? product.active : false,
           // Sold out is the source's state of the day, not part of its menu.

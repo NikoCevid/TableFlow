@@ -26,6 +26,8 @@ export interface StoryTools {
   readonly t: (key: string, values?: Record<string, string | number>) => string;
   readonly has: (key: string) => boolean;
   readonly money: (amount: number) => string;
+  /** A calendar day (`YYYY-MM-DD`) as the language writes it. */
+  readonly day: (day: string) => string;
   readonly locale: Locale;
   /** "Proizvodi: promijenjena cijena", or the action itself (useAuditText's label). */
   readonly label: (action: string) => string;
@@ -81,7 +83,10 @@ const HIDDEN = new Set([
 ]);
 
 /** Money in minor units. */
-const MONEY = new Set(['priceGross', 'priceDeltaGross', 'total_gross']);
+const MONEY = new Set(['priceGross', 'basePriceGross', 'priceDeltaGross', 'total_gross']);
+
+/** Calendar days. */
+const DAYS = new Set(['basePriceDate', 'basePriceReferenceDate']);
 
 /** Which word a value takes, per field. */
 const WORDS: Readonly<Record<string, string>> = {
@@ -140,6 +145,7 @@ function sentence(
   const order = typeof subject.order === 'number' ? subject.order : null;
   const member = entry.target?.name ?? t('someMember');
   const money = (value: unknown) => (typeof value === 'number' ? tools.money(value) : '—');
+  const day = (value: unknown) => (typeof value === 'string' ? tools.day(value) : '—');
   const count = (value: unknown) => (typeof value === 'number' ? value : 0);
 
   switch (entry.action) {
@@ -152,6 +158,26 @@ function sentence(
       return named('modifierPrice', {
         from: money(before.priceDeltaGross),
         to: money(after.priceDeltaGross),
+      });
+    case 'product.base_price_changed': {
+      // "(na 10. 9. 2026.)": the day the price is of, as the guest reads it (A-225).
+      const values = {
+        from: money(before.basePriceGross),
+        to: money(after.basePriceGross),
+        fromDate: day(before.basePriceDate),
+        date: day(after.basePriceDate),
+      };
+      if (typeof after.basePriceGross !== 'number') return named('basePriceRemoved', values);
+      if (typeof before.basePriceGross !== 'number') return named('basePriceSet', values);
+      return named(
+        before.basePriceGross === after.basePriceGross ? 'basePriceDate' : 'basePriceChanged',
+        values,
+      );
+    }
+    case 'venue.base_price_date_changed':
+      return t('basePriceReferenceDate', {
+        from: day(before.basePriceReferenceDate),
+        to: day(after.basePriceReferenceDate),
       });
     case 'product.availability_changed':
       return named(after.available === false ? 'soldOut' : 'backOnOffer');
@@ -309,6 +335,7 @@ function value(field: string, key: string, raw: unknown, tools: StoryTools): str
   const { t, has } = tools;
   if (raw === null || raw === undefined) return t('values.none');
   if (MONEY.has(key)) return typeof raw === 'number' ? tools.money(raw) : null;
+  if (DAYS.has(key)) return typeof raw === 'string' ? tools.day(raw) : null;
   if (key === 'roles' || key === 'granted' || key === 'revoked') return roles(raw, tools);
   if (key === 'delivered' && Array.isArray(raw)) return String(raw.length);
   if (key === 'reason_code' && typeof raw === 'string') {

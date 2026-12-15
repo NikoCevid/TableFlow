@@ -19,6 +19,7 @@ import {
 import { localized } from '../../lib/guest/text.ts';
 import { useMenuLocale } from '../../lib/guest/use-locale.ts';
 import { useTouchTap } from '../../lib/use-touch-tap.ts';
+import { BasePrice } from './base-price.tsx';
 import { ChoiceGroup } from './choice-group.tsx';
 
 /**
@@ -220,6 +221,7 @@ export function MenuItem({
               <span data-testid="menu-in-cart">{t('inCart', { count })}</span>
             </Badge>
           ) : null}
+          <BasePrice product={product} currency={menu.currency} />
         </p>
       </div>
       <div className="product-card__control">{control}</div>

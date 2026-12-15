@@ -336,7 +336,8 @@
       "requiredMin": "Odaberite barem {min}",
       "requiredMax": "Odaberite najviše {max}",
       "soldOutWhileOpen": "{name}: upravo rasprodano. Opcije su zatvorene.",
-      "openDetails": "Pojedinosti i napomena: {name}"
+      "openDetails": "Pojedinosti i napomena: {name}",
+      "priceOn": "Cijena na {date}: {amount}"
     },
     "product": {
       "quantity": "Količina",
@@ -496,7 +497,9 @@
     "range_too_many": "Najviše 50 stolova odjednom.",
     "range_too_long": "Broj stola smije imati najviše 16 znakova.",
     "price": "Upišite iznos, npr. 3,50.",
-    "mismatch": "Lozinke se ne podudaraju."
+    "mismatch": "Lozinke se ne podudaraju.",
+    "invalid_date": "Upišite ispravan datum.",
+    "in_future": "Datum ne smije biti u budućnosti."
   },
   "cancelReason": {
     "SOLD_OUT": "Artikl je upravo rasprodan.",
@@ -973,7 +976,9 @@
         "finished": "dovršeno („Dovršeno”)",
         "table_placed": "stol postavljen na tlocrt",
         "table_removed": "stol uklonjen s tlocrta",
-        "location_pass": "dopušteno naručivanje bez provjere lokacije"
+        "location_pass": "dopušteno naručivanje bez provjere lokacije",
+        "base_price_changed": "promijenjena bazna cijena",
+        "base_price_date_changed": "promijenjen referentni datum bazne cijene"
       },
       "platformActor": "Platforma ({name})",
       "story": {
@@ -1198,7 +1203,10 @@
           "locationCheck": "Provjera lokacije",
           "locationRadiusM": "Polumjer lokacije (m)",
           "latitude": "Lokacija (širina)",
-          "longitude": "Lokacija (dužina)"
+          "longitude": "Lokacija (dužina)",
+          "basePriceGross": "Bazna cijena",
+          "basePriceDate": "Datum bazne cijene",
+          "basePriceReferenceDate": "Referentni datum bazne cijene"
         },
         "values": {
           "none": "—",
@@ -1242,12 +1250,29 @@
             "READY": "spremna",
             "REJECTED": "odbijena"
           }
-        }
+        },
+        "basePriceChanged": {
+          "named": "Bazna cijena proizvoda „{name}” promijenjena je s {from} na {to} (na {date})",
+          "unnamed": "Bazna cijena proizvoda promijenjena je s {from} na {to} (na {date})"
+        },
+        "basePriceSet": {
+          "named": "Bazna cijena proizvoda „{name}” postavljena je na {to} (na {date})",
+          "unnamed": "Bazna cijena proizvoda postavljena je na {to} (na {date})"
+        },
+        "basePriceRemoved": {
+          "named": "Bazna cijena proizvoda „{name}” je uklonjena",
+          "unnamed": "Bazna cijena proizvoda je uklonjena"
+        },
+        "basePriceDate": {
+          "named": "Datum bazne cijene proizvoda „{name}” promijenjen je s {fromDate} na {date}",
+          "unnamed": "Datum bazne cijene proizvoda promijenjen je s {fromDate} na {date}"
+        },
+        "basePriceReferenceDate": "Referentni datum bazne cijene promijenjen je s {from} na {to}"
       },
       "scope": "Prikaz",
       "scopeImportant": "Važno",
       "scopeAll": "Sve",
-      "scopeHint": "Važno: cijene, odbijene i otkazane narudžbe, pauze naručivanja, rasprodano, osoblje i brisanje napomena. Sve: i rutinske radnje (narudžbe, „Dovršeno”, QR kodovi, slike).",
+      "scopeHint": "Važno: cijene i bazne cijene, odbijene i otkazane narudžbe, pauze naručivanja, rasprodano, osoblje i brisanje napomena. Sve: i rutinske radnje (narudžbe, „Dovršeno”, QR kodovi, slike).",
       "open": "Otvori pojedinosti",
       "change": "Što se promijenilo",
       "noChanges": "Nema pojedinosti za prikaz.",
@@ -1257,6 +1282,34 @@
       "title": "Tlocrt uživo",
       "hint": "Stolovi kao na ploči konobara: slobodni, nove narudžbe, koliko čekaju i prihvaćene. Samo za pregled: narudžbe prihvaćaju konobari.",
       "noPlan": "Lokal još nema objavljen tlocrt. Postavlja ga platforma."
+    },
+    "basePrice": {
+      "title": "Bazna cijena",
+      "price": "Bazna cijena",
+      "date": "Datum bazne cijene",
+      "hint": "Cijena koju je proizvod imao na taj datum. Gost je vidi uz važeću cijenu. Prazno: proizvod nema baznu cijenu.",
+      "hintNew": "Cijena koju je proizvod imao na taj datum. Prazno: proizvod uveden nakon referentnog datuma dobiva današnju cijenu i datum.",
+      "priceOf": "Bazna cijena: {name}",
+      "dateOf": "Datum bazne cijene: {name}",
+      "none": "Bez bazne cijene",
+      "shown": "Bazna: {price} ({date})",
+      "missing": "{count, plural, one {# artikl nema baznu cijenu.} few {# artikla nemaju baznu cijenu.} other {# artikala nema baznu cijenu.}}",
+      "enterThem": "Unesi bazne cijene",
+      "entryTitle": "Bazne cijene",
+      "backToMenu": "Natrag na meni",
+      "entryIntro": "Upišite cijenu koju je svaki artikl imao na referentni datum ({date}). Enter sprema i ide na sljedeći artikl. Prazno polje ne mijenja ništa.",
+      "allEntered": "Svi artikli imaju baznu cijenu.",
+      "missingOnly": "Prikazani su samo artikli koji nisu imali baznu cijenu.",
+      "showAll": "Prikaži sve",
+      "priceNow": "Važeća cijena: {price}",
+      "otherDay": "Drugi datum od referentnog",
+      "dateTitle": "Bazne cijene",
+      "referenceDate": "Referentni datum bazne cijene",
+      "dateHint": "Datum na koji se odnose bazne cijene artikala. Koji datum vrijedi za vaš kafić provjerite s knjigovođom ili nadležnim tijelom. Promjena ne mijenja već unesene bazne cijene.",
+      "saveDate": "Spremi datum",
+      "dateSaved": "Referentni datum je spremljen.",
+      "othersTitle": "Referentni datum je spremljen. {count, plural, one {# artikl ima} few {# artikla imaju} other {# artikala ima}} baznu cijenu s drugim datumom. Nisu promijenjeni, provjerite ih:",
+      "openEntry": "Otvori bazne cijene"
     }
   },
   "account": {

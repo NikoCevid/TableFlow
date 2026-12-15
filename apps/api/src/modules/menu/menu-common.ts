@@ -25,7 +25,7 @@ import {
 export async function lockMenu(
   tx: TransactionClient,
   principal: VenueActor,
-  permission: 'menu.write' | 'menu.availability' | 'menu.price' = 'menu.write',
+  permission: 'menu.write' | 'menu.availability' | 'menu.price' | 'menu.base_price' = 'menu.write',
 ): Promise<void> {
   await assertActorStillPermitted(tx, principal, permission, 'exclusive');
 }
@@ -162,6 +162,10 @@ export interface ProductView {
   readonly imagePath: string | null;
   /** Gross price in minor units (cents) of the venue's currency. */
   readonly priceGross: number;
+  /** The price on `basePriceDate` (A-225); both null when the product has none. */
+  readonly basePriceGross: number | null;
+  /** A calendar day, `YYYY-MM-DD`. */
+  readonly basePriceDate: string | null;
   /** Shown in the menu at all. */
   readonly active: boolean;
   /** Can be ordered right now ("sold out" when false). */
@@ -248,6 +252,8 @@ export const PRODUCT_SELECT = {
   descriptionI18n: true,
   imageId: true,
   priceGross: true,
+  basePriceGross: true,
+  basePriceDate: true,
   active: true,
   available: true,
   sortOrder: true,
@@ -264,6 +270,8 @@ export interface ProductRow {
   readonly descriptionI18n: unknown;
   readonly imageId: string | null;
   readonly priceGross: number;
+  readonly basePriceGross: number | null;
+  readonly basePriceDate: Date | null;
   readonly active: boolean;
   readonly available: boolean;
   readonly sortOrder: number;
@@ -286,6 +294,8 @@ export function toProductView(venueId: string, row: ProductRow): ProductView {
     imageId: row.imageId,
     imagePath: row.imageId === null ? null : staffImagePath(venueId, row.imageId),
     priceGross: row.priceGross,
+    basePriceGross: row.basePriceGross,
+    basePriceDate: row.basePriceDate?.toISOString().slice(0, 10) ?? null,
     active: row.active,
     available: row.available,
     sortOrder: row.sortOrder,

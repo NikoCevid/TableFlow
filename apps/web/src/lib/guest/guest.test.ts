@@ -48,6 +48,8 @@ const menu: GuestMenu = {
           name: { hr: 'Espresso' },
           description: null,
           priceGross: 180,
+          basePriceGross: null,
+          basePriceDate: null,
           imagePath: null,
           available: true,
           modifierGroups: [
@@ -68,6 +70,8 @@ const menu: GuestMenu = {
           name: { hr: 'Cappuccino' },
           description: { hr: 'S mlijekom' },
           priceGross: 250,
+          basePriceGross: null,
+          basePriceDate: null,
           imagePath: null,
           available: true,
           modifierGroups: [
@@ -88,6 +92,8 @@ const menu: GuestMenu = {
           name: { hr: 'Matcha' },
           description: null,
           priceGross: 300,
+          basePriceGross: null,
+          basePriceDate: null,
           imagePath: null,
           available: false,
           modifierGroups: [],
