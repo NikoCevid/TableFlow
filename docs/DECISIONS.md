@@ -4635,6 +4635,18 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
     instead of 40, as a reserve. Thresholds and the scanned images are
     unchanged.
   - **Before every push** both e2e modes run locally (`docs/TESTING.md`).
+- **A-224 C An image deleted while it is being completed answers 404**
+  (2026-12-15, after one API test failed on GitHub).
+  - **What went wrong:** completing an upload reads the image's row, then its
+    file. A deletion between the two removed the file, and the completion
+    answered 409 `upload_missing` ("send it and complete again") for an image
+    that no longer existed.
+  - **Now:** when the file is missing, the row is read again in the same venue
+    context. Deleted: 404 `NOT_FOUND`. Still there: 409 `upload_missing`, as
+    before. No file was ever left behind; only the answer was wrong.
+  - **E2E workflow:** the job's limit is 50 minutes instead of 35. Its three
+    runs of the suite no longer fit: the first two passed, and the third was
+    cut off.
 
 ### Configuration
 

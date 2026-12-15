@@ -573,6 +573,9 @@ export class MediaService {
           throw error;
         }
         if (original === undefined) {
+          // A deletion may have removed the file since the row was read: then
+          // the image is gone, and find() answers NOT_FOUND (A-224 C).
+          await this.db.run(this.context(principal), (tx) => this.find(tx, principal, mediaId));
           // Nothing was uploaded (yet): not a rejection, the client may still upload.
           throw new AppError('CONFLICT', { details: { reason: 'upload_missing' } });
         }

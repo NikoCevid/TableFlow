@@ -1247,3 +1247,10 @@ Signing out (A-224 B):
   in other specs to `/login/mfa` (what turned one fault into four in A-224).
   The other specs that change a person (password, second factor, language,
   theme) use people of their own; the theme lives in a cookie of the context.
+
+Deleting an image while it is completed (A-224 C):
+
+- `apps/api/test/media.test.ts`, "deleted after the completion read its row and
+  before it read the file": the whole deletion runs at that moment every time,
+  and the completion answers 404. The test of both at once, whoever comes
+  first, stays as it was; a file never sent still answers 409.

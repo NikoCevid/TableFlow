@@ -39,7 +39,7 @@ jobs:
   e2e:
     name: End-to-end (Playwright, axe)
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
 
     services:
       postgres:

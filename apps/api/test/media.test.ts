@@ -3,7 +3,7 @@ import { IMAGE_UPLOAD, MENU_LIMITS, SESSION_COOKIE_NAME, sniffImageType } from '
 import sharp from 'sharp';
 import supertest from 'supertest';
 import { connect } from 'node:net';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.factory.ts';
 import { IMAGE_CACHE_SECONDS } from '../src/common/http/image-response.ts';
 import { createLogger } from '../src/infra/logging/logger.ts';
@@ -1133,6 +1133,30 @@ describe('deleting', () => {
       expect(t.storage.objects.has(pendingUploadKey(a.venueId, mediaId))).toBe(false);
       expect((await editor.get(`${mediaUrl()}/${mediaId}/content`)).status).toBe(404);
     }
+  });
+
+  it('deleted after the completion read its row and before it read the file: 404, not "nothing was uploaded" (A-224 C)', async () => {
+    const mediaId = await sent(editor, await sampleImage());
+    const read = t.storage.get.bind(t.storage);
+    let removedStatus = 0;
+    // The completion found the row and now asks for the file: the whole
+    // deletion happens here, every time.
+    const get = vi.spyOn(t.storage, 'get').mockImplementationOnce(async (key, options) => {
+      removedStatus = (await remove(admin, mediaId)).status;
+      return read(key, options);
+    });
+    try {
+      const completed = await complete(editor, mediaId);
+      expect(get).toHaveBeenCalledWith(pendingUploadKey(a.venueId, mediaId), expect.anything());
+      expect(removedStatus).toBe(204);
+      expect(completed.status).toBe(404);
+      expect(completed.body.error.code).toBe('NOT_FOUND');
+    } finally {
+      get.mockRestore();
+    }
+    expect((await rowOf(mediaId)).deleted_at).not.toBeNull();
+    expect(t.storage.puts).not.toContain(mediaKey(a.venueId, mediaId));
+    expect(await auditOf(mediaId)).toEqual(['media.deleted']);
   });
 
   it('a storage failure while deleting the file does not undo or fail the deletion', async () => {

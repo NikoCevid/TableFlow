@@ -616,6 +616,8 @@ product (`imageId`).
   and complete again), `upload_expired`, `processing_in_progress` (it is being
   completed right now; `Retry-After`), `direct_upload_required` (a `PUT`
   through the API where the storage takes uploads itself), `too_many_images`.
+- 404 `NOT_FOUND`: no such image here, also when it was deleted while it was
+  being completed.
 - 429 `RATE_LIMITED`: more than 300 upload calls per user in 10 minutes, or
   `{ "reason": "image_queue_full" }` when the server is busy with other
   images (`Retry-After`).
