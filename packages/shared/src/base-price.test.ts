@@ -17,15 +17,20 @@ describe('automaticBasePrice()', () => {
     referenceDate: '2026-09-10',
     today: '2026-12-16',
   };
-  it('a product introduced after the reference date: its price, today', () => {
+  it('a product introduced on the reference date or after it: its price, today', () => {
     expect(automaticBasePrice(product)).toEqual({ gross: 290, date: '2026-12-16' });
     expect(automaticBasePrice({ ...product, introducedOn: '2026-09-11' })).toEqual({
       gross: 290,
       date: '2026-12-16',
     });
   });
-  it('nothing on the reference date or before it: entered by hand', () => {
-    expect(automaticBasePrice({ ...product, introducedOn: '2026-09-10' })).toBeNull();
+  it('on the reference date itself too (A-225 B)', () => {
+    expect(
+      automaticBasePrice({ ...product, introducedOn: '2026-09-10', today: '2026-09-10' }),
+    ).toEqual({ gross: 290, date: '2026-09-10' });
+  });
+  it('nothing before the reference date: entered by hand', () => {
+    expect(automaticBasePrice({ ...product, introducedOn: '2026-09-09' })).toBeNull();
     expect(automaticBasePrice({ ...product, introducedOn: '2026-01-01' })).toBeNull();
   });
   it('nothing without a price: 0 is "not priced yet", never a base price', () => {

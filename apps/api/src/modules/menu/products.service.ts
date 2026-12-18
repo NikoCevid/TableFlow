@@ -332,7 +332,7 @@ export class ProductsService {
    * nothing and writes nothing. Audited as `product.price_changed`, as a price
    * changed by the platform's editor. Orders already sent keep their own price.
    * The base price stays as it is, unless this is the first price of a product
-   * introduced after the reference date (A-225).
+   * introduced on the reference date or after it (A-225, A-225 B).
    */
   async setPrice(
     principal: VenueActor,
@@ -383,7 +383,7 @@ export class ProductsService {
   /**
    * The base price that goes with a new price: the one the product has, always.
    * Only a product that has none, was not priced until now and was introduced
-   * after the reference date gets one, with this first price (A-225).
+   * on the reference date or after it gets one, with this first price (A-225, A-225 B).
    */
   private async basePriceWithPrice(
     tx: TransactionClient,

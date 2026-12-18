@@ -4671,14 +4671,13 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
   - **Who:** one new permission, `menu.base_price`, for the OWNER and the
     platform, on two narrow routes with `If-Match`. It covers the reference date
     too. Neither date may be in the future (venue's time zone).
-  - **Filled in by itself:** a product introduced after the reference date gets its
-    price and today's date. "After" is strict: on the reference date itself
-    nothing is filled in.
+  - **Filled in by itself:** a product introduced on the reference date or after
+    it gets its price and today's date (on the day itself too since A-225 B).
   - **A product without a price yet** (0, what a catalogue import makes, A-194)
     would get 0,00 €. It gets its base price with its FIRST price instead, on
     that day, in an audit entry of its own. This is the one case where setting a
     price writes a base price: only an empty one, only for a product introduced
-    after the reference date and priced for the first time. An existing base
+    on the reference date or after it and priced for the first time. An existing base
     price is never changed by a price.
   - **A copied menu** (A-190) does not take over the other venue's base prices:
     the products are new in this one, and are filled in like any new product.
@@ -4689,7 +4688,7 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
     and for the whole menu on one screen, where leaving a row or Enter saves it.
     An emptied field there changes nothing; a base price is removed in the
     product's form or dialog only. The warning "N artikala nema baznu cijenu"
-    counts hidden products too.
+    counts only what the guest sees (A-225 B).
   - **The guest** never reads "bazna" or "sidrena", and sees nothing extra for a
     product without one. It is not in the basket, on the order or in its
     snapshot. The `ETag` of the guest menu follows `menu_versions`, which every
@@ -4701,6 +4700,17 @@ accuracy }` or `{ refused: true }`), rate-limited, answers only the
   - **Dates** of a day (`displayDay`) have no leading zero in Croatian, "Sep" in
     English, and do not break over two lines.
   - **Not built:** a base price for a modifier with a price (Q-23).
+- **A-225 B Two details of the base price** (2026-12-18, from the product owner,
+  who confirmed A-225's decisions: the base price comes with the first real
+  price, a copied menu takes no base prices over, the log keeps A-223's style).
+  - **On the reference date too:** a product introduced on that day gets its price
+    and that day as its base price, as one introduced later does. Before it,
+    nothing: that base price is entered by hand.
+  - **The warning counts only what the guest sees:** an active product in an
+    active category (deleted ones are never listed). Its link
+    (`?filter=missing`) lists the same products. A hidden product without a base
+    price is not counted. The quick entry still shows every product, the
+    hidden ones too, so they can get one before they are shown.
 
 ### Configuration
 

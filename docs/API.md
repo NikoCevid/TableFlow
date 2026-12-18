@@ -564,8 +564,8 @@ item carries its `ETag` and a `version`.
   product's own date stays, or the venue's reference date is taken;
   `basePriceGross: null` removes both. A date in the future is 422. `POST` and
   `PATCH /products` (platform) take the same two fields. A new product without
-  them gets its price and today's date when it is introduced after the reference
-  date; one made without a price (0) gets them with its first price. Any other
+  them gets its price and today's date when it is introduced on the reference
+  date or after it; one made without a price (0) gets them with its first price. Any other
   change of the price leaves them alone. Audited as `product.base_price_changed`.
   `GET /menu` also answers the venue's `basePriceReferenceDate`.
 - 409 `CONFLICT` with `{ "reason": "too_many_products", "limit": 1000 }` (and

@@ -130,7 +130,8 @@ export default function MenuPage() {
 
   const menu = state.status === 'ready' ? state.value : null;
   const currency = menu?.currency ?? 'EUR';
-  const missingBasePrice = menu === null ? 0 : withoutBasePrice(menu.products).length;
+  const missingBasePrice =
+    menu === null ? 0 : withoutBasePrice(menu.products, menu.categories).length;
 
   return (
     <section>

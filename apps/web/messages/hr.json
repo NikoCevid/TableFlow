@@ -1288,7 +1288,7 @@
       "price": "Bazna cijena",
       "date": "Datum bazne cijene",
       "hint": "Cijena koju je proizvod imao na taj datum. Gost je vidi uz važeću cijenu. Prazno: proizvod nema baznu cijenu.",
-      "hintNew": "Cijena koju je proizvod imao na taj datum. Prazno: proizvod uveden nakon referentnog datuma dobiva današnju cijenu i datum.",
+      "hintNew": "Cijena koju je proizvod imao na taj datum. Prazno: proizvod uveden na referentni datum ili nakon njega dobiva današnju cijenu i datum.",
       "priceOf": "Bazna cijena: {name}",
       "dateOf": "Datum bazne cijene: {name}",
       "none": "Bez bazne cijene",

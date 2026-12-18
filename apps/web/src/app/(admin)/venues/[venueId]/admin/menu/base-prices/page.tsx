@@ -21,7 +21,8 @@ import { useFormat } from '../../../../../../../lib/use-format.ts';
  * Quick entry of base prices (A-225): every product of the venue with its base
  * price on one screen, to type in from an old price list. A row saves when it
  * is left (or with Enter, which goes on to the next price), each with its own
- * If-Match. `?filter=missing`: only the products that had none on opening.
+ * If-Match. `?filter=missing`: only the products the guest sees that had none
+ * on opening (A-225 B).
  */
 export default function BasePricesPage() {
   const t = useTranslations();
@@ -38,11 +39,19 @@ export default function BasePricesPage() {
   const [saved, setSaved] = useState<Readonly<Record<string, ProductView>>>({});
 
   const menu = state.status === 'ready' ? state.value : null;
-  const listed = menu === null ? [] : missingOnly ? withoutBasePrice(menu.products) : menu.products;
+  const listed =
+    menu === null
+      ? []
+      : missingOnly
+        ? withoutBasePrice(menu.products, menu.categories)
+        : menu.products;
   const missing =
     menu === null
       ? 0
-      : withoutBasePrice(menu.products.map((product) => saved[product.id] ?? product)).length;
+      : withoutBasePrice(
+          menu.products.map((product) => saved[product.id] ?? product),
+          menu.categories,
+        ).length;
 
   return (
     <section>

@@ -70,6 +70,12 @@ test.beforeAll(async () => {
       ],
     );
   }
+  // Hidden, without a base price: the guest does not see it, the warning does not count it.
+  await insert(
+    `INSERT INTO products (id, venue_id, category_id, name_i18n, price_gross, sort_order, active)
+     VALUES (tf_uuidv7(), $1, $2, $3::jsonb, 400, 9, false)`,
+    [venueId, category, JSON.stringify({ hr: 'Zimski punč' })],
+  );
   owner = (await extraUser('owner', `a225${stamp}`, venueId)).email;
   platform = (await extraUser('platform', `a225${stamp}`)).email;
   waiter = (await extraWaiter(`a225${stamp}`, venueId)).email;
@@ -248,7 +254,8 @@ test('3. the owner: the warning, the quick entry, one product, the reference dat
       'Svi artikli imaju baznu cijenu.',
     );
     await page.getByRole('link', { name: 'Prikaži sve' }).click();
-    await expect(page.getByTestId('base-price-row')).toHaveCount(4);
+    // All of them, the hidden one too: it can get one here.
+    await expect(page.getByTestId('base-price-row')).toHaveCount(5);
     await settle(page);
     await expectAccessible(page);
     await page.screenshot({ path: shot('admin-quick-entry'), fullPage: true });
@@ -291,7 +298,7 @@ test('3. the owner: the warning, the quick entry, one product, the reference dat
     await expect(others.getByRole('listitem')).toHaveCount(4);
     await expect(others).toContainText('Espresso (10. 9. 2026.)');
     const stored = await query<{ day: string }>(
-      `SELECT DISTINCT base_price_date::text AS day FROM products WHERE venue_id = $1`,
+      `SELECT DISTINCT base_price_date::text AS day FROM products WHERE venue_id = $1 AND base_price_date IS NOT NULL`,
       [venueId],
     );
     expect(stored).toEqual([{ day: DAY }]);
@@ -379,7 +386,7 @@ test('4. the platform sets it up in the product’s form; a new product gets its
     // The platform has the quick entry too.
     await page.getByRole('link', { name: 'Bazne cijene' }).click();
     await expect(page).toHaveURL(new RegExp(`/platform/venues/${venueId}/menu/base-prices$`));
-    await expect(page.getByTestId('base-price-row')).toHaveCount(5);
+    await expect(page.getByTestId('base-price-row')).toHaveCount(6);
   } finally {
     await context.close();
   }

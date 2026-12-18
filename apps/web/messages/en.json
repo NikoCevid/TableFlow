@@ -1288,7 +1288,7 @@
       "price": "Base price",
       "date": "Base price date",
       "hint": "The price the product had on that date. Guests see it beside the current price. Empty: the product has no base price.",
-      "hintNew": "The price the product had on that date. Empty: a product introduced after the reference date gets today’s price and date.",
+      "hintNew": "The price the product had on that date. Empty: a product introduced on the reference date or after it gets today’s price and date.",
       "priceOf": "Base price: {name}",
       "dateOf": "Base price date: {name}",
       "none": "No base price",

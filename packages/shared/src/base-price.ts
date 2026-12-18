@@ -19,9 +19,9 @@ export function calendarDay(instant: Date, timeZone: string): string {
 }
 
 /**
- * What a product introduced after the reference date gets by itself: its first
- * price, on the day it got it. Nothing on or before the reference date (its
- * base price is entered by hand), and nothing without a price: 0 means "not
+ * What a product introduced on the reference date or after it gets by itself:
+ * its first price, on the day it got it (A-225 B: on the day too). Nothing
+ * before the reference date (its base price is entered by hand), and nothing without a price: 0 means "not
  * priced yet" (A-194), never "free", so such a product gets its base price
  * together with its first price.
  */
@@ -31,6 +31,6 @@ export function automaticBasePrice(input: {
   readonly referenceDate: string;
   readonly today: string;
 }): BasePrice | null {
-  if (input.priceGross === 0 || input.introducedOn <= input.referenceDate) return null;
+  if (input.priceGross === 0 || input.introducedOn < input.referenceDate) return null;
   return { gross: input.priceGross, date: input.today };
 }

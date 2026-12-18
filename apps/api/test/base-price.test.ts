@@ -306,10 +306,15 @@ describe('what fills itself in', () => {
     });
   });
 
-  it('not on the reference date itself: that one is entered by hand', async () => {
+  it('on the reference date itself too: its price, that day (A-225 B)', async () => {
     const s = await scene();
     expect((await s.date(s.owner, today())).status).toBe(200);
-    expect((await s.create({})).body).toMatchObject({ basePriceGross: null, basePriceDate: null });
+    const made = await s.create({});
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({ basePriceDate: today() });
+    expect((made.body as { basePriceGross: unknown }).basePriceGross).toEqual(
+      (made.body as { priceGross: unknown }).priceGross,
+    );
   });
 
   it('from the catalogue: never 0,00 €; with the first price, once', async () => {
